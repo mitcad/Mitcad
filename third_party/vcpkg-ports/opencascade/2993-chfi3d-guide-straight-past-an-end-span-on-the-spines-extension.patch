@@ -1,0 +1,311 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets and chamfers: a guide whose first or last span runs along its
+spine's straight extension and is shorter than the stretch the walk uses
+past that end runs on straight there, as the spine does (mitcad#2993,
+GitHub #978).
+
+A plate 60 x 50, 10 thick, with an opening of an elliptical arc (semiaxes
+20 and 17.5 about (0, -22.5)) round the bottom from (-17.186, -13.550) to
+(17.186, -13.550), two arcs of radius 6 up to a line at y = -11.550 that
+they touch, and that line; the arcs meet the ellipse at 7.59 degrees. Its
+start face's edges chamfered by 0.3 (equal distance): "compute of chamfer
+failed", the ellipse's stripe throwing "PerformSurf : Fail of
+approximation!". At each corner the two chamfers meet on the common face,
+and ExtentSpineOnCommonFace extends each spine by its tangent past the
+vertex (SetLastTgt), here 0.06: the ellipse's guide, a B-spline of degree 9
+over -0.06 to 78.08 (the spine 0 to 78.019), ends in spans of 0.06 along
+those straight extensions. The walk of a stripe whose ends meet others goes
+on past the guide's end (to its section through the vertex, and the line
+is extended past the vertex), where ChFiDS_ElSpine evaluated the curve:
+the end span's polynomial, continued, which on a span that short turned
+back within half a millimetre (its derivative 5.7 times too long 0.3 past
+the end). The walk's section on the vertical edge at the vertex was solved
+there at w 78.59 instead of 78.019, the line's sections jumped (contacts
+20 mm apart), and the approximation found no section between them.
+
+ChFiDS_ElSpine::SetStraightPastEnds makes the guide run on straight past
+an end of its curve, along the curve's derivative there (EvalD0 to EvalD3;
+the second and third derivatives zero). ChFi3d_PerformElSpine sets it where
+the spine has its tangent extension at that end (ChFiDS_Spine's new
+FirstTgtParameter and LastTgtParameter) and the guide's end span starts on
+it (the second knot at or before the extension's start, the last but one at
+or after the end's), and that span is shorter than a hundredth of the
+guide's length: PerformSetOfSurfOnElSpine extends every guide by that much
+at each end, so the walk uses the guide over more than its whole end span
+past the curve, where the polynomial is the approximation's error
+multiplied. A guide whose end span is longer, or also holds a stretch of
+the spine's edges, keeps its own continuation, which follows the curve for
+about a span. A first form that ran every guide ending on such an
+extension straight moved a corner of three roundings 0.003 mm off a stored
+body that a MitCad test pins to 0.001 (that guide's end span holds edge as
+well). A second form without the length rule changed a corpus design's
+chamfer along a fin's top chains (0.263 at 45 degrees; its guides end in
+spans of 1.5 and 45 on extensions of 18 and 115, against stretches of 0.22
+and 1.3), and a rounding after it then built only on the file's stored
+state; it also moved two fin-end roundings' volumes by 0.001 mm3. With the
+rule the chamfer's guides (on its dumped input body) and the fin-end
+roundings are as without the patch.
+
+The plate's start face builds valid at 0.1 to 3 in either order of the
+edges (18 faces), the opening's rim alone likewise (14 faces), with the
+volume of the bevels within 2e-3 d mm3 (at 0.3, 15.0016 taken away); its
+end spans are 0.01 to 0.6 against stretches of 0.78 to 0.79. The lab's
+shared set (100 cases): only the plate's case changes. OCCT's blend,
+chamfer and draft groups (867 cases): nothing fixed, broken or changed.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index 42de1e42..fb57c774 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -8558,6 +8558,34 @@ Standard_EXPORT void ChFi3d_PerformElSpine(occ::handle<ChFiDS_ElSpine>& HES,
+     }
+   }
+ 
++  // A guide whose first (last) span runs along the spine's straight
++  // extension before its start (past its end) and is shorter than the
++  // stretch the walk uses past that end runs on straight there, as the spine
++  // does (ChFiDS_ElSpine::SetStraightPastEnds). PerformSetOfSurfOnElSpine
++  // extends every guide by a hundredth of its length at each end, and the
++  // walk evaluates it there; past its curve that is the end span's
++  // polynomial, which follows the curve for about a span. A span along a
++  // straight piece is straight but for the approximation's error, which the
++  // polynomial's high powers multiply over many span lengths: a span 0.06
++  // long of a guide of degree 9 and 78 long turned back within half a
++  // millimetre, and its stripe's approximation failed (mitcad#2993). A
++  // guide whose end span is longer than that stretch, or holds a stretch of
++  // the spine's edges as well, keeps its own continuation (a tower's top
++  // rounded with 2 and 1 and the legs' 0.5, whose corner of three blends the
++  // stored body has where that continuation puts it; a fin's top chamfered
++  // along its chains, its end spans 1.5 and 45 long on extensions of 18 and
++  // 115, which the file's result follows).
++  if (!ES.IsPeriodic() && !Spine->IsPeriodic() && BSpline->NbKnots() >= 2)
++  {
++    const int    aNbKnots = BSpline->NbKnots();
++    const double aReach   = 0.01 * (WL - WF);
++    const bool   aBefore  = Spine->HasFirstTgt() && BSpline->Knot(2) <= Spine->FirstTgtParameter() + tol
++                         && BSpline->Knot(2) - BSpline->FirstParameter() < aReach;
++    const bool   anAfter  = Spine->HasLastTgt() && BSpline->Knot(aNbKnots - 1) >= Spine->LastTgtParameter() - tol
++                        && BSpline->LastParameter() - BSpline->Knot(aNbKnots - 1) < aReach;
++    ES.SetStraightPastEnds(aBefore, anAfter);
++  }
++
+   // Le Resultat
+   ES.SetCurve(BSpline);
+ 
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_ElSpine.cxx b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_ElSpine.cxx
+index 6323b6d0..4c4efca1 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_ElSpine.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_ElSpine.cxx
+@@ -40,7 +40,9 @@ ChFiDS_ElSpine::ChFiDS_ElSpine()
+       period(0.0),
+       periodic(false),
+       pfirstsav(Precision::Infinite()),
+-      plastsav(Precision::Infinite())
++      plastsav(Precision::Infinite()),
++      straightbefore(false),
++      straightafter(false)
+ {
+ }
+ 
+@@ -67,6 +69,8 @@ occ::handle<Adaptor3d_Curve> ChFiDS_ElSpine::ShallowCopy() const
+   aCopy->periodic             = periodic;
+   aCopy->pfirstsav            = pfirstsav;
+   aCopy->plastsav             = plastsav;
++  aCopy->straightbefore       = straightbefore;
++  aCopy->straightafter        = straightafter;
+ 
+   return aCopy;
+ }
+@@ -171,8 +175,59 @@ double ChFiDS_ElSpine::Period() const
+ 
+ //=================================================================================================
+ 
++void ChFiDS_ElSpine::SetStraightPastEnds(const bool theBefore, const bool theAfter)
++{
++  straightbefore = theBefore;
++  straightafter  = theAfter;
++}
++
++//=======================================================================
++// function : IsPastStraightEnd
++// purpose  : A guide whose end span runs along its spine's straight
++//            extension, shorter than the stretch the walk uses past its
++//            end, runs on straight there, as the spine does
++//            (ChFi3d_PerformElSpine). The walk of a blend whose end is to
++//            meet another blend's goes on past the guide's end (to its
++//            section through the vertex and beyond); the guide's own
++//            continuation there is the extrapolation of its end span's
++//            polynomial, and a guide of degree 9 whose last span was a
++//            straight extension 0.06 mm long (a chamfer of 0.3 along an
++//            elliptic edge meeting an arc's at 7.6 degrees, both
++//            chamfered) turned back within half a millimetre: the walk's
++//            section through the vertex was found on the turned-back
++//            guide 0.57 further on, the line's sections jumped there, and
++//            its approximation could not follow them (mitcad#2993).
++//=======================================================================
++
++bool ChFiDS_ElSpine::IsPastStraightEnd(const double theAbsC, double& theEnd) const
++{
++  if (periodic)
++  {
++    return false;
++  }
++  if (straightafter && theAbsC > curve.LastParameter())
++  {
++    theEnd = curve.LastParameter();
++    return true;
++  }
++  if (straightbefore && theAbsC < curve.FirstParameter())
++  {
++    theEnd = curve.FirstParameter();
++    return true;
++  }
++  return false;
++}
++
++//=================================================================================================
++
+ gp_Pnt ChFiDS_ElSpine::EvalD0(const double theAbsC) const
+ {
++  double anEnd = 0.;
++  if (IsPastStraightEnd(theAbsC, anEnd))
++  {
++    const Geom_Curve::ResD1 anAtEnd = curve.EvalD1(anEnd);
++    return anAtEnd.Point.Translated(anAtEnd.D1 * (theAbsC - anEnd));
++  }
+   return curve.EvalD0(theAbsC);
+ }
+ 
+@@ -180,6 +235,13 @@ gp_Pnt ChFiDS_ElSpine::EvalD0(const double theAbsC) const
+ 
+ Geom_Curve::ResD1 ChFiDS_ElSpine::EvalD1(const double theAbsC) const
+ {
++  double anEnd = 0.;
++  if (IsPastStraightEnd(theAbsC, anEnd))
++  {
++    Geom_Curve::ResD1 aRes = curve.EvalD1(anEnd);
++    aRes.Point.Translate(aRes.D1 * (theAbsC - anEnd));
++    return aRes;
++  }
+   return curve.EvalD1(theAbsC);
+ }
+ 
+@@ -187,6 +249,16 @@ Geom_Curve::ResD1 ChFiDS_ElSpine::EvalD1(const double theAbsC) const
+ 
+ Geom_Curve::ResD2 ChFiDS_ElSpine::EvalD2(const double theAbsC) const
+ {
++  double anEnd = 0.;
++  if (IsPastStraightEnd(theAbsC, anEnd))
++  {
++    const Geom_Curve::ResD1 anAtEnd = curve.EvalD1(anEnd);
++    Geom_Curve::ResD2       aRes;
++    aRes.Point = anAtEnd.Point.Translated(anAtEnd.D1 * (theAbsC - anEnd));
++    aRes.D1    = anAtEnd.D1;
++    aRes.D2    = gp_Vec(0., 0., 0.);
++    return aRes;
++  }
+   return curve.EvalD2(theAbsC);
+ }
+ 
+@@ -194,6 +266,17 @@ Geom_Curve::ResD2 ChFiDS_ElSpine::EvalD2(const double theAbsC) const
+ 
+ Geom_Curve::ResD3 ChFiDS_ElSpine::EvalD3(const double theAbsC) const
+ {
++  double anEnd = 0.;
++  if (IsPastStraightEnd(theAbsC, anEnd))
++  {
++    const Geom_Curve::ResD1 anAtEnd = curve.EvalD1(anEnd);
++    Geom_Curve::ResD3       aRes;
++    aRes.Point = anAtEnd.Point.Translated(anAtEnd.D1 * (theAbsC - anEnd));
++    aRes.D1    = anAtEnd.D1;
++    aRes.D2    = gp_Vec(0., 0., 0.);
++    aRes.D3    = gp_Vec(0., 0., 0.);
++    return aRes;
++  }
+   return curve.EvalD3(theAbsC);
+ }
+ 
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_ElSpine.hxx b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_ElSpine.hxx
+index 6b7625fa..4d1a29c4 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_ElSpine.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_ElSpine.hxx
+@@ -82,6 +82,13 @@ public:
+ 
+   Standard_EXPORT void SetPeriodic(const bool I);
+ 
++  //! Makes the guide run on straight past the first (theBefore) and the
++  //! last (theAfter) end of its curve: along the curve's derivative at that
++  //! end, where the curve's end span runs along the spine's straight
++  //! extension (ChFiDS_Spine::SetFirstTgt, SetLastTgt). Elsewhere it is the
++  //! curve's own continuation. Not for a periodic guide.
++  Standard_EXPORT void SetStraightPastEnds(const bool theBefore, const bool theAfter);
++
+   Standard_EXPORT double Period() const override;
+ 
+   //! Computes the point of parameter theAbsC on the curve.
+@@ -145,6 +152,10 @@ public:
+   Standard_EXPORT occ::handle<Geom_BSplineCurve> BSpline() const override;
+ 
+ private:
++  //! Whether theAbsC lies on a straight continuation past an end of the
++  //! curve (SetStraightPastEnds); theEnd: that end's parameter.
++  bool IsPastStraightEnd(const double theAbsC, double& theEnd) const;
++
+   GeomAdaptor_Curve            curve;
+   gp_Pnt                       ptfirst;
+   gp_Pnt                       ptlast;
+@@ -159,6 +170,8 @@ private:
+   bool                         periodic;
+   double                       pfirstsav;
+   double                       plastsav;
++  bool                         straightbefore;
++  bool                         straightafter;
+ };
+ 
+ #endif // _ChFiDS_ElSpine_HeaderFile
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_Spine.cxx b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_Spine.cxx
+index 75586760..e895b034 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_Spine.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_Spine.cxx
+@@ -407,6 +407,20 @@ bool ChFiDS_Spine::HasLastTgt() const
+ 
+ //=================================================================================================
+ 
++double ChFiDS_Spine::FirstTgtParameter() const
++{
++  return firsttgtpar;
++}
++
++//=================================================================================================
++
++double ChFiDS_Spine::LastTgtParameter() const
++{
++  return lasttgtpar;
++}
++
++//=================================================================================================
++
+ void ChFiDS_Spine::SetReference(const double W)
+ {
+   hasref     = true;
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_Spine.hxx b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_Spine.hxx
+index c48e4341..d923a556 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_Spine.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_Spine.hxx
+@@ -224,6 +224,14 @@ public:
+ 
+   Standard_EXPORT bool HasLastTgt() const;
+ 
++  //! The parameter from which the spine runs on along its tangent before
++  //! its start (SetFirstTgt); meaningful where HasFirstTgt.
++  Standard_EXPORT double FirstTgtParameter() const;
++
++  //! The parameter from which the spine runs on along its tangent past its
++  //! end (SetLastTgt); meaningful where HasLastTgt.
++  Standard_EXPORT double LastTgtParameter() const;
++
+   //! set a parameter reference for the approx.
+   Standard_EXPORT void SetReference(const double W);
+ 

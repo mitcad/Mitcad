@@ -59,8 +59,12 @@ QString slicerDialect(const Slicer& slicer);
 bool slicerTakesPlates(const Slicer& slicer, const QString& dialect);
 
 // A slicer for a program the user chose: a macOS application bundle
-// (Name.app) starts with `open -a`, which hands it the files; any other
-// program takes them on its command line.
+// (Name.app) starts with `open -a`, which hands it the files; the launcher
+// Flatpak exports for a known slicer's app (exports/bin/<id>, a script
+// running `flatpak run <id> "$@"`, mitcad#3004) becomes that Flatpak run
+// with the files forwarded into its sandbox, named as findSlicers names it
+// ("OrcaSlicer (Flatpak)"); any other program takes them on its command
+// line.
 Slicer slicerForProgram(const QString& name, const QString& program);
 
 // A slicer for what a program picker returned (mitcad#2925): a bundle may
@@ -68,10 +72,17 @@ Slicer slicerForProgram(const QString& name, const QString& program);
 // base name ("Name").
 Slicer slicerForChosenProgram(const QString& program);
 
+// The path whose folder a program picker remembers for the next pick, of
+// what it returned (`picked`) and its slicer: the bundle's (not its
+// inside), a Flatpak launcher's (not flatpak's), else the program's.
+QString slicerPickedFolderPath(const QString& picked, const Slicer& slicer);
+
 // A saved slicer as it is started now (mitcad#2925): a direct bundle path
 // saved by an older version (one ending in a separator, "Name.app/") goes
 // to the app launcher, an app launcher's bundle loses such a separator,
-// and an unnamed bundle is named by it. Anything else is left as saved.
+// and an unnamed bundle is named by it; a known slicer's exported Flatpak
+// launcher saved as the program (mitcad#3004) goes to the Flatpak with the
+// files forwarded. Anything else is left as saved.
 Slicer upgradedSavedSlicer(const Slicer& saved);
 
 // Where findSlicers looks; system() gives the system's places, tests their

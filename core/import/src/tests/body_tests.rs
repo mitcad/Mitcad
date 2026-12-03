@@ -386,6 +386,8 @@ fn a_combine_finds_its_bodies_by_their_producers_and_consumes_its_tool() {
     let tool = &report.items[2].features[0];
     assert_eq!(def["def"]["tools"], json!([format!("{tool}.b0")]));
     assert_ne!(def["def"]["keep_tools"], true);
+    // The file's join keeps its pieces in one body (mitcad#2986).
+    assert_eq!(def["def"]["one_body"], true, "{def}");
     // The stored design without the consumed tool: nothing to replace.
     assert_eq!(doc.bodies().len(), 1);
     assert_eq!(report.bodies.len(), 1, "{}", report.text());
@@ -439,6 +441,7 @@ fn a_split_in_two_operations_made_the_new_bodies_of_both() {
         report: DesignReport::default(),
         pending: Vec::new(),
         mesh_bodies: Vec::new(),
+        meshes_before_moves: Vec::new(),
         translating: None,
         cut_sources: std::cell::OnceCell::new(),
         unchanged: Default::default(),
@@ -564,6 +567,7 @@ fn named_participants_alone_when_the_history_changed_only_them() {
             report: DesignReport::default(),
             pending: Vec::new(),
             mesh_bodies: Vec::new(),
+            meshes_before_moves: Vec::new(),
             translating: None,
             cut_sources: std::cell::OnceCell::new(),
             unchanged: Default::default(),

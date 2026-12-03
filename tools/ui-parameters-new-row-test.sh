@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/browser/ParametersDialog.cpp app/browser/ParametersDialog.hpp app/platform/MacParameters.hpp
 # check-all sources: app/framework/ParameterUnits.cpp app/framework/TestDriver.cpp tools/cli
+# check-all sources: app/browser/ParameterDraftMessage.cpp app/browser/ParameterDraftMessage.hpp
 # check-all sources: tools/ui-scripts/parameters-new-row.mitcad-ui tools/ui-scripts/parameters-new-row.json
 # The Parameters window's empty row, its rows' delete buttons and its
 # bottom row (mitcad#2202, GitHub mitcad/Mitcad#512) through the real UI,
@@ -10,7 +11,9 @@
 # makes (tools/ui-scripts/parameters-new-row.json):
 #   - three parameters typed one after the other in the empty row (name,
 #     Tab, value, Enter), the new empty row taking the keyboard each time;
-#   - a taken name refused, kept in the row with the reason;
+#   - a taken name refused, kept in the row with the reason; a name with a
+#     space refused, then corrected with Tab: the reason goes from the
+#     message line at once (mitcad#3049);
 #   - an unused parameter deleted by its row's button, a used one's button
 #     disabled;
 #   - the empty row last under a sort, hidden under the search;
@@ -44,6 +47,7 @@ kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'the parameters new row driver ti
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; ui_fail 'the parameters new row driver failed'; exit 1; }
 ui_expect_log 'Created user parameter a3 = 13 mm (mm) in the new row' 'three parameters typed one after the other'
 ui_expect_log 'New user parameter spare refused: ' 'a taken name is refused and kept'
+ui_expect_log 'New parameter message cleared after the edit' 'a corrected name clears the refusal'
 ui_expect_log 'Deleted user parameter spare by its row button' "an unused parameter deleted by its row's button"
 ui_expect_log 'Parameter slide slider held at ' "the slider's value shown before the release"
 ui_expect_log 'TestDriver: done' 'the empty row, the delete buttons and the bottom row'

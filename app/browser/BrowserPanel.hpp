@@ -150,6 +150,14 @@ struct BrowserNode {
     // own Body, Sketch or Datum rows, whose `constructionSet` names the
     // set, moved there from their usual folders.
     ConstructionSet,
+    // A component's variants (mitcad#2691, BrowserVariants.hpp): the
+    // occurrences of a component inserted with options whose source keeps
+    // values per occurrence, and those of its variants (the same source and
+    // values but for those), under one row among their siblings: uid the
+    // family's first component, name the family's name, `occurrence`,
+    // `component` and `folder` those of the rows under it. Each of its
+    // occurrences' rows shows its own values after its name.
+    ComponentVariants,
   };
 
   Type type = Type::None;
@@ -370,7 +378,9 @@ public:
   // go, as Remove from Set), else those of no set (the items go, and with
   // them their links). A click on an item's row selects its rows in the
   // sets too, and one on a member row the item's own rows (showSelection),
-  // so the row Delete was asked on tells which the user meant.
+  // so the row Delete was asked on tells which the user meant. On a
+  // selection set's own row the selected set rows alone (mitcad#3030): the
+  // sets go, never the items a click on a set's row selected with it.
   static QVector<BrowserNode> rowsToDelete(const QVector<BrowserNode>& selected, const BrowserNode& asked);
   // Expands to, selects and scrolls to the rows of a feature, its rows under
   // its sketches too; false when it has none (Find in Browser).
@@ -378,6 +388,10 @@ public:
   // The same for the row of a body (of a face, edge or vertex picked in
   // the view), a sketch or a datum.
   bool revealItem(const SelectionItem& item);
+  // The same for every member of a selection set (Find All in Browser,
+  // mitcad#3102): the own rows of its items, never the set's links, each
+  // row's folded parents opened (none folded); false when none has a row.
+  bool revealSetMembers(const QString& set);
   // The item's own row as revealItem finds it (not a selection set's link
   // to it), the first of several; an invalid node when it has none
   // (Hide/Show of one item, mitcad#2356).
@@ -549,6 +563,11 @@ signals:
   void itemsPicked(const mitcad::Selection& items);
   void eyeClicked(const mitcad::BrowserNode& node);
   void activateClicked(const mitcad::BrowserNode& node);
+  // The gear of a configurable component's row (mitcad#2778: a library
+  // part's or a linked design's, shown while the pointer is over the row or
+  // the row is selected, its place logged "Browser gear <path> at x,y")
+  // was clicked: its options' card opens.
+  void optionsClicked(const mitcad::BrowserNode& node);
   void renamed(const mitcad::BrowserNode& node, const QString& name);
   // A slow second click on a selected row that can be renamed (mitcad#177).
   void renameClicked(const mitcad::BrowserNode& node);
@@ -697,6 +716,10 @@ private:
   void logComponentColors();
   QString m_loggedComponentColors; // its line, as last logged
   bool revealKeys(const QSet<QString>& keys);
+  // The keys of a feature's own rows (reveal) and of an item's own rows
+  // (revealItem), never a selection set's links.
+  QSet<QString> featureRowKeys(const QString& feature) const;
+  QSet<QString> itemRowKeys(const SelectionItem& item) const;
   void selectionChanged();
   void itemEdited(QTreeWidgetItem* item, int column);
   void logSelection();
@@ -735,6 +758,7 @@ private:
   // The CAM rows' states as last logged ("Browser CAM: …", mitcad#1013).
   QString m_loggedCam;
   QString m_loggedCamProfiles; // "Browser CAM points profiles: …" (mitcad#2767)
+  QString m_loggedCamErrors;   // "Browser CAM error rows: …" (mitcad#2891)
   QSet<QString> m_shownSelection;  // what showSelection last selected (items and features)
   QSet<QString> m_foldedSelection; // the selection Collapse All left; showSelection does not reveal it again
   bool m_building = false;

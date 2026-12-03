@@ -66,6 +66,7 @@
 #include "mitcad/analysis/common.hpp"
 #include "mitcad/geometry/contact.hpp"
 #include "mitcad/geometry/query.hpp"
+#include "sweep.hpp"
 #include "union_groups.hpp"
 #include "util.hpp"
 
@@ -625,8 +626,9 @@ double distance_to(const gp_Pnt& point, const TopoDS_Shape& faces) {
 // bound of what they have in common. The points are taken on a grid over
 // each face's parameters, those inside the face's boundary; at most
 // kOverlapProbes of those inside `into` are measured. A tool dipping a
-// micrometre into a face, whose cut removes less than the billionth of
-// the body that counts as a change (volume_changed), shows no such ball.
+// micrometre into a face holds less than the billionth of the body in
+// common with it and shows no such ball (its cut, where the kernel makes
+// it, is a change all the same: target_changed).
 bool common_ball(const TopoDS_Shape& from, Inside& from_inside, const TopoDS_Shape& into,
                  const Bnd_Box& into_box, Inside& into_inside, double least) {
   int tried = 0;
@@ -689,8 +691,8 @@ bool common_ball(const TopoDS_Shape& from, Inside& from_inside, const TopoDS_Sha
 bool has_solid(const Shape& shape) { return TopExp_Explorer(shape.occt(), TopAbs_SOLID).More(); }
 
 // (mitcad#2860) Whether the target and the tool hold material in common,
-// more than the billionth of the target's box that a cut must remove to
-// change it (volume_changed): a ball inside both (common_ball), from a
+// more than the billionth of the target's box: a ball inside both
+// (common_ball), from a
 // point of the tool's faces inside the target or of the target's inside
 // the tool. True proves it; false says only that no point tried showed it.
 // Shapes that only touch (a face on a face, an edge on a face), or overlap
@@ -710,30 +712,144 @@ bool overlaps(const Shape& target, const Shape& tool) {
          common_ball(target.occt(), inside_target, tool.occt(), tool_box, inside_tool, least);
 }
 
-// Whether the one piece a cut or an intersection left of a target is the
-// target changed: their volumes differ by more than 1e-9 relative. The
-// difference is first measured on the faces the two do not share, the
-// piece's and the target's reversed, in one integral (together they bound
-// what changed): on a large body most faces stay the target's, and
-// measuring both bodies whole took a fifth of the time of the features
-// that cut them. `seen` is the copy of the target the operation worked on.
-bool volume_changed(const Shape& target, const TopoDS_Shape& seen, const Shape& piece) {
-  const auto whole = [&] {
-    const double before = volume(target);
-    return std::abs(volume(piece) - before) > 1.0e-9 * std::max(1.0, before);
-  };
-  if (target.measured() && piece.measured()) {
-    return whole();
+// (mitcad#2979) Whether a cut that left no piece of the target may have cut
+// it away completely: the target holds no more volume than the tool (beyond
+// the integrals' noise, 1e-6 of the larger of 1 and the tool's volume), and
+// a point inside each of its solids lies inside the tool. A cut that leaves
+// nothing of a target that does not lie within its tool lost the target's
+// faces (a notch 0.48 mm across at the point where a periodic spline plate's
+// side closes, 0.00002 mm clear of that seam: no piece of the 160562 mm3
+// plate was left, and the 0.09 mm3 tool was taken for one that swallows it).
+bool lies_within(const Shape& target, const Shape& tool) {
+  if (!has_solid(target)) {
+    return true; // faces only: nothing to measure; OCCT's result stands
   }
+  if (!has_solid(tool)) {
+    return false;
+  }
+  const double room = volume(tool);
+  if (volume(target) > room + 1.0e-6 * std::max(1.0, std::abs(room))) {
+    return false;
+  }
+  Inside inside_tool(tool.occt());
+  for (TopExp_Explorer solid(target.occt(), TopAbs_SOLID); solid.More(); solid.Next()) {
+    if (inside_tool.state(detail::interior_point(solid.Current())) == TopAbs_OUT) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// (mitcad#2979) Whether a piece of a boolean's result encloses negative
+// volume: a solid whose shells are all holes (the hollow of a plate alone,
+// its outer shell lost where a cut met the plate's side). No operation
+// makes one; beyond the integrals' noise (1e-9 of the larger of 1 and the
+// piece's box) it is wrong. Only the volume is integrated (a measure the
+// shape keeps already is used instead).
+bool encloses_negative_volume(const Shape& piece) {
+  if (!has_solid(piece)) {
+    return false;
+  }
+  const Bnd_Box box = box_of(piece);
+  double bound = 1.0;
+  if (!box.IsVoid()) {
+    double xmin = 0, ymin = 0, zmin = 0, xmax = 0, ymax = 0, zmax = 0;
+    box.Get(xmin, ymin, zmin, xmax, ymax, zmax);
+    bound = std::max(1.0, (xmax - xmin) * (ymax - ymin) * (zmax - zmin));
+  }
+  const auto measured = piece.measured();
+  const double enclosed = measured ? (*measured)[0] : analysis::volume_properties(piece.occt()).Mass();
+  return enclosed < -1.0e-9 * bound;
+}
+
+// (mitcad#2969) How far a point of a cut's result must lie from the
+// target's faces to be off its boundary (mm): ten times the kernel's
+// confusion distance, so that a tool whose face lies on the target's within
+// the kernel's tolerance changes nothing, while a cut a micrometre deep does.
+constexpr double kOffBoundary = 1.0e-6;
+
+// The points off_boundary tries on a face: a grid of kChangeGrid by
+// kChangeGrid over the face's parameters, those inside its boundary.
+constexpr int kChangeGrid = 4;
+
+// Whether a point lies farther than `limit` from the faces of `faces`: only
+// the faces whose boxes come within `limit` of it are measured (none, and it
+// is off them).
+bool off_faces(const gp_Pnt& point, const FaceBoxes& faces, double limit) {
+  Bnd_Box around;
+  around.Add(point);
+  around.Enlarge(limit);
+  const std::vector<bool> near = faces.near(around);
+  if (!any_marked(near)) {
+    return true;
+  }
+  return distance_to(point, faces.compound(near)) > limit;
+}
+
+// Whether a point of `face` (of a grid over its parameters, inside its
+// boundary) lies farther from the faces of `faces` than `limit` and twice
+// the tolerance of the face and its vertices (where the kernel took the
+// face to lie).
+bool off_boundary(const TopoDS_Face& face, const FaceBoxes& faces, double limit) {
+  double tolerance = BRep_Tool::Tolerance(face);
+  for (TopExp_Explorer it(face, TopAbs_VERTEX); it.More(); it.Next()) {
+    tolerance = std::max(tolerance, BRep_Tool::Tolerance(TopoDS::Vertex(it.Current())));
+  }
+  const double reach = std::max(limit, 2.0 * tolerance);
+  double u1 = 0.0, u2 = 0.0, v1 = 0.0, v2 = 0.0;
+  BRepTools::UVBounds(face, u1, u2, v1, v2);
+  const BRepAdaptor_Surface surface(face, false);
+  for (int i = 0; i < kChangeGrid; ++i) {
+    for (int j = 0; j < kChangeGrid; ++j) {
+      throw_if_cancelled();
+      const double u = u1 + (u2 - u1) * (i + 0.5) / kChangeGrid;
+      const double v = v1 + (v2 - v1) * (j + 0.5) / kChangeGrid;
+      const BRepClass_FaceClassifier on_face(face, gp_Pnt2d(u, v), Precision::PConfusion());
+      if (on_face.State() != TopAbs_IN) {
+        continue;
+      }
+      if (off_faces(surface.Value(u, v), faces, reach)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// Whether the one piece a cut or an intersection left of a target is the
+// target changed. `seen` is the copy of the target the operation worked on,
+// whose faces the piece shares where it kept them; `slack` is the fuzzy
+// value the operation ran with (0 for an exact one).
+//
+// A volume that changed by more than 1e-9 relative decides at once. The
+// difference is measured on the faces the two do not share, the piece's and
+// the target's reversed, in one integral (together they bound what
+// changed): on a large body most faces stay the target's, and measuring
+// both bodies whole took a fifth of the time of the features that cut them.
+//
+// (mitcad#2969) Below that, the faces the cut added or modified decide, not
+// the volume: the target changed when a point of a face of the piece that
+// is not the target's lies off the target's faces, or a point of a face of
+// the target the piece lost lies off the piece's faces, by more than
+// kOffBoundary (and the fuzzy value and the faces' tolerances). A tool that
+// only touches the target splits and rejoins its faces where they were; a
+// real cut, however small against the body, leaves a face where the
+// target had material. A box cutting a cap 0.00025 mm high (a flat 1 mm
+// across) off a sphere 1000 mm across removes 1e-4 mm3, 2e-13 of the
+// sphere: that was taken for no change, and the box for a tool that does
+// not reach the body.
+bool target_changed(const Shape& target, const TopoDS_Shape& seen, const Shape& piece, double slack = 0.0) {
   ShapeMap own;
   std::vector<TopoDS_Shape> faces;
   for (TopExp_Explorer it(seen, TopAbs_FACE); it.More(); it.Next()) {
-    if (own.Add(it.Current()) <= static_cast<int>(faces.size())) {
-      return whole(); // a face used twice (by two shells)
+    // A face used twice (by two shells) is listed once; its second use in
+    // the piece counts as added, and lies on the target's faces.
+    if (own.Add(it.Current()) > static_cast<int>(faces.size())) {
+      faces.push_back(it.Current());
     }
-    faces.push_back(it.Current());
   }
   std::vector<bool> kept(faces.size(), false);
+  std::vector<TopoDS_Face> added;
   BRep_Builder builder;
   TopoDS_Compound change;
   builder.MakeCompound(change);
@@ -744,30 +860,52 @@ bool volume_changed(const Shape& target, const TopoDS_Shape& seen, const Shape& 
       kept[at] = true;
     } else {
       builder.Add(change, it.Current());
+      added.push_back(TopoDS::Face(it.Current()));
     }
   }
+  std::vector<TopoDS_Face> lost;
   for (std::size_t i = 0; i < faces.size(); ++i) {
     if (!kept[i]) {
       builder.Add(change, faces[i].Reversed());
+      lost.push_back(TopoDS::Face(faces[i]));
     }
   }
-  const double difference = std::abs(analysis::volume_properties(change).Mass());
-  // The limit is 1e-9 of the larger of 1 and the target's volume, which
-  // its box bounds; in between, both volumes decide.
-  if (difference <= 1.0e-9) {
-    return false;
+  if (added.empty() && lost.empty()) {
+    return false; // the target's faces as they were
   }
-  const Bnd_Box box = box_of(target);
-  if (box.IsVoid()) {
-    return whole();
+  if (target.measured() && piece.measured()) {
+    const double before = volume(target);
+    if (std::abs(volume(piece) - before) > 1.0e-9 * std::max(1.0, before)) {
+      return true;
+    }
+  } else {
+    const double difference = std::abs(analysis::volume_properties(change).Mass());
+    // The limit is 1e-9 of the larger of 1 and the target's volume, which
+    // its box bounds.
+    const Bnd_Box box = box_of(target);
+    if (difference > 1.0e-9 && !box.IsVoid()) {
+      double xmin = 0, ymin = 0, zmin = 0, xmax = 0, ymax = 0, zmax = 0;
+      box.Get(xmin, ymin, zmin, xmax, ymax, zmax);
+      const double bound = (xmax - xmin) * (ymax - ymin) * (zmax - zmin);
+      if (difference > 1.0e-9 * std::max(1.0, bound)) {
+        return true;
+      }
+    }
   }
-  double xmin = 0, ymin = 0, zmin = 0, xmax = 0, ymax = 0, zmax = 0;
-  box.Get(xmin, ymin, zmin, xmax, ymax, zmax);
-  const double bound = (xmax - xmin) * (ymax - ymin) * (zmax - zmin);
-  if (difference > 1.0e-9 * std::max(1.0, bound)) {
-    return true;
+  const double limit = std::max(kOffBoundary, slack);
+  const std::shared_ptr<const FaceBoxes> before = contact_faces(target);
+  for (const TopoDS_Face& face : added) {
+    if (off_boundary(face, *before, limit)) {
+      return true;
+    }
   }
-  return whole();
+  const std::shared_ptr<const FaceBoxes> after = contact_faces(piece);
+  for (const TopoDS_Face& face : lost) {
+    if (off_boundary(face, *after, limit)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // Whether a piece of a join holds less volume than a target it merged
@@ -777,7 +915,7 @@ bool volume_changed(const Shape& target, const TopoDS_Shape& seen, const Shape& 
 // body that the body's earlier face merge made one face, partly beside
 // the tool, came out with the tool's overlap with the body taken away).
 // The difference is measured on the faces the two do not share, as
-// volume_changed does; the limit, 1e-6 of the larger of 1 and the
+// target_changed does; the limit, 1e-6 of the larger of 1 and the
 // target's box, stays above the integration's noise.
 bool loses_volume(const Shape& target, const TopoDS_Shape& seen, const Shape& piece) {
   ShapeMap own;
@@ -1020,7 +1158,7 @@ detail::FaceNamer run_operation(BooleanOp op, const std::vector<std::pair<const 
   trace.mark("names");
   // A cut that leaves its target as it was (no face of it modified or
   // removed, the merge included) is not checked: its result is the target's
-  // faces as they were, which the caller finds unchanged (volume_changed)
+  // faces as they were, which the caller finds unchanged (target_changed)
   // and leaves alone (mitcad#181: checking a large body that a through-all
   // cut's tool passed by took 20–30 s).
   const bool untouched = op == BooleanOp::Cut && targets.size() == 1 && [&] {
@@ -1253,7 +1391,7 @@ std::optional<std::vector<detail::FaceNamer::Piece>> tiled_cut(const Shape& targ
     if (split || solids.size() != 1) {
       return std::nullopt;
     }
-    changed = changed || volume_changed(from, seen.front(), *solids.front().shape);
+    changed = changed || target_changed(from, seen.front(), *solids.front().shape);
     current = std::move(solids);
   }
   return current;
@@ -1464,9 +1602,12 @@ int tiny_edges(const TopoDS_Shape& shape) {
 // `within` (fuzzy_steps) that gives a valid result of all its faces. A
 // cut that works exactly stays exact; where no fuzzy value works, the
 // exact cut's result or error stands. `seen` gets the copy of the target
-// the result was made from.
+// the result was made from, `fuzzy` the fuzzy value it was made with (0 for
+// the exact cut).
 std::vector<detail::FaceNamer::Piece> cut_within(const Shape& target, int tag, const Shape& tool, int tool_tag,
-                                                 double within, std::vector<TopoDS_Shape>& seen, PhaseTrace& trace) {
+                                                 double within, std::vector<TopoDS_Shape>& seen, PhaseTrace& trace,
+                                                 double& fuzzy) {
+  fuzzy = 0.0;
   bool lost = false;
   std::optional<std::vector<detail::FaceNamer::Piece>> exact;
   std::exception_ptr failure;
@@ -1492,6 +1633,7 @@ std::vector<detail::FaceNamer::Piece> cut_within(const Shape& target, int tag, c
       if (!fuzzy_lost) {
         trace.note("cut fuzzy=" + std::to_string(step));
         seen = std::move(fuzzy_seen);
+        fuzzy = step;
         return pieces;
       }
     } catch (const Cancelled&) {
@@ -2023,8 +2165,10 @@ BooleanResult merged_boolean(BooleanOp op, const std::vector<const Shape*>& targ
       }
       std::vector<TopoDS_Shape> seen;
       std::vector<detail::FaceNamer::Piece> solids;
+      // The fuzzy value the operation was made with (0 for an exact one).
+      double fuzzy = 0.0;
       if (op == BooleanOp::Cut && within > 0.0) {
-        solids = cut_within(*targets[i], static_cast<int>(i), tool, tool_tag, within, seen, trace);
+        solids = cut_within(*targets[i], static_cast<int>(i), tool, tool_tag, within, seen, trace, fuzzy);
       } else {
         bool unused = false;
         // (mitcad#2756) A cut also tells whether it lost the section of a
@@ -2070,13 +2214,15 @@ BooleanResult merged_boolean(BooleanOp op, const std::vector<const Shape*>& targ
               trace.note("unused pieces fuzzy=" + std::to_string(step));
               solids = std::move(fuzzy_solids);
               seen = std::move(fuzzy_seen);
+              fuzzy = step;
               break;
             }
           }
         }
       }
-      // A cut's single piece of the same volume is the target unchanged (a
-      // tool touching a face shares the face but removes nothing); no piece
+      // A cut's single piece that is the target's boundary as it was is the
+      // target unchanged (a tool touching a face shares the face but removes
+      // nothing; target_changed); no piece
       // at all is a target cut away completely, or one the tool of an
       // intersection does not reach. An intersection's piece is its result
       // whatever its volume: one equal to the whole target is a target
@@ -2086,7 +2232,8 @@ BooleanResult merged_boolean(BooleanOp op, const std::vector<const Shape*>& targ
       bool changed = solids.empty() ? op == BooleanOp::Cut : solids.size() > 1;
       trace.mark("op");
       if (solids.size() == 1) {
-        changed = op == BooleanOp::Intersect || volume_changed(*targets[i], seen.front(), *solids.front().shape);
+        changed = op == BooleanOp::Intersect ||
+                  target_changed(*targets[i], seen.front(), *solids.front().shape, fuzzy);
       }
       trace.mark("volume");
       // A cut that removes nothing from a target with a stepping seam
@@ -2094,14 +2241,16 @@ BooleanResult merged_boolean(BooleanOp op, const std::vector<const Shape*>& targ
       if (!changed && op == BooleanOp::Cut) {
         if (const ShapePtr straight = reseamed(*targets[i])) {
           std::vector<TopoDS_Shape> straight_seen;
+          double straight_fuzzy = 0.0;
           std::vector<detail::FaceNamer::Piece> straight_solids =
-              within > 0.0
-                  ? cut_within(*straight, static_cast<int>(i), tool, tool_tag, within, straight_seen, trace)
-                  : run_operation(op, {{straight.get(), static_cast<int>(i)}}, tool, tool_tag, true, &straight_seen)
-                        .pieces();
+              within > 0.0 ? cut_within(*straight, static_cast<int>(i), tool, tool_tag, within, straight_seen, trace,
+                                        straight_fuzzy)
+                           : run_operation(op, {{straight.get(), static_cast<int>(i)}}, tool, tool_tag, true,
+                                           &straight_seen)
+                                 .pieces();
           const bool straight_changed =
               straight_solids.size() != 1 ||
-              volume_changed(*straight, straight_seen.front(), *straight_solids.front().shape);
+              target_changed(*straight, straight_seen.front(), *straight_solids.front().shape, straight_fuzzy);
           if (straight_changed) {
             trace.note("reseamed");
             solids = std::move(straight_solids);
@@ -2125,6 +2274,9 @@ BooleanResult merged_boolean(BooleanOp op, const std::vector<const Shape*>& targ
       // unused is (above); where none does, it fails in words rather than
       // give a result without the common material. A cut within a
       // tolerance (the importer's, cut_within) keeps its own retries.
+      // (The bowls themselves combine right since OCCT port patch 2934,
+      // mitcad#2934: the section was found, but a line's end at one wall's
+      // pole got an arbitrary angle and that wall was split wrongly.)
       const bool missed = op == BooleanOp::Cut ? !changed : solids.empty();
       if (missed && within <= 0.0 && has_solid(*targets[i]) && has_solid(tool) && overlaps(*targets[i], tool)) {
         trace.note("overlapping bodies left as they were");
@@ -2146,7 +2298,7 @@ BooleanResult merged_boolean(BooleanOp op, const std::vector<const Shape*>& targ
           const bool took =
               op == BooleanOp::Cut
                   ? fuzzy_solids.size() != 1 ||
-                        volume_changed(*targets[i], fuzzy_seen.front(), *fuzzy_solids.front().shape)
+                        target_changed(*targets[i], fuzzy_seen.front(), *fuzzy_solids.front().shape, step)
                   : !fuzzy_solids.empty();
           if (took && !fuzzy_unused && !fuzzy_lost) {
             trace.note("overlap fuzzy=" + std::to_string(step));
@@ -2164,6 +2316,16 @@ BooleanResult merged_boolean(BooleanOp op, const std::vector<const Shape*>& targ
                   : "the intersection is empty though the bodies overlap: the geometry kernel did not find where "
                     "their faces cross");
         }
+      }
+      // (mitcad#2979) A cut that leaves no piece of a target is taken as the
+      // target cut away completely only where the target lies within the
+      // tool (lies_within); otherwise it lost the target's faces, and fails
+      // in words rather than take the body away.
+      if (op == BooleanOp::Cut && solids.empty() && !lies_within(*targets[i], tool)) {
+        trace.note("no piece of a target the tool does not enclose");
+        throw std::runtime_error(
+            "the cut leaves nothing of a body that the tool does not enclose: the geometry kernel lost the "
+            "body's faces where the tool meets them");
       }
       if (!changed) {
         continue;
@@ -2191,6 +2353,12 @@ BooleanResult boolean(BooleanOp op, const std::vector<const Shape*>& targets, co
   return detail::run(operation_name(op), [&] {
     for (BooleanPiece& piece : result.pieces) {
       piece.shape = detail::join_same_surfaces(piece.shape);
+      // (mitcad#2979) Never a body of negative volume.
+      if (encloses_negative_volume(*piece.shape)) {
+        throw std::runtime_error(
+            "the result would be a body turned inside out (only the walls of its hollow): the geometry kernel "
+            "lost the body's outer faces where the tool meets them");
+      }
     }
     return result;
   });

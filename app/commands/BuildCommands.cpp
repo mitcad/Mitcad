@@ -8192,6 +8192,10 @@ CommandDef endsCommand(DocumentHost& host, const CommandContext& context) {
     if (parts.isEmpty()) {
       result.viewHint = QObject::tr("Click a component near the end to cut: A or B; Shift+click applies at once");
       result.error = QObject::tr("Pick a component of the Build tab, near the end to cut.");
+      // Its pick is optional (0 to 1), so this inspection runs before the
+      // first click: nothing picked yet is a wait, not a failure
+      // (mitcad#2893); a pick that is no Build component stays an error.
+      result.asks = state.items(kPart).isEmpty();
       result.log = QStringLiteral("waiting for a component; %1 end labels").arg(markers.size());
       return result;
     }
@@ -8891,6 +8895,9 @@ void registerBuildCommands(CommandRegistry& registry, const CommandContext& cont
   // PROFILE: Gear Drive, gears placed as components on joints with motion
   // links (mitcad#2608).
   registry.add(buildGearDriveCommand(host, context));
+  // PROFILE: Casework, a cabinet, a box or a drawer of wooden panels joined
+  // by Wood Joints (mitcad#2604).
+  registry.add(cmd::caseworkCommand(context));
 }
 
 } // namespace mitcad

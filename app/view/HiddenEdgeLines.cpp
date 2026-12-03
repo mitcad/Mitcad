@@ -27,12 +27,6 @@
 
 namespace mitcad {
 
-namespace {
-
-// An edge's polyline where it is located: its own 3D polygon (a copy of
-// ViewEdges carries the view's one), else the view's polyline of its curve
-// (an edge drawn as it is), else its polygon on a mesh (a mesh body's).
-// Nothing for a degenerated edge or one without any of them.
 std::vector<gp_Pnt> edgePolyline(const TopoDS_Edge& edge) {
   std::vector<gp_Pnt> points;
   if (BRep_Tool::Degenerated(edge)) {
@@ -69,8 +63,6 @@ std::vector<gp_Pnt> edgePolyline(const TopoDS_Edge& edge) {
   }
   return points;
 }
-
-} // namespace
 
 HiddenEdgeLines::HiddenEdgeLines(const TopoDS_Shape& drawn) : AIS_Shape(drawn) {
   if (drawn.IsNull()) {

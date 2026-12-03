@@ -835,7 +835,7 @@ fn only_a_g30_straight_to_the_tool_change_position_is_read() {
 /// The plain LinuxCNC program with its tool changes and tool list as a
 /// remapped T word writes them: the turning tool (station 1, no offset
 /// number of its own) as `turning`, the threading tool (station 3 on
-/// offset 13) as `threading`, no G43.
+/// offset 13) as `threading`, the T word alone: no M6, no G43.
 fn as_remapped(plain: &str, turning: &str, threading: &str) -> String {
     plain
         .replace("(T1 TURNING TOOL)", &format!("({turning} TURNING TOOL)"))
@@ -843,8 +843,8 @@ fn as_remapped(plain: &str, turning: &str, threading: &str) -> String {
             "(T3 H13 THREADING TOOL)",
             &format!("({threading} THREADING TOOL)"),
         )
-        .replace("T1 M6 G43\n", &format!("{turning} M6\n"))
-        .replace("T3 M6 G43 H13\n", &format!("{threading} M6\n"))
+        .replace("T1 M6 G43\n", &format!("{turning}\n"))
+        .replace("T3 M6 G43 H13\n", &format!("{threading}\n"))
 }
 
 /// Both orders of a remapped T word: listed after `linuxcnc_turning`,
@@ -897,15 +897,13 @@ fn a_remapped_t_word_in_either_order() {
         let expected = as_remapped(&plain, "T0101", threading);
         assert_ne!(expected, plain);
         assert_eq!(text, expected, "{id}");
-        assert!(!text.contains("G43"), "{text}");
+        assert!(!text.contains("G43") && !text.contains("M6"), "{text}");
         assert!(
             text.contains(&format!("({threading} THREADING TOOL)")),
             "{text}"
         );
         assert!(
-            text.contains(&format!(
-                "M9\nG0 X100. Z100.\n{threading} M6\nG97 S796 M3\n"
-            )),
+            text.contains(&format!("M9\nG0 X100. Z100.\n{threading}\nG97 S796 M3\n")),
             "{text}"
         );
         // The same moves read back as the plain dialect's.
@@ -926,11 +924,8 @@ fn a_remapped_t_word_in_either_order() {
         // G30 to the tool change position as LinuxCNC's: `G30` alone.
         let text = turning_post(&g30, &remap, &settings).unwrap();
         assert_eq!(text, as_remapped(&plain_g30, "T0101", threading));
-        assert!(text.contains("(FACE)\nG30\nT0101 M6\n"), "{text}");
-        assert!(
-            text.contains(&format!("M9\nG30\n{threading} M6\n")),
-            "{text}"
-        );
+        assert!(text.contains("(FACE)\nG30\nT0101\n"), "{text}");
+        assert!(text.contains(&format!("M9\nG30\n{threading}\n")), "{text}");
         assert!(text.ends_with("M9\nG30\nM5\nG97\nM2\n%\n"), "{text}");
         check_program_as(&text, &MillTurn::default(), Control::LinuxCnc).unwrap();
         // Mist is M7; air blast and the sub-spindle refused, naming it.

@@ -35,8 +35,12 @@ struct LocalResult {
 };
 
 // `body` (one solid) with `tool` (solids) cut out of it or fused to it.
+// Without `edge_names` the result has its faces' names only
+// (FaceNamer::shape_with_face_names): for a result that only goes on into
+// another local boolean (a modelled thread's batches of grooves before the
+// last, mitcad#2973).
 LocalResult local_boolean(const Shape& body, const TopoDS_Shape& tool, LocalOperation operation,
-                          const std::string& tool_name);
+                          const std::string& tool_name, bool edge_names = true);
 
 // A tool with the name its faces get.
 struct NamedTool {

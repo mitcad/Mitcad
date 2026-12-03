@@ -1,0 +1,33 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Interference where the occurrences place the bodies (mitcad#2685, mitcad#2973) on the OCCT kernel. Three components, each a 10 mm cube in its own coordinates: A's at the origin; B's 30 mm along X, apart from A's as the components hold them; C's at the origin, on A's as the components hold them, its occurrence placed 50 mm along Y."},
+  {"cmd": "create_component", "name": "A"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": 10, "width": 10,
+    "height": 10, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "create_component", "name": "B"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [30, 0], "length": 10, "width": 10,
+    "height": 10, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "create_component", "name": "C", "transform": {"translation": [0, 50, 0]}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": 10, "width": 10,
+    "height": 10, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"expect": {"bodies": 3, "instances": 3, "world_volume": 3000}},
+
+  {"comment": "As placed nothing overlaps: C's cube, held on A's, lies 50 mm along Y."},
+  {"expect": {"query": {"query": "interference"}, "result": {"bodies": 3, "pairs": []}}},
+
+  {"comment": "B placed 25 mm back along X: its cube, held apart from A's, overlaps it by 5 x 10 x 10 mm."},
+  {"cmd": "set_occurrence_transform", "occurrence": "B:1", "transform": {"translation": [-25, 0, 0]}},
+  {"expect": {"query": {"query": "interference"}, "result": {"bodies": 3, "pairs": [{"volume": 500}]}}},
+
+  {"comment": "B back where it is made, and C placed 5 mm along Y: C's cube overlaps A's by 10 x 5 x 10 mm, B's by nothing."},
+  {"cmd": "set_occurrence_transform", "occurrence": "B:1", "transform": {"translation": [0, 0, 0]}},
+  {"expect": {"query": {"query": "interference"}, "result": {"bodies": 3, "pairs": []}}},
+  {"cmd": "set_occurrence_transform", "occurrence": "C:1", "transform": {"translation": [0, 5, 0]}},
+  {"expect": {"query": {"query": "interference"}, "result": {"bodies": 3, "pairs": [{"volume": 500}]}}},
+
+  {"comment": "C placed where it is made: its cube lies on A's, the whole cube's volume."},
+  {"cmd": "set_occurrence_transform", "occurrence": "C:1", "transform": {"translation": [0, 0, 0]}},
+  {"expect": {"query": {"query": "interference"}, "result": {"bodies": 3, "pairs": [{"volume": 1000}]}}}
+]

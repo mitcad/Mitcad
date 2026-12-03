@@ -1,5 +1,5 @@
 [
-  {"comment": "SPDX-License-Identifier: MIT. Square pipes round a closed 3D spline (mitcad#2863, GitHub mitcad/Mitcad#911), on the reported design (opened with --open, never committed; tools/cli/pipe-closed-square-reported-test.cmake): 3DSketch1 (F5) holds one closed fit-point spline (c15) through fourteen points that alternate between two heights round a circle, a crown with seven waves. Before the fix a square section swept round it with the corrected Frenet frame came back turned about the path where the spline closes, and its sides did not meet the start's. Now it keeps its angle to the axis the loop winds round, so it closes on itself: one solid each, four sides round the loop and no caps."},
+  {"comment": "SPDX-License-Identifier: MIT. Square pipes round a closed 3D spline (mitcad#2863, GitHub mitcad/Mitcad#911), on the reported design (opened with --open, never committed; tools/cli/pipe-closed-square-reported-test.cmake): 3DSketch1 (F5) holds one closed fit-point spline (c15) through fourteen points that alternate between two heights round a circle, a crown with seven waves. Before the fix a square section swept round it with the corrected Frenet frame came back turned about the path where the spline closes, and its sides did not meet the start's. Now it keeps its angle to the axis the loop winds round, so it closes on itself: one solid each, four sides round the loop and no caps. The periodic cubic through the design's points is 413.85255 mm long, so each solid holds its section's area times that length (every section square to the path with its centre on it, none reaching past the path's bends)."},
   {"expect": {"feature": "3DSketch1", "status": "ok"}},
   {"expect": {"bodies": 0}},
 
@@ -8,7 +8,8 @@
     "section": "square", "size": 2, "operation": "new_body"}}},
   {"cmd": "add_feature", "def": {"type": "pipe", "path": {"spatial_sketch": "F5", "curves": ["c15"], "chain": true},
     "section": "square", "size": 2, "operation": "new_body"}},
-  {"expect": {"feature": "F6", "status": "ok", "bodies": 1, "body": "F6.b0", "has_face": "F6:side0", "no_face": "F6:start"}},
+  {"expect": {"feature": "F6", "status": "ok", "bodies": 1, "body": "F6.b0", "volume": 1655.41021, "tolerance": 2e-3,
+    "has_face": "F6:side0", "no_face": "F6:start"}},
   {"expect": {"body": "F6.b0", "has_face": "F6:side1", "no_face": "F6:end"}},
   {"expect": {"body": "F6.b0", "has_face": "F6:side2"}},
   {"expect": {"body": "F6.b0", "has_face": "F6:side3"}},
@@ -16,13 +17,13 @@
   {"comment": "F7: the reported size, a 3 mm square. Its sides 1.5 mm from the path stay inside the crests' bends; the model may still warn that the circle round the square (2.121 mm) reaches past the tightest of them, so only the solid is checked."},
   {"cmd": "add_feature", "def": {"type": "pipe", "path": {"spatial_sketch": "F5", "curves": ["c15"], "chain": true},
     "section": "square", "size": 3, "operation": "new_body"}},
-  {"expect": {"bodies": 2, "body": "F7.b0", "has_face": "F7:side0", "no_face": "F7:start"}},
+  {"expect": {"bodies": 2, "body": "F7.b0", "volume": 3724.67297, "tolerance": 2e-3, "has_face": "F7:side0", "no_face": "F7:start"}},
   {"expect": {"body": "F7.b0", "has_face": "F7:side2", "no_face": "F7:end"}},
 
   {"comment": "F8: the 3 mm square hollow with a 0.5 mm wall (Pipe's Hollow, not Shell): the bore runs round the loop and through where it closes."},
   {"cmd": "add_feature", "def": {"type": "pipe", "path": {"spatial_sketch": "F5", "curves": ["c15"], "chain": true},
     "section": "square", "size": 3, "thickness": 0.5, "operation": "new_body"}},
-  {"expect": {"bodies": 3, "body": "F8.b0", "has_face": "F8:inner0", "no_face": "F8:start"}},
+  {"expect": {"bodies": 3, "body": "F8.b0", "volume": 2069.26276, "tolerance": 2e-3, "has_face": "F8:inner0", "no_face": "F8:start"}},
   {"expect": {"body": "F8.b0", "has_face": "F8:side0"}},
 
   {"comment": "F9: the circular 3 mm pipe round the same spline, the reporter's control, closes as before (mitcad#2718)."},
@@ -30,5 +31,5 @@
     "size": 3, "operation": "new_body"}}},
   {"cmd": "add_feature", "def": {"type": "pipe", "path": {"spatial_sketch": "F5", "curves": ["c15"], "chain": true},
     "size": 3, "operation": "new_body"}},
-  {"expect": {"bodies": 4, "body": "F9.b0", "has_face": "F9:side0", "no_face": "F9:start"}}
+  {"expect": {"bodies": 4, "body": "F9.b0", "volume": 2925.35131, "tolerance": 2e-3, "has_face": "F9:side0", "no_face": "F9:start"}}
 ]

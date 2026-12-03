@@ -39,6 +39,13 @@
 //! and what refers to its bodies from outside (joints, links) follows the
 //! base feature's faces, keeping its occurrences, their placements,
 //! joints and grounding.
+//!
+//! Purchased items (mitcad#2950): the component's own (those of the
+//! design it was inserted from without options, or those its options
+//! give) become the new design's items, written with their values; the
+//! components placed in it keep theirs. Replaced by the link, the
+//! component lists the new design's every item, as a design linked as one
+//! base feature does.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -231,6 +238,13 @@ impl<K: Kernel> Document<K> {
             None
         };
         let text = crate::file::single_file(&design.state);
+        // Replaced by the link, it lists the new design's every purchased
+        // item, as reading the file again would give them (mitcad#2950).
+        let rows = if linked.is_some() {
+            design.state.all_purchased_rows()
+        } else {
+            Vec::new()
+        };
         crate::file::write_atomically(&absolute, text.as_bytes())
             .map_err(|e| invalid(format!("cannot write {}: {e}", absolute.display())))?;
         let mut saved = SavedComponent {
@@ -255,7 +269,7 @@ impl<K: Kernel> Document<K> {
                 tree: None,
                 board: None,
             };
-            self.replace_with_link(component, link, bodies)?;
+            self.replace_with_link(component, link, bodies, rows)?;
             saved.link = Some(recorded);
         }
         Ok(saved)
@@ -346,6 +360,10 @@ impl<K: Kernel> Document<K> {
         design
             .assembly
             .set_policy(ComponentUid::ROOT, a.policy(component));
+        // Its purchased items, as the new design's own, written with their
+        // values (mitcad#2950).
+        design.purchased_items =
+            super::purchased_items::rows_as_items(&self.state.purchased_rows_of(component));
         Ok(ComponentDesign {
             state: design,
             references,
@@ -1118,7 +1136,8 @@ impl<K: Kernel> Document<K> {
             let names: Vec<Vec<String>> = faces.into_iter().map(|f| f.names).collect();
             first = renames.add_faces(uid, first, &names, &|f| !own.contains(&f))?;
             all.push(renames);
-            let mut attributes = self.body_attributes(*body);
+            // A copy's material and look from its source stay (mitcad#3103).
+            let mut attributes = self.body_attributes_made_own(*body);
             attributes.face_appearances.clear();
             attributes.face_appearance_exprs.clear();
             attributes.print_bed_face = None;
@@ -1324,7 +1343,8 @@ impl<K: Kernel> Document<K> {
                 .into_iter()
                 .map(|f| f.names)
                 .collect();
-            let mut attributes = self.body_attributes(instance.body);
+            // A copy's material and look from its source stay (mitcad#3103).
+            let mut attributes = self.body_attributes_made_own(instance.body);
             attributes.face_appearances.clear();
             attributes.face_appearance_exprs.clear();
             attributes.print_bed_face = None;
@@ -1356,6 +1376,7 @@ impl<K: Kernel> Document<K> {
         component: ComponentUid,
         mut link: ExternalLink,
         bodies: Vec<LinkedBody<K::Shape>>,
+        rows: Vec<super::PurchasedRow>,
     ) -> Result<(), ModelError> {
         let imports: Vec<ImportBody<K::Shape>> = bodies
             .iter()
@@ -1464,6 +1485,7 @@ impl<K: Kernel> Document<K> {
             link.feature = uid;
             if let Some(c) = state.assembly.component_mut(component) {
                 c.link = Some(link);
+                c.purchased = rows;
             }
             // Its bodies' attributes on the base feature's bodies, and what
             // refers to them from outside renamed to them.

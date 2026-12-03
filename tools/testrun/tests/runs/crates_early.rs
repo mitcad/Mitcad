@@ -5,13 +5,20 @@
 //!
 //! A build tree of its own with the two kinds of ctest of
 //! `core/cargo-tests.cmake`, run by a fake script of that name: its
-//! `build` writes a test binary's `compiler-artifact` message into
+//! `build` writes a mark that it has linked, the test binary and the
+//! binary's `compiler-artifact` message into
 //! `MITCAD_CARGO_MESSAGES/debug.json`, then takes four seconds more and
 //! writes its list and a mark of its end; its `run` passes only with the
 //! crate's table (`MITCAD_CARGO_BINARIES`) naming the crate, and notes
-//! whether the build had ended. The workspace's test targets come from a
-//! fake cargo's `metadata`. The crate's test must start before the build
-//! has ended, with the table, and the run pass.
+//! whether this build had linked and whether it had ended. The
+//! workspace's test targets come from a fake cargo's `metadata`. The
+//! crate's test must start before the build has ended, with the table,
+//! and the run pass.
+//!
+//! mitcad#3021: with an earlier run's messages and binary left in the run's
+//! folder (the build links two seconds later, `link-later`), and with the
+//! message two seconds before its binary (`message-first`), the crate's
+//! test must still start only after this build has linked its binary.
 //!
 //! The ctest and cmake to run: `MITCAD_TESTRUN_CTEST` and
 //! `MITCAD_TESTRUN_CMAKE` (the build's own), else `ctest` and `cmake` on
@@ -64,7 +71,20 @@ list(GET args 0 mode)
 if(mode STREQUAL "build")
   file(READ "${ROOT}/message.json" message)
   file(MAKE_DIRECTORY "$ENV{MITCAD_CARGO_MESSAGES}")
-  file(WRITE "$ENV{MITCAD_CARGO_MESSAGES}/debug.json" "${message}")
+  if(EXISTS "${ROOT}/link-later")
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep 2)
+  endif()
+  # The mark first: a test that sees this build's binary sees the mark.
+  if(EXISTS "${ROOT}/message-first")
+    file(WRITE "$ENV{MITCAD_CARGO_MESSAGES}/debug.json" "${message}")
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep 2)
+    file(WRITE "${ROOT}/linked" "")
+    file(WRITE "${ROOT}/fake_pkg-0123" "this build's")
+  else()
+    file(WRITE "${ROOT}/linked" "")
+    file(WRITE "${ROOT}/fake_pkg-0123" "this build's")
+    file(WRITE "$ENV{MITCAD_CARGO_MESSAGES}/debug.json" "${message}")
+  endif()
   execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep 4)
   file(WRITE "${LIST}" "fake-pkg\t${ROOT}\tlib fake_pkg\t${ROOT}/fake_pkg-0123\n")
   file(WRITE "${ROOT}/build-ended" "")
@@ -76,7 +96,9 @@ elseif(mode STREQUAL "run")
   if(NOT table MATCHES "^fake-pkg\t")
     message(FATAL_ERROR "the table does not name the crate: ${table}")
   endif()
-  if(EXISTS "${ROOT}/build-ended")
+  if(NOT EXISTS "${ROOT}/linked")
+    file(WRITE "${ROOT}/started" "before this build linked its binary")
+  elseif(EXISTS "${ROOT}/build-ended")
     file(WRITE "${ROOT}/started" "after the build")
   else()
     file(WRITE "${ROOT}/started" "before the build ended")
@@ -129,12 +151,9 @@ fn build_tree(root: &Path, cmake: &str) {
     fs::write(root.join("build/CTestTestfile.cmake"), tests).unwrap();
 }
 
-#[test]
-fn a_crates_tests_start_once_its_binaries_are_linked() {
-    let root = scratch("a_crates_tests_start_early");
-    let cmake = program("MITCAD_TESTRUN_CMAKE", "cmake");
+/// Runs the runner on the tree; what it said, its exit code.
+fn run(root: &Path) -> (String, Option<i32>) {
     let ctest = program("MITCAD_TESTRUN_CTEST", "ctest");
-    build_tree(&root, &cmake);
     let output = Command::new(env!("CARGO_BIN_EXE_mitcad-testrun"))
         .arg("--build")
         .arg(root.join("build"))
@@ -149,6 +168,15 @@ fn a_crates_tests_start_once_its_binaries_are_linked() {
             "--no-cluster",
             "--disk-floor",
             "0",
+            // The machine's own load and memory must not hold the crate's
+            // test back until the build has ended: under a busy check
+            // (0.80.0-rc1's release gate, the system at 100 % CPU) the CPU
+            // gate held it, it started after the build without its table
+            // and the test failed for the host, not the runner.
+            "--cpu-gate",
+            "2",
+            "--memory-floor",
+            "0",
         ])
         .arg("--ctest")
         .arg(&ctest)
@@ -162,7 +190,20 @@ fn a_crates_tests_start_once_its_binaries_are_linked() {
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
-    assert_eq!(output.status.code(), Some(0), "{said}");
+    (said, output.status.code())
+}
+
+fn started(root: &Path) -> String {
+    fs::read_to_string(root.join("started")).unwrap_or_default()
+}
+
+#[test]
+fn a_crates_tests_start_once_its_binaries_are_linked() {
+    let root = scratch("a_crates_tests_start_early");
+    let cmake = program("MITCAD_TESTRUN_CMAKE", "cmake");
+    build_tree(&root, &cmake);
+    let (said, code) = run(&root);
+    assert_eq!(code, Some(0), "{said}");
     assert!(
         said.contains("Crates' tests by crate: 1 tests of 1 crates"),
         "{said}"
@@ -171,11 +212,7 @@ fn a_crates_tests_start_once_its_binaries_are_linked() {
         said.contains("fake-pkg: its test binaries are linked"),
         "{said}"
     );
-    assert_eq!(
-        fs::read_to_string(root.join("started")).unwrap_or_default(),
-        "before the build ended",
-        "{said}"
-    );
+    assert_eq!(started(&root), "before the build ended", "{said}");
     // The crate's table, in the form of the build's list.
     let table = fs::read_to_string(root.join("out/cargo/debug/fake-pkg.tsv")).unwrap();
     assert_eq!(
@@ -186,4 +223,42 @@ fn a_crates_tests_start_once_its_binaries_are_linked() {
             root.display()
         )
     );
+}
+
+#[test]
+fn an_earlier_runs_build_does_not_start_a_crates_tests() {
+    // mitcad#3021: the check slot's previous run left its build's messages
+    // in the run's folder, naming the crate's binary, which is still there
+    // from that build. This run's build links it again two seconds after
+    // it starts: the crate's test waits for that, not runs the old binary.
+    let root = scratch("an_earlier_runs_build_does_not_count");
+    let cmake = program("MITCAD_TESTRUN_CMAKE", "cmake");
+    build_tree(&root, &cmake);
+    fs::write(root.join("link-later"), "").unwrap();
+    fs::write(root.join("fake_pkg-0123"), "the earlier build's").unwrap();
+    let earlier = root.join("out/cargo/fake.cargo_build");
+    fs::create_dir_all(&earlier).unwrap();
+    fs::copy(root.join("message.json"), earlier.join("debug.json")).unwrap();
+    let (said, code) = run(&root);
+    assert_eq!(code, Some(0), "{said}");
+    assert_eq!(started(&root), "before the build ended", "{said}");
+}
+
+#[test]
+fn a_crates_tests_wait_for_a_binary_not_yet_there() {
+    // mitcad#3021: the messages name the crate's binary two seconds before
+    // it is there (no earlier build's binary either, as after `cargo
+    // clean`): the crate's test waits for it rather than fail on a missing
+    // file, and still starts before the build has ended.
+    let root = scratch("a_crates_tests_wait_for_their_binary");
+    let cmake = program("MITCAD_TESTRUN_CMAKE", "cmake");
+    build_tree(&root, &cmake);
+    fs::write(root.join("message-first"), "").unwrap();
+    let (said, code) = run(&root);
+    assert_eq!(code, Some(0), "{said}");
+    assert!(
+        said.contains("is not there yet; its tests wait for it"),
+        "{said}"
+    );
+    assert_eq!(started(&root), "before the build ended", "{said}");
 }

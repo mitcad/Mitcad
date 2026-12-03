@@ -51,6 +51,7 @@ namespace mitcad {
 
 class OcctViewer;
 class CommandRegistry;
+class PickList;
 
 // What sketch mode needs from the main window besides a command host.
 class SketchHost : public CommandHost {
@@ -219,7 +220,11 @@ public:
   // at a body edge's middle or along a body edge: on the projected vertex
   // or edge, projected first, mitcad#258, mitcad#1967; logged "Held p9
   // coincident with p8, the projected corner V{…}").
-  void constrain(const QString& point, const Snap& snap);
+  // `point` is taken by value (mitcad#3053, GitHub #1060): projecting the
+  // body item reloads the sketch, which frees the model's strings that a
+  // caller may pass, such as a curve's centre (QString shares its data, so
+  // the copy is cheap).
+  void constrain(QString point, const Snap& snap);
   void addConstraint(const QJsonObject& constraint);
   // A constraint the drawn geometry already satisfies (mitcad#1024), added
   // only when safe (`sketch.add_constraint` with `auto`: the others do not
@@ -1348,6 +1353,47 @@ private:
   gp_Trsf m_placement;
   mutable std::optional<V2> m_surfaceAround;
   mutable QHash<QString, std::optional<V2>> m_surfaceHits;
+
+  // The pick list of sketch editing (mitcad#2957, GitHub mitcad/Mitcad#966,
+  // SketchPickListView.cpp, app/COMMANDS.md "Selection"): a press on a
+  // curve with no tool running arms it (armPickList), a move past the drag
+  // distance, the release or another press disarms it; held still for the
+  // view's pick list time, it opens beside the pointer with the sketch's
+  // curves under the press the selection filter takes (sketch/SketchPickList),
+  // when there are two or more, in the step list's words. The press is the
+  // list's then: its moves drag nothing and its release clicks nothing. The
+  // pointer over a row highlights its curve (setHover), a click on a row
+  // picks that curve as a click on it would (OcctViewer::clickItem) with
+  // the keys held then. Esc, a press elsewhere, a tool, a command's panel,
+  // leaving the sketch or a listed curve gone close it. Logged as "Sketch
+  // pick list at x,y: n curves: <id> [<words>]; ...", one "Sketch pick list
+  // row <n> <id> [<words>] at x,y" a row (window pixels), "Sketch pick list
+  // hover <id>", "Sketch pick list chose <id> [<words>]" and "Sketch pick
+  // list closed: <why>".
+public:
+  // A curve of this sketch in the pick list's words ("Line (projected)"),
+  // also for the view's own pick list while the sketch is edited (a press
+  // with Ctrl or Shift, a command's panel); empty for anything else.
+  QString pickListWords(const SelectionItem& item) const;
+
+private:
+  void armPickList(const QPointF& position);
+  void disarmPickList();
+  void openPickList();
+  void closePickList(const QString& why);
+  void hoverPickListRow(int row);
+  void choosePickListRow(int row, Qt::KeyboardModifiers modifiers);
+  // The pick list's own events (true: taken) before the rest of
+  // viewerEvent's: the moves and the release of the press that opened it.
+  bool pickListEvent(QEvent* event);
+  // Where `curve` was clicked (`position`, widget pixels), for clickPlace.
+  void noteClickPlace(const QString& curve, const QPointF& position);
+  QTimer* m_pickListTimer = nullptr;
+  QPointer<PickList> m_pickList;
+  QStringList m_pickListCurves;
+  QPointF m_pickListPosition;
+  bool m_pickListArmed = false;
+  bool m_pickListHeld = false;
 };
 
 } // namespace sketch

@@ -4,9 +4,11 @@
 # tools/ui-windows-picker-new-folder-test.ps1) made the Local project Shop
 # (${MITCAD_TEST_SHOP}) of the projects folder with plate.mitcad recorded,
 # and opened the loose design gear.mitcad, which is in no project; the
-# Projects panel is shown. All designs are synthetic.
+# Projects panel is shown, with no project open (it lists the open projects
+# only, mitcad#2469: Shop comes in once gear is saved there). All designs
+# are synthetic.
 wait-idle
-expect-ever '^Projects tree: Shop \(local' 30
+expect-ever '^Projects panel: no project open: ' 30
 
 # 1. Save to Project: the project selected, New Folder, a name typed and
 # Enter make the folder as a version; the new folder is then selected.
@@ -63,11 +65,16 @@ expect-file '${MITCAD_TEST_SHOP}/Brackets/gear.mitcad'
 wait-log '^Projects tree: Shop \(.*Brackets/gear\.mitcad v1' 30
 wait-idle
 
-# 4. Save As's picker has New Folder too: the name proposed taken with
-# Enter, then the picker cancelled. The folder stays (a version already),
-# and the Projects panel shows it.
+# 4. Save As's picker has New Folder too: Save As's place A project (a
+# design of a project starts there, mitcad#2628) and Continue show it; the
+# name proposed taken with Enter, then the picker cancelled. The folder
+# stays (a version already), and the Projects panel shows it.
 mark
 command file.save_as
+focus-dialog '^Save As$' 30
+wait-log '^Save As dialog place: projects$' 10
+button '^Continue$'
+wait-log '^Save As dialog: chose project$' 10
 focus-dialog '^Save in a Project$' 30
 wait-log '^Project picker Save in a Project: 1 projects: Shop \(local\)$' 30
 wait-log '^Project picker row Shop at ' 10

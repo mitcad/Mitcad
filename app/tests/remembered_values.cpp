@@ -7,7 +7,9 @@
 #include "UnitTests.hpp"
 #include "framework/RememberedValues.hpp"
 
+#include <cmath>
 #include <cstdio>
+#include <limits>
 #include <optional>
 
 #include <QByteArray>
@@ -115,6 +117,89 @@ void storeTests() {
   CHECK(mitcad::rememberedValue(kChamfer, QStringLiteral("distance")) == QStringLiteral("2.5 mm"));
   CHECK(mitcad::rememberedValue(kChamfer, QStringLiteral("distance2")) == QStringLiteral("4 mm"));
   CHECK(mitcad::rememberedValue(kChamfer, QStringLiteral("angle")).isEmpty());
+  QSettings().remove(QStringLiteral("commands"));
+}
+
+// A remembered length in a design of another unit (mitcad#3032): kept with
+// the unit of its design and its size in mm, it starts a panel in another
+// unit at the same length, in that unit.
+void lengthTests() {
+  QSettings().remove(QStringLiteral("commands"));
+  const QString mm = QStringLiteral("mm");
+  const QString in = QStringLiteral("in");
+  const auto length = [](const QString& unit, double millimetres) {
+    mitcad::RememberedLength kept;
+    kept.unit = unit;
+    kept.millimetres = millimetres;
+    return QVector<QPair<QString, mitcad::RememberedLength>>{qMakePair(kRadius, kept)};
+  };
+  // Nothing kept yet; Cancel and an edit keep nothing.
+  CHECK(!mitcad::rememberedLength(kFillet, kRadius));
+  mitcad::rememberPanelLengths(kFillet, length(mm, 2.0), false, false);
+  mitcad::rememberPanelLengths(kFillet, length(mm, 2.0), true, true);
+  CHECK(!mitcad::rememberedLength(kFillet, kRadius));
+
+  // A 2 mm fillet's OK in a design in mm, read back beside the text.
+  mitcad::rememberPanelValues(kFillet, fields(kRadius, QStringLiteral("2 mm")), true, false);
+  mitcad::rememberPanelLengths(kFillet, length(mm, 2.0), true, false);
+  std::optional<mitcad::RememberedLength> kept = mitcad::rememberedLength(kFillet, kRadius);
+  CHECK(kept && kept->unit == mm && std::abs(kept->millimetres - 2.0) < 1e-12);
+  CHECK(QSettings().value(QStringLiteral("commands/solid.fillet/lengths/radius/unit")).toString() == mm);
+  // Beside the remembered value, which stays as it was.
+  CHECK(mitcad::rememberedValue(kFillet, kRadius) == QStringLiteral("2 mm"));
+  // Another command's input keeps nothing.
+  CHECK(!mitcad::rememberedLength(kChamfer, kRadius));
+
+  // A design in inches: the same 2 mm, in inches (0.0787401575 in is
+  // 2.0000000005 mm); also a bare 2 typed in the design in mm.
+  CHECK(mitcad::rememberedLengthText(QStringLiteral("2 mm"), kept, in, false) == QStringLiteral("0.0787401575 in"));
+  CHECK(mitcad::rememberedLengthText(QStringLiteral("2"), kept, in, false) == QStringLiteral("0.0787401575 in"));
+  // The design in mm again: as remembered.
+  CHECK(mitcad::rememberedLengthText(QStringLiteral("2 mm"), kept, mm, false) == QStringLiteral("2 mm"));
+  CHECK(mitcad::rememberedLengthText(QStringLiteral("2"), kept, mm, false) == QStringLiteral("2"));
+  // cm: the exact value.
+  CHECK(mitcad::rememberedLengthText(QStringLiteral("2 mm"), kept, QStringLiteral("cm"), false) ==
+        QStringLiteral("0.2 cm"));
+
+  // The other way: 0.1 in given in a design in inches is 2.54 mm in mm.
+  const std::optional<mitcad::RememberedLength> inches = length(in, 2.54).first().second;
+  CHECK(mitcad::rememberedLengthText(QStringLiteral("0.1 in"), inches, mm, false) == QStringLiteral("2.54 mm"));
+  CHECK(mitcad::rememberedLengthText(QStringLiteral("0.1"), inches, mm, false) == QStringLiteral("2.54 mm"));
+  CHECK(mitcad::rememberedLengthText(QStringLiteral("0.1 in"), inches, in, false) == QStringLiteral("0.1 in"));
+  // A converted value given back in its first unit is its short text again.
+  const std::optional<mitcad::RememberedLength> back = length(in, 0.0787401575 * 25.4).first().second;
+  CHECK(mitcad::rememberedLengthText(QStringLiteral("0.0787401575 in"), back, mm, false) == QStringLiteral("2 mm"));
+
+  // A unit typed in place of the design's: as typed (5 mm in a design in
+  // inches stays 5 mm everywhere).
+  const std::optional<mitcad::RememberedLength> typedMm = length(in, 5.0).first().second;
+  CHECK(mitcad::rememberedLengthText(QStringLiteral("5 mm"), typedMm, mm, false) == QStringLiteral("5 mm"));
+  CHECK(mitcad::rememberedLengthText(QStringLiteral("5 mm"), typedMm, in, false) == QStringLiteral("5 mm"));
+  // An expression naming parameters: as remembered.
+  CHECK(mitcad::rememberedLengthText(QStringLiteral("depth / 2"), kept, in, true) == QStringLiteral("depth / 2"));
+  // An expression without parameters given in mm: its size in inches.
+  const std::optional<mitcad::RememberedLength> sum = length(mm, 3.0).first().second;
+  CHECK(mitcad::rememberedLengthText(QStringLiteral("2 + 1"), sum, in, false) == QStringLiteral("0.118110236 in"));
+  CHECK(mitcad::rememberedLengthText(QStringLiteral("2 + 1"), sum, mm, false) == QStringLiteral("2 + 1"));
+
+  // A value kept before the units were: its written unit counts as its
+  // design's; a bare number stays as it is (its unit is not known).
+  CHECK(mitcad::rememberedLengthText(QStringLiteral("2 mm"), std::nullopt, in, false) ==
+        QStringLiteral("0.0787401575 in"));
+  CHECK(mitcad::rememberedLengthText(QStringLiteral("2"), std::nullopt, in, false) == QStringLiteral("2"));
+  CHECK(mitcad::rememberedLengthText(QStringLiteral("2 + 1"), std::nullopt, in, false) == QStringLiteral("2 + 1"));
+  // A design unit not in the table: as remembered.
+  CHECK(mitcad::rememberedLengthText(QStringLiteral("2 mm"), kept, QStringLiteral("parsec"), false) ==
+        QStringLiteral("2 mm"));
+
+  // The next OK replaces the unit and the size; one without a known size
+  // keeps the unit only.
+  mitcad::rememberPanelLengths(kFillet, length(in, 2.54), true, false);
+  kept = mitcad::rememberedLength(kFillet, kRadius);
+  CHECK(kept && kept->unit == in && std::abs(kept->millimetres - 2.54) < 1e-12);
+  mitcad::rememberPanelLengths(kFillet, length(mm, std::numeric_limits<double>::quiet_NaN()), true, false);
+  kept = mitcad::rememberedLength(kFillet, kRadius);
+  CHECK(kept && kept->unit == mm && std::isnan(kept->millimetres));
   QSettings().remove(QStringLiteral("commands"));
 }
 
@@ -255,6 +340,91 @@ void panelSettingsTests() {
   QSettings().remove(QStringLiteral("commands"));
 }
 
+// Thread's settings kept by size in another design's unit (mitcad#3065):
+// a custom M10x1.5 thread 12 mm long given in a design in mm, kept with
+// each length's unit and size, starts at the same lengths in a design in
+// inches; back in mm they are the short texts again.
+void keptLengthTests() {
+  QSettings().remove(QStringLiteral("commands"));
+  const QString mm = QStringLiteral("mm");
+  const QString in = QStringLiteral("in");
+  const auto length = [](const QString& unit, double millimetres) {
+    mitcad::RememberedLength kept;
+    kept.unit = unit;
+    kept.millimetres = millimetres;
+    return kept;
+  };
+  mitcad::PanelSettings given = m10Settings();
+  given.values.insert(QStringLiteral("thread_major"), QStringLiteral("10 mm"));
+  given.values.insert(QStringLiteral("thread_pitch"), QStringLiteral("1.5"));
+  given.values.insert(QStringLiteral("radial_clearance"), QStringLiteral("0.1 mm"));
+  given.values.insert(QStringLiteral("starts"), QStringLiteral("2"));
+  given.lengths.insert(QStringLiteral("length"), length(mm, 12.0));
+  given.lengths.insert(QStringLiteral("offset"), length(mm, 0.0));
+  given.lengths.insert(QStringLiteral("thread_major"), length(mm, 10.0));
+  given.lengths.insert(QStringLiteral("thread_pitch"), length(mm, 1.5));
+  given.lengths.insert(QStringLiteral("radial_clearance"), length(mm, 0.1));
+  // A length without a value keeps nothing beside it.
+  given.lengths.insert(QStringLiteral("flank_clearance"), length(mm, 0.2));
+  mitcad::keepPanelSettings(kThread, given, true, false);
+  CHECK(QSettings().value(QStringLiteral("commands/solid.thread/last_settings/lengths/length/unit")).toString() == mm);
+  CHECK(QSettings().value(QStringLiteral("commands/solid.thread/last_settings/lengths/length/mm")).toDouble() == 12.0);
+  const std::optional<mitcad::PanelSettings> kept = mitcad::keptPanelSettings(kThread);
+  CHECK(kept.has_value());
+  if (kept) {
+    CHECK(kept->lengths.size() == 5);
+    CHECK(!kept->lengths.contains(QStringLiteral("flank_clearance")));
+    CHECK(!kept->lengths.contains(QStringLiteral("starts")));
+    CHECK(kept->lengths.value(QStringLiteral("thread_pitch")).unit == mm);
+    CHECK(kept->lengths.value(QStringLiteral("thread_pitch")).millimetres == 1.5);
+    // The kept lengths do not count as changed settings.
+    CHECK(mitcad::changedSettings(*kept, given).isEmpty());
+
+    // In a design in inches each length starts at the same length.
+    CHECK(mitcad::keptLengthText(*kept, QStringLiteral("length"), in, false) == QStringLiteral("0.472440945 in"));
+    CHECK(mitcad::keptLengthText(*kept, QStringLiteral("offset"), in, false) == QStringLiteral("0 in"));
+    CHECK(mitcad::keptLengthText(*kept, QStringLiteral("thread_major"), in, false) ==
+          QStringLiteral("0.3937007874 in"));
+    CHECK(mitcad::keptLengthText(*kept, QStringLiteral("thread_pitch"), in, false) ==
+          QStringLiteral("0.059055118 in"));
+    CHECK(mitcad::keptLengthText(*kept, QStringLiteral("radial_clearance"), in, false) ==
+          QStringLiteral("0.003937008 in"));
+    // In the design's own unit, as given (the bare pitch too).
+    CHECK(mitcad::keptLengthText(*kept, QStringLiteral("length"), mm, false) == QStringLiteral("12 mm"));
+    CHECK(mitcad::keptLengthText(*kept, QStringLiteral("thread_pitch"), mm, false) == QStringLiteral("1.5"));
+  }
+
+  // Kept in a design in inches: back in mm the short texts; a unit typed in
+  // place of the design's and an expression naming parameters stay.
+  mitcad::PanelSettings inches = m10Settings();
+  inches.values.insert(QStringLiteral("length"), QStringLiteral("0.472440945 in"));
+  inches.values.insert(QStringLiteral("offset"), QStringLiteral("5 mm"));
+  inches.values.insert(QStringLiteral("thread_major"), QStringLiteral("depth / 2"));
+  inches.lengths.insert(QStringLiteral("length"), length(in, 12.0));
+  inches.lengths.insert(QStringLiteral("offset"), length(in, 5.0));
+  inches.lengths.insert(QStringLiteral("thread_major"), length(in, 10.0));
+  mitcad::keepPanelSettings(kThread, inches, true, false);
+  const std::optional<mitcad::PanelSettings> back = mitcad::keptPanelSettings(kThread);
+  CHECK(back.has_value());
+  if (back) {
+    CHECK(mitcad::keptLengthText(*back, QStringLiteral("length"), mm, false) == QStringLiteral("12 mm"));
+    CHECK(mitcad::keptLengthText(*back, QStringLiteral("offset"), mm, false) == QStringLiteral("5 mm"));
+    CHECK(mitcad::keptLengthText(*back, QStringLiteral("offset"), in, false) == QStringLiteral("5 mm"));
+    CHECK(mitcad::keptLengthText(*back, QStringLiteral("thread_major"), mm, true) == QStringLiteral("depth / 2"));
+    // The M10's mm lengths went with the set it replaced.
+    CHECK(!back->lengths.contains(QStringLiteral("thread_pitch")));
+  }
+
+  // Settings kept before mitcad#3065 have no units beside them: a written
+  // unit counts as the design's, a bare number stays.
+  mitcad::PanelSettings old = m10Settings();
+  old.values.insert(QStringLiteral("thread_pitch"), QStringLiteral("1.5"));
+  CHECK(old.lengths.isEmpty());
+  CHECK(mitcad::keptLengthText(old, QStringLiteral("length"), in, false) == QStringLiteral("0.472440945 in"));
+  CHECK(mitcad::keptLengthText(old, QStringLiteral("thread_pitch"), in, false) == QStringLiteral("1.5"));
+  QSettings().remove(QStringLiteral("commands"));
+}
+
 void changedTests() {
   // What differs from where a panel started: a changed value, choice or
   // check, and one only one side has; sorted, each once.
@@ -307,8 +477,10 @@ int rememberedValuesTests() {
   QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
   CHECK(QSettings().fileName().startsWith(directory.path()));
   storeTests();
+  lengthTests();
   choiceTests();
   panelSettingsTests();
+  keptLengthTests();
   QSettings::setDefaultFormat(format);
   QCoreApplication::setOrganizationName(organization);
   QCoreApplication::setApplicationName(application);

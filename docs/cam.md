@@ -70,7 +70,16 @@ a line, the motion on every move line, arcs by I and J in the XY plane,
 helices but no whole turns), absolute coordinates in its one work zero,
 and the M codes `M00`, `M01`, `M03`, `M05`, `M06`, `M08` to `M11`; it
 skips every other code without a message, takes its units from its own
-settings, has no dwell and no end command, and opens `.nc` files.
+settings, has no dwell and no end command, and opens `.nc` files; Haas
+mills on the classic control, the one before Haas's Next Generation
+Control (pre-NGC; mitcad#2901, read from the classic control's mill
+operator's manual, 96-8000, and checked against the post-processor files
+attached to the request, no code taken) take a program between `%`
+lines with an `O` program number, read a number without a decimal point
+in their least increments (a feed with Setting 77 off) and `G4 P` without
+one in milliseconds, move each axis at its own full rate in a rapid (so
+a G0 of X and Y together is not a straight line), bring Z up to machine
+zero themselves for `T M6`, and take one M code a line.
 
 Sources: [FreeCAD's CAM operations](https://github.com/FreeCAD/FreeCAD/tree/main/src/Mod/CAM/Path/Op),
 [its post-processors](https://github.com/FreeCAD/FreeCAD/tree/main/src/Mod/CAM/Path/Post/scripts),
@@ -89,7 +98,9 @@ Sources: [FreeCAD's CAM operations](https://github.com/FreeCAD/FreeCAD/tree/main
 [the Carvera firmware's G-codes](https://carvera-community.gitbook.io/docs/firmware/supported-commands/gcodes)
 and [M-codes](https://carvera-community.gitbook.io/docs/firmware/supported-commands/mcodes),
 [Makera's post-processors](https://github.com/MakeraInc/CarveraProfiles),
-[Estlcam's requirements for CNC programs](https://www.estlcam.de/steuerung_cnc_programme_en.php).
+[Estlcam's requirements for CNC programs](https://www.estlcam.de/steuerung_cnc_programme_en.php),
+[Haas's mill operator's manual for the classic control (96-8000 Rev Y, December 2009)](https://www.haascnc.com/content/dam/haascnc/en/service/manual/operator/english---mill-operator%27s-manual---2009.pdf),
+[Haas's Mini Mill series flyer](https://www.haascnc.com/content/dam/haascnc/assets/seriesflyers/20.01_minimill_4pager%20copy.pdf).
 
 ## Decisions
 
@@ -342,6 +353,14 @@ RepRapFirmware and MillenniumOS apply the tool's offsets with the tool;
 the Carvera and the Carvera Air measure the tool in `M6` and set its
 offset themselves, so none is written even when asked for; so does
 Estlcam's `M06` with a tool length sensor, and it has no offset command).
+On LinuxCNC a change by the controller's changer is followed, after its
+length offset, by the **next tool selected ahead** (mitcad#3014): the
+next different tool of the program in the posted order, its T word on a
+line of its own (`T2 M6`, `G43 H2`, `T3`), so that a carousel gets it
+ready while this one cuts; none after the last tool's change, none at a
+manual change or where the program's macro loads the tools. The setup's
+`post.preload_next_tool` (`false`) leaves it out; the other dialects
+have no such command and refuse `true` in words.
 The rack's slots and the rack itself belong in the zones, so that
 operations keep clear of them; the changer's own moves are read back
 from the posted program and checked, the rack's zones (those a slot is
@@ -440,7 +459,9 @@ stock, the fixtures and the keep-out zones along the toolpath
 All operations work in the work coordinates, Z up, from planar outlines
 (`Contour`: vertices with bulges, lines and arcs; `Region`: an outline
 with islands). Heights: `top` and `bottom` of the cut, `step_down`
-(passes of equal depth, at most the step), `clearance` (rapids between
+(passes of equal depth, at most the step, the last exactly at the bottom;
+a depth within the position tolerance, 0.000001 mm, over a whole number
+of steps is that many passes, not one more, mitcad#3011), `clearance` (rapids between
 features) and `retract` (rapids end here before a plunge). Flat-bottomed
 tools only (flat, bull nose) for the wall operations, but for Contour on
 the line, which also takes a V-bit (an engraving cutter or a chamfer
@@ -451,11 +472,37 @@ it); the step down must fit the flutes and the depth the stick-out.
   edge with the tool's center on each edge, turning outside it; stepover
   60 % of the diameter by default.
 - **Contour:** outside or inside closed outlines, or on the line (open
-  outlines too, cut back and forth). Outside outlines are offset together
+  outlines too, cut back and forth). An open outline cut outside or
+  inside runs beside it (mitcad#3016): outside away from the part, inside
+  on its side, whichever way it was picked, the same direction at every
+  depth, optionally run on past its ends by the Tangential Extension.
+  Cut outside, the extension's straight runs and the lead arcs are
+  checked against the part itself (mitcad#3079): the setup's bodies cut
+  level just above the top and each depth of the cut, the tool's radius
+  plus the stock to leave kept from their outlines at the depth it runs
+  at and above (0.01 mm allowed), and against the operation's outlines as
+  before. One that would cut into the part fails Generate in words ("The
+  tangential extension runs into the part; make it shorter.", "A lead in
+  or out runs into the part; make its radius or length smaller."), the
+  place where it would first cut in given as the error's place (a
+  point). Cut
+  inside (on the part's side, through the bodies by choice) only the
+  operation's outlines are checked.
+  Outside outlines are offset together
   as one shape, so parts closer than the tool's diameter are not gouged
   (their offsets merge). Climb milling by default for an M3 spindle
   (outside clockwise, inside counter-clockwise); conventional reverses.
-  Stock to leave for a finishing pass.
+  Stock to leave for a finishing pass. Each closed outline can be cut on
+  its own side (mitcad#3018): a flipped outline is cut on the other side
+  of its line from the operation's Side, so one Contour cuts a part's
+  exterior outside and an opening in it inside. The outlines cut outside
+  still grow together as one shape, each one cut inside shrinks on its
+  own; leads and helix entries keep to each outline's own waste. An open
+  outline cut beside the line is flipped the same way (mitcad#3045): two
+  open edges of one Contour are cut one away from the part and the other
+  on its side, each with its leads and extension on its own cut side,
+  and the panel's arrow on each says so. A flip follows its outline, not
+  its number, when the picks change.
 - **Pocket (offset):** loops at equal offsets from the walls and
   islands, from the middle outwards, each cutting at most the stepover;
   the last loop is the wall's. A pocket that falls into parts (a waist
@@ -484,7 +531,18 @@ it); the step down must fit the flutes and the depth the stick-out.
 For new milling operations, **Bottom** set to Auto follows a common
 selected floor in Contour or a common identifiable blind-hole depth in
 Drill. An Outside Contour of the stock outline or a body's exterior top
-outline cuts to stock bottom. When the picks do not establish a depth,
+outline cuts to stock bottom. An Inside or Outside Contour on picked
+edges only takes the depth of the opening beside them (mitcad#3015):
+just beside each edge one side is open (a slot, a hole, the waste round
+the part) and the other is the part; straight down from the open side
+the tool meets a level floor (its height) or nothing (a cut through
+the part: the stock bottom). An edge with the part on both sides lies
+on a floor itself, so the lower edges of a pocket or slot give its
+depth too. The edges are looked at in several places along their
+length, on every picked body; all must give the same depth. Edges at
+different depths, a floor that steps or slopes under them, a fillet at
+the foot of the wall, or an opening on the side the contour does not
+cut are refused in words. When the picks do not establish a depth,
 enter a **Bottom** to generate or post the operation. An entered value
 takes precedence, including for a through-cut. Older saved Contour and
 Drill operations keep their stock-bottom behavior. Edit the operation
@@ -532,6 +590,55 @@ floor.
   side where the leads fit; a lead that runs into the part everywhere is
   refused. Between passes the tool goes up to the retract height and
   back to the start of the lead in.
+- **Finishing passes** (contours; the panel's Passes heading, mitcad#3020):
+  `finishing` `{passes, stepover}` (Multiple Finishing Passes) cuts
+  `passes` loops in all beside each outline (1 to 100), each `stepover`
+  further into the waste than the next, outermost first, the last at the
+  wall (the tool's radius plus the stock to leave); each pass goes down
+  through all depths before the next. Inside an outline that has no room
+  for a pass, that pass is left out for that outline alone; the wall pass
+  must fit, as without finishing passes. One pass is the contour without
+  them; more than one is refused on the line and with holding tabs.
+  `finish_feed` (Finish Feedrate) is the feed of the wall pass alone (its
+  leads too); the passes before it run at the cutting feed.
+  `repeat_finishing` (Repeat Finishing Pass) runs the wall pass round a
+  closed outline twice, `finishing_overlap` (Finishing Overlap) on past
+  its start by that length, stopping short of the first holding tab. A
+  cut that ends away from its start goes up to the retract height and
+  back over the start before the next depth; an open outline is cut back
+  and forth as before and ignores the repeat and the overlap. Each
+  outline keeps its own side (`sides`, mitcad#3018): the outer passes of
+  the outlines cut outside grow together, those cut inside shrink each on
+  its own. With a ramp down the contour each pass ramps down along its
+  loop; on the wall pass the laps run at the ramp's feed (else the Finish
+  Feedrate), and the level lap at the bottom, with its repeat and its
+  overlap, and the leads at the Finish Feedrate. Left out, the toolpath
+  is the one made without them.
+- **Ramp down the contour** (`ContourRamp`, contours, mitcad#3017; the
+  model's `contour_ramp`): in place of the passes at set depths and of
+  the entry. The tool comes down to the top at the plunge feed (that is
+  air), runs the lead in there, then goes along the outline going down
+  all the way: laps of the same depth each, as few as `angle` (degrees,
+  more than 0 and less than 90) and `max_stepdown` (the most a lap; the
+  step down when left out) let, the last ending exactly at the bottom.
+  A closed outline is gone round and round (its arcs become helices,
+  G2/G3 with Z); an open one is cut back and forth an even number of
+  laps (one more when the count is odd), so that the tool is back at its
+  start at the bottom. Then it runs once along the whole outline at the
+  bottom in the cut's own direction (a level floor) and out along the
+  lead out. Beside an open outline (Outside or Inside, mitcad#3045) the
+  laps run along the outline itself: the tangential extension before it
+  runs level at the top after the lead in, the one after it ends the
+  level lap at the bottom, and the angle and the laps count over the
+  outline's own length; its leads and extension are checked against the
+  part as without the ramp (the lead in at the top, the lead out at the
+  bottom). Z never rises while it cuts. The laps going down run at
+  `feed` (the cutting feed when left out); the level lap and the leads
+  at the cutting feed (the Finish Feedrate on a wall pass that has one,
+  mitcad#3020). Refused: holding tabs with it (they need passes
+  at set depths), an angle or a stepdown or feed out of range, a
+  `max_stepdown` longer than the flutes, and an outline so short that it
+  would need more than 10 000 laps at the angle.
 
 ### Adaptive clearing
 
@@ -721,24 +828,27 @@ spin-up dwell), the coolant and the moves; at the end the spindle and
 coolant off, the safe height, the park position and the dialect's
 footer.
 
-| | grbl | grblHAL | RepRapFirmware | MillenniumOS | Mach3, Mach4 | LinuxCNC | Carvera, Carvera Air | Estlcam |
-|---|---|---|---|---|---|---|---|---|
-| Header | `G90 G94 G17`, `G21`, `G54` | as grbl | `G90`, `G21`, `G17`, `G54` | `G90 G21 G94`, `M4000` per tool, `G28`, `G6600 W` when asked, `G54` | `G90 G94 G91.1 G40 G49 G17`, `G21`, `G54` | `%`, `G17 G90 G94 G40 G49 G80`, `G21`, `G64 P<tol>`, `G54` | `G90 G94`, `G17`, `G21`, `G54` | `G21` (skipped by Estlcam; a notice says which units to set) |
-| Tool change | M0 pause (manual), `T M6` (controller) | `T M6` | `M291` box (manual), `T` | `T` | `T M6` | `T M6` | `M6 T` (1 to 6 on the Carvera; the Air: a comment, then `M6 T`) | a comment, then `M06` (the first manual tool: a comment) |
-| Length offset | `G43.1 Z` when asked | `G43.1 Z` when asked | with the tool | with the tool | `G43 H` | `G43 H` | measured by `M6` | measured by `M06` (length sensor) |
-| Spindle | `S M3` | `S M3` | `M3 S` | `M3.9 S` (waits), `M5.9` | `S M3` | `S M3` | `M3 S` (no `M4`) | `M03 S` (no `M04`), `M05` |
-| Coolant | M8, M9 (no M7 in its standard build) | M7, M8, M9 | M7, M8, M9 | M7, M7.1 air, M8, M9 | M7, M8, M9 | M7, M8, M9 | M7 air, M9 (no flood, no mist) | `M08` flood, `M09` (no mist, no air) |
-| Dwell | `G4 P` s | `G4 P` s | `G4 S` s | (none needed) | `G4 P` s | `G4 P` s | `G4 P` s | (none: its own spindle start delay) |
-| Canned drilling | none | `G98 G81/G83/G73`, `G80` | none | `G81/G83/G73` per hole | `G98 G81/G83/G73`, `G80` | `G98 G81/G83/G73`, `G80` | none | none |
-| Comments | `( )` | `( )` | `;` | `;` | `( )` | `( )` | `( )` | `( )` |
-| End | `M30` | `M30` | `M0` | `G27`, `M0` | `M30` | `M2`, `%` | `G28` (clearance position), `M30` | (none) |
-| File | `.nc` | `.nc` | `.gcode` | `.gcode` | `.tap` | `.ngc` | `.cnc` | `.nc` |
+| | grbl | grblHAL | RepRapFirmware | MillenniumOS | Mach3, Mach4 | LinuxCNC | Carvera, Carvera Air | Estlcam | Haas pre-NGC |
+|---|---|---|---|---|---|---|---|---|---|
+| Header | `G90 G94 G17`, `G21`, `G54` | as grbl | `G90`, `G21`, `G17`, `G54` | `G90 G21 G94`, `M4000` per tool, `G28`, `G6600 W` when asked, `G54` | `G90 G94 G91.1 G40 G49 G17`, `G21`, `G54` | `%`, `G17 G90 G94 G40 G49 G80`, `G21`, `G64 P<tol>`, `G54` | `G90 G94`, `G17`, `G21`, `G54` | `G21` (skipped by Estlcam; a notice says which units to set) | `%`, `O1000`, `G0 G17 G40 G49 G80 G90`, `G21`, `G54` (no feed mode code); no move before the first `M6` |
+| Tool change | M0 pause (manual), `T M6` (controller) | `T M6` | `M291` box (manual), `T` | `T` | `T M6` | `T M6`; by the controller's changer then the next tool's `T` alone | `M6 T` (1 to 6 on the Carvera; the Air: a comment, then `M6 T`) | a comment, then `M06` (the first manual tool: a comment) | `T M6` (the carousel; Z up by itself) |
+| Length offset | `G43.1 Z` when asked | `G43.1 Z` when asked | with the tool | with the tool | `G43 H` | `G43 H` | measured by `M6` | measured by `M06` (length sensor) | `G43 H` |
+| Spindle | `S M3` | `S M3` | `M3 S` | `M3.9 S` (waits), `M5.9` | `S M3` | `S M3` | `M3 S` (no `M4`) | `M03 S` (no `M04`), `M05` | `S M3` |
+| Coolant | M8, M9 (no M7 in its standard build) | M7, M8, M9 | M7, M8, M9 | M7, M7.1 air, M8, M9 | M7, M8, M9 | M7, M8, M9 | M7 air, M9 (no flood, no mist) | `M08` flood, `M09` (no mist, no air) | M8, M9 (no mist, no air) |
+| Dwell | `G4 P` s | `G4 P` s | `G4 S` s | (none needed) | `G4 P` s | `G4 P` s | `G4 P` s | (none: its own spindle start delay) | `G4 P` s with its decimal point (`P2.`) |
+| Rapid across in X and Y | `G0` | `G0` | `G0` | `G0` | `G0` | `G0` | `G0` | `G0` | `G1` at the machine's fastest feed |
+| Canned drilling | none | `G98 G81/G83/G73`, `G80` | none | `G81/G83/G73` per hole | `G98 G81/G83/G73`, `G80` | `G98 G81/G83/G73`, `G80` | none | none | `G98 G81/G83/G73`, `G80`; a hole across in X and Y after a `G1` |
+| Comments | `( )` | `( )` | `;` | `;` | `( )` | `( )` | `( )` | `( )` | `( )` |
+| End | `M30` | `M30` | `M0` | `G27`, `M0` | `M30` | `M2`, `%` | `G28` (clearance position), `M30` | (none) | `M30`, `%` |
+| File | `.nc` | `.nc` | `.gcode` | `.gcode` | `.tap` | `.ngc` | `.cnc` | `.nc` | `.nc` |
 
 Settings (`PostSettings`): units (millimetres or inches), arcs on or off
 with a tolerance, line numbers (N10, N20, …), comments on or off, the
 tool length offset on or off against the dialect's default, canned
-drilling cycles (`canned_cycles`, off by default) and probing the work
-zero (`probe_work_zero`).
+drilling cycles (`canned_cycles`, off by default), probing the work
+zero (`probe_work_zero`) and the next tool selected ahead of its change
+(`preload_next_tool`, mitcad#3014: the dialect's default when left out,
+on for LinuxCNC; see [Tool changers](#tool-changers)).
 
 **Inches** (G20) convert every length (axes, I and J, the safe height,
 G43.1 Z, M4000 R, G64 P, cycle Z, R and Q, the tool changer's lines and
@@ -762,9 +872,12 @@ roughing and every cut along a path).
 `DrillCycle` (G81 in one go, G83 pecks out of the hole, G73 pecks that
 break the chip; Q is the peck depth, R the retract height) beside its
 moves, which stay for the checks and the simulation. With
-`canned_cycles` on, grblHAL, Mach3, Mach4 and LinuxCNC write it modally
-(`G98` and the first hole, the other holes by X and Y, `G80`; G98 takes
-the tool back to the clearance height between holes) and MillenniumOS one
+`canned_cycles` on, grblHAL, Mach3, Mach4, LinuxCNC and Haas pre-NGC
+write it modally (`G98` and the first hole, the other holes by X and Y,
+`G80`; G98 takes the tool back to the clearance height between holes;
+on Haas pre-NGC a hole across in X and Y together from the one before is
+reached by a `G1` at the clearance height, which ends the cycle, and the
+cycle is given again there) and MillenniumOS one
 whole cycle line per hole followed by `G0 Z` to the clearance height (its
 cycles end at the retract height). MillenniumOS's cycle macros first go
 down to R where the tool is and only then across to the cycle's X and Y,
@@ -811,7 +924,8 @@ mist on grbl; a counter-clockwise spindle on MillenniumOS and the
 Carvera machines; flood and mist coolant on the Carvera machines; tool 0,
 their probe, on both and a tool number above 6 on the Carvera, whose
 changer has six slots; on Estlcam a counter-clockwise spindle, mist
-coolant and air blast and a work offset other than G54).
+coolant and air blast and a work offset other than G54; on Haas pre-NGC
+mist coolant and air blast).
 
 **Makera Carvera and Carvera Air** (mitcad#2349, `post/carvera.rs`):
 two dialects with the same G-code but for the tool change. `M6 T<n>`
@@ -853,6 +967,103 @@ switch Estlcam's first output, written for flood coolant; mist and air
 blast are refused. `G4` is skipped, so no spin-up dwell is written:
 Estlcam's own spindle start delay is set in its controller settings.
 Drilling is written as moves; there is no end command (`M30` is skipped).
+
+**Haas pre-NGC** (mitcad#2901, GitHub mitcad/Mitcad#814,
+`post/haas.rs`): Haas mills on the classic Haas control, the generation
+before the Next Generation Control (NGC), as the
+classic control's mill operator's manual (96-8000 Rev Y, December 2009)
+describes it. An NGC mill is not this dialect's. What it writes and why:
+
+- `%`, then the program number `O1000` (four digits, which every classic
+  control takes, outside the numbers the control keeps for its own
+  programs), the program, `M30` and `%`: the control takes a program
+  sent to it only between `%` lines with a program number. Rename it on
+  the control when another program there has that number.
+- Every length, feed and dwell with its decimal point (`X10.`, `F150.`,
+  `G4 P2.`): without one the control reads a feed in its least
+  increments (Setting 77 off) and a dwell in milliseconds.
+- The safe start `G0 G17 G40 G49 G80 G90`, then `G21` or `G20`, which the
+  control checks against Setting 9 (Dimensioning), and the work offset.
+  **Feeds per minute throughout**: no G93, G94 or G95 is written, at the
+  start or after drilling. The control is in feed per minute after a
+  reset, the canned cycles take their F per minute, and on the classic
+  control G94 is an option that can stop a program with an alarm. After
+  `G80` the cycle's F stays in force until the next cut gives its own,
+  as for every dialect.
+- **Rapids:** the classic control moves each axis of a G0 at its own
+  full rate ("rapid motion will not be in a straight line"), so a G0
+  that changes X and Y together leaves the straight line the toolpath
+  and the checks follow. Such a move is written as a `G1` at the
+  machine's fastest cutting feed (the smaller of `max_feed` and
+  `rapid_feed`; 5000 mm/min when posted without a machine), with which
+  all axes arrive together on the straight line; a feed above the
+  machine's fastest stops the control with an alarm, so `max_feed` must
+  not be more than the mill's. A rapid of one axis stays `G0`, and a
+  rapid is never down and across at once (as for every dialect).
+  Between the holes of a canned cycle, a hole across in X and Y together
+  is reached by a `G1` at the clearance height, which ends the cycle,
+  and the cycle is given again at the hole; a hole along X or Y only is
+  the cycle's own `X Y` line. The park position is written one axis at a
+  time in machine coordinates (`G53 G0 Z`, then X, then Y).
+- `T M6` changes the tool with the carousel: the control brings Z up to
+  machine zero itself and stops the spindle and the coolant, so nothing
+  moves Z before the first tool's length offset `G43 H` is in force (a
+  `G0 Z` with `G49` in force would go to the work offset's height of the
+  spindle itself). One M code a line, as the control takes it.
+- `M8`, `M9` for flood coolant; the shower coolant (`M7`) and the air gun
+  (`M83`) are options of their own and are not written, so mist coolant
+  and air blast are refused in words. Canned cycles `G98 G81`, `G83` and
+  `G73` with `Q` the peck depth (`G73`'s back-off is the control's
+  Setting 22), then `G80`.
+- Not written: tapping and boring cycles, through-spindle coolant,
+  tool preloading, fourth and fifth axes. It cannot be copied into a post
+  of your own: its rapids across in X and Y as `G1` and its dwell's
+  decimal point are more than a post of your own holds.
+- **Validated against** (mitcad#2960): a validator of the classic
+  control written from the same operator's manual, not from MitCad's
+  writer (`core/cam/tests/sim/haas_classic.rs`, run by `core.cam`). It
+  reads a program block by block with the control's modal state: the
+  `%` lines and the program number; `G20` or `G21` against Setting 9;
+  the decimal point of every length, feed and dwell; one M code a line;
+  feed per minute after a reset, `G93` and `G95` changing it until
+  `G94`, an F in force for every feed and cycle, the cycles' F per
+  minute and `G80` leaving the feed mode and the F as they are; each
+  axis's share of a feed within its fastest feed; the length offset
+  (`G43` with a non-zero H after each `M6`) before any Z move in work
+  coordinates and any cycle; the canned cycles with their Z, R and F,
+  cancelled by `G80`, `G0` or `G1`, `G98` back to the Z before the
+  cycle. It traces the path the tool really takes, each axis of a rapid
+  at its own rapid rate (the manual's "rapid motion will not be in a
+  straight line"), and reports a rapid whose path leaves its straight
+  line, a rapid of several axes from a position the program never set,
+  and, with clamps and fixtures given, a path that runs into one. The
+  golden files and the post's representative programs (millimetres and
+  inches, line numbers, tool changes, arcs, dwells, `G81`, `G83` and
+  `G73` holes across in X and Y, the park, and a program over a clamp
+  that a rapid's dog-leg would hit) pass it, and a hand-made
+  counter-example of each rule is rejected. No program verified on a
+  classic control was found in an openly licensed source; programs
+  contributed later are compared with the post's output the same way.
+
+**The example Haas Mini Mill (pre-NGC)** is MitCad's built-in example
+machine (`resources/cam/machines/haas-mini-mill-pre-ngc.json`, listed by
+`cam_library` with `library` `examples`): Import from Library in
+Machines and Tools… copies it into the design, where it is edited like
+any machine and can be saved into your library. It is the Mini Mill of
+the classic control's years as Haas documents it: 406 x 305 x 254 mm of
+travel (16 x 12 x 10 in) in machine coordinates from machine zero at the
+top of each axis (so all negative), a 6000 rpm 40-taper spindle, the
+10-pocket carousel (the controller's changer), 12.7 m/min fastest
+cutting feed (500 in/min) and 15.2 m/min rapids (600 in/min), a 2 s
+spin-up dwell, no zones, no park position and no tools. **Check against
+your own mill** before cutting: the travel and where machine zero is,
+the spindle's speeds and its nose (100 mm wide and long here, a guess
+for the holder and the spindle housing), the fastest cutting feed (the
+reposition feed must not exceed it), whether the spindle waits for its
+speed (else keep the dwell), the tools in the carousel with their
+numbers and length offsets (H = T), your vise and clamps as zones,
+Setting 9 against the program's units, and whether your control has the
+options the program uses (canned cycles are standard).
 
 A new dialect is a struct implementing `PostProcessor` in
 `core/cam/src/post/`, listed in `dialects()`, with a golden test of the
@@ -914,7 +1125,9 @@ repeat post that comes out different says so before it writes.
   setup's and the machine's other checks stay as they are.
 - Copied today: every milling dialect (grbl, grblHAL, RepRapFirmware,
   MillenniumOS, Mach3, Mach4, LinuxCNC, the Carvera and the Carvera Air
-  with their tool number range, Estlcam) and the four lathe dialects.
+  with their tool number range, Estlcam) but Haas pre-NGC (mitcad#2901:
+  its rapids across in X and Y as `G1` and its dwell's decimal point) and
+  the four lathe dialects.
   For MillenniumOS and Estlcam (mitcad#2880) a milling post also holds,
   each left out of its file when not used so that the other copies stay
   as an earlier MitCad reads them: a **tool table** (`tool_table`, written
@@ -931,10 +1144,15 @@ repeat post that comes out different says so before it writes.
   one) and **notices by the units** (`notices_mm`, `notices_inch`:
   comment texts before the header, written even with comments off, such
   as which units Estlcam must be set to). A tool table or probing
-  without its header line is refused in words. The equivalence test
-  (`every_copy_writes_as_its_dialect`) posts both copies against their
-  dialects over the changers, units, options, coolants, probing and
-  another work offset.
+  without its header line is refused in words. A copy of LinuxCNC
+  (mitcad#3014) also holds the **next tool** (`preload`: `T{tool}`, with
+  a tool change's values of the next tool), written after a change by
+  the controller's changer unless the setup's `preload_next_tool` is
+  `false`; a post without it (the other copies, and LinuxCNC copies saved
+  before) writes none and refuses a setup that asks for it in words. The
+  equivalence test (`every_copy_writes_as_its_dialect`) posts both copies
+  against their dialects over the changers, units, options, coolants,
+  probing, the next tool off and asked for, and another work offset.
 - **The post editor** (*Save as My Post*) shows every part of a post:
   besides the header, the tool change blocks, the change position, the
   end, comments, line numbers and the number format (mitcad#2838), the
@@ -944,7 +1162,7 @@ repeat post that comes out different says so before it writes.
   spindle's limit), the coolant codes (off, flood, mist, air blast; empty:
   none), and on a mill the dwell, the tool number range (from, to; *No
   limit*), the tool table, the probing, the notices by the units and one
-  work zero (mitcad#2880). Save as My Post is in Post Process and beside
+  work zero (mitcad#2880), and the next tool (mitcad#3014). Save as My Post is in Post Process and beside
   Edit Machine's Controller, where the post kept is chosen as the
   machine's controller (a machine library's window writes it to that
   library too).
@@ -1002,7 +1220,19 @@ the stored program, Write Anyway… writing it and advancing the record.
   programs run apart, never linked, and the tests are skipped without
   them. The LinuxCNC turning dialect's programs run through LinuxCNC's
   own interpreter the same way (ctest `core.cam_linuxcnc_sim`,
-  `MITCAD_LINUXCNC_SIM`, mitcad#2425; [Turning](#turning)).
+  `MITCAD_LINUXCNC_SIM`, mitcad#2425; [Turning](#turning)), and so does
+  the LinuxCNC milling post's next tool selected ahead (mitcad#3014,
+  `core/cam/tests/sim/linuxcnc_mill_sim.rs`: tools 1, 1 and 2 by the
+  controller's changer; tool 1 changed, its offset applied, tool 2
+  selected before the next motion, none after the last change; the same
+  without length offsets, and none with the setting off).
+- **The classic Haas control's rules** (mitcad#2960): its code is not
+  open, so the Haas pre-NGC post's programs run through a validator
+  written from the control's operator's manual
+  (`core/cam/tests/sim/haas_classic.rs`, in `core.cam`, no simulator
+  needed): its feed mode, its rapids traced axis by axis, decimal
+  points, one M code a line, the length offset before Z moves, canned
+  cycles and clamps (the Haas pre-NGC dialect's "Validated against").
 - **Stock removal** on a height map (phase 3, [Stock
   simulation](#stock-simulation)): what is left against the part (left
   material, gouges into the part beyond a tolerance), shown in the view
@@ -1369,8 +1599,8 @@ its geometry and wear offsets, as lathe controls do, has two controllers
 of its own (mitcad#2804, GitHub mitcad/Mitcad#869), chosen in Edit
 Machine and never set for you: **LinuxCNC (turning, T remap: station,
 offset)** (`linuxcnc_turning_t_station_offset`) writes station 3 on
-offset number 13 as `T0313 M6`, and **LinuxCNC (turning, T remap:
-offset, station)** (`linuxcnc_turning_t_offset_station`) as `T1303 M6`,
+offset number 13 as `T0313`, and **LinuxCNC (turning, T remap:
+offset, station)** (`linuxcnc_turning_t_offset_station`) as `T1303`,
 the order LinuxCNC's own `lathe-fanucy` sample configuration reads (its
 wear row from the T number divided by 100, the tool from what is left
 over). Both write two digits each; a station or offset number outside 1
@@ -1378,13 +1608,14 @@ to 99 is refused before anything is written. A tool without an offset
 number of its own takes its station's (`T0303`); a lathe tool's
 **Offset Number** in Machines and Tools (Edit Tool…, 1 to 99, mitcad#2828)
 gives it one, written by every turning dialect: `T0313` on Fanuc,
-`T3 M6 G43 H13` on LinuxCNC, `T0313 M6` or `T1303 M6` with the remap. The program is the LinuxCNC dialect's in every other line
+`T3 M6 G43 H13` on LinuxCNC, `T0313` or `T1303` with the remap. The program is the LinuxCNC dialect's in every other line
 (motion, G33 threads, `G30` with `change_g30`, the spindle restarted
 after each change); the tool list names the tools by the same word; no
 G43 follows, whatever the tool length offset setting says, because the
 remap applies the offsets and a G43 after it would put back the geometry
-alone. The block's own M6 after the remap's change changes to the same
-tool and leaves the offsets. Without the remap, a stock LinuxCNC lathe
+alone. No M6 follows either: as on a Fanuc lathe the T word is the whole
+change, and an M6 after the remap's change would be a second change, which
+such a lathe's tool change may refuse. Without the remap, a stock LinuxCNC lathe
 keeps **LinuxCNC (turning)**: a bare T word there is a tool number, and
 `T0313` would ask for tool 313.
 
@@ -1441,7 +1672,8 @@ For the offset first (`T1303`) the two assignments are
 `lathe-fanucy` sample's own files do the same. The LinuxCNC simulation
 (`core.cam_linuxcnc_sim`) runs the shaft on these files in both
 orders, with G30 too, and on the installed `lathe-fanucy` sample where
-the interpreter's installation has it: each change loads the station's
+the interpreter's installation has it: each T word is one change (a
+second change after it fails the run) and loads the station's
 tool with its geometry and the offset number's wear added once, the
 threading tool's station and offset number differing; a program of one
 order on the other order's remap loads another tool.
@@ -2141,14 +2373,14 @@ operations and machines":
 | Command or query | What it does |
 |---|---|
 | `cam_setup_add`, `cam_setup_edit`, `cam_setup_delete`, `cam_setup_move` | A setup: bodies, stock (margins round the bodies, or a body), work coordinates (origin at a point of the stock or the model, Z and X from faces, planes or axes), work offset, safe height, machine, dialect, post settings (units), probing the work zero, the work zero's machine position. |
-| `cam_operation_add`, `cam_operation_edit`, `cam_operation_delete`, `cam_operation_move` | An operation of a setup: kind (facing, contour, pocket, drill, adaptive, rest; 3D roughing, raster and waterline finishing), inputs (the stock, faces, sketch profiles, edges, sketch curves, points; bodies for the 3D kinds), tool number, depths, heights, speeds and feeds (from the tool unless set), stepover, stock to leave, direction, entry, tabs, lead, suppressed. |
+| `cam_operation_add`, `cam_operation_edit`, `cam_operation_delete`, `cam_operation_move`, `cam_operation_duplicate` (a copy right after it, mitcad#3019) | An operation of a setup: kind (facing, contour, pocket, drill, adaptive, rest; 3D roughing, raster and waterline finishing), inputs (the stock, faces, sketch profiles, edges, sketch curves, points; bodies for the 3D kinds), tool number, depths, heights, speeds and feeds (from the tool unless set), stepover, stock to leave, direction, entry, tabs, lead, suppressed. |
 | `cam_generate` | Computes the toolpaths and records each operation's input fingerprint; gives per operation its state, cut length, time and error, per setup the machine check. |
 | `cam_machine_put`, `cam_machine_delete`, `cam_tool_put`, `cam_tool_delete` | The design's machines with their tool libraries. |
 | `cam_machine_from_library`, `cam_machine_to_library` | Copies between the design and the user's or the project's machine library. |
 | `cam_library_put`, `cam_library_delete`, `cam_library_tool_put`, `cam_library_tool_delete`, `cam_library_machine` (query) | A library's machines and tools edited in place (mitcad#2839, [Tool tables and files](#tool-tables-and-files)). |
 | `cam_machines_put` | Several of the design's machines in one undo step, the operations following renumbered tools. |
 | `cam_tool_uses`, `cam_tools_place`, `cam_tools_read`, `cam_tools_export` (queries) | The operations a machine's tools have, tools placed on a machine, a tool file read, the texts of tool and machine files. |
-| `cam_setups`, `cam_operations` (queries) | The setups with their work frames and the operations' states (up to date, out of date, not generated, suppressed, failed with its error while the last Generate's failure holds for its inputs, mitcad#2841). |
+| `cam_setups`, `cam_operations` (queries) | The setups with their work frames and the operations' states (up to date, out of date, not generated, suppressed, failed with its error while the last Generate's failure holds for its inputs, mitcad#2841); a setup that cannot be computed (its work, or no machine while it has an operation to compute) with its own `error` (mitcad#2891). |
 | `cam_toolpaths` (query) | A setup's toolpaths computed now, in work coordinates, with the machine check. |
 | `cam_post` (query) | A setup's G-code with its dialect and units (or others), with the file extension. |
 | `cam_machines`, `cam_dialects`, `cam_library` (queries) | The design's machines, the dialects, the library's machines. |
@@ -2172,7 +2404,9 @@ api's rules: a message in words.
   "The CNC group").
 - The **browser** shows a *CAM* folder with the setups and their
   operations (state: up to date, out of date, failed, suppressed); a
-  double click edits the operation in its command panel.
+  double click edits the operation in its command panel. An operation's
+  right-click *Duplicate* puts a copy of it right below it, named with
+  " (2)" (the next free number) and not generated yet (mitcad#3019).
 - A setup that cannot be machined (its `work`'s `error`: a bar too short
   or too thin, no spindle axis, a stock that misses the axis's plane)
   is said in the model's words while *New Setup* or its edit is open (a
@@ -2184,7 +2418,8 @@ api's rules: a message in words.
   takes, mitcad#2590: `app/cam/CamToolFit.hpp`) and the values of the
   operation; the toolpath previews while editing.
 - The **3D view** draws toolpaths: cuts in one color, plunges in
-  another, rapids dashed, the tool at a chosen move; the machine's zones
+  another, the moves going down along the way (ramps, helices, a ramp
+  down the contour) in a third on a milling setup, rapids dashed, the tool at a chosen move; the machine's zones
   when the check finds something. Each shown setup's stock before any
   cut is drawn see-through round the part with its outline (mitcad#2552:
   a mill's box in the work frame, a lathe's bar or tube on the spindle
@@ -2197,7 +2432,15 @@ api's rules: a message in words.
   material left in words and the legend under the slider.
 - *Post Process…* asks for the setup's dialect (from its machine) and
   the file name, and writes the file; the dialect's settings are in the
-  setup.
+  setup. On an operation's Browser row it posts that operation, or the
+  operations of its setup selected with it (`cam_post`'s `operations`,
+  mitcad#2806): each computed as in the whole setup, so with the moves it
+  has in the whole program, its own tool change and spindle start, the
+  program named for them and for the earlier operations left out (which
+  must run first). A lathe finish without its roughing in the program
+  is written as moves, not as a G70; manual G-code goes with the
+  operation it follows; a setup with a sub-spindle hand-over is posted
+  whole.
 
 ## Crates
 
@@ -2229,8 +2472,8 @@ The first round (branch `feature-1013-cam`, crate `core/cam`, ctest
 - `post`: the `PostProcessor` trait, `Output` (modal writer, units,
   arcs or lines, line numbers, comments), the driver `post`, and the
   dialects grbl, grblHAL, RepRapFirmware, MillenniumOS, Mach3, Mach4,
-  LinuxCNC, Makera Carvera and Carvera Air, Estlcam with golden G-code
-  per dialect.
+  LinuxCNC, Makera Carvera and Carvera Air, Estlcam, Haas pre-NGC
+  (mitcad#2901) with golden G-code per dialect.
 
 The offsets use cavalier_contours 0.9 (MIT OR Apache-2.0) with
 static_aabb2d_index and ahash (MIT OR Apache-2.0) and zerocopy (BSD-2,

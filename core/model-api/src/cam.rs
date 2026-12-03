@@ -14,10 +14,10 @@ use super::ApiError;
 use super::dispatch::named_enum;
 use mitcad_model::Document;
 use mitcad_model::cam::engine::{self, Units};
-use mitcad_model::cam::library::CamLibrary;
+use mitcad_model::cam::library::{CamLibrary, EXAMPLES};
 use mitcad_model::cam::tool_files::ToolRenumber;
 use mitcad_model::cam::{
-    CamMachine, CamOperationInput, CamSetupInput, CamTool, CamToolInput, SetupRef,
+    CamInput, CamMachine, CamOperationInput, CamSetupInput, CamTool, CamToolInput, SetupRef,
 };
 use mitcad_model::kernel::Kernel;
 
@@ -64,6 +64,10 @@ named_enum! {
             setup: Option<SetupRef>,
             index: usize,
         },
+        // A copy of an operation right after it (mitcad#3019).
+        "cam_operation_duplicate" => OperationDuplicate {
+            operation: u32,
+        },
         "cam_machine_put" => MachinePut {
             machine: Box<CamMachine>,
         },
@@ -84,7 +88,8 @@ named_enum! {
             setup: Option<SetupRef>,
         },
         "cam_machine_from_library" => FromLibrary {
-            /// `user` or `project`.
+            /// `user` or `project`, or `examples`: one of MitCad's example
+            /// machines (mitcad#2901).
             library: String,
             id: String,
             /// The project's folder, for the project's library.
@@ -208,6 +213,26 @@ pub(super) struct OperationAutoQuery {
     changes: Box<CamOperationInput>,
 }
 
+/// The `cam_contour_outlines` query (mitcad#3018): a Contour's numbered
+/// outlines with the arrows that flip one to its other side.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct ContourOutlinesQuery {
+    /// The setup the operation is in, or goes into.
+    setup: SetupRef,
+    /// The operation edited; a new one when left out.
+    #[serde(default)]
+    operation: Option<u32>,
+    /// Its fields as `cam_operation_add` or `cam_operation_edit` takes
+    /// them (a new one's with its `kind`).
+    #[serde(default)]
+    changes: Box<CamOperationInput>,
+    /// The picks the flipped outlines of `changes` are numbered for, when
+    /// the picks changed since: the flips carried onto the new picks.
+    #[serde(default)]
+    flipped_for: Option<Vec<CamInput>>,
+}
+
 /// The `cam_operations` query.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -245,6 +270,10 @@ pub(super) struct PostQuery {
     /// `millimetres` or `inches` in place of the setup's.
     #[serde(default)]
     units: Option<Units>,
+    /// Only these operations of the setup (ids, mitcad#2806); the whole
+    /// setup when left out.
+    #[serde(default)]
+    operations: Option<Vec<u32>>,
 }
 
 /// The `cam_auto_bottom` query (mitcad#2792): the Bottom an operation's
@@ -323,6 +352,9 @@ pub(super) fn run_cam_command<K: Kernel>(
             doc.move_cam_operation(operation, setup.as_ref(), index)?;
             json!({})
         }
+        CamCommand::OperationDuplicate { operation } => {
+            json!({"operation": doc.duplicate_cam_operation(operation)?})
+        }
         CamCommand::MachinePut { machine } => {
             let id = machine.id.clone();
             doc.put_cam_machine(*machine)?;
@@ -346,12 +378,16 @@ pub(super) fn run_cam_command<K: Kernel>(
             project,
             as_id,
         } => {
-            let id = doc.copy_cam_machine_from_library(
-                library(&from)?,
-                &id,
-                project.as_deref().map(Path::new),
-                as_id.as_deref(),
-            )?;
+            let id = if from == EXAMPLES {
+                doc.copy_cam_example_machine(&id, as_id.as_deref())?
+            } else {
+                doc.copy_cam_machine_from_library(
+                    library(&from)?,
+                    &id,
+                    project.as_deref().map(Path::new),
+                    as_id.as_deref(),
+                )?
+            };
             json!({"machine": id})
         }
         CamCommand::ToLibrary {
@@ -474,7 +510,7 @@ pub(super) fn run_cam_command<K: Kernel>(
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct LibraryMachineQuery {
-    /// `user` or `project`.
+    /// `user` or `project`, or `examples` (mitcad#2901).
     library: String,
     id: String,
     #[serde(default)]
@@ -486,6 +522,9 @@ pub(super) fn library_machine<K: Kernel>(
     doc: &Document<K>,
     query: &LibraryMachineQuery,
 ) -> Result<Value, ApiError> {
+    if query.library == EXAMPLES {
+        return Ok(doc.cam_example_machine_json(&query.id)?);
+    }
     Ok(doc.cam_library_machine_json(
         library(&query.library)?,
         &query.id,
@@ -584,6 +623,20 @@ pub(super) fn operation_auto<K: Kernel>(
     Ok(doc.cam_operation_auto_json(&query.setup, query.operation, *query.changes)?)
 }
 
+/// The `cam_contour_outlines` query (mitcad#3018): a Contour's numbered
+/// outlines, each closed one with an arrow to the side the tool runs on.
+pub(super) fn contour_outlines<K: Kernel>(
+    doc: &Document<K>,
+    query: ContourOutlinesQuery,
+) -> Result<Value, ApiError> {
+    Ok(doc.cam_contour_outlines_json(
+        &query.setup,
+        query.operation,
+        *query.changes,
+        query.flipped_for,
+    )?)
+}
+
 /// The `cam_operations` query.
 pub(super) fn operations<K: Kernel>(
     doc: &Document<K>,
@@ -632,7 +685,12 @@ pub(super) fn turn_face<K: Kernel>(
 
 /// The `cam_post` query.
 pub(super) fn post<K: Kernel>(doc: &Document<K>, query: &PostQuery) -> Result<Value, ApiError> {
-    Ok(doc.cam_post_json(&query.setup, query.dialect.as_deref(), query.units)?)
+    Ok(doc.cam_post_json(
+        &query.setup,
+        query.dialect.as_deref(),
+        query.units,
+        query.operations.as_deref(),
+    )?)
 }
 
 /// The `cam_library` query.
@@ -769,4 +827,26 @@ pub(super) fn tool_shape<K: Kernel>(
         "nose_radius_from_code": geometry.typed.nose_radius.is_none() && !geometry.insert.is_empty(),
         "outline": geometry.outline(nose_radius, inside, tool.diameter),
     }))
+}
+
+/// The `cam_edge_chain` query (mitcad#3013, Select Chain): the loop of
+/// edges round the face beside an edge that is level with a setup's work
+/// plane, from the edge, in the placement of the occurrence it was picked
+/// in.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct EdgeChainQuery {
+    setup: SetupRef,
+    body: mitcad_model::ids::BodyUid,
+    edge: mitcad_model::EdgeName,
+    #[serde(default)]
+    occurrence: mitcad_model::features::OccurrencePath,
+}
+
+/// The `cam_edge_chain` query.
+pub(super) fn edge_chain<K: Kernel>(
+    doc: &Document<K>,
+    query: &EdgeChainQuery,
+) -> Result<Value, ApiError> {
+    Ok(doc.cam_edge_chain_json(&query.setup, query.body, &query.edge, &query.occurrence)?)
 }

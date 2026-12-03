@@ -139,6 +139,11 @@ type_path() {
 # file dialog.
 save_as_elsewhere() {
   ui_step "save as (Ctrl+Shift+S)"       ui_key ctrl+shift+s
+  # Save As's places (mitcad#2628): a design of a project starts at A
+  # project; Continue (Enter) shows the project picker.
+  ui_expect_new "Save As dialog place: projects" "Save As starts at A project" 20
+  ui_focus_dialog '^Save As$'
+  ui_step "a project (Enter)"             ui_key Return
   ui_expect_new "Project picker Save in a Project: a place, reading the projects" "the project picker"
   ui_focus_dialog '^Save in a Project$'
   ui_step "another folder (Alt+A)"       ui_key alt+a
@@ -482,6 +487,10 @@ grep -q '^name=Asked Author' "$SETTINGS" && grep -q '^email=asked@example.invali
 echo "ok   kept in the settings"
 ui_mark
 ui_step "new project (search)"           ui_command "New Project"
+# New Project opens the Start page's add card (mitcad#2336); its More
+# Options... is the dialog.
+ui_expect_new "Start page add card more at" "the add card of Projects"
+ui_step "more options"                   ui_click_logged "Start page add card more"
 ui_expect_new "New Project dialog: $DOCUMENTS/Project1" "Project1 is free"
 ui_focus_dialog '^New Project$'
 ui_step "create (Enter)"                 ui_key Return
@@ -513,7 +522,7 @@ ui_step "version history (Ctrl+Shift+H)" ui_key ctrl+shift+h
 ui_expect_new "Version History dialog: plate.mitcad, reading its versions" "the window"
 ui_expect_new "Version History: 10 versions of plate.mitcad: v10 $(version_id 10) Save plate.mitcad: Change d3 | v9 $(version_id 9) Rename block.mitcad to plate.mitcad (renamed from block.mitcad) | v8 " \
   "the versions newest first, through the rename"
-ui_expect_new "Version History changes: v10 d3 20 mm -> 33 mm, 1 feature modified | v9 no changes | v8 d3 30 mm -> 20 mm" \
+ui_expect_new "Version History changes: v10 d3 20 mm -> 33 mm, features modified: 1 | v9 no changes | v8 d3 30 mm -> 20 mm" \
   "what each version changed against the one before"
 ui_expect_new " | v1 first version" "the first version"
 ui_expect_new "Version History selected v10 ($(version_id 10)): preview" "the latest selected, with its preview"
@@ -599,7 +608,7 @@ echo "--- Version History: Open an older version as a new design"
 ui_mark
 ui_step "version history (Ctrl+Shift+H)" ui_key ctrl+shift+h
 ui_expect_new "Version History: 12 versions of plate.mitcad: v12 $(version_id 12) Restore v8 of plate.mitcad" "the restore listed"
-ui_expect_new "Version History changes: v12 d3 36 mm -> 20 mm, 1 feature modified | v11 d3 33 mm -> 36 mm" \
+ui_expect_new "Version History changes: v12 d3 36 mm -> 20 mm, features modified: 1 | v11 d3 33 mm -> 36 mm" \
   "what the restore changed"
 ui_expect_new "Version History selected v12 ($(version_id 12)): preview" "the restored version has v8's preview"
 ui_focus_dialog '^Version History - plate.mitcad$'

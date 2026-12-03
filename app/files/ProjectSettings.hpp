@@ -2,16 +2,21 @@
 #pragma once
 
 // File > Project Settings (mitcad#89, section 6): everything about a Local
-// or Cloud project in one place. Changes apply at once.
+// or Git project in one place (the git-shared kind, ProjectState::Kind::Cloud
+// in code, is named Git for the user since mitcad#2628). Changes apply at
+// once.
 //
 // - The display name the Projects panel shows on this computer (mitcad#152;
-//   `local.name`, .mitcad/local/name.json; empty: a Cloud project's
+//   `local.name`, .mitcad/local/name.json; empty: a Git project's
 //   repository address, github.com/owner/repository, else the folder's
 //   name; never renames anything).
-// - The folder, the storage (Local -> Cloud: the Cloud section and Share,
-//   which sends the whole history; Cloud -> Local: Stop Syncing, the remote
-//   removed), the address with Change... and Open in Browser, the state
-//   with Sync Now.
+// - The folder, the Storage as one control of Local, Git and, while it is
+//   on, MitCad Cloud (mitcad#2628; ProjectStorage.hpp): Local -> Git, the
+//   Git Remote section and Share, which sends the whole history; Git ->
+//   Local, Stop Syncing, the remote removed; Local or Git -> MitCad Cloud,
+//   the move to MitCad Cloud (Move Project to MitCad Cloud's card and checks,
+//   after the dialog closed). The address with Change... and Open in
+//   Browser, the state with Sync Now.
 // - For everyone in the project (the marker, recorded as a version and
 //   sent): edit locks (idle time, poll interval) and live updates (a
 //   broker and a topic prefix).
@@ -63,6 +68,14 @@ struct ProjectSettingsHost {
   // stops being a project and keeps its designs (the host confirms it);
   // empty: no such button.
   std::function<void()> removeProject;
+  // The Storage's MitCad Cloud choice (mitcad#2628): the project moved to
+  // MitCad Cloud after the dialog closed (Move Project to MitCad Cloud's
+  // card and checks); empty while MitCad Cloud is off, which hides the
+  // choice.
+  std::function<void()> moveToMitCadCloud;
+  // A MitCad Cloud project's Sharing (mitcad#2628): Rights… (who has access
+  // and why) over the dialog; empty: no Rights… button.
+  std::function<void(QWidget* parent)> rights;
 };
 
 // The dialog for the project in `root` (a project with versions): the
@@ -70,14 +83,27 @@ struct ProjectSettingsHost {
 // host then refreshes the panel.
 void showProjectSettings(QWidget* parent, const QString& root, const ProjectSettingsHost& host);
 
+// Project Settings of a MitCad Cloud project's working copy (mitcad#2628):
+// its folder, the Storage (MitCad Cloud; a MitCad Cloud project is not
+// moved back here, so Local and Git are off), where it is in MitCad Cloud
+// (`space`), and its Sharing with Rights… (`host.rights`), which File ›
+// MitCad Cloud › Rights… was. `name` is the project's shown name.
+void showMitCadCloudProjectSettings(QWidget* parent, const QString& root, const QString& name, const QString& space,
+                                    const ProjectSettingsHost& host);
+
 // What a project's check_minutes setting means: the interval in minutes (0:
 // never), the application's default when unset.
 struct ProjectSync {
   bool sendAtOnce = true;
   int checkMinutes = 10;
+  // Get newer versions automatically (mitcad#2348).
+  bool takeNewer = true;
 };
 // The sync settings of the project in `root` on this computer, with the
 // application's defaults for what it does not set.
 ProjectSync projectSync(const QString& root);
+// The same from a `project_settings` answer, over `defaults` (the
+// application's): for a thread that read the answer itself.
+ProjectSync projectSyncOf(const QJsonObject& settings, ProjectSync defaults);
 
 } // namespace mitcad

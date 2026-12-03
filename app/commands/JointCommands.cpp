@@ -356,6 +356,68 @@ InputDef originInput(const QString& id, const QString& label, const QString& tip
   return selectionInput(id, label, kOriginKinds, min, 1).withTooltip(tip).withAccepts(givesFrame);
 }
 
+// The occurrence the pick of `side` lies in, by its path from the root;
+// none while that side has no pick.
+std::optional<QString> sideOccurrence(const CommandState& state, const QString& side) {
+  const Selection& items = state.items(side);
+  return items.isEmpty() ? std::nullopt : std::optional<QString>(items.first().occurrence);
+}
+
+// A second pick that takes nothing on the occurrence the pick of `side`
+// lies in, matched by its whole path (jointSideBTakes): Joint's origin B
+// (mitcad#3033, GitHub mitcad/Mitcad#1039), As-Built Joint's component B
+// and Constraint's and Constraint Set's geometry 2 and second face
+// (mitcad#3067). Also once it is picked and is picked again, when the first
+// is no ghost: the view's pick filter then skips the first pick's
+// geometry, so that where two equal occurrences coincide the hover and a
+// click take the other's under it. `state` is the input's scope (a
+// Constraint Set row's state for a row's input), so a row's pick is kept
+// apart from its own row's first pick. A click on the first pick's
+// occurrence with nothing else there shows `hint`. The builds' own checks
+// of two picks on one occurrence stay. `takes` is the rule: jointSideBTakes
+// for a second pick, jointSideATakes for a first one (apartFromSecond).
+using ApartRule = bool (*)(const QString&, const std::optional<QString>&);
+InputDef apartFrom(InputDef input, const QString& side, const QString& hint, ApartRule takes = jointSideBTakes) {
+  const SelectFilter kinds = input.filter;
+  input.withPickRule([kinds](const CommandState&) { return kinds; },
+                     [side, takes](const SelectionItem& item, const CommandState& state) {
+                       return takes(item.occurrence, sideOccurrence(state, side));
+                     })
+      .withRefusedHint([side, hint, takes](const SelectionItem& item, const CommandState& state) {
+        return takes(item.occurrence, sideOccurrence(state, side)) ? QString() : hint;
+      });
+  return input;
+}
+
+// The reverse (mitcad#3082): a first pick (Joint's origin A, As-Built
+// Joint's component A, Constraint's and each Constraint Set row's geometry
+// 1) picked again once the second (`b`) is set takes nothing on the second
+// pick's occurrence (jointSideATakes), so that where two occurrences
+// coincide a click takes the other's. Before the second is picked it takes
+// anything, so its ghost (ghostUntilPicked) and the first click are as
+// before. A refused click shows `hint`; the builds' checks stay.
+InputDef apartFromSecond(InputDef input, const QString& hint) {
+  return apartFrom(std::move(input), QStringLiteral("b"), hint, jointSideATakes);
+}
+
+// Constraint's and Constraint Set's geometry 1 apart from geometry 2's
+// occurrence when picked again (mitcad#3082). A center's second face lies
+// on geometry 2's occurrence (ConstraintSetDef's check), so geometry 2's
+// is the one to keep apart from.
+InputDef apartFromGeometry2(InputDef input) {
+  return apartFromSecond(std::move(input),
+                         QObject::tr("That is on the component of geometry 2: pick geometry on another component."));
+}
+
+// Constraint's and Constraint Set's geometry 2 and second face apart from
+// geometry 1's occurrence (mitcad#3067): every constraint type relates two
+// occurrences (ConstraintSetDef's check: a and b never on one occurrence,
+// a center's second face on b's), so no type leaves one occurrence to both.
+InputDef apartFromGeometry1(InputDef input) {
+  return apartFrom(std::move(input), QStringLiteral("a"),
+                   QObject::tr("That is on the component of geometry 1: pick geometry on another component."));
+}
+
 QJsonObject originOf(const SelectionItem& item, const QString& path) {
   QJsonObject origin{{QStringLiteral("geometry"), item.reference()}};
   if (!path.isEmpty()) {
@@ -1086,11 +1148,15 @@ CommandDef jointCommand(const CommandContext& context) {
                   QStringLiteral("connect"), QStringLiteral("revolute"), QStringLiteral("slider")};
   def.featureType = QStringLiteral("joint");
   def.inputs = {
-      originInput(QStringLiteral("a"), QObject::tr("Origin A"),
-                  QObject::tr("A face, edge, point, axis or plane of the component that moves onto B"))
-          .withGhosts(ghostUntilPicked(QStringLiteral("b"))),
-      originInput(QStringLiteral("b"), QObject::tr("Origin B"),
-                  QObject::tr("A face, edge, point, axis or plane of another component")),
+      // Never B's occurrence when picked again (mitcad#3082).
+      apartFromSecond(originInput(QStringLiteral("a"), QObject::tr("Origin A"),
+                                  QObject::tr("A face, edge, point, axis or plane of the component that moves onto B"))
+                          .withGhosts(ghostUntilPicked(QStringLiteral("b"))),
+                      QObject::tr("That is on the component of origin B: pick origin A on another component.")),
+      apartFrom(originInput(QStringLiteral("b"), QObject::tr("Origin B"),
+                            QObject::tr("A face, edge, point, axis or plane of another component")),
+                QStringLiteral("a"),
+                QObject::tr("That is on the component of origin A: pick origin B on another component.")),
   };
   def.inputs += kindInputs();
   def.inputs += {
@@ -1194,11 +1260,15 @@ CommandDef asBuiltJointCommand(const CommandContext& context) {
         .withConvert(occurrenceItem);
   };
   def.inputs = {
-      componentInput(QStringLiteral("a"), QObject::tr("Component A"),
-                     QObject::tr("A component in the browser, or a body it places"))
-          .withGhosts(ghostUntilPicked(QStringLiteral("b"))),
-      componentInput(QStringLiteral("b"), QObject::tr("Component B"),
-                     QObject::tr("The component A moves against")),
+      // Never B's occurrence when picked again (mitcad#3082).
+      apartFromSecond(componentInput(QStringLiteral("a"), QObject::tr("Component A"),
+                                     QObject::tr("A component in the browser, or a body it places"))
+                          .withGhosts(ghostUntilPicked(QStringLiteral("b"))),
+                      QObject::tr("That is component B: pick another component as component A.")),
+      // Never A's occurrence, also when picked again (mitcad#3067).
+      apartFrom(componentInput(QStringLiteral("b"), QObject::tr("Component B"),
+                               QObject::tr("The component A moves against")),
+                QStringLiteral("a"), QObject::tr("That is component A: pick another component as component B.")),
   };
   def.inputs += kindInputs();
   def.inputs += {
@@ -1344,17 +1414,49 @@ bool mountKindIs(const CommandState& state, std::initializer_list<const char*> k
          });
 }
 
-// The mount's two counts (cells, a footprint): whole numbers of 1 or more.
-std::optional<QJsonArray> countsOf(const CommandState& state, const QString& x, const QString& y) {
-  QJsonArray counts;
-  for (const QString& id : {x, y}) {
-    const double value = state.value(id);
-    if (!std::isfinite(value) || value < 1.0 || std::abs(value - std::round(value)) > 1e-9) {
+// Whether an expression is a number with an optional unit ("25 mm", "3"),
+// which the mount writes as a number; any other ("Pitch", "Cols * 2") is
+// kept as typed and follows the parameters (mitcad#2691).
+bool isPlainNumber(const QString& expression) {
+  static const QRegularExpression number(
+      QStringLiteral("^\\s*[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?\\s*([A-Za-z]+)?\\s*$"));
+  return number.match(expression).hasMatch();
+}
+
+// One of the mount's values: a number (mm for a pitch, a whole count) or
+// the expression as typed; nullopt when its value is not one the frame
+// takes (a length above 0, a whole count of 1 or more). An expression not
+// worked out yet is left to the model, which says what is wrong with it.
+std::optional<QJsonValue> mountValue(const CommandState& state, const QString& id, bool count) {
+  const QString expression = state.expression(id);
+  const double value = state.value(id);
+  const bool plain = isPlainNumber(expression);
+  if (expression.isEmpty() || (plain && !std::isfinite(value))) {
+    return std::nullopt;
+  }
+  if (std::isfinite(value)) {
+    const bool fits = count ? value >= 1.0 && std::abs(value - std::round(value)) <= 1e-9 : value > 0.0;
+    if (!fits) {
       return std::nullopt;
     }
-    counts.append(static_cast<int>(std::lround(value)));
   }
-  return counts;
+  if (!plain) {
+    return QJsonValue(expression);
+  }
+  return count ? QJsonValue(static_cast<qint64>(std::llround(value))) : QJsonValue(value);
+}
+
+// The mount's two values of a pitch, cells or a footprint.
+std::optional<QJsonArray> mountPair(const CommandState& state, const QString& x, const QString& y, bool count) {
+  QJsonArray pair;
+  for (const QString& id : {x, y}) {
+    const std::optional<QJsonValue> value = mountValue(state, id, count);
+    if (!value) {
+      return std::nullopt;
+    }
+    pair.append(*value);
+  }
+  return pair;
 }
 
 // The `mount` of a joint origin from the panel's inputs; an error when a
@@ -1375,22 +1477,30 @@ std::optional<QJsonObject> mountOf(const CommandState& state, QString& error) {
   }
   mount.insert(QStringLiteral("joint"), joint);
   if (kind == QStringLiteral("grid") || kind == QStringLiteral("foot")) {
-    const double px = state.value(QStringLiteral("pitch_x"));
-    const double py = state.value(QStringLiteral("pitch_y"));
-    if (!(std::isfinite(px) && px > 0.0 && std::isfinite(py) && py > 0.0)) {
+    const auto pitch = mountPair(state, QStringLiteral("pitch_x"), QStringLiteral("pitch_y"), false);
+    if (!pitch) {
       error = QObject::tr("The pitch is two lengths above 0.");
       return std::nullopt;
     }
-    mount.insert(QStringLiteral("pitch"), QJsonArray{px, py});
+    mount.insert(QStringLiteral("pitch"), *pitch);
     const bool grid = kind == QStringLiteral("grid");
-    const auto counts = grid ? countsOf(state, QStringLiteral("cells_x"), QStringLiteral("cells_y"))
-                             : countsOf(state, QStringLiteral("footprint_x"), QStringLiteral("footprint_y"));
+    const auto counts = grid ? mountPair(state, QStringLiteral("cells_x"), QStringLiteral("cells_y"), true)
+                             : mountPair(state, QStringLiteral("footprint_x"), QStringLiteral("footprint_y"), true);
     if (!counts) {
       error = grid ? QObject::tr("A grid has 1 or more cells each way.")
                    : QObject::tr("A foot covers 1 or more cells each way.");
       return std::nullopt;
     }
     mount.insert(grid ? QStringLiteral("cells") : QStringLiteral("footprint"), *counts);
+    // A grid's free height, a foot's own height (mitcad#2912); 0: none.
+    const double height = state.value(grid ? QStringLiteral("grid_height") : QStringLiteral("foot_height"));
+    if (!std::isfinite(height) || height < 0.0) {
+      error = QObject::tr("The height is a length of 0 or more.");
+      return std::nullopt;
+    }
+    if (height > 0.0) {
+      mount.insert(QStringLiteral("height"), height);
+    }
   }
   return mount;
 }
@@ -1430,11 +1540,11 @@ CommandDef jointOriginCommand(const CommandContext& context) {
           .withChoices([](const CommandState& state) { return mountJoints(state.choice(QStringLiteral("mount_kind"))); })
           .withTooltip(QObject::tr("How the placed component may move: the joint its placement makes"))
           .withVisible([](const CommandState& state) { return mountOn(state) && !mountKindIs(state, {"grid", "foot"}); }),
-      valueInput(QStringLiteral("pitch_x"), QObject::tr("Pitch X"), ValueKind::Length, QStringLiteral("42 mm"))
+      valueInput(QStringLiteral("pitch_x"), QObject::tr("Pitch X"), ValueKind::Length, QStringLiteral("25 mm"))
           .withExactDefault()
           .withTooltip(QObject::tr("A cell's size along the frame's X"))
           .withVisible([](const CommandState& state) { return mountKindIs(state, {"grid", "foot"}); }),
-      valueInput(QStringLiteral("pitch_y"), QObject::tr("Pitch Y"), ValueKind::Length, QStringLiteral("42 mm"))
+      valueInput(QStringLiteral("pitch_y"), QObject::tr("Pitch Y"), ValueKind::Length, QStringLiteral("25 mm"))
           .withExactDefault()
           .withTooltip(QObject::tr("A cell's size along the frame's Y"))
           .withVisible([](const CommandState& state) { return mountKindIs(state, {"grid", "foot"}); }),
@@ -1449,6 +1559,13 @@ CommandDef jointOriginCommand(const CommandContext& context) {
           .withVisible([](const CommandState& state) { return mountKindIs(state, {"foot"}); }),
       valueInput(QStringLiteral("footprint_y"), QObject::tr("Footprint Y"), ValueKind::Unitless, QStringLiteral("1"))
           .withTooltip(QObject::tr("The cells the foot covers along Y"))
+          .withVisible([](const CommandState& state) { return mountKindIs(state, {"foot"}); }),
+      // A grid's ceiling and a foot's own height (mitcad#2912).
+      valueInput(QStringLiteral("grid_height"), QObject::tr("Free Height"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withTooltip(QObject::tr("The room above the grid for the components on it; 0: no limit"))
+          .withVisible([](const CommandState& state) { return mountKindIs(state, {"grid"}); }),
+      valueInput(QStringLiteral("foot_height"), QObject::tr("Height"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withTooltip(QObject::tr("The component's height above its foot when its size gives a wrong one; 0: from its size"))
           .withVisible([](const CommandState& state) { return mountKindIs(state, {"foot"}); }),
       hidden(QStringLiteral("component")),
       hidden(QStringLiteral("override")),
@@ -1510,20 +1627,35 @@ CommandDef jointOriginCommand(const CommandContext& context) {
       state.setText(QStringLiteral("mount_name"), str(mount, "name"));
       state.setChoice(QStringLiteral("mount_kind"), str(mount, "kind").isEmpty() ? QStringLiteral("face") : str(mount, "kind"));
       state.setChoice(QStringLiteral("mount_joint"), str(mount, "joint").isEmpty() ? QStringLiteral("rigid") : str(mount, "joint"));
-      const auto pair = [&state, &context](const QJsonValue& value, const QString& x, const QString& y, bool length) {
-        const QJsonArray numbers = value.toArray();
-        if (numbers.size() != 2) {
+      // Numbers, or values of the parameters shown as typed (mitcad#2691).
+      const auto pair = [&state, &context, &feature](const QJsonValue& value, const QString& x, const QString& y,
+                                                     bool length) {
+        const QJsonArray values = value.toArray();
+        if (values.size() != 2) {
           return;
         }
         const QString ids[2] = {x, y};
         for (int i = 0; i < 2; ++i) {
-          const double v = numbers[i].toDouble();
-          state.setText(ids[i], length ? lengthText(v, context) : number(v));
+          const QJsonValue v = values[i];
+          if (v.isDouble()) {
+            state.setText(ids[i], length ? lengthText(v.toDouble(), context) : number(v.toDouble()));
+          } else if (length) {
+            loadValue(state, ids[i], v, feature, context);
+          } else {
+            loadCount(state, ids[i], v, feature, context);
+          }
         }
       };
       pair(mount.value(QStringLiteral("pitch")), QStringLiteral("pitch_x"), QStringLiteral("pitch_y"), true);
       pair(mount.value(QStringLiteral("cells")), QStringLiteral("cells_x"), QStringLiteral("cells_y"), false);
       pair(mount.value(QStringLiteral("footprint")), QStringLiteral("footprint_x"), QStringLiteral("footprint_y"), false);
+      // A grid's free height, a foot's own height (mitcad#2912).
+      const QJsonValue height = mount.value(QStringLiteral("height"));
+      if (height.isDouble()) {
+        const bool foot = str(mount, "kind") == QStringLiteral("foot");
+        state.setText(foot ? QStringLiteral("foot_height") : QStringLiteral("grid_height"),
+                      lengthText(height.toDouble(), context));
+      }
     }
   };
 
@@ -1724,11 +1856,19 @@ HandleMaker driveHandle() {
     }
     const QChar axis = motion.at(1);
     const gp_Dir along = axis == QLatin1Char('x') ? frame.x : axis == QLatin1Char('y') ? frame.y : frame.z;
-    if (!isTurn(motion)) {
-      return arrow(frame.origin, along);
+    Manipulator handle = isTurn(motion) ? ring(frame.origin, along) : arrow(frame.origin, along);
+    if (isTurn(motion)) {
+      handle.reference = axis == QLatin1Char('x') ? frame.y : frame.x;
     }
-    Manipulator handle = ring(frame.origin, along);
-    handle.reference = axis == QLatin1Char('x') ? frame.y : frame.x;
+    // It stops at the motion's limits (mitcad#3098), as the joints query
+    // gives them evaluated (mm, radians); a motion without one is free.
+    const QJsonObject limits = joint.value(QStringLiteral("limits")).toObject().value(motion).toObject();
+    if (const QJsonValue least = limits.value(QStringLiteral("min")); least.isDouble()) {
+      handle.minimum = least.toDouble();
+    }
+    if (const QJsonValue most = limits.value(QStringLiteral("max")); most.isDouble()) {
+      handle.maximum = most.toDouble();
+    }
     return handle;
   };
 }
@@ -2206,11 +2346,13 @@ CommandDef constraintCommand(const CommandContext& context) {
   def.inputs = {
       listInput(
           kRows, QObject::tr("Constraints"),
-          {originInput(QStringLiteral("a"), QObject::tr("Geometry 1"),
-                       QObject::tr("A face, edge, point, axis or plane of the component that moves"))
-               .withGhosts(ghostUntilPicked(QStringLiteral("b"))),
-           originInput(QStringLiteral("b"), QObject::tr("Geometry 2"),
-                       QObject::tr("Geometry of another component that geometry 1 is held against")),
+          {apartFromGeometry2(
+               originInput(QStringLiteral("a"), QObject::tr("Geometry 1"),
+                           QObject::tr("A face, edge, point, axis or plane of the component that moves"))
+                   .withGhosts(ghostUntilPicked(QStringLiteral("b")))),
+           apartFromGeometry1(
+               originInput(QStringLiteral("b"), QObject::tr("Geometry 2"),
+                           QObject::tr("Geometry of another component that geometry 1 is held against"))),
            choiceInput(QStringLiteral("type"), QObject::tr("Type"), {}, kAuto)
                .withTooltip(QObject::tr("What the row holds; Automatic follows the picks"))
                .withChoices([&context](const CommandState& row) {
@@ -2220,9 +2362,9 @@ CommandDef constraintCommand(const CommandContext& context) {
                  choices += kConstraintTypes;
                  return choices;
                }),
-           selectionInput(QStringLiteral("b2"), QObject::tr("Second Face"), SelectKind::Face, 0, 1)
-               .withTooltip(QObject::tr("Geometry 1 is centered between geometry 2 and this face"))
-               .withVisible(typeIn(context, {QStringLiteral("center")})),
+           apartFromGeometry1(selectionInput(QStringLiteral("b2"), QObject::tr("Second Face"), SelectKind::Face, 0, 1)
+                                  .withTooltip(QObject::tr("Geometry 1 is centered between geometry 2 and this face"))
+                                  .withVisible(typeIn(context, {QStringLiteral("center")}))),
            valueInput(QStringLiteral("offset"), QObject::tr("Offset"), ValueKind::Length, QStringLiteral("0 mm"))
                .withTooltip(QObject::tr("Along geometry 2's normal or axis"))
                .withVisible([&context](const CommandState& row) {
@@ -2356,7 +2498,7 @@ CommandDef singleConstraintCommand(const CommandContext& context) {
   def.id = QStringLiteral("assemble.constraint_one");
   def.name = QObject::tr("Constraint");
   def.icon = QStringLiteral("constraint-one");
-  // The types and Apply are the user guide's ("Constraint").
+  // The types and Shift-click on OK are the user guide's ("Constraint").
   def.tooltip = QObject::tr("Holds one component against another, one constraint at a time");
   def.keywords = {QStringLiteral("assembly"), QStringLiteral("mate"),     QStringLiteral("align"),
                   QStringLiteral("flush"),    QStringLiteral("angle"),    QStringLiteral("tangent"),
@@ -2373,14 +2515,14 @@ CommandDef singleConstraintCommand(const CommandContext& context) {
             choices += kConstraintTypes;
             return choices;
           }),
-      originInput(QStringLiteral("a"), QObject::tr("Geometry 1"),
-                  QObject::tr("A face, edge, point, axis or plane of the component that moves"))
-          .withGhosts(ghostUntilPicked(QStringLiteral("b"))),
-      originInput(QStringLiteral("b"), QObject::tr("Geometry 2"),
-                  QObject::tr("Geometry of another component that geometry 1 is held against")),
-      selectionInput(QStringLiteral("b2"), QObject::tr("Second Face"), SelectKind::Face, 0, 1)
-          .withTooltip(QObject::tr("Geometry 1 is centered between geometry 2 and this face"))
-          .withVisible(typeIn(context, {QStringLiteral("center")})),
+      apartFromGeometry2(originInput(QStringLiteral("a"), QObject::tr("Geometry 1"),
+                                     QObject::tr("A face, edge, point, axis or plane of the component that moves"))
+                             .withGhosts(ghostUntilPicked(QStringLiteral("b")))),
+      apartFromGeometry1(originInput(QStringLiteral("b"), QObject::tr("Geometry 2"),
+                                     QObject::tr("Geometry of another component that geometry 1 is held against"))),
+      apartFromGeometry1(selectionInput(QStringLiteral("b2"), QObject::tr("Second Face"), SelectKind::Face, 0, 1)
+                             .withTooltip(QObject::tr("Geometry 1 is centered between geometry 2 and this face"))
+                             .withVisible(typeIn(context, {QStringLiteral("center")}))),
       valueInput(QStringLiteral("offset"), QObject::tr("Offset"), ValueKind::Length, QStringLiteral("0 mm"))
           .withTooltip(QObject::tr("Along geometry 2's normal or axis"))
           .withVisible(typeIn(context, {QStringLiteral("align"), QStringLiteral("insert")})),
@@ -2451,12 +2593,11 @@ CommandDef singleConstraintCommand(const CommandContext& context) {
   // One row without limits; any other set opens in Constraint Set.
   def.canEdit = [&context](const QJsonObject& feature) { return singleConstraint(feature, context); };
 
-  // Apply's next constraint: its type and the component chosen to hold the
-  // picks stay, the rest starts again.
-  def.applyNext = [](const CommandState& applied, CommandState& next, const CommandContext&) {
-    next.setChoice(QStringLiteral("type"), applied.choice(QStringLiteral("type")));
-    next.setText(QStringLiteral("holder"), applied.text(QStringLiteral("holder")));
-  };
+  // Several in a row (mitcad#3027, no Apply): Shift + click on OK adds this
+  // one and opens the next with the settings just used (its Type among
+  // them) and the component chosen to hold the picks; the picks start empty.
+  def.okAgain = true;
+  def.repeatState = {QStringLiteral("holder")};
   def.describe = [](const CommandState&, const CommandContext& context) { return addedConstraintLine(context); };
   return def;
 }

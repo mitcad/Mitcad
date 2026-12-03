@@ -526,7 +526,7 @@ fn openings_count_the_holes_with_their_places() {
     assert!(!found.closed());
     assert_eq!(found.holes, 1);
     assert_eq!(found.open_edges, 16);
-    assert_eq!(found.describe(), "a hole");
+    assert_eq!(found.non_manifold_edges, 0);
     match found.places.as_slice() {
         [Place::Box { min, max }] => {
             assert_eq!(min[2], 20.0);

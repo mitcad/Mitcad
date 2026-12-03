@@ -1067,6 +1067,17 @@ void SketchPalette::logLayout() const {
                               .arg(row->sizeHint().width())
                               .arg(row->sizeHint().height());
   }
+  // The view the rows show in (the scroll area's viewport): Finish Sketch,
+  // taken out of the palette below it, is checked against the view rather
+  // than against rows scrolled out of sight under it (mitcad#3022).
+  if (const QWidget* view = parentWidget(); view != nullptr) {
+    const QPoint corner = GlassCard::mapToHost(view, QPoint(0, 0));
+    qDebug().noquote() << QStringLiteral("Palette view at %1,%2 size %3x%4")
+                              .arg(corner.x())
+                              .arg(corner.y())
+                              .arg(view->width())
+                              .arg(view->height());
+  }
   qDebug().noquote() << QStringLiteral("Palette size %1x%2, hint %3x%4, minimum hint %5x%6")
                             .arg(width())
                             .arg(height())

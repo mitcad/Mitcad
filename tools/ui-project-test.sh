@@ -42,9 +42,10 @@
 #      name, a name clash shown in it, a Cloud project's folder chosen, the
 #      window showing the project's file and the one it came from still
 #      there, the version sent and the design selected in the Projects
-#      panel; the File menu without Move to a Project; Save with
-#      Description's question opening the picker, and Another Folder... for a
-#      project typed into the folder dialog. Save As while a project is
+#      panel; the File menu without Move to a Project; Save to Project from
+#      the command search (Save with Description is off outside a project,
+#      mitcad#2634), and Another Folder... for a project typed into the
+#      folder dialog. Save As while a project is
 #      current: the picker's Another Folder...
 #   6. Insert Component (mitcad#176): a design of the current project (the
 #      open design not offered) linked, another project's as a copy, and a
@@ -149,6 +150,11 @@ picked_project() {
 # file dialog.
 save_as_elsewhere() {
   ui_step "save as (Ctrl+Shift+S)"       ui_key ctrl+shift+s
+  # Save As's places (mitcad#2628): a design of a project starts at A
+  # project; Continue (Enter) shows the project picker.
+  ui_expect_new "Save As dialog place: projects" "Save As starts at A project" 20
+  ui_focus_dialog '^Save As$'
+  ui_step "a project (Enter)"             ui_key Return
   ui_expect_new "Project picker Save in a Project: a place, reading the projects" "the project picker"
   ui_focus_dialog '^Save in a Project$'
   ui_step "another folder (Alt+A)"       ui_key alt+a
@@ -189,6 +195,14 @@ new_design() {
   ui_step "type its name"                xdotool type --delay 40 "$1"
   ui_step "take it (Enter)"              ui_key Return
   ui_expect_new "New Design: made " "made as a version" 20
+}
+
+# new_project_dialog: New Project opens the Start page's add card
+# (mitcad#2336); its More Options... is the New Project dialog, with the
+# git remote and Open It.
+new_project_dialog() {
+  ui_expect_new "Start page add card more at" "the add card of Projects"
+  ui_step "more options"                 ui_click_logged "Start page add card more"
 }
 
 # expect_exit description: waits for the app to quit with exit code 0 (a
@@ -251,6 +265,7 @@ ui_expect_log "Project indicator: not in a project" "an untitled design is in no
 indicator_menu "Save to Project..." "a loose design's menu: Save to Project"
 ui_mark
 ui_step "new project (search)"           ui_command "New Project"
+new_project_dialog
 ui_expect_new "New Project dialog: $DOCUMENTS/Project1" "Documents/Mitcad/Project1 offered"
 ui_expect_new "New Project dialog: folder $DOCUMENTS/Project1: missing" "the folder looked at"
 ui_focus_dialog '^New Project$'
@@ -285,7 +300,7 @@ ui_step "project settings (search)"      ui_command "Project Settings"
 ui_expect_new "Project Settings dialog: Robot arm, local; edit locks on, idle 10 min, poll 10 s; live updates none; author Ada Tester <ada@example.invalid>" \
   "Project Settings of the Local project"
 ui_focus_dialog '^Project Settings - Robot arm$'
-ui_step "cloud (Alt+O)"                  ui_key alt+o
+ui_step "git (Alt+G)"                    ui_key alt+g
 ui_expect_new "Project Settings: storage cloud (share)" "the Cloud section to share"
 ui_expect_new "Project Settings: authors to publish: Ada Tester <ada@example.invalid>" "the authors of its versions"
 ui_step "the address (Alt+E)"            ui_key alt+e
@@ -323,7 +338,8 @@ ui_focus_dialog '^Project Settings - Robot arm$'
 ui_step "close (Esc)"                    ui_key Escape
 ui_focus_main
 ui_expect_new "Project Settings closed" "closed"
-indicator_menu "Sync Now | Check for Newer Versions | Version History... | Project Settings... | Open in Browser" \
+# Sync Now gets the newer versions too (mitcad#2628).
+indicator_menu "Sync Now | Version History... | Project Settings... | Open in Browser" \
   "a Cloud project's menu"
 
 echo "--- Cloud -> Local: Stop Syncing"
@@ -382,10 +398,11 @@ GEAR=$DOCUMENTS/gear
 ui_start_app --no-native-dialogs
 ui_mark
 ui_step "new project (search)"           ui_command "New Project"
+new_project_dialog
 ui_focus_dialog '^New Project$'
 ui_step "the folder (Alt+F)"             ui_key alt+f
 ui_step "type the folder"                type_text "$GEAR"
-ui_step "cloud (Alt+O)"                  ui_key alt+o
+ui_step "git (Alt+G)"                    ui_key alt+g
 ui_expect_new "New Project dialog: storage cloud" "Cloud chosen"
 ui_step "the address (Alt+E)"            ui_key alt+e
 ui_step "type the repository's folder"   type_text "$EMPTY"
@@ -407,10 +424,11 @@ readme_remote "$README_REMOTE"
 PLATE=$DOCUMENTS/plate
 ui_mark
 ui_step "new project (search)"           ui_command "New Project"
+new_project_dialog
 ui_focus_dialog '^New Project$'
 ui_step "the folder (Alt+F)"             ui_key alt+f
 ui_step "type the folder"                type_text "$PLATE"
-ui_step "cloud (Alt+O)"                  ui_key alt+o
+ui_step "git (Alt+G)"                    ui_key alt+g
 ui_step "the address (Alt+E)"            ui_key alt+e
 ui_step "type the repository's folder"   type_text "$README_REMOTE"
 ui_expect_new "MitCad adds the project beside the repository's files (README.md)." "the README stays" 20
@@ -429,6 +447,7 @@ expect_sent "$PLATE" "$README_REMOTE" "the remote has the project"
 echo "--- New Project: Open It for a project's folder"
 ui_mark
 ui_step "new project (search)"           ui_command "New Project"
+new_project_dialog
 ui_focus_dialog '^New Project$'
 ui_step "the folder (Alt+F)"             ui_key alt+f
 ui_step "a project's folder"             type_text "$ROBOT"
@@ -443,17 +462,18 @@ echo "--- New Project: Open It Instead for a remote with a project"
 OPENED=$DOCUMENTS/shared-gear
 ui_mark
 ui_step "new project (search)"           ui_command "New Project"
+new_project_dialog
 ui_focus_dialog '^New Project$'
 ui_step "the folder (Alt+F)"             ui_key alt+f
 ui_step "type the folder"                type_text "$OPENED"
-ui_step "cloud (Alt+O)"                  ui_key alt+o
+ui_step "git (Alt+G)"                    ui_key alt+g
 ui_step "the address (Alt+E)"            ui_key alt+e
 ui_step "a repository with a project"    type_text "$EMPTY"
 ui_expect_new "This repository holds a MitCad project: Open It Instead opens it into the folder." "it holds a project" 20
 ui_step "open it instead (Alt+I)"        ui_key alt+i
 ui_expect_new "New Project: Open It Instead $EMPTY into $OPENED" "Open It Instead"
 ui_expect_new "Open from Cloud dialog: " "Open from Cloud with the same address and folder"
-ui_focus_dialog '^Open from Cloud$'
+ui_focus_dialog '^Open from Git$'
 ui_expect_new "Open from Cloud dialog: clone, enabled" "ready to open it" 20
 ui_step "open (Enter)"                   ui_key Return
 ui_expect_new "Open from Cloud: clone $EMPTY into $OPENED" "cloned"
@@ -465,10 +485,11 @@ UNREACHABLE=https://127.0.0.1:9/nobody/nothing.git
 LATER=$DOCUMENTS/later
 ui_mark
 ui_step "new project (search)"           ui_command "New Project"
+new_project_dialog
 ui_focus_dialog '^New Project$'
 ui_step "the folder (Alt+F)"             ui_key alt+f
 ui_step "type the folder"                type_text "$LATER"
-ui_step "cloud (Alt+O)"                  ui_key alt+o
+ui_step "git (Alt+G)"                    ui_key alt+g
 ui_step "the address (Alt+E)"            ui_key alt+e
 ui_step "a server that is not there"     type_text "$UNREACHABLE"
 ui_expect_new "Cloud check $UNREACHABLE: network" "it cannot be reached" 30
@@ -652,9 +673,15 @@ ui_mark
 ui_step "file menu (Alt+F)"              ui_key alt+f
 ui_expect_new "File menu: " "the File menu"
 file_menu=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep "File menu: " | tail -1)
+# Save to Project left the File menu (mitcad#2628: Save As… chooses the
+# place); the project indicator and the command search keep it.
 case "$file_menu" in
-*"Save As | Save to Project | Save with Description"*) echo "ok   Save to Project right after Save As" ;;
-*) ui_fail "Save to Project is not after Save As: $file_menu" ;;
+*"Save As | Save with Description"*) echo "ok   Save with Description right after Save As" ;;
+*) ui_fail "Save with Description is not after Save As: $file_menu" ;;
+esac
+case "$file_menu" in
+*"Save to Project"*) ui_fail "the File menu still has Save to Project: $file_menu" ;;
+*) echo "ok   no Save to Project in the File menu" ;;
 esac
 case "$file_menu" in
 *"Move to a Project"*) ui_fail "the File menu still has Move to a Project: $file_menu" ;;
@@ -708,7 +735,7 @@ tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "^Projects panel selected .*parts/
   ui_fail "the Projects panel does not show the saved design selected"
 echo "ok   the Projects panel shows the saved design selected"
 
-echo "--- Save to Project through Save with Description's question: Another Folder... for a project not listed"
+echo "--- Save to Project from the command search: Another Folder... for a project not listed"
 NUTS=$WORK/nuts
 mkdir -p "$NUTS"
 ui_mark
@@ -724,11 +751,10 @@ save_as_elsewhere "$NUTS/nut.mitcad"
 ui_focus_main
 ui_expect_new "Project indicator: not in a project" "a loose file"
 ui_mark
-ui_step "save with description (search)" ui_command "Save with Description"
-ui_expect_new "Save with Description: no version history for nut.mitcad" "a loose design has no versions"
-ui_focus_dialog '^Save with Description$'
-ui_step "save to project (Enter)"        ui_key Return
-ui_expect_new "Project picker Save to Project: a place, reading the projects" "the question opens the project picker"
+# Save with Description is for a project's designs only (mitcad#2634): off
+# for a loose design, so Save to Project is reached from the search.
+ui_step "save to project (search)"       ui_command "Save to Project"
+ui_expect_new "Project picker Save to Project: a place, reading the projects" "the command opens the project picker"
 ui_focus_dialog '^Save to Project$'
 ui_step "another folder (Alt+A)"         ui_key alt+a
 ui_expect_new "Project picker Save to Project: another folder" "the folder dialog instead"

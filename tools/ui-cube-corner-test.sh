@@ -4,13 +4,17 @@
 # check-all sources: app/framework/Ribbon.cpp app/framework/Ribbon.hpp app/OcctViewer.cpp app/OcctViewer.hpp
 # check-all sources: app/MainWindow.cpp app/framework/TestDriverWidgets.cpp tools/cli
 # check-all sources: tools/ui-scripts/cube-corner.mitcad-ui tools/ui-scripts/invert-selection.json
-# The orientation cube beside the toolbar panel's groups (mitcad#2872,
-# GitHub mitcad/Mitcad#916) through the real UI, the input script
+# check-all sources: app/framework/CompactView.cpp app/framework/CompactView.hpp app/view/ViewController.cpp
+# The orientation cube's corner in the Floating layout (mitcad#2872, GitHub
+# mitcad/Mitcad#916; mitcad#3093) through the real UI, the input script
 # tools/ui-scripts/cube-corner.mitcad-ui on two blocks that mitcad-cli makes
-# (tools/ui-scripts/invert-selection.json), Floating, at 75 %: nested in
-# the panel's free corner in a wide window, also with the tall selection
-# card and Box's Command card below it; below the rows in a narrow window
-# whose groups fill the panel, and nested again when wide; 150 % nested.
+# (tools/ui-scripts/invert-selection.json), at 75 %: with Compact view off
+# (the default) below the rows, the panel whole, in a wide, a 1280 x 720
+# and a narrow window, with the tall selection card and Box's Command card
+# below it; with Compact view on (Preferences › Display) nested in the
+# panel's upper right corner beside the tabs, the search moved left, in
+# the wide and the 1280 x 720 window, below the rows in a narrow window
+# whose groups fill the panel; 150 % nested; off again: below at once.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-cube-corner-test.sh
@@ -34,8 +38,9 @@ for _ in $(seq 1 900); do
 done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'cube corner driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
-ui_expect_log 'Floating cube corner: in ribbon at' 'the cube nested beside the groups'
-ui_expect_log 'Floating cube corner: below the rows' 'the cube below the rows in the narrow window'
+ui_expect_log 'Floating cube corner: below the rows' 'the cube below the rows by default'
+ui_expect_log 'Floating compact view on' 'Compact view turned on'
+ui_expect_log 'Floating cube corner: in ribbon at' 'the cube nested beside the tabs with Compact view'
 ui_expect_log 'TestDriver: cube corner: ' 'the cube corner checked live'
 ui_expect_log 'TestDriver: done' 'the orientation cube corner'
 ui_finish 'UI cube corner'

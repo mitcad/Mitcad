@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <optional>
 
 #include <QByteArray>
 #include <QString>
@@ -142,6 +143,82 @@ void shownTests() {
   CHECK(mitcad::plainDecimal(2.5, 3) == QStringLiteral("2.5"));
 }
 
+// Preferences' Import tolerance in the unit of new designs (mitcad#2787):
+// 0.001 to 1 mm, as the millimetre field had it in mm; in inches 0.01 mm
+// shows as 0.000394 in, the smallest value is not 0, and 0.001 in typed is
+// 0.0254 mm.
+void fieldTests() {
+  const auto nearTolerance = [](double a, double b) { return std::abs(a - b) <= 1e-12 * std::max(1.0, std::abs(b)); };
+  const mitcad::UnitLengthField mm = mitcad::unitLengthField(0.001, 1.0, QStringLiteral("mm"));
+  CHECK(nearTolerance(mm.minimum, 0.001));
+  CHECK(nearTolerance(mm.maximum, 1.0));
+  CHECK(mm.decimals == 3);
+  CHECK(nearTolerance(mm.step, 0.001));
+  CHECK(mitcad::unitLengthField(0.001, 1.0, QString()).decimals == 3);
+  CHECK(mitcad::unitLengthField(0.001, 1.0, QStringLiteral("cm")).decimals == 4);
+  CHECK(mitcad::unitLengthField(0.001, 1.0, QStringLiteral("m")).decimals == 6);
+  CHECK(mitcad::unitLengthField(0.001, 1.0, QStringLiteral("ft")).decimals == 7);
+  const mitcad::UnitLengthField in = mitcad::unitLengthField(0.001, 1.0, QStringLiteral("in"));
+  CHECK(in.decimals == 6);
+  CHECK(nearTolerance(in.step, 0.00001));
+  CHECK(nearTolerance(in.minimum, 0.001 / 25.4));
+  CHECK(nearTolerance(in.maximum, 1.0 / 25.4));
+  // What the field shows at its decimals.
+  CHECK(QString::number(0.01 / 25.4, 'f', in.decimals) == QStringLiteral("0.000394"));
+  CHECK(QString::number(in.minimum, 'f', in.decimals) != QStringLiteral("0.000000"));
+  CHECK(nearTolerance(0.001 * mitcad::lengthUnitSize(QStringLiteral("in")), 0.0254));
+  CHECK(0.001 >= in.minimum && 0.001 <= in.maximum);
+}
+
+// The same length in another unit (mitcad#3032): a plain Hole's defaults
+// and a remembered value given in a design of another unit.
+void sameLengthTests() {
+  // The fewest decimals within 1e-8 mm.
+  CHECK(mitcad::exactLengthText(2.0, QStringLiteral("in")) == QStringLiteral("0.0787401575 in"));
+  CHECK(mitcad::exactLengthText(3.0, QStringLiteral("in")) == QStringLiteral("0.118110236 in"));
+  CHECK(mitcad::exactLengthText(50.8, QStringLiteral("in")) == QStringLiteral("2 in"));
+  CHECK(mitcad::exactLengthText(2.54, QStringLiteral("in")) == QStringLiteral("0.1 in"));
+  CHECK(mitcad::exactLengthText(10.0, QStringLiteral("cm")) == QStringLiteral("1 cm"));
+  CHECK(mitcad::exactLengthText(2.0, QStringLiteral("mm")) == QStringLiteral("2 mm"));
+  CHECK(mitcad::exactLengthText(2.0, QStringLiteral("parsec")) == QStringLiteral("2 mm"));
+  // Back from inches: the short text again (0.0787401575 in is
+  // 2.0000000005 mm, 0.118110236 in 2.9999999944 mm).
+  CHECK(mitcad::exactLengthText(0.0787401575 * 25.4, QStringLiteral("mm")) == QStringLiteral("2 mm"));
+  CHECK(mitcad::exactLengthText(0.118110236 * 25.4, QStringLiteral("mm")) == QStringLiteral("3 mm"));
+  // Within 1e-8 mm of the length.
+  for (const double millimetres : {2.0, 3.0, 6.0, 10.0, 0.3, 1234.5678}) {
+    const QString text = mitcad::exactLengthText(millimetres, QStringLiteral("in"));
+    const std::optional<double> back = mitcad::plainLength(text, QString());
+    CHECK(back && std::abs(*back - millimetres) <= 1e-8);
+  }
+
+  // A plain Hole's defaults: the same length, not the nice value.
+  CHECK(mitcad::sameLengthText(QStringLiteral("6 mm"), QStringLiteral("in")) == QStringLiteral("0.2362204724 in"));
+  CHECK(mitcad::sameLengthText(QStringLiteral("10 mm"), QStringLiteral("in")) == QStringLiteral("0.3937007874 in"));
+  CHECK(mitcad::sameLengthText(QStringLiteral("3 mm"), QStringLiteral("in")) == QStringLiteral("0.118110236 in"));
+  CHECK(mitcad::sameLengthText(QStringLiteral("6"), QStringLiteral("cm")) == QStringLiteral("0.6 cm"));
+  CHECK(mitcad::sameLengthText(QStringLiteral("0 mm"), QStringLiteral("in")) == QStringLiteral("0 in"));
+  // Left as written, as defaultLengthText leaves them.
+  CHECK(mitcad::sameLengthText(QStringLiteral("6 mm"), QStringLiteral("mm")) == QStringLiteral("6 mm"));
+  CHECK(mitcad::sameLengthText(QStringLiteral("0"), QStringLiteral("in")) == QStringLiteral("0"));
+  CHECK(mitcad::sameLengthText(QStringLiteral("d1 * 2"), QStringLiteral("in")) == QStringLiteral("d1 * 2"));
+  CHECK(mitcad::sameLengthText(QStringLiteral("2 cm"), QStringLiteral("in")) == QStringLiteral("2 cm"));
+  CHECK(mitcad::sameLengthText(QStringLiteral("6 mm"), QStringLiteral("parsec")) == QStringLiteral("6 mm"));
+
+  // Plain lengths: the unit written, a bare number in the unit given.
+  QString written;
+  std::optional<double> plain = mitcad::plainLength(QStringLiteral(" 0.1 in "), QStringLiteral("mm"), &written);
+  CHECK(plain && near(*plain, 2.54) && written == QStringLiteral("in"));
+  plain = mitcad::plainLength(QStringLiteral("2"), QStringLiteral("mm"), &written);
+  CHECK(plain && near(*plain, 2.0) && written.isEmpty());
+  plain = mitcad::plainLength(QStringLiteral("2"), QStringLiteral("in"));
+  CHECK(plain && near(*plain, 50.8));
+  CHECK(!mitcad::plainLength(QStringLiteral("2"), QString()));
+  CHECK(!mitcad::plainLength(QStringLiteral("2 + 1"), QStringLiteral("mm")));
+  CHECK(!mitcad::plainLength(QStringLiteral("width / 4"), QStringLiteral("mm")));
+  CHECK(!mitcad::plainLength(QStringLiteral("2 parsec"), QStringLiteral("mm")));
+}
+
 } // namespace
 
 int lengthUnitsTests() {
@@ -149,6 +226,8 @@ int lengthUnitsTests() {
   niceTests();
   defaultTests();
   shownTests();
+  fieldTests();
+  sameLengthTests();
   return failures;
 }
 MITCAD_UNIT_TEST(lengthUnitsTests);

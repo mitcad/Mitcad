@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include <cstddef>
+#include <limits>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include <QPoint>
@@ -61,6 +64,10 @@ public:
   // banner (viewHintRect, mitcad#2190); its place is logged when it changes
   // as "View hint at x,y WxH" (in the window).
   void setHint(const QString& text);
+  // The hint's pill in the view's coordinates while it shows, empty when
+  // there is none: the view's other notices (the rendered view's message,
+  // mitcad#3054) keep below it; hintMoved follows a change.
+  QRectF shownHint() const;
   // Lines of the command's own drawn over the view (mitcad#656: a belt's
   // pitch line), in design coordinates; none when empty.
   void setLines(std::vector<std::vector<gp_Pnt>> lines);
@@ -84,6 +91,25 @@ public:
     }
     return std::nullopt;
   }
+  // The smallest and largest value of value input `key`'s handle
+  // (Manipulator::minimum, maximum): the one dragged, else its first; a
+  // value dragged reads within them (mitcad#3098). Unbounded without one.
+  std::pair<double, double> boundsOf(const QString& key) const {
+    const Handle* found = nullptr;
+    if (m_drag >= 0 && static_cast<std::size_t>(m_drag) < m_handles.size() &&
+        m_handles[static_cast<std::size_t>(m_drag)].key == key) {
+      found = &m_handles[static_cast<std::size_t>(m_drag)];
+    }
+    for (std::size_t index = 0; !found && index < m_handles.size(); ++index) {
+      if (m_handles[index].key == key) {
+        found = &m_handles[index];
+      }
+    }
+    if (!found) {
+      return {-std::numeric_limits<double>::infinity(), std::numeric_limits<double>::infinity()};
+    }
+    return {found->manipulator.minimum, found->manipulator.maximum};
+  }
 
 signals:
   // A drag of the handle began: `element` is its Manipulator::element (one
@@ -96,6 +122,8 @@ signals:
   // A handle's value box was clicked (Manipulator::valueBox, mitcad#656):
   // `at` is the box's centre in the view's coordinates.
   void valueBoxClicked(const QString& key, const QPoint& at);
+  // The hint's pill came, went or moved (shownHint, mitcad#3054).
+  void hintMoved();
 
 protected:
   void paintEvent(QPaintEvent* event) override;
@@ -194,6 +222,7 @@ private:
   QString m_logged;
   QString m_hint;
   QString m_hintLogged; // "View hint at x,y WxH", last logged
+  QRectF m_hintPlaced;  // the pill's place hintMoved was last emitted for
 };
 
 } // namespace mitcad

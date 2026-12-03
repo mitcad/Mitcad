@@ -24,10 +24,18 @@ bool FileOpenFilter::eventFilter(QObject* watched, QEvent* event) {
     return QObject::eventFilter(watched, event);
   }
   const auto* open = static_cast<QFileOpenEvent*>(event);
-  // A URL of another kind (a custom scheme) is no file and of no use here.
+  // A MitCad link (mitcad#2403, cloud/CloudLinks.hpp) goes to the handler
+  // as its text, which hands it to the links' receiver; a URL of any other
+  // kind is no file and of no use here.
   QString path = open->file();
   if (path.isEmpty() && open->url().isLocalFile()) {
     path = open->url().toLocalFile();
+  }
+  if (path.isEmpty() && open->url().scheme().compare(QStringLiteral("mitcad"), Qt::CaseInsensitive) == 0) {
+    qDebug().noquote() << QStringLiteral("Link open event");
+    m_pending << open->url().toString(QUrl::FullyEncoded);
+    schedule();
+    return true;
   }
   if (path.isEmpty()) {
     qDebug().noquote() << QStringLiteral("File open event ignored: %1").arg(open->url().toString());

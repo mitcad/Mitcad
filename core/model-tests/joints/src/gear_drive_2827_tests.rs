@@ -17,11 +17,11 @@ use mitcad_model::joints::Motion;
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
 
-fn query(doc: &Document<MockKernel>, query: Value) -> Value {
+pub(crate) fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     serde_json::from_str(&doc.query(&query.to_string()).unwrap()).unwrap()
 }
 
-fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
+pub(crate) fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     let text = command.to_string();
     match doc.command(&text) {
         Ok(result) => serde_json::from_str(&result).unwrap(),
@@ -29,11 +29,11 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     }
 }
 
-fn near(a: f64, b: f64) -> bool {
+pub(crate) fn near(a: f64, b: f64) -> bool {
     (a - b).abs() < 1.0e-6
 }
 
-fn point(value: &Value) -> [f64; 3] {
+pub(crate) fn point(value: &Value) -> [f64; 3] {
     let list = value
         .as_array()
         .unwrap_or_else(|| panic!("a point: {value}"));
@@ -42,7 +42,7 @@ fn point(value: &Value) -> [f64; 3] {
 
 /// What the drive made by name, in a list of the result (`members`,
 /// `joints`, `links`): name to uid (a member's feature).
-fn uids(added: &Value, list: &str) -> Vec<(String, String)> {
+pub(crate) fn uids(added: &Value, list: &str) -> Vec<(String, String)> {
     added[list]
         .as_array()
         .unwrap()
@@ -61,7 +61,7 @@ fn uids(added: &Value, list: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-fn joint(added: &Value, name: &str) -> FeatureUid {
+pub(crate) fn joint(added: &Value, name: &str) -> FeatureUid {
     uids(added, "joints")
         .into_iter()
         .find(|(n, _)| n == name)
@@ -71,7 +71,7 @@ fn joint(added: &Value, name: &str) -> FeatureUid {
         .unwrap()
 }
 
-fn member(added: &Value, name: &str) -> Value {
+pub(crate) fn member(added: &Value, name: &str) -> Value {
     added["members"]
         .as_array()
         .unwrap()
@@ -83,7 +83,10 @@ fn member(added: &Value, name: &str) -> Value {
 
 /// The least and greatest corner of a member's bodies, in the drive's
 /// coordinates (the members are placed where they are made).
-fn body_bounds(doc: &Document<MockKernel>, component: ComponentUid) -> ([f64; 3], [f64; 3]) {
+pub(crate) fn body_bounds(
+    doc: &Document<MockKernel>,
+    component: ComponentUid,
+) -> ([f64; 3], [f64; 3]) {
     let bodies: Vec<BodyUid> = doc.component_bodies(component);
     assert!(!bodies.is_empty(), "{component} has no body");
     let boxes: Vec<([f64; 3], [f64; 3])> = bodies
@@ -107,7 +110,7 @@ fn body_bounds(doc: &Document<MockKernel>, component: ComponentUid) -> ([f64; 3]
 /// Every member's body inside the housing by at least its clearance, the
 /// housing a component of the drive held by a rigid joint, its wall
 /// round its inside.
-fn check_housing(doc: &Document<MockKernel>, added: &Value, clearance: f64, wall: f64) {
+pub(crate) fn check_housing(doc: &Document<MockKernel>, added: &Value, clearance: f64, wall: f64) {
     let housing = &added["housing"];
     assert!(housing.is_object(), "no housing: {added}");
     let inside = (
@@ -171,7 +174,7 @@ fn check_housing(doc: &Document<MockKernel>, added: &Value, clearance: f64, wall
 
 /// A housing's bores: each a point and an axis (up to its sense) and
 /// whether it goes through both walls.
-fn bores(added: &Value) -> Vec<([f64; 3], [f64; 3], bool)> {
+pub(crate) fn bores(added: &Value) -> Vec<([f64; 3], [f64; 3], bool)> {
     added["housing"]["bores"]
         .as_array()
         .unwrap()
@@ -187,7 +190,7 @@ fn bores(added: &Value) -> Vec<([f64; 3], [f64; 3], bool)> {
 }
 
 /// A bore on the line through `on` along `axis` (either way).
-fn has_bore(added: &Value, on: [f64; 3], axis: [f64; 3]) -> bool {
+pub(crate) fn has_bore(added: &Value, on: [f64; 3], axis: [f64; 3]) -> bool {
     bores(added).iter().any(|(p, a, _)| {
         let along = (0..3).map(|i| a[i] * axis[i]).sum::<f64>();
         let d: Vec<f64> = (0..3).map(|i| on[i] - p[i]).collect();

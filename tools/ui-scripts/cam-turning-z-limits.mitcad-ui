@@ -1,0 +1,113 @@
+# SPDX-License-Identifier: MIT
+# The lathe's Z limits named Limit Z+ and Limit Z- (mitcad#2945, GitHub
+# mitcad/Mitcad#948, app/COMMANDS.md "The lathe's Z limits named Limit Z+
+# and Limit Z-"), the input script of tools/ui-cam-turning-z-limits-test.sh,
+# on tools/ui-scripts/cam-turning-z-limits.json (a 40 x 30 block 10 high on
+# a lathe; Setup 1 with Saved roughing, limit_from -2, limit_to -8 and
+# limit_x 30; Setup 2, its Z reversed, with Saved finishing, limit_from -1
+# and limit_to -6, stored as designs saved before the rename store them):
+#
+#   1. Saved roughing reopened: -2 mm in Limit Z+, -8 mm in Limit Z-, 30 mm
+#      in Limit X; the labels and their tooltips exact on the label and on
+#      the field; -3 mm and -9 mm typed and OK: stored as limit_from and
+#      limit_to, Limit X as it was; reopened with them;
+#   2. Saved finishing on the Reverse Z setup reopened: -1 mm in Limit Z+,
+#      -6 mm in Limit Z-, Limit X empty; the same labels and tooltips;
+#   3. A new Turn Roughing and Turn Finishing: the limits empty, the same
+#      labels and tooltips. (The limits' Auto texts are not checked: these
+#      panels do not refresh them, before the rename as after it.)
+wait-idle
+command view.fit
+wait-idle
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# The design as saved: the stored names and numbers, Setup 2 reversed.
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.turning.limit_from' '^-2$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.turning.limit_to' '^-8$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 2"}' 'operations.0.turning.limit_from' '^-1$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 2"}' 'operations.0.turning.limit_to' '^-6$'
+expect-model-text '{"query":"cam_setups"}' 'setups.1.lathe.reverse_z' '^true$'
+
+# 1. Saved roughing: its values in the same fields, the new names.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Saved roughing at '
+wait-log '^Editing CAM operation Saved roughing with Turn Roughing$'
+expect-input-text limit_from '^-2 mm$'
+expect-input-text limit_to '^-8 mm$'
+expect-input-text limit_x '^30 mm$'
+expect-widget-property label_limit_from text "Limit Z+"
+expect-widget-property label_limit_from toolTip "The end of the cut towards the face (the Z+ side), in the work's Z"
+expect-widget-property input_limit_from toolTip "The end of the cut towards the face (the Z+ side), in the work's Z"
+expect-widget-property label_limit_to text "Limit Z-"
+expect-widget-property label_limit_to toolTip "The end of the cut towards the chuck (the Z- side), in the work's Z"
+expect-widget-property input_limit_to toolTip "The end of the cut towards the chuck (the Z- side), in the work's Z"
+expect-widget-property label_limit_x text "Limit X"
+# Values typed into Limit Z+ and Limit Z- go to limit_from and limit_to.
+type-in '^Panel Turn Roughing input limit_from at ' '-3 mm'
+type-in '^Panel Turn Roughing input limit_to at ' '-9 mm'
+key Return
+wait-log '^CAM operation edited: Saved roughing in Setup 1$' 30
+wait-idle
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.turning.limit_from' '^-3 mm$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.turning.limit_to' '^-9 mm$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.turning.limit_x' '^30( mm)?$'
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Saved roughing at '
+wait-log '^Editing CAM operation Saved roughing with Turn Roughing$'
+expect-input-text limit_from '^-3 mm$'
+expect-input-text limit_to '^-9 mm$'
+expect-input-text limit_x '^30 mm$'
+key Escape
+wait-idle
+
+# 2. Saved finishing on the Reverse Z setup: the same fields and names.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 2/Saved finishing at '
+wait-log '^Editing CAM operation Saved finishing with Turn Finishing$'
+expect-input-text limit_from '^-1 mm$'
+expect-input-text limit_to '^-6 mm$'
+expect-input-text limit_x '^$'
+expect-widget-property label_limit_from text "Limit Z+"
+expect-widget-property label_limit_from toolTip "The end of the cut towards the face (the Z+ side), in the work's Z"
+expect-widget-property input_limit_from toolTip "The end of the cut towards the face (the Z+ side), in the work's Z"
+expect-widget-property label_limit_to text "Limit Z-"
+expect-widget-property label_limit_to toolTip "The end of the cut towards the chuck (the Z- side), in the work's Z"
+expect-widget-property input_limit_to toolTip "The end of the cut towards the chuck (the Z- side), in the work's Z"
+expect-widget-property label_limit_x text "Limit X"
+key Escape
+wait-idle
+
+# 3. New operations: the limits empty, the names and the tooltips.
+mark
+command make.cam_turn_rough
+wait-log '^Command Turn Roughing started'
+wait-log '^CAM turning panel turn_rough: setup Setup [12], tool 1$'
+expect-input-text limit_from '^$'
+expect-input-text limit_to '^$'
+expect-input-text limit_x '^$'
+expect-widget-property label_limit_from text "Limit Z+"
+expect-widget-property label_limit_from toolTip "The end of the cut towards the face (the Z+ side), in the work's Z"
+expect-widget-property label_limit_to text "Limit Z-"
+expect-widget-property label_limit_to toolTip "The end of the cut towards the chuck (the Z- side), in the work's Z"
+expect-widget-property label_limit_x text "Limit X"
+key Escape
+wait-idle
+
+mark
+command make.cam_turn_finish
+wait-log '^Command Turn Finishing started'
+wait-log '^CAM turning panel turn_finish: setup Setup [12], tool 1$'
+expect-input-text limit_from '^$'
+expect-input-text limit_to '^$'
+expect-widget-property label_limit_from text "Limit Z+"
+expect-widget-property label_limit_from toolTip "The end of the cut towards the face (the Z+ side), in the work's Z"
+expect-widget-property label_limit_to text "Limit Z-"
+expect-widget-property label_limit_to toolTip "The end of the cut towards the chuck (the Z- side), in the work's Z"
+expect-widget-property label_limit_x text "Limit X"
+key Escape
+wait-idle
+expect-never 'TestDriver: FAIL|CAM operation refused'

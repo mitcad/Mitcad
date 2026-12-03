@@ -209,6 +209,12 @@ function Test-Registered([string]$In, [string]$Install, [string]$When) {
     $allCommand = Get-Default 'HKLM:\Software\Classes\Mitcad.Project\shell\open\command'
     if ($allCommand -and $allCommand.Contains("$Install\bin\mitcad.exe")) { Fail "${When}: .mitcad registered for all users too" }
   }
+  # MitCad links (mitcad#2403): the mitcad:// scheme, the link after "--".
+  $scheme = Get-ItemProperty "$classes\mitcad" -ErrorAction SilentlyContinue
+  $schemeCommand = Get-Default "$classes\mitcad\shell\open\command"
+  if ($scheme -and $null -ne $scheme.'URL Protocol' -and $schemeCommand -eq "`"$Install\bin\mitcad.exe`" -- `"%1`"") {
+    Pass "${When}: mitcad:// links open with $schemeCommand ($($hive[$In]))"
+  } else { Fail "${When}: the mitcad:// scheme in $classes is '$schemeCommand'" }
   $shortcut = Join-Path $startMenu[$In] 'MitCad\MitCad.lnk'
   if (Test-Path $shortcut) { Pass "${When}: Start menu shortcut $shortcut" } else { Fail "${When}: no $shortcut" }
   Test-ThumbnailHandler $In $Install $When
@@ -291,7 +297,7 @@ function Test-Unregistered([string]$In, [string]$Install) {
   if (Test-Path (Join-Path $Install 'bin')) { Fail 'bin remains after the uninstall' } else { Pass 'bin removed' }
   if (Test-Path (Join-Path $Install 'installation.ini')) { Fail 'installation.ini remains' } else { Pass 'installation.ini removed' }
   $classes = "$($hive[$In])\Software\Classes"
-  $left = @($uninstallKeys[$In] + $vendorKeys[$In] + "$classes\.mitcad", "$classes\Mitcad.Project",
+  $left = @($uninstallKeys[$In] + $vendorKeys[$In] + "$classes\.mitcad", "$classes\Mitcad.Project", "$classes\mitcad",
             "$classes\Mitcad.Import", "$classes\CLSID\{3A94966B-4167-4E3A-81FA-E3F4B2233496}" |
     Where-Object { Test-Path $_ })
   if ($left.Count -eq 0) { Pass "no registry key of the installation left in $($hive[$In])" }
@@ -365,11 +371,11 @@ function Test-Programs([string]$Install) {
   # The interface languages (mitcad#1460): the catalogue of each language of
   # app\translations\languages.txt in bin\translations, Qt's own for
   # Finnish, Italian, Japanese, Simplified Chinese, Ukrainian, Brazilian
-  # Portuguese, Spanish, German and French.
+  # Portuguese, Spanish, German, French and Polish.
   # The pseudo-language is only for tests.
   $languages = @(Get-Content (Join-Path $PSScriptRoot '..\app\translations\languages.txt') |
     ForEach-Object { ($_ -replace '#.*', '').Trim() } | Where-Object { $_ } | ForEach-Object { ($_ -split '\s+')[0] })
-  foreach ($file in @($languages | ForEach-Object { "translations\mitcad_$_.qm" }) + @('translations\qtbase_fi.qm', 'translations\qtbase_it.qm', 'translations\qtbase_ja.qm', 'translations\qtbase_zh_CN.qm', 'translations\qtbase_uk.qm', 'translations\qtbase_pt_BR.qm', 'translations\qtbase_es.qm', 'translations\qtbase_de.qm', 'translations\qtbase_fr.qm')) {
+  foreach ($file in @($languages | ForEach-Object { "translations\mitcad_$_.qm" }) + @('translations\qtbase_fi.qm', 'translations\qtbase_it.qm', 'translations\qtbase_ja.qm', 'translations\qtbase_zh_CN.qm', 'translations\qtbase_uk.qm', 'translations\qtbase_pt_BR.qm', 'translations\qtbase_es.qm', 'translations\qtbase_de.qm', 'translations\qtbase_fr.qm', 'translations\qtbase_pl.qm')) {
     if (Test-Path (Join-Path $bin $file)) { Pass "bin\$file" } else { Fail "bin\$file is missing" }
   }
   if (Test-Path (Join-Path $bin 'translations\mitcad_xx.qm')) { Fail 'the tests'' pseudo-language is installed' }

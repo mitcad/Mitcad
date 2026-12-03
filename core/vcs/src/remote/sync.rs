@@ -315,6 +315,10 @@ pub struct Incoming {
     /// ... and whether the project's versions the remote lacks changed it
     /// too: a sync then asks what to keep.
     pub changed_here: bool,
+    /// The paths the remote's latest version has otherwise than the
+    /// project's (mitcad#2348): what taking the newer versions changes in
+    /// the folder when the project has none of its own.
+    pub changed_paths: Vec<String>,
 }
 
 /// The two sides of a sync, read from the local references.
@@ -571,15 +575,22 @@ impl ProjectRepo {
         if blocked.is_empty() {
             return Ok(());
         }
+        // One whole message for one file and for several (mitcad#3005):
+        // no English word put in as a value.
+        let files = listed(&blocked);
         Err(failure(
             ErrorClass::LocalChanges,
-            format!(
-                "the sync would change {} in the folder, which {} changes no version holds: \
-                 record {} as versions (or undo the changes), then sync again",
-                listed(&blocked),
-                if blocked.len() == 1 { "has" } else { "have" },
-                if blocked.len() == 1 { "it" } else { "them" },
-            ),
+            if blocked.len() == 1 {
+                format!(
+                    "the sync would change {files} in the folder, which has changes no version \
+                     holds: record it as a version (or undo the changes), then sync again"
+                )
+            } else {
+                format!(
+                    "the sync would change {files} in the folder, which have changes no version \
+                     holds: record them as versions (or undo the changes), then sync again"
+                )
+            },
         ))
     }
 
@@ -1484,6 +1495,12 @@ impl ProjectRepo {
         incoming.behind = theirs.len();
         for id in theirs.iter().take(LIST_LIMIT) {
             incoming.versions.push(self.sync_version(*id)?);
+        }
+        if !theirs.is_empty() {
+            incoming.changed_paths = self
+                .changed_between(head, Some(remote))?
+                .into_iter()
+                .collect();
         }
         let Some(path) = incoming.path.clone() else {
             return Ok(incoming);

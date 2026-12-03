@@ -45,6 +45,10 @@ pub(crate) struct Imported {
     fallbacks: Vec<String>,
     light_bulbs: mitcad_import::LightBulbReport,
     joints: mitcad_import::JointReport,
+    /// The solids its file stores and those its bodies match by volume
+    /// (mitcad#2966).
+    stored_bodies: usize,
+    matching_bodies: usize,
 }
 
 /// A document imported for references with how long its import took (s),
@@ -663,6 +667,8 @@ impl crate::Document {
                     entry.references = imported.references.clone();
                     entry.fallbacks = imported.fallbacks.clone();
                     entry.light_bulbs = Some(imported.light_bulbs.clone());
+                    entry.stored_bodies = imported.stored_bodies;
+                    entry.matching_bodies = imported.matching_bodies;
                     entry.joints = (imported.joints != mitcad_import::JointReport::default())
                         .then(|| imported.joints.clone());
                     out.loaded.push(Loaded {
@@ -727,6 +733,8 @@ fn import_reference(
             .collect(),
         light_bulbs: d.light_bulbs.clone(),
         joints: d.joints.clone(),
+        stored_bodies: d.bodies.len(),
+        matching_bodies: d.bodies.iter().filter(|b| b.matches_by_volume()).count(),
         guids: d.components.occurrence_guids.clone(),
         objects: d.components.occurrence_objects.clone(),
         object_guids: d.components.object_guids.clone(),

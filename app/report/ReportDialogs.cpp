@@ -5,29 +5,46 @@
 #include <utility>
 
 #include <QApplication>
+#include <QBuffer>
+#include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDir>
 #include <QDialogButtonBox>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QFontDatabase>
 #include <QFormLayout>
+#include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QJsonObject>
+#include <QJsonValue>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMainWindow>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPlainTextEdit>
+#include <QPointer>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QStyle>
+#include <QStyleOption>
 #include <QStyleOptionGroupBox>
+#include <QTimer>
+#include <QToolButton>
+#include <QUrl>
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "framework/GlassCard.hpp"
+#include "framework/Icons.hpp"
 #include "framework/TestSync.hpp"
+#include "framework/Theme.hpp"
+#include "framework/UiSizes.hpp"
+#include "report/ReportCenter.hpp"
 
 #include "../platform/MacDialogs.hpp"
 
@@ -200,97 +217,579 @@ void ScreenshotView::mouseReleaseEvent(QMouseEvent* event) {
 }
 
 // ---------------------------------------------------------------------------
+// The form's parts (docs/ui-conventions.md: Colors, Spacing, Corners,
+// Typography, Icons)
+
+namespace {
+
+QColor roleOf(ColorRole role, const QWidget* widget) { return themeColor(role, widget->palette()); }
+
+// A font at a factor of the widget's (Typography: 1.0 body, 0.85 dim lines
+// and section headings).
+QFont scaledFont(const QFont& base, double factor, bool demiBold) {
+  QFont font = base;
+  if (font.pointSizeF() > 0) {
+    font.setPointSizeF(font.pointSizeF() * factor);
+  } else if (font.pixelSize() > 0) {
+    font.setPixelSize(std::max(1, qRound(font.pixelSize() * factor)));
+  }
+  if (demiBold) {
+    font.setWeight(QFont::DemiBold);
+  }
+  return font;
+}
+
+void setFontOf(QWidget* widget, double factor, bool demiBold) {
+  widget->setFont(scaledFont(widget->font(), factor, demiBold));
+}
+
+// A dim line (TextSecondary, never a lowered opacity).
+QLabel* dimLabel(const QString& text, double factor, QWidget* parent) {
+  auto* label = new QLabel(text, parent);
+  label->setWordWrap(true);
+  setFontOf(label, factor, false);
+  setRoleStyleSheet(label, ColorRole::TextSecondary);
+  return label;
+}
+
+// A flat section heading: sentence case, 0.85, DemiBold, TextSecondary.
+QLabel* sectionHeading(const QString& text, QWidget* parent) {
+  auto* label = new QLabel(text, parent);
+  setFontOf(label, 0.85, true);
+  setRoleStyleSheet(label, ColorRole::TextSecondary);
+  return label;
+}
+
+// A field's label above it.
+QLabel* fieldLabel(const QString& text, QWidget* parent) {
+  auto* label = new QLabel(text, parent);
+  setFontOf(label, 1.0, true);
+  return label;
+}
+
+// The flag that draws a name's mnemonic as the style does (underlined, or
+// hidden until Alt is held).
+int mnemonicFlag(const QWidget* widget) {
+  QStyleOption option;
+  option.initFrom(widget);
+  return widget->style()->styleHint(QStyle::SH_UnderlineShortcut, &option, widget) != 0 ? Qt::TextShowMnemonic
+                                                                                      : Qt::TextHideMnemonic;
+}
+
+// Removes a layout's items, their widgets later (one may be the sender of
+// the signal that rebuilds it).
+void clearLayout(QLayout* layout) {
+  while (QLayoutItem* item = layout->takeAt(0)) {
+    if (QWidget* widget = item->widget()) {
+      widget->hide();
+      widget->deleteLater();
+    } else if (QLayout* child = item->layout()) {
+      clearLayout(child);
+    }
+    delete item;
+  }
+}
+
+// The dialog as high as its content at its width.
+void fitHeight(QWidget* dialog) {
+  if (dialog->layout() == nullptr) {
+    return;
+  }
+  dialog->layout()->activate();
+  const int width = dialog->width();
+  const int height = std::max(dialog->minimumSizeHint().height(), dialog->heightForWidth(width));
+  dialog->resize(width, height);
+}
+
+// A box of the control radius: a faint fill (the strip that says where the
+// report goes, a file's chip) or a hairline outline on the fields' colour
+// (the similar reports).
+class FormBox : public QWidget {
+public:
+  enum class Look { Fill, Outline };
+
+  FormBox(Look look, QWidget* parent) : QWidget(parent), m_look(look) {}
+
+protected:
+  void paintEvent(QPaintEvent*) override {
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+    const QRectF box = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+    if (m_look == Look::Fill) {
+      // A translucent tint of the text, as a hover's but fainter.
+      QColor fill = roleOf(ColorRole::Text, this);
+      fill.setAlphaF(0.06f);
+      painter.setPen(Qt::NoPen);
+      painter.setBrush(fill);
+    } else {
+      painter.setPen(QPen(roleOf(ColorRole::Line, this), 1));
+      painter.setBrush(roleOf(ColorRole::Window, this));
+    }
+    painter.drawRoundedRect(box, kControlRadius, kControlRadius);
+  }
+
+private:
+  Look m_look;
+};
+
+// A link: the accent's text, underlined under the pointer (My Reports).
+class LinkButton : public QAbstractButton {
+public:
+  LinkButton(const QString& text, QWidget* parent) : QAbstractButton(parent) {
+    setText(text);
+    setAttribute(Qt::WA_Hover);
+    setCursor(Qt::PointingHandCursor);
+    setFocusPolicy(Qt::StrongFocus);
+    setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+  }
+
+  QSize sizeHint() const override {
+    const QFontMetrics metrics(font());
+    return {metrics.horizontalAdvance(QString(text()).remove(QLatin1Char('&'))) + 8, metrics.height() + 4};
+  }
+
+protected:
+  bool event(QEvent* event) override {
+    if (event->type() == QEvent::HoverEnter || event->type() == QEvent::HoverLeave) {
+      update();
+    }
+    return QAbstractButton::event(event);
+  }
+
+  void paintEvent(QPaintEvent*) override {
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+    QFont linkFont = font();
+    linkFont.setUnderline(underMouse() && isEnabled());
+    painter.setFont(linkFont);
+    painter.setPen(isEnabled() ? accentColor(palette()) : palette().color(QPalette::Disabled, QPalette::WindowText));
+    painter.drawText(rect().adjusted(4, 0, -4, 0), Qt::AlignLeft | Qt::AlignVCenter | mnemonicFlag(this), text());
+    if (hasFocus()) {
+      painter.setPen(QPen(accentColor(palette()), 1));
+      painter.setBrush(Qt::NoBrush);
+      painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), kControlRadius, kControlRadius);
+    }
+  }
+};
+
+// The tiles' spaces (multiples of 4).
+constexpr int kTilePad = 12;      // at the sides; a kind's tile also above and below
+constexpr int kTileRowPad = 8;    // above and below a toggle's or a compact tile
+constexpr int kTileGap = 8;       // between the icon and the texts
+constexpr int kTileLineGap = 4;   // between the name and the line
+constexpr int kCheckMark = 16;    // a toggle's check mark
+
+} // namespace
+
+ChoiceTile::ChoiceTile(Kind kind, const QString& iconName, const QString& name, const QString& line,
+                       QWidget* parent)
+    : QAbstractButton(parent), m_kind(kind), m_icon(iconName), m_line(line) {
+  setText(name);
+  setCheckable(true);
+  setAttribute(Qt::WA_Hover);
+  setFocusPolicy(Qt::StrongFocus);
+  setAccessibleDescription(line);
+  QSizePolicy policy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+  policy.setHeightForWidth(true);
+  setSizePolicy(policy);
+}
+
+void ChoiceTile::setLine(const QString& line) {
+  m_line = line;
+  setAccessibleDescription(line);
+  updateGeometry();
+  update();
+}
+
+void ChoiceTile::setCompact(bool compact) {
+  m_compact = compact;
+  updateGeometry();
+  update();
+}
+
+int ChoiceTile::iconSize() const { return uiIconSize(m_kind == Kind::Choice ? 24 : 18); }
+
+QFont ChoiceTile::nameFont() const { return scaledFont(font(), 1.0, m_kind == Kind::Choice); }
+
+QFont ChoiceTile::lineFont() const { return scaledFont(font(), 0.85, false); }
+
+int ChoiceTile::textWidth(int width) const {
+  if (m_kind == Kind::Choice && !m_compact) {
+    return std::max(16, width - 2 * kTilePad);
+  }
+  const int mark = m_kind == Kind::Toggle ? kTileGap + kCheckMark : 0;
+  return std::max(16, width - 2 * kTilePad - iconSize() - kTileGap - mark);
+}
+
+int ChoiceTile::heightForWidth(int width) const {
+  const QFontMetrics names(nameFont());
+  const QFontMetrics lines(lineFont());
+  const QString line = shownLine();
+  if (m_kind == Kind::Choice && !m_compact) {
+    int height = kTilePad + iconSize() + kTileGap + names.height() + kTilePad;
+    if (!line.isEmpty()) {
+      height += kTileLineGap +
+                lines.boundingRect(QRect(0, 0, textWidth(width), 10000), Qt::TextWordWrap, line).height();
+    }
+    return height;
+  }
+  // One row: the icon beside the name (and a toggle's line, one line).
+  const int texts = names.height() + (line.isEmpty() ? 0 : lines.height());
+  return 2 * kTileRowPad + std::max(iconSize(), texts);
+}
+
+QSize ChoiceTile::sizeHint() const {
+  const int width = m_kind == Kind::Choice ? 176 : 240;
+  return {width, heightForWidth(width)};
+}
+
+QSize ChoiceTile::minimumSizeHint() const {
+  const int width = m_kind == Kind::Choice ? 136 : 180;
+  return {width, heightForWidth(width)};
+}
+
+bool ChoiceTile::event(QEvent* event) {
+  switch (event->type()) {
+  case QEvent::HoverEnter:
+  case QEvent::HoverLeave:
+    update();
+    break;
+  case QEvent::FontChange:
+  case QEvent::StyleChange:
+    updateGeometry();
+    break;
+  default:
+    break;
+  }
+  return QAbstractButton::event(event);
+}
+
+void ChoiceTile::paintEvent(QPaintEvent*) {
+  QPainter painter(this);
+  painter.setRenderHint(QPainter::Antialiasing);
+  const bool enabled = isEnabled();
+  const bool on = isChecked();
+  const bool hovered = underMouse() && enabled;
+  const QColor accent = accentColor(palette());
+  // The box: the fields' colour; a chosen kind and the pointer over a tile
+  // the hover fill; disabled no fill. Checked, the accent's outline (the
+  // focus thickens it).
+  QColor fill = roleOf(ColorRole::Window, this);
+  if (!enabled) {
+    fill = Qt::transparent;
+  } else if ((on && m_kind == Kind::Choice) || hovered || isDown()) {
+    fill = roleOf(ColorRole::HoverFill, this);
+  }
+  qreal outline = on && enabled ? 1.5 : 1.0;
+  if (hasFocus()) {
+    outline += 1.0;
+  }
+  const QColor border = enabled && (on || hasFocus()) ? accent : roleOf(ColorRole::Line, this);
+  const qreal inset = outline / 2;
+  painter.setPen(QPen(border, outline));
+  painter.setBrush(fill);
+  painter.drawRoundedRect(QRectF(rect()).adjusted(inset, inset, -inset, -inset), kControlRadius, kControlRadius);
+
+  const QColor ink = enabled ? roleOf(ColorRole::Text, this) : palette().color(QPalette::Disabled, QPalette::WindowText);
+  const QColor dimInk = enabled ? roleOf(ColorRole::TextSecondary, this) : ink;
+  const QIcon::Mode mode = enabled ? QIcon::Normal : QIcon::Disabled;
+  const QFont names = nameFont();
+  const QFont lines = lineFont();
+  const QFontMetrics nameMetrics(names);
+  const QFontMetrics lineMetrics(lines);
+  const int glyph = iconSize();
+  const int room = textWidth(width());
+  const QString line = shownLine();
+  const int mnemonic = mnemonicFlag(this);
+  if (m_kind == Kind::Choice && !m_compact) {
+    // The icon above the name and the line.
+    themeIcon(m_icon).paint(&painter, QRect(kTilePad, kTilePad, glyph, glyph), Qt::AlignCenter, mode);
+    int top = kTilePad + glyph + kTileGap;
+    painter.setFont(names);
+    painter.setPen(ink);
+    painter.drawText(QRect(kTilePad, top, room, nameMetrics.height()), Qt::AlignLeft | Qt::AlignVCenter | mnemonic,
+                     text());
+    top += nameMetrics.height() + kTileLineGap;
+    if (!line.isEmpty()) {
+      painter.setFont(lines);
+      painter.setPen(dimInk);
+      painter.drawText(QRect(kTilePad, top, room, height() - top - kTilePad), Qt::AlignLeft | Qt::AlignTop |
+                       Qt::TextWordWrap, line);
+    }
+    return;
+  }
+  // One row: the icon, the name (and a toggle's line), a toggle's check.
+  themeIcon(m_icon).paint(&painter, QRect(kTilePad, (height() - glyph) / 2, glyph, glyph), Qt::AlignCenter, mode);
+  const int left = kTilePad + glyph + kTileGap;
+  const int texts = nameMetrics.height() + (line.isEmpty() ? 0 : lineMetrics.height());
+  int top = (height() - texts) / 2;
+  painter.setFont(names);
+  painter.setPen(ink);
+  painter.drawText(QRect(left, top, room, nameMetrics.height()), Qt::AlignLeft | Qt::AlignVCenter | mnemonic, text());
+  top += nameMetrics.height();
+  if (!line.isEmpty()) {
+    painter.setFont(lines);
+    painter.setPen(dimInk);
+    painter.drawText(QRect(left, top, room, lineMetrics.height()), Qt::AlignLeft | Qt::AlignVCenter,
+                     lineMetrics.elidedText(line, Qt::ElideRight, room));
+  }
+  if (m_kind == Kind::Toggle && on) {
+    // The check mark in the accent, drawn in the icons' 24 grid.
+    const int mark = uiIconSize(kCheckMark);
+    const QRectF box(width() - kTilePad - mark, (height() - mark) / 2.0, mark, mark);
+    const qreal scale = box.width() / 24.0;
+    QPainterPath check;
+    check.moveTo(box.left() + 5 * scale, box.top() + 12.5 * scale);
+    check.lineTo(box.left() + 9.5 * scale, box.top() + 17 * scale);
+    check.lineTo(box.left() + 19 * scale, box.top() + 7.5 * scale);
+    painter.setPen(QPen(enabled ? accent : ink, 2 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    painter.setBrush(Qt::NoBrush);
+    painter.drawPath(check);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Help > Send Feedback
 
 FeedbackDialog::FeedbackDialog(const QImage& screenshot, bool designOpen,
-                               std::function<bool(const Feedback&)> preview, QWidget* parent, FeedbackStart start)
-    : QDialog(parent), m_preview(std::move(preview)), m_start(start) {
+                               std::function<bool(const Feedback&)> preview, QWidget* parent, FeedbackCloud cloud,
+                               FeedbackStart start)
+    : QDialog(parent), m_preview(std::move(preview)), m_start(start), m_designOpen(designOpen),
+      m_cloud(std::move(cloud)) {
   const bool region = start == FeedbackStart::Region;
   setObjectName(QStringLiteral("feedbackDialog"));
   setWindowTitle(tr("Send Feedback"));
   auto* layout = new QVBoxLayout(this);
-  auto* intro = new QLabel(tr("Report a problem or suggest an improvement. You will see everything the report "
-                              "contains before anything is sent."),
-                           this);
-  intro->setWordWrap(true);
-  layout->addWidget(intro);
+  layout->setContentsMargins(20, 16, 20, 16);
+  layout->setSpacing(16);
 
-  auto* form = new QFormLayout;
-  m_kind = new QComboBox(this);
-  // The report kinds (mitcad#2563), as the issue tracker sorts reports:
-  // each with its definition as the tooltip of its row and, once chosen,
-  // of the box.
-  m_kind->addItem(tr("Bug"), QStringLiteral("bug"));
-  m_kind->setItemData(0, tr("Something is broken"), Qt::ToolTipRole);
-  m_kind->addItem(tr("Tweak"), QStringLiteral("tweak"));
-  m_kind->setItemData(1, tr("Changes how an existing tool works"), Qt::ToolTipRole);
-  m_kind->addItem(tr("Feature"), QStringLiteral("feature"));
-  m_kind->setItemData(2, tr("Makes a wholly new tool in MitCad"), Qt::ToolTipRole);
-  const auto showDefinition = [this] { m_kind->setToolTip(m_kind->currentData(Qt::ToolTipRole).toString()); };
-  connect(m_kind, &QComboBox::currentIndexChanged, this, showDefinition);
-  showDefinition();
-  form->addRow(tr("&Kind:"), m_kind);
+  // The header: the icon, the title and one line under it.
+  auto* header = new QHBoxLayout;
+  header->setSpacing(12);
+  auto* icon = new QLabel(this);
+  icon->setPixmap(themeIcon(QStringLiteral("feedback")).pixmap(uiIconSize(32, 32)));
+  header->addWidget(icon, 0, Qt::AlignTop);
+  auto* titles = new QVBoxLayout;
+  titles->setSpacing(0);
+  auto* title = new QLabel(tr("Send Feedback"), this);
+  title->setObjectName(QStringLiteral("feedbackTitle"));
+  setFontOf(title, 1.15, true);
+  titles->addWidget(title);
+  m_subtitle = dimLabel(tr("You see everything the report holds before anything is sent."), 0.92, this);
+  m_subtitle->setObjectName(QStringLiteral("feedbackSubtitle"));
+  titles->addWidget(m_subtitle);
+  header->addLayout(titles, 1);
+  layout->addLayout(header);
+
+  // The kind: four tiles, one chosen (an exclusive group: the arrow keys
+  // move the choice).
+  auto* kindRow = new QHBoxLayout;
+  kindRow->setSpacing(8);
+  m_kinds = new QButtonGroup(this);
+  m_kinds->setExclusive(true);
+  const auto addKind = [&](const QString& kind, const QString& iconName, const QString& object, const QString& name,
+                           const QString& line) {
+    auto* tile = new ChoiceTile(ChoiceTile::Kind::Choice, iconName, name, line, this);
+    tile->setObjectName(object);
+    tile->setProperty("feedbackKind", kind);
+    m_kinds->addButton(tile);
+    m_kindTiles << tile;
+    kindRow->addWidget(tile);
+  };
+  // The report kinds (mitcad#2563), as the issue tracker sorts reports,
+  // each with its definition under its name, and MitCad Cloud's Question.
+  addKind(QStringLiteral("bug"), QStringLiteral("feedback-bug"), QStringLiteral("feedbackKindBug"), tr("&Bug"),
+          tr("Something is broken"));
+  addKind(QStringLiteral("tweak"), QStringLiteral("feedback-tweak"), QStringLiteral("feedbackKindTweak"),
+          tr("&Tweak"), tr("Changes how an existing tool works"));
+  addKind(QStringLiteral("feature"), QStringLiteral("feedback-wish"), QStringLiteral("feedbackKindFeature"),
+          tr("Feat&ure"), tr("Makes a wholly new tool in MitCad"));
+  // A question (mitcad#2725, the service's kind question): answered with a
+  // reply, never a ticket.
+  addKind(QStringLiteral("question"), QStringLiteral("feedback-question"), QStringLiteral("feedbackKindQuestion"),
+          tr("&Question"), tr("Ask how something works; the answer comes as a reply"));
+  m_kindTiles.first()->setChecked(true);
+  layout->addLayout(kindRow);
+
+  // The summary and the description, their labels above them.
+  auto* summaryBlock = new QVBoxLayout;
+  summaryBlock->setSpacing(4);
+  auto* summaryLabel = fieldLabel(tr("&Summary"), this);
   m_summary = new QLineEdit(this);
+  m_summary->setObjectName(QStringLiteral("feedbackSummary"));
   m_summary->setPlaceholderText(tr("A short title"));
-  form->addRow(tr("&Summary:"), m_summary);
+  // The form's own limit, which Refine with AI's fill keeps (mitcad#2626).
+  m_summary->setMaxLength(feedback_refine::kMaxSummary);
+  summaryLabel->setBuddy(m_summary);
+  summaryBlock->addWidget(summaryLabel);
+  summaryBlock->addWidget(m_summary);
+  layout->addLayout(summaryBlock);
+
+  // MitCad Cloud: the reports like the summary, with Me Too (shown when
+  // there are some).
+  auto* similar = new FormBox(FormBox::Look::Outline, this);
+  similar->setObjectName(QStringLiteral("feedbackSimilar"));
+  auto* similarColumn = new QVBoxLayout(similar);
+  similarColumn->setContentsMargins(12, 8, 12, 8);
+  similarColumn->setSpacing(8);
+  similarColumn->addWidget(sectionHeading(tr("Already reported"), similar));
+  m_similarLayout = new QVBoxLayout;
+  m_similarLayout->setSpacing(4);
+  similarColumn->addLayout(m_similarLayout);
+  similar->setVisible(false);
+  m_similar = similar;
+  layout->addWidget(similar);
+
+  auto* descriptionBlock = new QVBoxLayout;
+  descriptionBlock->setSpacing(4);
+  m_descriptionLabel = fieldLabel(QString(), this);
   m_description = new QPlainTextEdit(this);
   m_description->setObjectName(QStringLiteral("feedbackDescription"));
   m_description->setTabChangesFocus(true);
-  m_description->setPlaceholderText(tr("What happened, what you expected, or what you would like"));
-  form->addRow(tr("&Description:"), m_description);
+  m_description->setMinimumHeight(m_description->fontMetrics().lineSpacing() * 4 + 16);
+  m_descriptionLabel->setBuddy(m_description);
+  // Refine with AI beside the description's label (mitcad#2626), shown for
+  // a tweak or a feature while the chat's agent takes a message
+  // (updateRefine).
+  m_refine = new QPushButton(themeIcon(QStringLiteral("assistant-chat")), tr("Refine with AI"), this);
+  m_refine->setObjectName(QStringLiteral("feedbackRefine"));
+  m_refine->setIconSize(uiIconSize(16, 16));
+  m_refine->setAutoDefault(false);
+  m_refine->setToolTip(tr("The chat's AI asks what is missing and fills in the request; you send it"));
+  m_refine->hide();
+  connect(m_refine, &QPushButton::clicked, this, &FeedbackDialog::refineWithAi);
+  auto* descriptionHead = new QHBoxLayout;
+  descriptionHead->setSpacing(6);
+  descriptionHead->addWidget(m_descriptionLabel);
+  descriptionHead->addStretch(1);
+  descriptionHead->addWidget(m_refine);
+  descriptionBlock->addLayout(descriptionHead);
+  descriptionBlock->addWidget(m_description, 1);
+  // The note after the AI's fill, gone with the user's first edit.
+  m_refineNote = dimLabel(tr("Refined with the AI: check it before you send."), 0.92, this);
+  m_refineNote->setObjectName(QStringLiteral("feedbackRefineNote"));
+  m_refineNote->hide();
+  descriptionBlock->addWidget(m_refineNote);
+  connect(m_summary, &QLineEdit::textChanged, this, &FeedbackDialog::fieldChanged);
+  connect(m_description, &QPlainTextEdit::textChanged, this, &FeedbackDialog::fieldChanged);
+  // The contact, compact under the description.
+  auto* contactRow = new QHBoxLayout;
+  contactRow->setSpacing(8);
+  auto* contactLabel = new QLabel(tr("C&ontact:"), this);
   m_contact = new QLineEdit(this);
+  m_contact->setObjectName(QStringLiteral("feedbackContact"));
   m_contact->setPlaceholderText(tr("Optional; the report is public"));
   m_contact->setToolTip(tr("An e-mail address or name for questions about the report; the report is public"));
-  form->addRow(tr("C&ontact:"), m_contact);
-  layout->addLayout(form);
+  contactLabel->setBuddy(m_contact);
+  contactRow->addWidget(contactLabel);
+  contactRow->addWidget(m_contact, 1);
+  descriptionBlock->addSpacing(4);
+  descriptionBlock->addLayout(contactRow);
+  layout->addLayout(descriptionBlock, 1);
+  connect(m_kinds, &QButtonGroup::buttonToggled, this, [this](QAbstractButton* button, bool on) {
+    if (on) {
+      kindChosen(button->property("feedbackKind").toString());
+    }
+  });
+  kindChosen(QStringLiteral("bug"));
 
-  m_diagnostics = new QCheckBox(tr("Include &diagnostics (MitCad's version, the system, the graphics)"), this);
+  // Attach: a flat heading and four toggles in two columns.
+  auto* attach = new QVBoxLayout;
+  attach->setSpacing(8);
+  attach->addWidget(sectionHeading(tr("Attach"), this));
+  auto* tiles = new QGridLayout;
+  tiles->setHorizontalSpacing(8);
+  tiles->setVerticalSpacing(8);
+  m_diagnostics = new ChoiceTile(ChoiceTile::Kind::Toggle, QStringLiteral("attach-diagnostics"), tr("&Diagnostics"),
+                                 tr("Version, system, graphics"), this);
+  m_diagnostics->setObjectName(QStringLiteral("feedbackDiagnostics"));
+  m_diagnostics->setToolTip(tr("MitCad's version, the system and the graphics"));
   m_diagnostics->setChecked(true);
-  layout->addWidget(m_diagnostics);
-  m_screenshot = new QCheckBox(region ? tr("Include the &screenshot of the region")
-                                      : tr("Include a &screenshot of the window"),
-                               this);
+  m_screenshot = new ChoiceTile(ChoiceTile::Kind::Toggle, QStringLiteral("attach-screenshot"), tr("S&creenshot"),
+                                region ? tr("The region; drag on it to crop") : tr("Drag on it to crop"), this);
   m_screenshot->setObjectName(QStringLiteral("feedbackScreenshot"));
+  m_screenshot->setToolTip(region ? tr("A screenshot of the region you dragged over; drag over the part to keep")
+                                  : tr("A screenshot of the window; drag over the part to keep"));
   m_screenshot->setEnabled(!screenshot.isNull());
-  layout->addWidget(m_screenshot);
-  m_viewRow = new QWidget(this);
-  auto* viewLayout = new QHBoxLayout(m_viewRow);
-  viewLayout->setContentsMargins(0, 0, 0, 0);
-  m_view = new ScreenshotView(m_viewRow);
-  m_view->setImage(screenshot);
-  viewLayout->addWidget(m_view, 1);
-  // The image is the region itself for a region's form: the reset goes
-  // back to it, not to the window.
-  auto* reset = new QPushButton(region ? tr("&Whole Region") : tr("&Whole Window"), m_viewRow);
-  reset->setToolTip(tr("Undo the crop"));
-  reset->setAutoDefault(false);
-  viewLayout->addWidget(reset, 0, Qt::AlignTop);
-  connect(reset, &QPushButton::clicked, m_view, &ScreenshotView::reset);
-  m_viewRow->setVisible(false);
-  layout->addWidget(m_viewRow, 1);
   // Include the design (mitcad#1795): off, offered while a design is open.
-  m_design = new QCheckBox(tr("Include the desi&gn (a zip to attach to the issue)"), this);
+  m_design = new ChoiceTile(ChoiceTile::Kind::Toggle, QStringLiteral("attach-design"), tr("The desi&gn"),
+                            tr("A zip with its linked files"), this);
   m_design->setObjectName(QStringLiteral("feedbackDesign"));
   m_design->setEnabled(designOpen);
   m_design->setToolTip(designOpen ? tr("A zip of the design, the files it refers to, the report and the "
                                        "screenshot, to attach or e-mail")
                                   : tr("Open a design to include it"));
-  layout->addWidget(m_design);
-  connect(m_design, &QCheckBox::toggled, this, [](bool on) {
+  connect(m_design, &QAbstractButton::toggled, this, [](bool on) {
     qInfo().noquote() << QStringLiteral("Feedback design %1").arg(on ? QStringLiteral("on") : QStringLiteral("off"));
   });
   // Include the logs (mitcad#1896): off; this session's log and the
   // previous session's, files on this computer until the user attaches them.
-  m_logs = new QCheckBox(tr("Include the &logs of this session and the last one"), this);
+  m_logs = new ChoiceTile(ChoiceTile::Kind::Toggle, QStringLiteral("attach-logs"), tr("&Logs"),
+                          tr("This session and the last"), this);
   m_logs->setObjectName(QStringLiteral("feedbackLogs"));
   m_logs->setToolTip(tr("MitCad's log files, to attach to the issue; they may contain file and design names"));
-  layout->addWidget(m_logs);
-  connect(m_logs, &QCheckBox::toggled, this, [](bool on) {
+  connect(m_logs, &QAbstractButton::toggled, this, [](bool on) {
     qInfo().noquote() << QStringLiteral("Feedback logs %1").arg(on ? QStringLiteral("on") : QStringLiteral("off"));
   });
-  connect(m_screenshot, &QCheckBox::toggled, this, [this](bool on) {
+  tiles->addWidget(m_diagnostics, 0, 0);
+  tiles->addWidget(m_screenshot, 0, 1);
+  tiles->addWidget(m_design, 1, 0);
+  tiles->addWidget(m_logs, 1, 1);
+  tiles->setColumnStretch(0, 1);
+  tiles->setColumnStretch(1, 1);
+  attach->addLayout(tiles);
+  // The screenshot's crop view under the tiles while Screenshot is on.
+  m_viewRow = new QWidget(this);
+  auto* viewLayout = new QHBoxLayout(m_viewRow);
+  viewLayout->setContentsMargins(0, 0, 0, 0);
+  viewLayout->setSpacing(8);
+  m_view = new ScreenshotView(m_viewRow);
+  m_view->setImage(screenshot);
+  viewLayout->addWidget(m_view, 1);
+  // The image is the region itself for a region's form (mitcad#2616): the
+  // reset goes back to it, not to the window.
+  auto* reset = new QPushButton(region ? tr("Whol&e Region") : tr("Whol&e Window"), m_viewRow);
+  reset->setObjectName(QStringLiteral("feedbackWholeWindow"));
+  reset->setToolTip(tr("Undo the crop"));
+  reset->setAutoDefault(false);
+  viewLayout->addWidget(reset, 0, Qt::AlignTop);
+  connect(reset, &QPushButton::clicked, m_view, &ScreenshotView::reset);
+  m_viewRow->setVisible(false);
+  attach->addWidget(m_viewRow, 1);
+  // MitCad Cloud: Add Files… and the files added as removable chips.
+  m_filesRow = new QWidget(this);
+  auto* filesLayout = new QHBoxLayout(m_filesRow);
+  filesLayout->setContentsMargins(0, 0, 0, 0);
+  filesLayout->setSpacing(8);
+  auto* addFiles = new QPushButton(themeIcon(QStringLiteral("attach-add")), tr("Add &Files…"), m_filesRow);
+  addFiles->setObjectName(QStringLiteral("feedbackAddFiles"));
+  addFiles->setIconSize(uiIconSize(16, 16));
+  addFiles->setAutoDefault(false);
+  addFiles->setToolTip(tr("Attach other files that show the problem: an exported model, a picture"));
+  connect(addFiles, &QPushButton::clicked, this, &FeedbackDialog::addFiles);
+  filesLayout->addWidget(addFiles, 0, Qt::AlignTop);
+  m_filesBox = new QWidget(m_filesRow);
+  m_filesBox->setObjectName(QStringLiteral("feedbackFiles"));
+  auto* chips = new QGridLayout(m_filesBox);
+  chips->setContentsMargins(0, 0, 0, 0);
+  chips->setSpacing(4);
+  filesLayout->addWidget(m_filesBox, 1);
+  m_filesRow->setVisible(false);
+  attach->addWidget(m_filesRow);
+  layout->addLayout(attach, 1);
+
+  // Where the report goes: one strip above the buttons.
+  auto* route = new FormBox(FormBox::Look::Fill, this);
+  route->setObjectName(QStringLiteral("feedbackRoute"));
+  auto* routeLayout = new QHBoxLayout(route);
+  routeLayout->setContentsMargins(12, 8, 12, 8);
+  routeLayout->setSpacing(8);
+  m_route = route;
+  layout->addWidget(route);
+
+  connect(m_screenshot, &QAbstractButton::toggled, this, [this](bool on) {
     m_viewRow->setVisible(on);
-    adjustSize();
+    fitHeight(this);
     if (on) {
       TestSync::singleShot(100, this, [this] {
         m_view->logPlace(QStringLiteral("Feedback screenshot"));
@@ -300,6 +799,17 @@ FeedbackDialog::FeedbackDialog(const QImage& screenshot, bool designOpen,
       });
     }
   });
+
+  // MitCad Cloud (mitcad#1961): signed in, the report goes there with its
+  // files; signed out (or the cloud off, mitcad#2322), Sign In… and Send
+  // Without an Account (mitcad-cloud#36) in the strip beside the tracker's
+  // path.
+  if (!m_cloud.account.isEmpty()) {
+    setUpCloud(m_cloud.account);
+    qInfo().noquote() << QStringLiteral("Feedback: to MitCad Cloud as %1").arg(m_cloud.account);
+  } else {
+    showRoute();
+  }
 
   auto* buttons = new QDialogButtonBox(this);
   QPushButton* previewButton = buttons->addButton(tr("&Preview…"), QDialogButtonBox::AcceptRole);
@@ -313,22 +823,299 @@ FeedbackDialog::FeedbackDialog(const QImage& screenshot, bool designOpen,
   if (region) {
     // A region's report (mitcad#2616): a bug, with the region's screenshot
     // shown, and the description ready for what is wrong there.
-    m_kind->setCurrentIndex(m_kind->findData(QStringLiteral("bug")));
+    m_kindTiles.first()->setChecked(true);
     m_screenshot->setChecked(!screenshot.isNull());
     m_description->setFocus();
     qInfo().noquote() << QStringLiteral("Feedback form for a region: kind %1, screenshot %2, the description has "
                                         "the keyboard")
-                             .arg(m_kind->currentData().toString(),
-                                  m_screenshot->isChecked() ? QStringLiteral("on") : QStringLiteral("off"));
+                             .arg(kind(), m_screenshot->isChecked() ? QStringLiteral("on") : QStringLiteral("off"));
   } else {
     m_summary->setFocus();
   }
-  resize(560, sizeHint().height());
+  resize(600, 1);
+  fitHeight(this);
+}
+
+void FeedbackDialog::kindChosen(const QString& kind) {
+  QString label;
+  QString placeholder;
+  if (kind == QLatin1String("feature")) {
+    label = tr("What would &help");
+    placeholder = tr("What you would like, and what you would use it for");
+  } else if (kind == QLatin1String("tweak")) {
+    label = tr("What should &work differently");
+    placeholder = tr("The tool, what it does now, and what it should do instead");
+  } else if (kind == QLatin1String("question")) {
+    label = tr("What you want to &know");
+    placeholder = tr("What you want to do in MitCad, and what you tried");
+  } else {
+    label = tr("What &happened");
+    placeholder = tr("What you did, what you expected, and what happened instead");
+  }
+  m_descriptionLabel->setText(label);
+  m_description->setPlaceholderText(placeholder);
+  qInfo().noquote() << QStringLiteral("Feedback kind: %1, description '%2'")
+                           .arg(kind, QString(label).remove(QLatin1Char('&')));
+  // Refine with AI only for a tweak or a feature (mitcad#2626).
+  updateRefine();
+}
+
+QString FeedbackDialog::kind() const {
+  const QAbstractButton* chosen = m_kinds->checkedButton();
+  return chosen != nullptr ? chosen->property("feedbackKind").toString() : QStringLiteral("bug");
+}
+
+void FeedbackDialog::setAi(FeedbackAi ai) {
+  m_ai = std::move(ai);
+  updateRefine();
+}
+
+void FeedbackDialog::aiStateChanged() { updateRefine(); }
+
+void FeedbackDialog::updateRefine() {
+  if (m_refine == nullptr) {
+    return;
+  }
+  const bool wish = cloudKind(kind()) == QLatin1String("wish");
+  // The agent looked for once, the first time the kind is Tweak or Feature
+  // (not for a bug report); its answer comes back through aiStateChanged.
+  if (wish && !m_aiLookedFor && m_ai.lookFor) {
+    m_aiLookedFor = true;
+    m_ai.lookFor();
+  }
+  const bool shown = wish && m_ai.ready && m_ai.ask && m_ai.ready();
+  if (m_refine->isHidden() != shown) {
+    return;
+  }
+  m_refine->setVisible(shown);
+  qInfo().noquote() << QStringLiteral("Feedback: Refine with AI %1")
+                           .arg(shown ? QStringLiteral("shown") : QStringLiteral("hidden"));
+  if (shown) {
+    TestSync::singleShot(100, m_refine, [this] {
+      logPlace(QStringLiteral("Feedback Refine with AI"), m_refine, m_refine->rect());
+    });
+  }
+}
+
+void FeedbackDialog::refineWithAi() {
+  if (!m_ai.ask || cloudKind(kind()) != QLatin1String("wish")) {
+    return;
+  }
+  // The form as it is (mitcad#2626): the texts typed so far, whether the
+  // screenshot goes with it, the open design's name and the similar
+  // reports shown; the task points the agent at the guide.
+  feedback_refine::FormState state;
+  state.summary = m_summary->text();
+  state.description = m_description->toPlainText();
+  state.design = m_ai.design;
+  state.cloud = m_toCloud && static_cast<bool>(m_cloud.similar);
+  for (const QPair<QString, int>& similar : std::as_const(m_similarShown)) {
+    state.similar.append(feedback_refine::Similar{similar.first, similar.second});
+  }
+  QByteArray screenshot;
+  if (m_screenshot->isChecked()) {
+    const QImage image = m_view->image();
+    QBuffer buffer(&screenshot);
+    if (image.isNull() || !buffer.open(QIODevice::WriteOnly) || !image.save(&buffer, "PNG")) {
+      screenshot.clear();
+    }
+  }
+  state.screenshot = !screenshot.isEmpty();
+  const feedback_refine::Message message = feedback_refine::message(state);
+  qInfo().noquote() << QStringLiteral("Feedback: Refine with AI pressed (screenshot %1, %2 similar reports)")
+                           .arg(state.screenshot ? QStringLiteral("attached") : QStringLiteral("none"))
+                           .arg(state.similar.size());
+  m_ai.ask(message.text, message.context, screenshot);
+}
+
+void FeedbackDialog::fieldChanged() {
+  if (!m_note.changed()) {
+    return;
+  }
+  m_refineNote->hide();
+  qInfo().noquote() << QStringLiteral("Feedback: AI note gone after an edit");
+  fitHeight(this);
+}
+
+QJsonObject FeedbackDialog::refine(const QJsonObject& arguments, QString* error) {
+  // A tweak and a feature are refined as a wish (cloudKind, mitcad#2563).
+  const feedback_refine::Fill filled =
+      feedback_refine::fill(arguments, cloudKind(kind()), m_description->toPlainText());
+  if (!filled.error.isEmpty()) {
+    *error = filled.error;
+    qInfo().noquote() << QStringLiteral("Feedback: AI refinement refused: %1").arg(filled.error);
+    return {};
+  }
+  // The summary and the description; neither change is the user's edit.
+  m_note.fillStarted();
+  m_summary->setText(filled.summary);
+  m_description->setPlainText(filled.description);
+  m_note.fillDone();
+  m_aiRefined = true;
+  m_refineNote->show();
+  fitHeight(this);
+  qInfo().noquote() << feedback_refine::filledLine(filled);
+  return filled.result();
+}
+
+void FeedbackDialog::setUpCloud(const QString& account) {
+  m_toCloud = true;
+  m_whom = account;
+  setWindowTitle(tr("Send Feedback to MitCad Cloud"));
+  m_subtitle->setText(tr("You choose who sees each part, and see everything before it is sent."));
+  m_contact->setPlaceholderText(tr("Optional; only MitCad's team sees it"));
+  m_contact->setToolTip(tr("An e-mail address or name for questions about the report; only MitCad's team sees it"));
+  m_design->setLine(tr("Private: only MitCad's team"));
+  m_design->setToolTip(m_designOpen ? tr("A zip of the design and the files it refers to, private unless you "
+                                         "choose otherwise")
+                                    : tr("Open a design to include it"));
+  m_logs->setToolTip(tr("MitCad's log files; they may name files and designs, so they are private unless you "
+                        "choose otherwise"));
+  // More to show: the kinds in one row each, the toggles without their
+  // lines but the design's, which says who sees it. A kind's line becomes
+  // its tooltip.
+  for (ChoiceTile* tile : std::as_const(m_kindTiles)) {
+    tile->setToolTip(tile->line());
+    tile->setCompact(true);
+  }
+  // The kinds open to the user now (mitcad#2725): asked once, with an
+  // account only (without one nothing is asked before the first Send).
+  if (m_cloud.reportKinds && !account.isEmpty() && !m_kindsAsked) {
+    m_kindsAsked = true;
+    QPointer<FeedbackDialog> self(this);
+    m_cloud.reportKinds([self](const QJsonObject& open) {
+      if (!self.isNull()) {
+        self->showKinds(open);
+      }
+    });
+  }
+  for (ChoiceTile* tile : {m_diagnostics, m_screenshot, m_logs}) {
+    tile->setLine(QString());
+  }
+  m_filesRow->setVisible(true);
+  showFiles();
+  // Similar reports of the summary, with Me Too (the service's public
+  // issues and the user's organisation's).
+  if (m_cloud.similar && m_similarTimer == nullptr) {
+    m_similarTimer = new QTimer(this);
+    m_similarTimer->setSingleShot(true);
+    m_similarTimer->setInterval(700);
+    connect(m_similarTimer, &QTimer::timeout, this, &FeedbackDialog::findSimilar);
+    connect(m_summary, &QLineEdit::textChanged, m_similarTimer, qOverload<>(&QTimer::start));
+  }
+  showRoute();
+  fitHeight(this);
+}
+
+void FeedbackDialog::showRoute() {
+  auto* layout = qobject_cast<QHBoxLayout*>(m_route->layout());
+  clearLayout(layout);
+  auto* icon = new QLabel(m_route);
+  icon->setPixmap(themeIcon(m_toCloud ? QStringLiteral("cloud") : QStringLiteral("globe")).pixmap(uiIconSize(18, 18)));
+  layout->addWidget(icon, 0, Qt::AlignTop);
+  auto* column = new QVBoxLayout;
+  column->setSpacing(4);
+  auto* text = new QLabel(m_route);
+  text->setObjectName(QStringLiteral("feedbackRouteText"));
+  text->setWordWrap(true);
+  column->addWidget(text);
+  layout->addLayout(column, 1);
+  if (m_toCloud) {
+    // To MitCad Cloud: as whom, and My Reports.
+    text->setTextFormat(Qt::RichText);
+    text->setText(m_whom.isEmpty() ? tr("To MitCad Cloud without an account")
+                                   : tr("To MitCad Cloud as <b>%1</b>").arg(m_whom.toHtmlEscaped()));
+    if (m_cloud.myReports) {
+      auto* reports = new LinkButton(tr("My &Reports"), m_route);
+      reports->setObjectName(QStringLiteral("feedbackMyReports"));
+      reports->setToolTip(tr("The reports you sent to MitCad Cloud, their status and the replies"));
+      connect(reports, &QAbstractButton::clicked, this, [this] {
+        qInfo().noquote() << QStringLiteral("Feedback: My Reports");
+        m_cloud.myReports();
+      });
+      layout->addWidget(reports, 0, Qt::AlignVCenter);
+    }
+    return;
+  }
+  // The public issue list in the browser; Sign In… and Send Without an
+  // Account when MitCad Cloud can take the report (and, while it is off,
+  // turn it on with its terms accepted: the one-time connection).
+  text->setTextFormat(Qt::PlainText);
+  if (!m_cloud.available) {
+    // MitCad Cloud not available (mitcad#2988): nothing of it named.
+    text->setText(tr("Goes to the public issue list in your browser."));
+    return;
+  }
+  text->setText(tr("Goes to the public issue list in your browser. With MitCad Cloud it goes directly, files "
+                   "included."));
+  if (!m_cloud.signIn && !m_cloud.withoutAccount) {
+    return;
+  }
+  if (m_cloud.turnsOn) {
+    const QString terms = m_cloud.termsUrl.isEmpty()
+                              ? tr("Either one turns on MitCad Cloud and accepts its Terms of Service.")
+                              : tr("Either one turns on MitCad Cloud and accepts its <a href=\"%1\">Terms of "
+                                   "Service</a>.")
+                                    .arg(m_cloud.termsUrl.toHtmlEscaped());
+    auto* termsLabel = dimLabel(terms, 0.85, m_route);
+    termsLabel->setObjectName(QStringLiteral("feedbackTerms"));
+    termsLabel->setTextFormat(Qt::RichText);
+    termsLabel->setOpenExternalLinks(false);
+    termsLabel->setTextInteractionFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
+    connect(termsLabel, &QLabel::linkActivated, this, [](const QString& link) {
+      qInfo().noquote() << QStringLiteral("Feedback: the Terms of Service");
+      openExternalUrl(QUrl(link));
+    });
+    column->addWidget(termsLabel);
+  }
+  auto* choices = new QHBoxLayout;
+  choices->setSpacing(8);
+  choices->addStretch(1);
+  QPushButton* signIn = nullptr;
+  if (m_cloud.signIn) {
+    signIn = new QPushButton(tr("Sign &In…"), m_route);
+    signIn->setObjectName(QStringLiteral("feedbackSignIn"));
+    signIn->setAutoDefault(false);
+    signIn->setToolTip(tr("Sign in to MitCad Cloud in your browser"));
+    choices->addWidget(signIn);
+    connect(signIn, &QPushButton::clicked, this, [this, text, signIn] {
+      qInfo().noquote() << QStringLiteral("Feedback: Sign In");
+      text->setText(tr("Once you are signed in, open Send Feedback again to send through MitCad Cloud."));
+      signIn->setEnabled(false);
+      m_cloud.signIn();
+    });
+  }
+  QPushButton* without = nullptr;
+  if (m_cloud.withoutAccount) {
+    without = new QPushButton(tr("Send Without an &Account"), m_route);
+    without->setObjectName(QStringLiteral("feedbackWithoutAccount"));
+    without->setAutoDefault(false);
+    without->setToolTip(tr("Send this report to MitCad Cloud from this computer, without signing in or giving an "
+                           "e-mail address"));
+    choices->addWidget(without);
+    connect(without, &QPushButton::clicked, this, [this] {
+      qInfo().noquote() << QStringLiteral("Feedback: Send Without an Account");
+      m_cloud.withoutAccount();
+      setUpCloud(QString());
+      qInfo().noquote() << QStringLiteral("Feedback: to MitCad Cloud without an account");
+      m_summary->setFocus();
+    });
+  }
+  column->addLayout(choices);
+  TestSync::singleShot(100, this, [signIn = QPointer<QPushButton>(signIn), without = QPointer<QPushButton>(without)] {
+    if (!signIn.isNull()) {
+      logPlace(QStringLiteral("Feedback Sign In"), signIn, signIn->rect());
+    }
+    if (!without.isNull()) {
+      logPlace(QStringLiteral("Feedback Send Without an Account"), without, without->rect());
+    }
+  });
 }
 
 Feedback FeedbackDialog::feedback() const {
   Feedback feedback;
-  feedback.kind = m_kind->currentData().toString();
+  const QAbstractButton* chosen = m_kinds->checkedButton();
+  feedback.kind = chosen != nullptr ? chosen->property("feedbackKind").toString() : QStringLiteral("bug");
   feedback.summary = m_summary->text().trimmed();
   feedback.description = m_description->toPlainText().trimmed();
   feedback.contact = m_contact->text().trimmed();
@@ -338,8 +1125,181 @@ Feedback FeedbackDialog::feedback() const {
   }
   feedback.includeDesign = m_design->isEnabled() && m_design->isChecked();
   feedback.includeLogs = m_logs->isChecked();
+  feedback.files = m_files;
+  feedback.aiRefined = m_aiRefined;
   feedback.screenshotPrivate = m_start == FeedbackStart::Region;
   return feedback;
+}
+
+void FeedbackDialog::addFiles() {
+  const QStringList picked = QFileDialog::getOpenFileNames(this, tr("Add Files to the Report"));
+  for (const QString& file : picked) {
+    if (!m_files.contains(file)) {
+      m_files << file;
+    }
+  }
+  qInfo().noquote() << QStringLiteral("Feedback files: %1").arg(m_files.size());
+  showFiles();
+}
+
+void FeedbackDialog::showFiles() {
+  auto* chips = qobject_cast<QGridLayout*>(m_filesBox->layout());
+  clearLayout(chips);
+  // Each file a chip with its name and a small × that removes it.
+  int index = 0;
+  for (const QString& file : std::as_const(m_files)) {
+    const QString name = QFileInfo(file).fileName();
+    auto* chip = new FormBox(FormBox::Look::Fill, m_filesBox);
+    chip->setObjectName(QStringLiteral("feedbackFile"));
+    chip->setToolTip(QDir::toNativeSeparators(file));
+    auto* chipLayout = new QHBoxLayout(chip);
+    chipLayout->setContentsMargins(8, 0, 0, 0);
+    chipLayout->setSpacing(4);
+    auto* label = new QLabel(chip);
+    label->setTextFormat(Qt::PlainText);
+    label->setText(label->fontMetrics().elidedText(name, Qt::ElideMiddle, 180));
+    chipLayout->addWidget(label, 1);
+    auto* remove = new QToolButton(chip);
+    remove->setObjectName(QStringLiteral("feedbackRemoveFile"));
+    setFlatCardButton(remove);
+    remove->setIcon(themeIcon(QStringLiteral("dismiss")));
+    remove->setIconSize(uiIconSize(14, 14));
+    remove->setToolTip(tr("Remove %1 from the report").arg(name));
+    remove->setAccessibleName(tr("Remove %1").arg(name));
+    chipLayout->addWidget(remove);
+    connect(remove, &QToolButton::clicked, this, [this, file] {
+      m_files.removeAll(file);
+      qInfo().noquote() << QStringLiteral("Feedback files: %1").arg(m_files.size());
+      showFiles();
+    });
+    chips->addWidget(chip, index / 2, index % 2);
+    ++index;
+  }
+}
+
+void FeedbackDialog::findSimilar() {
+  const QString query = m_summary->text().trimmed();
+  if (query.size() < 4 || query == m_similarAsked || !m_cloud.similar) {
+    return;
+  }
+  m_similarAsked = query;
+  QPointer<FeedbackDialog> self(this);
+  m_cloud.similar(query, [self, query](const QJsonArray& items) {
+    // Only the answer to the summary as it still is.
+    if (self.isNull() || self->m_summary->text().trimmed() != query) {
+      return;
+    }
+    self->showSimilar(items);
+  });
+}
+
+void FeedbackDialog::showSimilar(const QJsonArray& items) {
+  while (QLayoutItem* item = m_similarLayout->takeAt(0)) {
+    if (item->widget() != nullptr) {
+      item->widget()->deleteLater();
+    }
+    delete item;
+  }
+  QStringList titles;
+  m_similarShown.clear();
+  int shown = 0;
+  for (const QJsonValue& value : items) {
+    if (shown == 3) {
+      break;
+    }
+    const QJsonObject issue = value.toObject();
+    const QString id = issue.value(QStringLiteral("id")).toString();
+    const QString title = issue.value(QStringLiteral("title")).toString();
+    if (id.isEmpty() || title.isEmpty()) {
+      continue;
+    }
+    ++shown;
+    titles << title;
+    auto* row = new QWidget(m_similar);
+    m_similarShown.append(qMakePair(title, issue.value(QStringLiteral("votes")).toInt()));
+    auto* rowLayout = new QHBoxLayout(row);
+    rowLayout->setContentsMargins(0, 0, 0, 0);
+    const int votes = issue.value(QStringLiteral("votes")).toInt();
+    // While it gathers votes before review (mitcad-cloud#85): how many more.
+    const int needed = issue.value(QStringLiteral("votes_needed")).toInt();
+    // The vote limit: Me Too still adds the diagnostics and follows the
+    // report, without the vote.
+    const bool canVote = issue.value(QStringLiteral("can_vote")).toBool(true);
+    auto* label = new QLabel(row);
+    label->setTextFormat(Qt::PlainText);
+    QString text = tr("%1 · %n vote(s)", nullptr, votes).arg(title);
+    if (needed > 0) {
+      text += QStringLiteral(" · ") + tr("Needs %n more vote(s) before review", nullptr, needed);
+    }
+    label->setText(text);
+    label->setWordWrap(true);
+    rowLayout->addWidget(label, 1);
+    auto* meToo = new QPushButton(tr("Me Too"), row);
+    meToo->setObjectName(QStringLiteral("feedbackMeToo"));
+    meToo->setAutoDefault(false);
+    meToo->setToolTip(canVote ? tr("Adds your vote and masked diagnostics to that report privately; tells you when "
+                                   "it changes")
+                              : tr("Adds your masked diagnostics privately and tells you when it changes; voting "
+                                   "needs more karma"));
+    meToo->setEnabled(static_cast<bool>(m_cloud.meToo));
+    if (needed > 0 || !canVote) {
+      qInfo().noquote() << QStringLiteral("Feedback similar votes: %1: %2 more needed, %3")
+                               .arg(title)
+                               .arg(needed)
+                               .arg(canVote ? QStringLiteral("can vote")
+                                            : QStringLiteral("vote blocked (%1)")
+                                                  .arg(issue.value(QStringLiteral("vote_blocked")).toString()));
+    }
+    rowLayout->addWidget(meToo, 0, Qt::AlignTop);
+    connect(meToo, &QPushButton::clicked, this, [this, meToo, id, title] {
+      meToo->setEnabled(false);
+      qInfo().noquote() << QStringLiteral("Feedback Me Too: %1").arg(title);
+      QPointer<QPushButton> button(meToo);
+      m_cloud.meToo(id, [button, title](bool ok) {
+        qInfo().noquote() << QStringLiteral("Feedback Me Too %1: %2").arg(ok ? QStringLiteral("taken") : QStringLiteral("failed"), title);
+        if (!button.isNull()) {
+          button->setText(ok ? tr("Added") : tr("Me Too"));
+          button->setEnabled(!ok);
+        }
+      });
+    });
+    m_similarLayout->addWidget(row);
+    TestSync::singleShot(100, meToo, [meToo, title] {
+      logPlace(QStringLiteral("Feedback similar Me Too %1").arg(title), meToo, meToo->rect());
+    });
+  }
+  m_similar->setVisible(shown > 0);
+  fitHeight(this);
+  qInfo().noquote() << QStringLiteral("Feedback similar: %1%2").arg(shown).arg(
+      titles.isEmpty() ? QString() : QStringLiteral(": ") + titles.join(QStringLiteral("; ")));
+}
+
+void FeedbackDialog::showKinds(const QJsonObject& open) {
+  QStringList closed;
+  for (ChoiceTile* tile : std::as_const(m_kindTiles)) {
+    const QString kind = tile->property("feedbackKind").toString();
+    // A kind the answer does not name is open: the service decides at Send.
+    // Tweak and Feature are the service's wish (cloudKind, mitcad#2563).
+    const bool isOpen = open.value(cloudKind(kind)).toBool(true);
+    tile->setEnabled(isOpen);
+    tile->setToolTip(isOpen ? tile->line() : tr("Not open to you yet: it needs more karma from your earlier reports"));
+    if (!isOpen) {
+      closed << kind;
+    }
+  }
+  // The choice moved off a closed kind, to the first open one.
+  const QAbstractButton* chosen = m_kinds->checkedButton();
+  if (chosen != nullptr && !chosen->isEnabled()) {
+    for (ChoiceTile* tile : std::as_const(m_kindTiles)) {
+      if (tile->isEnabled()) {
+        tile->setChecked(true);
+        break;
+      }
+    }
+  }
+  qInfo().noquote() << (closed.isEmpty() ? QStringLiteral("Feedback kinds: all open")
+                                         : QStringLiteral("Feedback kinds: not open: %1")
+                                               .arg(closed.join(QStringLiteral(", "))));
 }
 
 void FeedbackDialog::preview() {
@@ -367,9 +1327,19 @@ void FeedbackDialog::preview() {
 
 ReportPreviewDialog::ReportPreviewDialog(const Report& report, const QImage& screenshot, const QString& destination,
                                          QWidget* parent, const QString& logFile, const DesignZip& design,
-                                         const QStringList& sessionLogs)
+                                         const QStringList& sessionLogs, const CloudPreview& cloud)
     : QDialog(parent), m_report(report), m_screenshot(screenshot), m_logFile(logFile), m_design(design),
-      m_sessionLogs(sessionLogs) {
+      m_sessionLogs(sessionLogs), m_cloud(cloud) {
+  // MitCad Cloud (mitcad#1961): who sees each group of parts, preselected
+  // by the policy.
+  const bool toCloud = !m_cloud.account.isEmpty() || m_cloud.withoutAccount;
+  for (const QString& group : {QStringLiteral("text"), QStringLiteral("diagnostics"), QStringLiteral("screenshot"),
+                               QStringLiteral("logs"), QStringLiteral("design"), QStringLiteral("files")}) {
+    const bool open = group == QLatin1String("text") || group == QLatin1String("diagnostics");
+    m_public.insert(group, !m_cloud.forcedPrivate && m_cloud.publicByDefault.value(group, open));
+  }
+  // The design's zip is always private (owner 18.11.2026).
+  m_public.insert(QStringLiteral("design"), false);
   setObjectName(QStringLiteral("reportPreview"));
   setWindowTitle(tr("Review Report"));
   auto* layout = new QVBoxLayout(this);
@@ -401,6 +1371,9 @@ ReportPreviewDialog::ReportPreviewDialog(const Report& report, const QImage& scr
       text->setPlaceholderText(tr("What were you doing when it happened? (optional)"));
     }
     boxLayout->addWidget(text);
+    if (toCloud) {
+      addVisibility(box, visibilityGroup(section.id));
+    }
     connect(box, &QGroupBox::toggled, this, [id = section.id](bool on) {
       qInfo().noquote() << QStringLiteral("Report section %1 %2").arg(id, on ? QStringLiteral("included")
                                                                                 : QStringLiteral("left out"));
@@ -410,7 +1383,8 @@ ReportPreviewDialog::ReportPreviewDialog(const Report& report, const QImage& scr
     m_texts << text;
   }
   if (!screenshot.isNull()) {
-    m_screenshotBox = new QGroupBox(tr("Screenshot (attached by you in the issue form)"), content);
+    m_screenshotBox = new QGroupBox(toCloud ? tr("Screenshot") : tr("Screenshot (attached by you in the issue form)"),
+                                    content);
     m_screenshotBox->setObjectName(QStringLiteral("reportSection_screenshot"));
     m_screenshotBox->setCheckable(true);
     m_screenshotBox->setChecked(true);
@@ -420,11 +1394,15 @@ ReportPreviewDialog::ReportPreviewDialog(const Report& report, const QImage& scr
     image->setPixmap(QPixmap::fromImage(screenshot.scaled(QSize(400, 250), Qt::KeepAspectRatio,
                                                           Qt::SmoothTransformation)));
     boxLayout->addWidget(image);
-    auto* note = new QLabel(tr("An issue form opened from a link cannot take files: Send saves the screenshot "
-                               "and tells you where, to drag it into the form."),
-                            m_screenshotBox);
-    note->setWordWrap(true);
-    boxLayout->addWidget(note);
+    if (toCloud) {
+      addVisibility(m_screenshotBox, QStringLiteral("screenshot"));
+    } else {
+      auto* note = new QLabel(tr("An issue form opened from a link cannot take files: Send saves the screenshot "
+                                 "and tells you where, to drag it into the form."),
+                              m_screenshotBox);
+      note->setWordWrap(true);
+      boxLayout->addWidget(note);
+    }
     connect(m_screenshotBox, &QGroupBox::toggled, this, [](bool on) {
       qInfo().noquote() << QStringLiteral("Report section screenshot %1")
                                .arg(on ? QStringLiteral("included") : QStringLiteral("left out"));
@@ -433,20 +1411,28 @@ ReportPreviewDialog::ReportPreviewDialog(const Report& report, const QImage& scr
   }
   if (!logFile.isEmpty()) {
     // The debug log (mitcad#269): only when the user checks it.
-    m_logFileBox = new QGroupBox(tr("Debug log (attached by you in the issue form)"), content);
+    m_logFileBox =
+        new QGroupBox(toCloud ? tr("Debug log") : tr("Debug log (attached by you in the issue form)"), content);
     m_logFileBox->setObjectName(QStringLiteral("reportSection_logfile"));
     m_logFileBox->setCheckable(true);
     m_logFileBox->setChecked(false);
     mac::styleSection(m_logFileBox);
     auto* boxLayout = new QVBoxLayout(m_logFileBox);
-    auto* note = new QLabel(tr("The latest debug log, %1. It stays on this computer unless you check this: Send "
-                               "then tells you where it is, to drag it into the form. A log may contain file "
-                               "paths, design names and entity names.")
-                                .arg(QDir::toNativeSeparators(logFile).toHtmlEscaped()),
-                            m_logFileBox);
+    auto* note = new QLabel(
+        toCloud ? tr("The latest debug log, %1. It stays on this computer unless you check this. A log may contain "
+                     "file paths, design names and entity names.")
+                      .arg(QDir::toNativeSeparators(logFile).toHtmlEscaped())
+                : tr("The latest debug log, %1. It stays on this computer unless you check this: Send then tells "
+                     "you where it is, to drag it into the form. A log may contain file paths, design names and "
+                     "entity names.")
+                      .arg(QDir::toNativeSeparators(logFile).toHtmlEscaped()),
+        m_logFileBox);
     note->setWordWrap(true);
     note->setTextInteractionFlags(Qt::TextSelectableByMouse);
     boxLayout->addWidget(note);
+    if (toCloud) {
+      addVisibility(m_logFileBox, QStringLiteral("logs"));
+    }
     connect(m_logFileBox, &QGroupBox::toggled, this, [](bool on) {
       qInfo().noquote() << QStringLiteral("Report section logfile %1")
                                .arg(on ? QStringLiteral("included") : QStringLiteral("left out"));
@@ -456,7 +1442,9 @@ ReportPreviewDialog::ReportPreviewDialog(const Report& report, const QImage& scr
   if (!m_design.path.isEmpty()) {
     // Include the design (mitcad#1795): the zip, made for the preview to
     // show its size; Send makes it again with the report as sent.
-    m_designBox = new QGroupBox(tr("Design (a zip you attach to the issue or e-mail)"), content);
+    m_designBox = new QGroupBox(toCloud ? tr("Design (a zip of it and the files it refers to)")
+                                        : tr("Design (a zip you attach to the issue or e-mail)"),
+                                content);
     m_designBox->setObjectName(QStringLiteral("reportSection_design"));
     m_designBox->setCheckable(true);
     m_designBox->setChecked(m_design.error.isEmpty());
@@ -466,6 +1454,14 @@ ReportPreviewDialog::ReportPreviewDialog(const Report& report, const QImage& scr
     QString text;
     if (!m_design.error.isEmpty()) {
       text = tr("Could not make the design's zip: %1").arg(m_design.error.toHtmlEscaped());
+    } else if (toCloud) {
+      text = tr("%1, %2. It holds the open design as it is now and the designs and files it refers to. Names in it "
+                "are not masked.")
+                 .arg(QFileInfo(m_design.path).fileName().toHtmlEscaped(), designZipSizeText(m_design.size));
+      if (m_design.size > m_cloud.maxBytes) {
+        text += QLatin1Char(' ') + tr("It is larger than the %1 a report takes: leave it out.")
+                                       .arg(designZipSizeText(m_cloud.maxBytes));
+      }
     } else {
       text = tr("%1, %2. It holds the open design as it is now, the designs and files it refers to, this report, "
                 "the screenshot and the log of this run. Names in it are not masked.")
@@ -481,6 +1477,9 @@ ReportPreviewDialog::ReportPreviewDialog(const Report& report, const QImage& scr
     note->setWordWrap(true);
     note->setTextInteractionFlags(Qt::TextSelectableByMouse);
     boxLayout->addWidget(note);
+    if (toCloud && m_design.error.isEmpty()) {
+      addVisibility(m_designBox, QStringLiteral("design"));
+    }
     connect(m_designBox, &QGroupBox::toggled, this, [](bool on) {
       qInfo().noquote() << QStringLiteral("Report section design %1")
                                .arg(on ? QStringLiteral("included") : QStringLiteral("left out"));
@@ -490,7 +1489,8 @@ ReportPreviewDialog::ReportPreviewDialog(const Report& report, const QImage& scr
   if (!m_sessionLogs.isEmpty()) {
     // Include the logs (mitcad#1896): this session's file and the previous
     // session's, as they are on disk.
-    m_sessionLogsBox = new QGroupBox(tr("Session logs (files you attach to the issue)"), content);
+    m_sessionLogsBox =
+        new QGroupBox(toCloud ? tr("Session logs") : tr("Session logs (files you attach to the issue)"), content);
     m_sessionLogsBox->setObjectName(QStringLiteral("reportSection_sessionlogs"));
     m_sessionLogsBox->setCheckable(true);
     m_sessionLogsBox->setChecked(true);
@@ -502,20 +1502,47 @@ ReportPreviewDialog::ReportPreviewDialog(const Report& report, const QImage& scr
                                              designZipSizeText(QFileInfo(log).size()));
     }
     const QString text =
-        (m_design.path.isEmpty() || !m_design.error.isEmpty()
-             ? tr("%1. Send copies them into a folder and opens it, to drag them into the form.")
-             : tr("%1. They go into the design's zip."))
+        (toCloud ? tr("%1.")
+                 : m_design.path.isEmpty() || !m_design.error.isEmpty()
+                       ? tr("%1. Send copies them into a folder and opens it, to drag them into the form.")
+                       : tr("%1. They go into the design's zip."))
             .arg(names.join(QStringLiteral(", "))) +
         QLatin1Char(' ') + tr("A log may contain file paths, design names and entity names; it is not masked.");
     auto* note = new QLabel(text, m_sessionLogsBox);
     note->setWordWrap(true);
     note->setTextInteractionFlags(Qt::TextSelectableByMouse);
     boxLayout->addWidget(note);
+    if (toCloud) {
+      addVisibility(m_sessionLogsBox, QStringLiteral("logs"));
+    }
     connect(m_sessionLogsBox, &QGroupBox::toggled, this, [](bool on) {
       qInfo().noquote() << QStringLiteral("Report section sessionlogs %1")
                                .arg(on ? QStringLiteral("included") : QStringLiteral("left out"));
     });
     sections->addWidget(m_sessionLogsBox);
+  }
+  if (toCloud && !m_cloud.files.isEmpty()) {
+    // The files the user added in the form.
+    m_filesBox = new QGroupBox(tr("Added files"), content);
+    m_filesBox->setObjectName(QStringLiteral("reportSection_files"));
+    m_filesBox->setCheckable(true);
+    m_filesBox->setChecked(true);
+    mac::styleSection(m_filesBox);
+    auto* boxLayout = new QVBoxLayout(m_filesBox);
+    QStringList names;
+    for (const QString& file : std::as_const(m_cloud.files)) {
+      names << QStringLiteral("%1 (%2)").arg(QFileInfo(file).fileName().toHtmlEscaped(),
+                                             designZipSizeText(QFileInfo(file).size()));
+    }
+    auto* note = new QLabel(tr("%1. Sent as they are, not masked.").arg(names.join(QStringLiteral(", "))), m_filesBox);
+    note->setWordWrap(true);
+    boxLayout->addWidget(note);
+    addVisibility(m_filesBox, QStringLiteral("files"));
+    connect(m_filesBox, &QGroupBox::toggled, this, [](bool on) {
+      qInfo().noquote() << QStringLiteral("Report section files %1")
+                               .arg(on ? QStringLiteral("included") : QStringLiteral("left out"));
+    });
+    sections->addWidget(m_filesBox);
   }
   sections->addStretch(1);
   scroll->setWidget(content);
@@ -530,16 +1557,40 @@ ReportPreviewDialog::ReportPreviewDialog(const Report& report, const QImage& scr
     key->setTextInteractionFlags(Qt::TextSelectableByMouse);
     layout->addWidget(key);
   }
-  auto* where = new QLabel(m_design.path.isEmpty()
-                               ? tr("Send opens the issue form of %1 in your web browser with this report filled "
-                                    "in. Nothing is sent until you submit the form there. Issues are public. Your "
-                                    "design and its files are never attached.")
-                                     .arg(destination.toHtmlEscaped())
-                               : tr("Send opens the issue form of %1 in your web browser with this report filled "
-                                    "in. Nothing is sent until you submit the form there. Issues are public. Your "
-                                    "design goes only into the zip, which you attach or e-mail yourself.")
-                                     .arg(destination.toHtmlEscaped()),
-                           this);
+  QString whereText;
+  if (toCloud) {
+    // Who private means, and the organisation's policy.
+    const QString privateMeans =
+        m_cloud.organisation.isEmpty()
+            ? tr("Private parts only you and MitCad's developers see.")
+            : tr("Private parts only you, MitCad's developers and %1's admins and support contacts see.")
+                  .arg(m_cloud.organisation.toHtmlEscaped());
+    whereText = (m_cloud.account.isEmpty()
+                     ? tr("Send uploads this report and the parts you keep checked to MitCad Cloud without an "
+                          "account. Public parts show on MitCad's feedback board.")
+                     : tr("Send uploads this report and the parts you keep checked to MitCad Cloud as %1. Public "
+                          "parts show on MitCad's feedback board.")
+                           .arg(m_cloud.account.toHtmlEscaped())) +
+                QLatin1Char(' ') + privateMeans;
+    if (!m_cloud.serviceNote.isEmpty()) {
+      whereText += QLatin1Char(' ') + m_cloud.serviceNote.toHtmlEscaped();
+    }
+    if (m_cloud.forcedPrivate) {
+      whereText += QLatin1Char(' ') + tr("%1 keeps reports private.").arg(m_cloud.organisation.toHtmlEscaped());
+    }
+  } else {
+    whereText = m_design.path.isEmpty()
+                    ? tr("Send opens the issue form of %1 in your web browser with this report filled "
+                         "in. Nothing is sent until you submit the form there. Issues are public. Your "
+                         "design and its files are never attached.")
+                          .arg(destination.toHtmlEscaped())
+                    : tr("Send opens the issue form of %1 in your web browser with this report filled "
+                         "in. Nothing is sent until you submit the form there. Issues are public. Your "
+                         "design goes only into the zip, which you attach or e-mail yourself.")
+                          .arg(destination.toHtmlEscaped());
+  }
+  auto* where = new QLabel(whereText, this);
+  where->setObjectName(QStringLiteral("reportWhere"));
   where->setWordWrap(true);
   layout->addWidget(where);
   auto* buttons = new QDialogButtonBox(this);
@@ -578,6 +1629,82 @@ bool ReportPreviewDialog::designIncluded() const {
 
 QStringList ReportPreviewDialog::sessionLogs() const {
   return m_sessionLogsBox != nullptr && m_sessionLogsBox->isChecked() ? m_sessionLogs : QStringList();
+}
+
+bool ReportPreviewDialog::groupPublic(const QString& group) const {
+  return !m_cloud.forcedPrivate && group != QLatin1String("design") && m_public.value(group, false);
+}
+
+QStringList ReportPreviewDialog::addedFiles() const {
+  return m_filesBox != nullptr && m_filesBox->isChecked() ? m_cloud.files : QStringList();
+}
+
+void ReportPreviewDialog::addVisibility(QGroupBox* box, const QString& group) {
+  auto* boxLayout = qobject_cast<QVBoxLayout*>(box->layout());
+  if (boxLayout == nullptr) {
+    return;
+  }
+  auto* row = new QHBoxLayout;
+  if (group == QLatin1String("contact")) {
+    auto* only = new QLabel(tr("Only MitCad's team sees it."), box);
+    row->addWidget(only, 1);
+    boxLayout->insertLayout(0, row);
+    return;
+  }
+  if (group == QLatin1String("design")) {
+    // Always private: no choice (owner 18.11.2026).
+    auto* fixed = new QLabel(tr("Who sees it: Private (always)"), box);
+    fixed->setObjectName(QStringLiteral("reportVisibility_design"));
+    fixed->setToolTip(m_cloud.organisation.isEmpty()
+                          ? tr("A design is always private: only you and MitCad's developers see it")
+                          : tr("A design is always private: only you, MitCad's developers and %1's admins and support "
+                               "see it")
+                                .arg(m_cloud.organisation));
+    row->addWidget(fixed, 1);
+    boxLayout->insertLayout(0, row);
+    return;
+  }
+  auto* label = new QLabel(tr("Who sees it:"), box);
+  row->addWidget(label);
+  auto* menu = new QComboBox(box);
+  menu->setObjectName(QStringLiteral("reportVisibility_") + box->objectName().section(QLatin1Char('_'), 1));
+  if (!m_cloud.forcedPrivate) {
+    menu->addItem(tr("Public: everyone on the feedback board"), true);
+  }
+  menu->addItem(m_cloud.organisation.isEmpty() ? tr("Private: you and MitCad's developers")
+                                               : tr("Private to %1 and MitCad's developers").arg(m_cloud.organisation),
+                false);
+  menu->setCurrentIndex(menu->findData(groupPublic(group)));
+  if (m_cloud.forcedPrivate) {
+    menu->setEnabled(false);
+    menu->setToolTip(tr("%1 keeps reports private.").arg(m_cloud.organisation));
+  } else if (group == QLatin1String("text")) {
+    menu->setToolTip(tr("The report's text: private makes the whole report private"));
+  }
+  label->setBuddy(menu);
+  row->addWidget(menu);
+  row->addStretch(1);
+  boxLayout->insertLayout(0, row);
+  m_visibility.append(qMakePair(group, menu));
+  connect(menu, &QComboBox::currentIndexChanged, this,
+          [this, group, menu] { setGroupPublic(group, menu->currentData().toBool()); });
+}
+
+void ReportPreviewDialog::setGroupPublic(const QString& group, bool on) {
+  if (m_cloud.forcedPrivate || group == QLatin1String("design") || m_public.value(group) == on) {
+    return;
+  }
+  m_public.insert(group, on);
+  // Every section of the group shows the same choice.
+  for (const auto& entry : std::as_const(m_visibility)) {
+    QComboBox* menu = entry.second;
+    if (entry.first == group && menu->currentData().toBool() != on) {
+      const QSignalBlocker block(menu);
+      menu->setCurrentIndex(menu->findData(on));
+    }
+  }
+  qInfo().noquote() << QStringLiteral("Report visibility %1 %2").arg(group, on ? QStringLiteral("public")
+                                                                              : QStringLiteral("private"));
 }
 
 void ReportPreviewDialog::showEvent(QShowEvent* event) {
@@ -630,6 +1757,30 @@ void ReportPreviewDialog::logContent() const {
   }
   if (!m_report.key.isEmpty()) {
     qInfo().noquote() << QStringLiteral("Report key: mitcad-%1").arg(m_report.key);
+  }
+  if (!m_cloud.account.isEmpty() || m_cloud.withoutAccount) {
+    QStringList groups;
+    for (const QString& group : {QStringLiteral("text"), QStringLiteral("diagnostics"), QStringLiteral("screenshot"),
+                                 QStringLiteral("logs"), QStringLiteral("design"), QStringLiteral("files")}) {
+      groups << QStringLiteral("%1 %2").arg(group, groupPublic(group) ? QStringLiteral("public")
+                                                                     : QStringLiteral("private"));
+    }
+    qInfo().noquote() << QStringLiteral("Report to MitCad Cloud %1%2: %3")
+                             .arg(m_cloud.account.isEmpty() ? QStringLiteral("without an account")
+                                                            : QStringLiteral("as %1").arg(m_cloud.account),
+                                  m_cloud.forcedPrivate ? QStringLiteral(", private by policy") : QString(),
+                                  groups.join(QStringLiteral(", ")));
+    for (const auto& entry : m_visibility) {
+      const QComboBox* menu = entry.second;
+      logPlace(QStringLiteral("Report visibility %1").arg(menu->objectName().section(QLatin1Char('_'), 1)), menu,
+               menu->rect());
+    }
+    if (m_filesBox != nullptr) {
+      qInfo().noquote() << QStringLiteral("Report section files: %1").arg(m_cloud.files.size());
+    }
+    if (m_designBox != nullptr && m_design.error.isEmpty()) {
+      qInfo().noquote() << QStringLiteral("Report visibility design: private (always)");
+    }
   }
 }
 

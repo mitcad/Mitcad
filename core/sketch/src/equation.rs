@@ -255,18 +255,31 @@ impl EquationCurve {
         for field in ["x", "y", "r"] {
             let used = self.mode.fields().contains(&field);
             let text = self.formula(field).trim();
+            // One whole message for each mode (mitcad#3077): no article or
+            // list of the mode's formulas put in as a value.
             if used && text.is_empty() {
-                return Err(format!(
-                    "{} curve needs the formula {field}",
-                    article(self.mode)
-                ));
+                return Err(match self.mode {
+                    EquationMode::Explicit => {
+                        format!("an explicit curve needs the formula {field}")
+                    }
+                    EquationMode::Parametric => {
+                        format!("a parametric curve needs the formula {field}")
+                    }
+                    EquationMode::Polar => format!("a polar curve needs the formula {field}"),
+                });
             }
             if !used && !text.is_empty() {
-                return Err(format!(
-                    "{} curve has no formula {field}: it has {}",
-                    article(self.mode),
-                    self.mode.fields().join(" and ")
-                ));
+                return Err(match self.mode {
+                    EquationMode::Explicit => {
+                        format!("an explicit curve has no formula {field}: it has y")
+                    }
+                    EquationMode::Parametric => {
+                        format!("a parametric curve has no formula {field}: it has x and y")
+                    }
+                    EquationMode::Polar => {
+                        format!("a polar curve has no formula {field}: it has r")
+                    }
+                });
             }
             if used {
                 Expr::parse(text)
@@ -350,15 +363,6 @@ impl EquationCurve {
         rename(&mut self.start, false);
         rename(&mut self.end, false);
         changed
-    }
-}
-
-/// "An explicit", "a parametric", "a polar".
-fn article(mode: EquationMode) -> &'static str {
-    match mode {
-        EquationMode::Explicit => "an explicit",
-        EquationMode::Parametric => "a parametric",
-        EquationMode::Polar => "a polar",
     }
 }
 

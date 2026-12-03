@@ -7,7 +7,9 @@
 // way are disabled with the same words in the warning. The Keyboard and
 // Mouse Overview's cheat sheet from the user's keys: its title, a table per
 // group with its caption, a changed key, a sequence and a default key, and
-// the search's rows only when a search is given.
+// the search's rows only when a search is given. mitcad#2900: a two-key
+// sequence and a three-key one that starts with it (G, R and G, R, R) do
+// not clash and are read back from the settings without a warning.
 #include "UnitTests.hpp"
 #include "framework/CommandRegistry.hpp"
 #include "framework/SettingsTransfer.hpp"
@@ -112,6 +114,45 @@ void prefixTests() {
   CHECK(reserved.size() == 1);
   CHECK(reserved.size() == 1 && reserved.front().description().contains(QStringLiteral(" is reserved for Search Timeline. ")));
   CHECK(reserved.size() == 1 && reserved.front().description().endsWith(QStringLiteral("Choose another key for Find Next.")));
+}
+
+// mitcad#2900: a two-key sequence and a three-key one that starts with it
+// (G, R for 2-Point Rectangle, G, R, R for 2-Point Rounded Rectangle) in
+// the same context do not clash, in either order: the window waits a
+// moment after the two keys. A single key that starts a longer one, the
+// same sequence twice and a reserved key still clash.
+void waitingPairTests() {
+  const auto sketchBinding = [](const char* id, const char* name, const char* key) {
+    return ShortcutBinding{QString::fromLatin1(id), QString::fromLatin1(name), mitcad::SketchShortcutContext,
+                           QKeySequence(QString::fromLatin1(key), QKeySequence::PortableText),
+                           QKeySequence(), {}, false};
+  };
+  const ShortcutBinding rectangle = sketchBinding("sketch.rectangle", "2-Point Rectangle", "G, R");
+  const ShortcutBinding rounded = sketchBinding("sketch.rectangle_rounded", "2-Point Rounded Rectangle", "G, R, R");
+  CHECK(mitcad::shortcutConflicts({rectangle, rounded}).isEmpty());
+  CHECK(mitcad::shortcutConflicts({rounded, rectangle}).isEmpty());
+  // Two three-key sequences after the same two keys, beside them.
+  const ShortcutBinding center = sketchBinding("sketch.rectangle_center", "Center Rectangle", "G, R, C");
+  CHECK(mitcad::shortcutConflicts({rectangle, rounded, center}).isEmpty());
+  // The same two keys twice.
+  const ShortcutBinding again = sketchBinding("sketch.line", "Line", "G, R");
+  const QList<ShortcutConflict> same = mitcad::shortcutConflicts({rectangle, again});
+  CHECK(same.size() == 1 && !same.front().prefix());
+  CHECK(same.size() == 1 && same.front().description() ==
+                                QStringLiteral("G, R is used by both 2-Point Rectangle and Line in a sketch. Change one of them."));
+  // One key that starts three: a clash, as one that starts two.
+  const ShortcutBinding g = sketchBinding("sketch.point", "Point", "G");
+  const QList<ShortcutConflict> single = mitcad::shortcutConflicts({g, rounded});
+  CHECK(single.size() == 1 && single.front().prefix());
+  CHECK(single.size() == 1 &&
+        single.front().description() ==
+            QStringLiteral("G (Point) is the start of G, R, R (2-Point Rounded Rectangle) in a sketch. Change one of them."));
+  // A reserved key that starts a sequence still clashes.
+  const ShortcutBinding find{QStringLiteral("view.search_timeline"), QStringLiteral("Search Timeline"),
+                             mitcad::AllShortcutContexts, QKeySequence(QStringLiteral("Ctrl+F"), QKeySequence::PortableText),
+                             QKeySequence(QStringLiteral("Ctrl+F"), QKeySequence::PortableText), {}, true};
+  const ShortcutBinding findNext = sketchBinding("x.find", "Find Next", "Ctrl+F, N, N");
+  CHECK(mitcad::shortcutConflicts({findNext, find}).size() == 1);
 }
 
 // The settings of the test's own, as the registry reads and writes the
@@ -236,6 +277,28 @@ void settingsTests() {
   }
 }
 
+// mitcad#2900: G, R and G, R, R saved are read back and installed, without
+// a warning, as after a restart.
+void waitingPairSettingsTests() {
+  OwnSettings own;
+  {
+    QSettings settings;
+    settings.setValue(QStringLiteral("shortcuts/x.rectangle"), QStringLiteral("G, R"));
+    settings.setValue(QStringLiteral("shortcuts/x.rounded"), QStringLiteral("G, R, R"));
+    settings.sync();
+  }
+  mitcad::CommandRegistry registry;
+  registry.add(command("x.rectangle", "Rectangle", QKeySequence()));
+  registry.add(command("x.rounded", "Rounded Rectangle", QKeySequence()));
+  registry.reloadShortcuts();
+  CHECK(registry.shortcutWarnings().isEmpty());
+  CHECK(registry.effectiveShortcuts(QStringLiteral("x.rectangle")) ==
+        QList<QKeySequence>{QKeySequence(QStringLiteral("G, R"), QKeySequence::PortableText)});
+  CHECK(registry.effectiveShortcuts(QStringLiteral("x.rounded")) ==
+        QList<QKeySequence>{QKeySequence(QStringLiteral("G, R, R"), QKeySequence::PortableText)});
+  CHECK(registry.shortcutConflicts().isEmpty());
+}
+
 // The cheat sheet of the overview from the user's keys: Extrude's default
 // E, Fillet's F changed to Shift+F, Line's G, L.
 void cheatSheetTests() {
@@ -314,7 +377,9 @@ void cheatSheetTests() {
 int shortcutSequenceTests() {
   failures = 0;
   prefixTests();
+  waitingPairTests();
   settingsTests();
+  waitingPairSettingsTests();
   cheatSheetTests();
   return failures;
 }

@@ -235,14 +235,16 @@ fn repair_welds_orients_and_fills() {
     assert_eq!(report.duplicate, 1);
     assert_eq!(report.flipped, 1);
     assert_eq!(report.holes_filled, 1);
-    let text = report.describe();
-    assert!(text.starts_with("Welded "), "{text}");
-    assert!(
-        text.contains("removed 1 triangle lying on another"),
-        "{text}"
-    );
-    assert!(text.contains("turned 1 triangle to face"), "{text}");
-    assert!(text.contains("filled 1 hole"), "{text}");
+    // A line for each kind of repair, each a whole message (mitcad#3077).
+    let lines = report.describe();
+    assert!(lines[0].starts_with("Welded "), "{lines:?}");
+    for line in [
+        "Removed 1 triangle lying on another",
+        "Turned 1 triangle to face the same way as its neighbors",
+        "Filled 1 hole in the mesh",
+    ] {
+        assert!(lines.iter().any(|l| l == line), "{line}: {lines:?}");
+    }
 }
 
 #[test]
@@ -263,7 +265,8 @@ fn repair_leaves_a_hole_larger_than_the_size_open() {
     assert!(
         report
             .describe()
-            .contains("1 hole larger than the size to fill left open")
+            .iter()
+            .any(|l| l == "1 hole larger than the size to fill was left open")
     );
     let clean = repair(
         &noisy_box([20.0, 20.0, 20.0], 1, 0.0),
@@ -274,7 +277,7 @@ fn repair_leaves_a_hole_larger_than_the_size_open() {
     )
     .unwrap()
     .1;
-    assert_eq!(clean.describe(), "the mesh needed no repair");
+    assert_eq!(clean.describe(), ["the mesh needed no repair"]);
 }
 
 #[test]

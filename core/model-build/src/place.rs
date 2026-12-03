@@ -3747,6 +3747,7 @@ pub(crate) fn make_part(
         operation: Operation::NewBody,
         cuts: Vec::new(),
         cut_back: CutBack::none(),
+        bodies: Vec::new(),
     };
     let part = add_feature(state, FeatureDef::DerivedPart(part_def), made)?;
     crate::parts::inherit_appearance(state, part, &plan.source.def);

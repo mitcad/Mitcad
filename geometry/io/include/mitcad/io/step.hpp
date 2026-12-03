@@ -34,8 +34,17 @@ void write_step(const std::string& path, const std::vector<Body>& bodies,
 
 // Reads the parts of a STEP file, with assembly placements applied, as
 // bodies in millimetres. A part made of several solids gives one body per
-// solid; the bodies take names from the solids when the file names them,
-// otherwise from the part (with " (2)", " (3)", ... for the further solids).
+// solid; a part whose sheets (shells outside its solids, faces outside any
+// shell) each carry a name of their own gives one body per sheet as well,
+// beside its solids (mitcad#2897; otherwise a part of one solid or none
+// is one body, and the sheets beside several solids are left out). Items
+// that are the pieces of one body as write_step_tree names them
+// (mitcad#2958: the sheets of one name, and the solids whose item and
+// shell both carry that name) are one body; other solids are a body each.
+// The bodies take names from the solids and sheets when the file names
+// them (a lone solid also through its shell), otherwise from the part
+// (with " (2)", " (3)", ... for the further items); a part whose items are
+// all one body takes the part's name.
 // Colours of instances, solids and parts are read in that priority; a body
 // without one takes the colour most of its faces have.
 // Names written as raw bytes that are not UTF-8 are decoded with one code
@@ -124,12 +133,18 @@ struct StepTree {
 // an assembly: its instances first, then a part per body (named after the
 // body) at each of the body's placements. A design that places no
 // definition (its own bodies only, mitcad#2861) is no assembly: one body,
-// or bodies that are each one solid, each at most once, are one top-level
-// part holding them directly, each moved to its placement (a coordinate
-// system's frame) within the part, the part named after its one body or
-// else the file; other bodies each once as they are are a top-level part
-// each. Throws Error for an instance of a definition that does not exist
-// or one placed inside itself.
+// or bodies made of solids and sheets (shells or faces), one each
+// (mitcad#2897) or several (mitcad#2958), each at most once, are one
+// top-level part holding every solid and sheet directly, each moved to
+// its placement (a coordinate system's frame) within the part, each solid
+// and sheet named and coloured as its body (a face outside any shell
+// written as an open shell holding it; a body of several pieces has each
+// named so, also alone, so that read_step makes one body of them), the
+// part named after its one body or else the file. Bodies that cannot
+// share the part that way (two of the same name, one without a name
+// other than one solid, one with edges outside its faces), each once as they
+// are, are a top-level part each. Throws Error for an instance of a
+// definition that does not exist or one placed inside itself.
 void write_step_tree(const std::string& path, const StepTree& tree, const StepWriteOptions& options = {});
 
 } // namespace mitcad::io

@@ -265,12 +265,21 @@ feature of their own, `elements.rs` references.
   (mitcad#83; helices made in MitCad use MitCad's own construction),
   built as FreeCAD 1.0 and 1.1 build them (the profile follows the Frenet
   frame of a spiral a hundred times as far from the axis): they match
-  those versions' stored shapes to 1e-11. FreeCAD 0.21 built them along an auxiliary spine; its conical
-  ones still match (1.8e-7), its growing ones are 1e-6 off and its
-  reversed narrowing and left-handed growing ones are other shapes
-  (5.9e-3, and 0.21's left-handed growing helix holds 518 mm³ where 1.0
-  and 1.1 hold 429), so those fall back. A subtractive helix cutting
-  outside the profile (Outside) is a helix that intersects.
+  those versions' stored shapes to 1e-11. Files FreeCAD 0.21 saved get
+  `"construction": "freecad_0_21"` (mitcad#2818): 0.21 sweeps the
+  profile along the same far spiral built in one piece per turn, raised
+  along the axis by ten thousand times the profile's height above the
+  axis' origin (1.0 only for a narrowing helix, and by the origin's
+  height otherwise), with the frame turned towards that spiral lowered
+  along the axis (an auxiliary spine at the same fraction of its length)
+  instead of the Frenet frame. Rebuilt so (found by rebuilding them in
+  FreeCAD 0.21.2's own Python against its stored shapes), the conical,
+  growing, reversed narrowing and left-handed growing helices and the
+  narrowing cut outside the profile match 0.21's stored shapes to 1e-11
+  of the volume, their end caps to 1e-8 mm; 1.0's construction left the
+  reversed narrowing one 5.9e-3 off and the left-handed growing one a
+  fifth too small (429 mm³ where 0.21 holds 518). A subtractive helix
+  cutting outside the profile (Outside) is a helix that intersects.
 - A threaded hole is a hole plus a cosmetic thread (ISO metric, Unified,
   Whitworth incl. BSP `G 1/4`, NPT, tyre valve threads of ISO 4570). A
   modelled ISO metric or Unified thread is first rebuilt as FreeCAD cuts
@@ -349,8 +358,19 @@ feature of their own, `elements.rs` references.
     for a spline in no plane below (with its splines, one sketch and one
     extrusion). Before, a line was swept along a fixed `helix` path
     without turning, and the lengths were a fixed line; now the lengths
-    are the extrusion's (`partial`: the helix's sizes are numbers, not
-    linked to the Part::Helix).
+    are the extrusion's. A Part::Helix's Helix Curve takes its sizes
+    (mitcad#2896): the radius is its Radius, the pitch its Pitch and the
+    turns Height / Pitch, each the translated expression where one drives
+    the property in FreeCAD (else FreeCAD's number), so the Helix Curve
+    follows the parameters the helix follows, and the extrusion is
+    parametric (no longer `partial`). The parameters made of the helix's
+    own properties (`<label>_Pitch`, when another expression names them)
+    are adopted by the Helix Curve; when the extrusion falls back, the
+    sizes' expressions keep FreeCAD's values in the report. A helix edge
+    of another object stays `partial` (its object keeps no sizes); with
+    the OCCT kernel such an edge is read as its B-spline (the edge reader
+    returns lines, conics and B-splines only), so it takes the spline
+    route below.
   - A spline in no plane (mitcad#2829; Solid off, along `Dir`, alone or
     among other edges): a 3D sketch on the component's XY plane holding
     the spline through control points fixed at the stored curve's poles,
@@ -367,7 +387,12 @@ feature of their own, `elements.rs` references.
   - A conical Part::Helix, a helix among other edges (mitcad#548,
     mitcad#2856; Solid off, along `Dir`): with the walls of the edges in
     planes as above; a conical Part::Helix is its stored curves (the one
-    Part helix reader, `fixed_paths.rs`, shared with Part sweeps), splines
+    Part helix reader, `fixed_paths.rs`, shared with Part sweeps; the
+    B-splines FreeCAD approximates a conical helix by are clamped, and
+    the edge reader keeps them so: a periodic spline is made non-periodic
+    and one longer than its edge is cut to the edge's range, both of which
+    leave the ends at the end poles, so the spline route takes them;
+    `partial`: its sizes are not carried over), splines
     in no plane extruded where they lie as above, and a helix edge a
     `helix_curve` as above. The report's note counts the walls in words
     (`walls of edges in one plane, …, and of 2 splines in no plane and one
@@ -752,10 +777,10 @@ check's limit is 1e-6, the reference models `pd_helix_more`,
 
 | Case | 0.21.2 | 1.0.2 | 1.1.4 | Why |
 |---|---|---|---|---|
-| Conical helix | 1.8e-7 ✓ | 2e-14 ✓ | 2e-14 ✓ | |
-| Growing helix | 1.4e-6 | 5e-14 ✓ | 5e-14 ✓ | 0.21 builds it along an auxiliary spine; its centre is 1.5e-6 of the size from 1.0's |
-| Reversed narrowing, left-handed growing helices | 5.9e-3, 1.9 | ✓ | ✓ | 0.21's are other shapes (its left-handed growing helix holds a fifth more) |
-| Helix cut outside the profile | 3.4e-6, 2.9e-4 | 1.4e-4, 1.2e-4 | 1.4e-4, 1.2e-4 | FreeCAD refines the intersection (Refine): its stored shape lies 1e-5 of the volume and 1e-4 of the size in the centre from the plain intersection of its own helix and support (measured in FreeCAD 1.1); without Refine the conical one matches (9.9e-7) |
+| Conical helix | 1.8e-7 ✓ | 2e-14 ✓ | 2e-14 ✓ | 0.21.2: by 1.0's construction; by 0.21's (`freecad_0_21`, mitcad#2818) 1e-11 in FreeCAD 0.21.2 |
+| Growing helix | 1.4e-6 | 5e-14 ✓ | 5e-14 ✓ | 0.21.2: as above |
+| Reversed narrowing, left-handed growing helices | 5.9e-3, 1.9 | ✓ | ✓ | 0.21.2: by 1.0's construction (0.21's left-handed growing helix holds a fifth more); by 0.21's 1e-11 in FreeCAD 0.21.2 |
+| Helix cut outside the profile | 3.4e-6, 2.9e-4 | 1.4e-4, 1.2e-4 | 1.4e-4, 1.2e-4 | FreeCAD refines the intersection (Refine): its stored shape lies 1e-5 of the volume and 1e-4 of the size in the centre from the plain intersection of its own helix and support (measured in FreeCAD 1.1); without Refine the conical one matches (9.9e-7). The 0.21.2 file has Refine off: its conical one was off by 1.0's construction; by 0.21's its helix matches 1e-11 in FreeCAD 0.21.2 (mitcad#2818) |
 | Modelled ISO metric thread (M6, blind) | 1.3e-6 | FreeCAD fails it | 1.3e-6 | The groove's flanks: FreeCAD sweeps the section by the Frenet frame along a helix approximated turn by turn, MitCad's helix keeps the axis as its binormal (the area differs by 1.3e-6; volumes agree to 3e-7) |
 | Modelled Unified thread (1/4 UNC, through) | 2.0e-6 | 1.9e-6 | 2.0e-6 | As above |
 | Modelled tyre valve, Whitworth, NPT threads | | | | FreeCAD rounds the tyre valve crests and cuts Whitworth's 55° profile; MitCad's modelled thread is the 60° one, tapered 1:16 for NPT (mitcad#733) |

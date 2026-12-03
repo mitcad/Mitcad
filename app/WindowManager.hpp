@@ -65,8 +65,10 @@ public:
   // Called by MainWindow only after its normal save/lock close guards.
   void windowClosed(MainWindow* window);
   void setPresenter(std::function<void(MainWindow*)> presenter);
-  // An untitled design nothing is made in yet, not modified and not busy:
-  // New reuses its window, and new default units restart it (mitcad#1452).
+  // An untitled design nothing is made in yet, not modified and not busy,
+  // and not one opened under a name of its own (an empty version,
+  // mitcad#2455): New reuses its window, and new default units restart it
+  // (mitcad#1452).
   bool reusable(MainWindow* window) const;
   // Restore Default Layout (mitcad#2070): the Docked layout's kept dock
   // arrangement forgotten and every window's docks back in their default

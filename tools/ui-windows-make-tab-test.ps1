@@ -226,13 +226,13 @@ foreach ($group in 'SLICE', 'PRINTERS', 'PREPARE', 'MATERIALS', 'ANNOTATE', 'INS
 Ui-ExpectNew 'Browser Make markers: Root/Bodies/Body2: Own print settings: Walls' 'Body2 marked'
 Group-Menu 'MAKE_PRINT/SLICE' 'Send to Slicer'
 Group-Menu 'MAKE_PRINT/PRINTERS' 'Printers... | Processes... | Plates...'
-Group-Menu 'MAKE_PRINT/PREPARE' 'Print Analysis'
+Group-Menu 'MAKE_PRINT/PREPARE' 'Print Analysis | Split for Print Bed'
 Group-Menu 'MAKE_PRINT/MATERIALS' 'Material'
 Group-Menu 'MAKE_PRINT/ANNOTATE' $annotate
 Group-Menu 'MAKE_PRINT/INSPECT' $inspect
 # Every command of 3D Print's own groups a button of its own (the owner,
 # 18.11.2026).
-foreach ($id in 'make.printers', 'make.processes', 'make.plates', 'inspect.print_analysis', 'make.print3d') {
+foreach ($id in 'make.printers', 'make.processes', 'make.plates', 'inspect.print_analysis', 'make.split_for_bed', 'make.print3d') {
   Ui-ExpectLog "Ribbon button $id at" "$id a button on the 3D Print tab"
 }
 Ui-Mark

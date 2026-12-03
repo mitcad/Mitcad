@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MIT
+# The saved Dark theme from MitCad's first frame on (mitcad#2922, GitHub
+# mitcad/Mitcad#944), started without the Start page on a light platform
+# scheme: the palette the document window's first paint has is dark, before
+# the platform answers the request and before any settle wait, and the
+# Browser's card, the Browser and the timeline are dark once it settled.
+# Run with MITCAD_START_PAGE=0 by tools/ui-theme-preference-test.sh, which
+# reads the log for which palette decided (the platform's or MitCad's own).
+expect-ever '^Theme at the first frame: dark [(]window #[0-9a-f]+, the document shown[)]$' 30
+expect-ever '^Theme: dark [(]preference' 10
+wait-idle
+sleep 500
+expect-widget-theme browserDock dark
+expect-widget-theme modelBrowserTree dark
+expect-widget-theme timelineStrip dark
+expect-never 'TestDriver: FAIL'

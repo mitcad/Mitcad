@@ -1130,27 +1130,31 @@ impl ViewAnnotation {
     }
 
     fn check_fields(&self) -> Result<(), String> {
+        // Whole messages (mitcad#3077): the annotation's kind is no word
+        // put in as a value ("this kind of annotation", the panel shows
+        // which); one for one pick and for several, the count a plural
+        // template's (mitcad#3005).
         let kind = self.kind;
-        let name = kind.key().replace('_', " ");
         let (least, most) = kind.picks();
         if !(least..=most).contains(&self.picks.len()) {
-            return Err(if least == most {
-                format!(
-                    "a {name} takes {least} pick{}",
-                    if least == 1 { "" } else { "s" }
-                )
+            let plural_count = least;
+            return Err(if least == 1 && most == 1 {
+                "this kind of annotation takes 1 pick".to_owned()
+            } else if least == most {
+                format!("this kind of annotation takes {plural_count} picks")
             } else {
-                format!("a {name} takes {least} to {most} picks")
+                format!("this kind of annotation takes {least} to {most} picks")
             });
         }
         for pick in &self.picks {
             pick.check()?;
         }
         if !kind.takes_drawn() && self.picks.iter().any(|p| p.drawn.is_some()) {
-            return Err(format!(
-                "a {name} is of the model's edges and faces, not of a center line or a center \
-                 pattern's circle"
-            ));
+            return Err(
+                "this kind of annotation is of the model's edges and faces, not of a \
+                 center line or a center pattern's circle"
+                    .to_owned(),
+            );
         }
         match (kind, self.along) {
             (AnnotationType::Linear, None) => {
@@ -1160,7 +1164,9 @@ impl ViewAnnotation {
                 return Err("an ordinate dimension measures along the view's x or y".to_owned());
             }
             (AnnotationType::Linear | AnnotationType::Ordinate, Some(_)) | (_, None) => {}
-            (_, Some(_)) => return Err(format!("a {name} has no direction to measure along")),
+            (_, Some(_)) => {
+                return Err("this kind of annotation has no direction to measure along".to_owned());
+            }
         }
         if let Some(offset) = self.line_offset
             && !offset.is_finite()
@@ -1185,17 +1191,18 @@ impl ViewAnnotation {
                     return Err("a place along an edge is a fraction from 0 to 1".to_owned());
                 }
                 AnnotationType::Frame => {}
-                _ => return Err(format!("a {name} has no place along its edge")),
+                _ => return Err("this kind of annotation has no place along its edge".to_owned()),
             }
         }
         if self.terminator.is_some() && kind != AnnotationType::Datum {
-            return Err(format!("a {name} has no terminator: a datum label has"));
+            return Err("only a datum label has a terminator".to_owned());
         }
         if self.text_from_center && kind != AnnotationType::HoleCallout {
-            return Err(format!(
-                "a {name} keeps its text from its arrow: a hole callout keeps it from its hole's \
-                 centre"
-            ));
+            return Err(
+                "this kind of annotation keeps its text from its arrow: a hole callout \
+                 keeps it from its hole's centre"
+                    .to_owned(),
+            );
         }
         if kind.is_dimension() {
             crate::document::check_format(&self.format)?;
@@ -1217,13 +1224,13 @@ impl ViewAnnotation {
                 );
             }
         } else if !self.format.is_default() || self.tolerance.is_some() {
-            return Err(format!("a {name} has no value's format or tolerance"));
+            return Err("this kind of annotation has no value's format or tolerance".to_owned());
         }
         if self.text.is_some() != (kind == AnnotationType::Note) {
             return Err(if kind == AnnotationType::Note {
                 "a note needs a text".to_owned()
             } else {
-                format!("a {name} has no text of its own")
+                "this kind of annotation has no text of its own".to_owned()
             });
         }
         if let Some(text) = &self.text
@@ -1264,8 +1271,14 @@ impl ViewAnnotation {
         }
         match (&self.table, kind.is_table()) {
             (Some(table), true) => table.check(kind == AnnotationType::HoleTable)?,
-            (None, true) => return Err(format!("a {name} needs its place on the sheet")),
-            (Some(_), false) => return Err(format!("a {name} is no table")),
+            (None, true) => {
+                return Err(if kind == AnnotationType::HoleTable {
+                    "a hole table needs its place on the sheet".to_owned()
+                } else {
+                    "a parts list needs its place on the sheet".to_owned()
+                });
+            }
+            (Some(_), false) => return Err("this kind of annotation is no table".to_owned()),
             (None, false) => {}
         }
         if let Some(height) = self.height {

@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: MIT
+# The Start page's MitCad Cloud card's Activity (mitcad#2347) against the
+# stand-in service (mitcad-cli cloud test-server --scenario activity: Ada
+# Example's six entries on her own things, three unread; MITCAD_CLOUD_SERVICE,
+# MITCAD_TEST_CLOUD_BROWSER, MITCAD_TEST_KEYCHAIN=off, MITCAD_TEST_LOG_URLS=1
+# and MITCAD_START_PAGE=1 set by the wrapper, fresh preferences: MitCad Cloud
+# off):
+#   1. MitCad starts on the Start page with the cloud off: no Activity on
+#      the card, nothing asked of the service's activity.
+#   2. Turn on MitCad Cloud on the cloud card: the sign-in as Ada Example
+#      turns it on, and the card reads her activity: the five newest
+#      entries, three of them unread (bold), the count 3 beside the heading.
+#   3. Shown a moment, the unread entries are marked read on the service:
+#      the count goes to 0 (the entries keep their bold until the next
+#      read).
+#   4. A click on the newest entry (Ben Example's star on Cable clip) opens
+#      the publication's page on the web, signed in through the one-time
+#      link (the browser is the wrapper's program).
+#   5. Show All marks the feed read and opens the account's activity page,
+#      signed in.
+#   6. Sign Out turns the cloud off: the Activity goes and nothing more is
+#      asked of the service's activity.
+# Run by tools/ui-start-activity-test.sh (Linux),
+# tools/ui-windows-start-activity-test.ps1 (Windows) and
+# tools/ui-macos-start-activity-test.sh (macOS).
+expect-ever '^Start page at launch: shown$' 30
+expect-ever '^Start page shown$' 30
+wait-idle
+sleep 500
+
+# 1. Off: no Activity, nothing asked.
+expect-ever '^Start page cloud: off' 10
+expect-ever '^Start page cloud turn on at ' 10
+expect-never '^Start page cloud activity '
+expect-never '^Cloud activity: '
+
+# 2. Turned on: the sign-in, then the activity.
+mark
+click-logged '^Start page cloud turn on at '
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as Ada Example$' 60
+focus-main
+wait-log '^Cloud: turned on$' 30
+wait-log '^Cloud activity: 5 entries, 3 unread$' 30
+wait-log '^Start page activity: 3 unread: \*vote Cable clip \| vote Hex key holder \| \*comment Cable clip \| \*remix Cable clip \| reply Sketch snaps to the wrong point$' 30
+wait-log '^Start page cloud activity 1 at ' 10
+wait-log '^Start page cloud activity all at ' 10
+
+# 3. Shown a moment: marked read, the count goes to 0.
+wait-log '^Start page activity: 0 unread: ' 30
+expect-log '^Cloud activity: marked read 3, 0 unread$'
+
+# 4. The newest entry: the publication's page, signed in.
+wait-idle
+sleep 300
+mark
+click-logged '^Start page cloud activity 1 at '
+expect-log '^Start page chosen: Activity vote Cable clip$'
+wait-log '^Start page activity: open /m/a1$' 10
+wait-log '^Cloud web link: opened$' 30
+
+# 5. Show All.
+wait-idle
+sleep 300
+mark
+click-logged '^Start page cloud activity all at '
+expect-log '^Start page chosen: Activity Show All$'
+wait-log '^Cloud activity: marked read all, 0 unread$' 30
+wait-log '^Cloud web link: opened$' 30
+
+# 6. Off: the Activity goes, nothing more asked.
+wait-idle
+sleep 300
+mark
+command cloud.sign_out
+wait-log '^Cloud: signed out$' 10
+wait-log '^Start page activity: hidden$' 10
+sleep 500
+expect-no-log '^Cloud activity: [0-9]+ entries'
+expect-never 'TestDriver: FAIL'

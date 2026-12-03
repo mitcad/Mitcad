@@ -1,0 +1,21 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#3101: the measure query gives a toroidal face's ring on the OCCT kernel. A ring torus of 25 mm major radius and 5 mm tube radius (F1): inner diameter 40, outer diameter 60. A cylinder 50.8 across and 25.4 high (F2) whose top rim is rounded with 6.35 (F3): the rounding is a quarter of a ring of 19.05 major radius, measured as its whole ring (inner 25.4, outer 50.8, tube 6.35); the cylinder's side keeps its circle."},
+  {"cmd": "add_feature", "uid": "F1", "def": {"type": "torus", "plane": "xy", "center": [0, 0], "diameter": 50, "section_diameter": 10, "operation": "new_body"}},
+  {"expect": {"query": {"query": "measure", "a": {"body": "F1.b0", "face": "F1:side0"}},
+    "result": {"a": {"kind": "face",
+      "torus": {"major_radius": 25, "tube_radius": 5, "inner_diameter": 40, "outer_diameter": 60},
+      "axis": {"origin": [0, 0, 0]}}},
+    "tolerance": 1e-6}},
+  {"cmd": "add_feature", "uid": "F2", "def": {"type": "cylinder", "plane": "xy", "center": [80, 0], "diameter": 50.8, "height": 25.4, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F3", "def": {"type": "fillet", "body": "F2.b0", "edges": ["E{F2:side0|F2:top}"], "radius": 6.35}},
+  {"expect": {"feature": "F3", "status": "ok"}},
+  {"expect": {"query": {"query": "measure", "a": {"body": "F2.b0", "face": "F3:fillet(E{F2:side0|F2:top})"}},
+    "result": {"a": {"kind": "face",
+      "torus": {"major_radius": 19.05, "tube_radius": 6.35, "inner_diameter": 25.4, "outer_diameter": 50.8},
+      "axis": {"origin": [80, 0, 19.05]}}},
+    "tolerance": 1e-6}},
+  {"expect": {"query": {"query": "measure", "a": {"body": "F2.b0", "face": "F2:side0"}},
+    "result": {"a": {"kind": "face", "circle": {"radius": 25.4}}},
+    "tolerance": 1e-6}}
+]

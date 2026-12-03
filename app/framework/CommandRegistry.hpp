@@ -111,11 +111,23 @@ public:
   // the menus say why.
   void updateEnabled(const std::function<bool(const CommandDef&)>& available);
 
+signals:
+  // setShortcutContext or setShortcutOverlay changed what the keys are
+  // (a sketch entered or left, a command's panel opened or closed): a key
+  // sequence started before is given up (ShortcutSequenceWait,
+  // mitcad#2900).
+  void shortcutContextChanged();
+
 private:
   unsigned contextsOf(const CommandDef& def) const;
   // The context whose key a command of `contexts` carries now.
   unsigned activeContext(unsigned contexts) const;
   QKeySequence savedShortcut(const QSettings& settings, const CommandDef& def, unsigned context) const;
+  // A command whose default key gives way (CommandDef::defaultKeyYields,
+  // mitcad#3100), without a key of its own saved for `context`, while
+  // another command has a key of its own saved there that is the default
+  // or starts it or that it starts: no key there for now.
+  bool defaultKeyTaken(const QSettings& settings, const CommandDef& def, unsigned context) const;
   ShortcutBinding binding(const CommandDef& def, unsigned contexts, const QKeySequence& primary) const;
   // One binding per distinct key, with the contexts that have it.
   QList<ShortcutBinding> bindings(const CommandDef& def, const ContextShortcuts& keys) const;
@@ -137,5 +149,13 @@ private:
   unsigned m_overlay = 0;              // mitcad#1661
   QList<QKeySequence> m_overlayKeys; // its commands' keys
 };
+
+// A command that is not there at all for this run (mitcad#2988: MitCad
+// Cloud's while it is not available, cloud/CloudConsent.hpp): its action
+// is hidden, the ribbon makes no button of it, its group's menu no row and
+// the command search does not list it. Set once, before the ribbon and the
+// menus are made.
+void setCommandUnavailable(QAction* action, bool unavailable);
+bool commandUnavailable(const QAction* action);
 
 } // namespace mitcad

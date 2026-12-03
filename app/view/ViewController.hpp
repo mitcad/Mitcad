@@ -80,6 +80,11 @@ struct ViewSettings {
   // The orientation cube's size in percent (mitcad#2071, `view/cubeSize`):
   // 75, 100 (the default), 125 or 150; any other value reads as 100.
   int cubeSize = 100;
+  // The height of the orientation cube's face names in percent
+  // (mitcad#3131, `view/cubeLabelHeight`): 100 (the default), 110, 125 or
+  // 150, the letters stretched vertically only; any other value reads as
+  // 100.
+  int cubeLabelHeight = 100;
   // The navigation bar at the bottom of the view (mitcad#1086,
   // `view/navigationBar`): shown by default.
   bool navigationBar = true;
@@ -157,8 +162,10 @@ public:
   std::function<void()> newDesignUnitsChanged;
   // Help > Diagnostics, from Preferences' Cache group (P7d).
   std::function<void()> showDiagnostics;
-  // Preferences' Layout changed and Restart Now was chosen (mitcad#419):
-  // Mitcad starts again, its window closed as when it quits.
+  // A preference read only at a start changed (the Layout, mitcad#419; the
+  // Language, Interface size, Text size, Icon size and Font, mitcad#3008)
+  // and Restart Now was chosen: MitCad starts again, its window closed as
+  // when it quits.
   std::function<void()> restartRequested;
   // Preferences' Show the navigation bar changed (mitcad#1086): the bar
   // shows or hides at once.
@@ -171,6 +178,12 @@ public:
   // Lock Rotation's command (mitcad#1910): the window toggles its 3D
   // mouse's rotation lock.
   std::function<void()> toggleSpaceMouseRotation;
+  // Preferences › MitCad Cloud (mitcad#2322, cloud/CloudPreferences.hpp):
+  // the account signed in for projects ("" none), turning it on (the
+  // connecting sign-in) and off (signing out).
+  std::function<QString()> cloudAccount;
+  std::function<void()> cloudTurnOn;
+  std::function<void()> cloudTurnOff;
   // The 3D mouse's settings changed outside Preferences (Lock Rotation, a
   // device's default button, mitcad#1910): saved, and the view and an open
   // Navigation page follow.
@@ -248,6 +261,9 @@ public:
 signals:
   // Camera/background changed outside the non-modal Settings window.
   void displaySettingsChanged();
+  // The window's MitCad Cloud account changed (Preferences › MitCad Cloud
+  // follows it).
+  void cloudAccountChanged();
 
 protected:
   // The arrow keys' turn commands (mitcad#1211) take their keys only while
@@ -277,9 +293,12 @@ private:
   void setBackground(ViewSettings::Background background);
   void setGridShown(bool shown);
   void syncChecks();
-  // Asks whether to restart now for the layout chosen in Preferences
-  // (mitcad#419); yes calls restartRequested.
-  void askLayoutRestart(ChromeStyle chosen);
+  // Asks once whether to restart now for the preferences read only at a
+  // start that Preferences saved other than this run's (the Layout,
+  // mitcad#419; with the Language and the sizes, mitcad#3008); Restart Now
+  // calls restartRequested. Nothing waiting any more (Restore Defaults
+  // right after OK, mitcad#1887): not asked.
+  void askStartupRestart();
   // Preferences › Restore Defaults (mitcad#1887, view/PreferencesRestore.cpp):
   // asks first, saying what is reset and what is kept (the page's name, or
   // empty for every page); true to go on.

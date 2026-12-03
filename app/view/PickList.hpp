@@ -11,6 +11,10 @@
 
 namespace mitcad {
 
+// How long a press is held still before a pick list opens (the 3D view's,
+// and sketch editing's, mitcad#2957).
+inline constexpr int kPickListHoldMs = 500;
+
 // The list a press held still on the 3D view opens beside the pointer
 // (mitcad#1703, app/COMMANDS.md "Selection"): one row for each item under
 // the pointer, nearest first, in words ("Body1: Face"). A child of the

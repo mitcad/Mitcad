@@ -4,7 +4,7 @@
 //! and without a face of its own; it fits no point; its face must be on
 //! its body; a surface loft of curves takes end conditions now, through the
 //! kernel's loft with the chains as sections (without conditions still its
-//! loft_sheet), and still refuses rails; the face survives saving and
+//! loft_sheet), and rails too (mitcad#3051); the face survives saving and
 //! loading. A loose chain of a body's edges is a section of a surface loft
 //! (mitcad#2377): its edges' curves in order, named after the edges, and a
 //! Perpendicular end there leaves the face the edges all bound, or the one
@@ -292,15 +292,29 @@ fn a_surface_loft_of_curves_takes_end_conditions_through_the_kernels_loft() {
         "{}",
         last_loft(&s.doc)
     );
-    // Tangent and point conditions fit no curves; rails stay refused.
+    // Rails (mitcad#3051): the kernel's loft of the chains through them,
+    // free ends and all.
+    let railed = json!({"rails": [{"sketch": "F3", "curves": ["c1"]}]});
+    let uid = s
+        .doc
+        .add_feature(&def(curve_loft(railed)), None)
+        .unwrap()
+        .uid;
+    assert_eq!(status(&s.doc, uid), FeatureStatus::Ok);
+    let spec = last_loft(&s.doc);
+    assert!(spec.starts_with("loft F"), "{spec}");
+    assert!(spec.contains("sections chain c1 normal "), "{spec}");
+    assert!(spec.contains(" surface rails c1"), "{spec}");
+    // Tangent and point conditions fit no curves; a center line stays
+    // refused.
     for (extra, expected) in [
         (
             json!({"start_condition": {"type": "tangent", "weight": 1}}),
             "the start condition tangent does not fit a curves section",
         ),
         (
-            json!({"rails": [{"sketch": "F3", "curves": ["c1"]}]}),
-            "a loft of curve sections has no center line or rails",
+            json!({"centerline": {"sketch": "F3", "curves": ["c1"]}}),
+            "a loft of curve sections has no center line",
         ),
     ] {
         let refused = s

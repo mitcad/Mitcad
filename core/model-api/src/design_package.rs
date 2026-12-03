@@ -26,6 +26,10 @@ pub(crate) struct DesignPackageQuery {
     /// Files added to the zip.
     #[serde(default)]
     extra: Vec<Extra>,
+    /// The timeline marker the zip's design keeps (mitcad#2853): the one an
+    /// open edit restores; left out, the open marker.
+    #[serde(default)]
+    marker: Option<usize>,
 }
 
 /// A file added to the zip: its `name` there and its content as `text`
@@ -70,7 +74,8 @@ pub(crate) fn query<K: Kernel>(
         })
         .collect::<Result<Vec<_>, ApiError>>()?;
     let file = query.file.as_deref().map(PathBuf::from);
-    let package = doc.write_design_package(file.as_deref(), Path::new(&query.zip), &extra)?;
+    let package =
+        doc.write_design_package(file.as_deref(), Path::new(&query.zip), &extra, query.marker)?;
     Ok(json!({
         "zip": package.zip.to_string_lossy(),
         "size": package.size,

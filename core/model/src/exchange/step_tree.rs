@@ -21,8 +21,9 @@
 //! - A file of the design's own bodies only (no occurrence places one) is a
 //!   tree of the design alone (mitcad#2861): the kernel writes it as one
 //!   top-level part holding the bodies directly when it can (one body, or
-//!   bodies that are each one solid), in the coordinate system's frame when
-//!   one is asked for.
+//!   bodies that are each one solid or one sheet, mitcad#2897, or several,
+//!   mitcad#2958, under names that keep them apart), in the coordinate
+//!   system's frame when one is asked for.
 //! - Every file is written as before ([`Kernel::write_file`]) when the
 //!   kernel has no component trees.
 

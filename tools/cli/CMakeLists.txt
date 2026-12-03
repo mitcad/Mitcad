@@ -162,6 +162,9 @@ if(BUILD_TESTING)
   # from gears_worm's worm making its wheel, each pair's check of
   # interference in a process of its own.
   add_test(NAME cli.gears_worm_mesh COMMAND mitcad-cli run "${scripts}/gears_worm_mesh.json")
+  # Lantern gears and their drivers (mitcad#2607): meshing without
+  # interference, a lantern gear's volume, a lantern pair of Gear Pair.
+  add_test(NAME cli.gears_lantern COMMAND mitcad-cli run "${scripts}/gears_lantern.json")
   # Timing belt pulleys (mitcad#562).
   add_test(NAME cli.pulleys COMMAND mitcad-cli run "${scripts}/pulleys.json")
   # Printable bearings (mitcad#577): the bodies solids that do not touch and
@@ -913,7 +916,7 @@ if(BUILD_TESTING)
     COMMAND mitcad-cli import-3dm "${dir_3dm}/subd.3dm" --save "${dir_3dm}/subd.mitcad" --check)
   set_tests_properties(cli.import_3dm_subd PROPERTIES FIXTURES_REQUIRED cli_3dm_subd
     FIXTURES_SETUP cli_3dm_subd_saved PASS_REGULAR_EXPRESSION
-    "Imported subd\\.3dm \\(\\.3dm version 80, MitCad test file\\): 0 bodies.*Form blob: 8 vertices, 6 faces, 2 creased edges, 1 corners, closed.*Objects taken: SubD 1.*Warning: the SubD \"blob\" on the layer Solids: a vertex of the SubD on no face was left out.*Checks: 3 of 3 pass")
+    "Imported subd\\.3dm \\(\\.3dm version 80, MitCad test file\\): 0 bodies.*Form blob: 8 vertices, 6 faces, 2 creased edges, 1 corners, closed.*Objects taken: SubD 1.*Warning: the Form of the object \"blob\" on the layer Solids: a vertex of the SubD on no face was left out.*Checks: 3 of 3 pass")
   # The imported Form is an editable Form: its cage as the file's, a vertex
   # moved with form.move, the body rebuilt.
   add_test(NAME cli.import_3dm_subd_edit
@@ -1200,6 +1203,14 @@ if(BUILD_TESTING)
   add_test(NAME cli.perf_sketch_pattern_20 COMMAND mitcad-cli run "${scripts}/perf_sketch_pattern_20.json" --timings)
   set_tests_properties(cli.perf_sketch_pattern_20 PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE
     PASS_REGULAR_EXPRESSION "Timing steps\\[18\\] expect sketch: [0-9]?[0-9]\\.[0-9]+ ms.*F1 Sketch1 \\(sketch\\): ok")
+  # The timed tests above keep the processors to themselves, not the build
+  # tree (mitcad#2953): with the label "timing" the test runner runs each
+  # alone on its own host, a cluster node below the sensitive load or this
+  # machine, instead of alone across every host of the run; plain ctest -j
+  # keeps their RUN_SERIAL.
+  set_property(TEST cli.perf_recompute cli.perf_join_recompute cli.perf_holes_recompute
+    cli.perf_holes_mesh cli.perf_sketch_pattern cli.perf_sketch_pattern_20
+    APPEND PROPERTY LABELS timing)
 
   # The result store (P7d): the perf model opened with an empty store fills
   # it (every result the store takes, however quick), opened again takes
@@ -1384,6 +1395,13 @@ if(BUILD_TESTING)
               --libraries "${PROJECT_SOURCE_DIR}/tools/libraries" --git "${GIT_EXECUTABLE}"
               --work "${CMAKE_CURRENT_BINARY_DIR}/library-tags")
     set_tests_properties(cli.library-tags PROPERTIES ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
+    # Library designs of several parts (mitcad#2909): a case of two bodies
+    # added with `library add --part`, checked, fetched and inserted as a
+    # component per part, the parts list's two rows; needs git.
+    add_test(NAME cli.library-parts
+      COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>" "-DGIT=${GIT_EXECUTABLE}"
+              "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/library-parts"
+              -P "${CMAKE_CURRENT_SOURCE_DIR}/library-parts-test.cmake")
   endif()
   # The fastener generator's dimension tables (mitcad#900): sizes, pitches,
   # length series, each standard's rows and the earlier versions' rows;
@@ -3210,6 +3228,11 @@ if(BUILD_TESTING)
   endforeach()
 endif()
 
+# MitCad Cloud projects (mitcad#1957): mitcad-cli cloud command and the
+# stand-in service of the UI tests (cloud test-server). The client's own
+# tests are core/cloud's (cargo test, against the same stand-in).
+target_sources(mitcad-cli PRIVATE cloud.cpp cloud.hpp)
+
 # A base view of a sheet-metal body's Flat Pattern (mitcad#2280): its blank,
 # its bend lines in their two line types with their notes, dimensions on it,
 # the flange and the pattern's side followed, the view kept while the
@@ -3339,7 +3362,8 @@ endif()
 # GitHub #720's disk with ball-ended grooves on its flat sides, its round
 # ends open, 2 and 3 mm, Sharp (patch 2542); GitHub #800's flange top at a
 # wall of its own of 7.99 and exactly 8 mm, the flange's height, its bottom
-# open (patch 2698); skipped without the designs.
+# open (patch 2698); GitHub #974's stepped tapered body, its top and bottom
+# open, 3 mm, Sharp (mitcad#2952); skipped without the designs.
 if(BUILD_TESTING)
   add_test(NAME cli.shell_sharp_reported
     COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
@@ -3576,6 +3600,7 @@ if(BUILD_TESTING)
   add_test(NAME cli.sheet_flange_plate_timing
     COMMAND mitcad-cli run "${scripts}/sheet_flange_plate_timing.json" --timings)
   set_tests_properties(cli.sheet_flange_plate_timing PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE
+    LABELS timing
     PASS_REGULAR_EXPRESSION "Timing steps\\[[0-9]+\\] preview sheet_flange: [0-9.]+ ms")
 endif()
 
@@ -3993,6 +4018,25 @@ if(BUILD_TESTING)
   add_test(NAME cli.shaft_splines COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/shaft_splines.json")
 endif()
 
+# The Gridfinity designs of the component library (mitcad#2691), command
+# scripts in tools/libraries/gridfinity: built into a library by
+# script_designs.py with every row, checked, configured, bins seated in a
+# baseplate's sockets, stacked on lip notches and placed on its grid, a
+# kit exported as one 3MF with a print plate per component, and a bin edited
+# (gridfinity-library-test.cmake, tests/gridfinity).
+if(BUILD_TESTING)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME cli.gridfinity_library
+      COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>" "-DPYTHON=${Python3_EXECUTABLE}"
+              "-DLIBRARIES=${PROJECT_SOURCE_DIR}/tools/libraries"
+              "-DSCRIPTS=${CMAKE_CURRENT_SOURCE_DIR}/tests/gridfinity"
+              "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/gridfinity-library"
+              -P "${CMAKE_CURRENT_SOURCE_DIR}/gridfinity-library-test.cmake")
+    set_tests_properties(cli.gridfinity_library PROPERTIES TIMEOUT 1800)
+  endif()
+endif()
+
 # Offset Face on a drafted ribbed boss on the reported design (mitcad#2631,
 # GitHub mitcad/Mitcad#767): the boss's wall 0.6 mm out, which the
 # report's application refused (OCCT port patch 2631), and 0.6 mm in, each
@@ -4041,7 +4085,8 @@ endif()
 # two features and as one): one solid each time, checked by sections across
 # the slot and through the low walls (a 7 quarter-round on each side with 1
 # straight between, no lip above the pocket's floor), and a rounding wider
-# than the slot refused (skipped without the design).
+# than the floor built at its size, taking the floor away (skipped without
+# the design).
 if(BUILD_TESTING)
   add_test(NAME cli.fillet_slot_notch_reported
     COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
@@ -4094,7 +4139,10 @@ endif()
 # cam_auto_bottom query before each operation is added, then Pocket and an
 # Inside Contour on the floor face, Drill on the hole's wall and an Outside
 # Contour on the top face with Bottom empty, their deepest posted Z -4, -4,
-# -5 and -10, and an explicit Drill Bottom of -10 through the plate.
+# -5 and -10, and an explicit Drill Bottom of -10 through the plate. Contours
+# on picked edges only (mitcad#3064, follow-up of mitcad#3015): the pocket's,
+# a through-slot's and the plate's outside edges, edges at two depths and On
+# the Line refused, and a body in a moved occurrence in a setup of its own.
 if(BUILD_TESTING)
   find_package(Python3 COMPONENTS Interpreter QUIET)
   if(Python3_Interpreter_FOUND)
@@ -4226,6 +4274,264 @@ if(BUILD_TESTING)
             -P "${CMAKE_CURRENT_SOURCE_DIR}/perpendicular-revolve-combine-reported-test.cmake")
   set_tests_properties(cli.perpendicular_revolve_combine_reported PROPERTIES
     SKIP_REGULAR_EXPRESSION "perpendicular revolve combine reported: skipped" TIMEOUT 600)
+endif()
+
+# Gear Drive's crown drive (mitcad#2932): a spur pinion on a crown gear in a
+# housing, no interference; the pinion driven a quarter turn turning the
+# crown gear half as far; changed in place to more crown teeth keeping its
+# ids and the pinion's driven value.
+if(BUILD_TESTING)
+  add_test(NAME cli.crown_drive
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/crown_drive.json")
+  set_tests_properties(cli.crown_drive PROPERTIES TIMEOUT 600)
+endif()
+
+# Shell with Sharp corners on a stepped tapered body (mitcad#2952, GitHub
+# #974): a plate whose sides run on up into an octagon's tapered sides beside
+# a step round each corner, the top and the bottom open, 3 mm inside: four
+# faces meet at each end of those edges; one solid, the steps solid, the
+# volume and the sections exact.
+if(BUILD_TESTING)
+  add_test(NAME cli.shell_stepped_taper_sharp
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/shell_stepped_taper_sharp.json")
+  set_tests_properties(cli.shell_stepped_taper_sharp PROPERTIES TIMEOUT 300)
+endif()
+
+# Save as Mesh at High on the reported design of GitHub mitcad/Mitcad#977
+# (mitcad#2954), found by its content id under MITCAD_MITCAD_REPORTED: the
+# body whose plane could not be triangulated at High written as a binary
+# STL in mm at High and at Medium and as a 3MF at Medium, each closed with
+# each edge met once each way, the body's box and volume, High finer than
+# Medium (skipped without the design).
+if(BUILD_TESTING)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME cli.mesh_high_plane_reported
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/mesh-high-plane-reported-test.py"
+              --cli "$<TARGET_FILE:mitcad-cli>"
+              --work "${CMAKE_CURRENT_BINARY_DIR}/mesh-high-plane-reported")
+    set_tests_properties(cli.mesh_high_plane_reported PROPERTIES TIMEOUT 900
+      ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
+      SKIP_REGULAR_EXPRESSION "mesh high plane reported: skipped")
+  endif()
+endif()
+
+# Non-uniform Scale of extruded lettering (GitHub #925, mitcad#2963): the
+# reported design's four letter bodies scaled 0.9, 1, 1 preview and commit,
+# valid, their volumes and boxes scaled (skipped without `github-925/` under
+# MITCAD_MITCAD_REPORTED).
+if(BUILD_TESTING)
+  add_test(NAME cli.scale_non_uniform_lettering_reported
+    COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
+            "-DSCRIPTS=${CMAKE_CURRENT_SOURCE_DIR}/tests"
+            "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/scale-non-uniform-lettering-reported"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/scale-non-uniform-lettering-reported-test.cmake")
+  set_tests_properties(cli.scale_non_uniform_lettering_reported PROPERTIES
+    SKIP_REGULAR_EXPRESSION "non-uniform scale lettering reported: skipped" TIMEOUT 600)
+endif()
+
+# Cuts and joins where a closed spline outline closes (mitcad#2979,
+# mitcad#2980, port patch 2979): a notch at a plate's closing point, the same
+# notch and a boss on the plate hollowed, a pad whose corner is 0.00001 mm
+# inside the outline there, and a boss tangent to it 0.000001 mm inside.
+if(BUILD_TESTING)
+  add_test(NAME cli.closing_point_notch_boss
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/closing_point_notch_boss.json")
+  add_test(NAME cli.closing_point_pad_boss_join
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/closing_point_pad_boss_join.json")
+  set_tests_properties(cli.closing_point_notch_boss cli.closing_point_pad_boss_join PROPERTIES TIMEOUT 600)
+endif()
+
+# Both loops of a half ring's flat face rounded, the outer one broken by a
+# notch narrower than the ball (mitcad#2970, OCCT port patch 2970): one
+# fillet, ok, the volume the two rims take less what the notch had taken.
+if(BUILD_TESTING)
+  add_test(NAME cli.fillet_notched_ring_rim
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/fillet_notched_ring_rim.json")
+  set_tests_properties(cli.fillet_notched_ring_rim PROPERTIES TIMEOUT 600)
+endif()
+
+# GitHub #982's drawing of the Y tube of GitHub #686 at 1:2 (mitcad#2976):
+# the design under MITCAD_MITCAD_REPORTED/github-686 given the report's views
+# (its base views at 1:2, Hidden Edges and Tangent Edges in the view from
+# above, Tangent Edges in the isometric one), then Hidden Edges off and
+# Tangent Edges off in every view, written as SVG and PDF with the stroke
+# trace: every seen line the projection gives the sheet is drawn (a fillet's
+# tangent edges beside hidden circles, the outer contour over the crotch),
+# tangent and hidden edges as the views set them (skipped without the
+# design).
+if(BUILD_TESTING)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME cli.drawing_tube_sheet_reported
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/drawing-tube-sheet-reported-test.py"
+              --cli "$<TARGET_FILE:mitcad-cli>"
+              --work "${CMAKE_CURRENT_BINARY_DIR}/drawing-tube-sheet-reported")
+    set_tests_properties(cli.drawing_tube_sheet_reported PROPERTIES TIMEOUT 900
+      ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
+      SKIP_REGULAR_EXPRESSION "drawing tube sheet reported: skipped")
+  endif()
+endif()
+
+# Convert to Sheet Metal of a body whose bend is formed as two concentric
+# cylindrical faces, picked on either side with no Bend Edges: the sheet
+# keeps the body's radius, its hole and notch, its blank developed with the
+# rules' K-factor; an own radius or rules of another thickness refused
+# naming the body's (mitcad#2962).
+if(BUILD_TESTING)
+  add_test(NAME cli.sheet_convert_formed
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/sheet_convert_formed.json")
+endif()
+
+# Casework (mitcad#2604, step 3): a cabinet with a shelf in dados and a back
+# in rabbets, its width changed, and a box with rabbeted corners, its bottom
+# in a groove and a sliding lid, with exact volumes; one undo step.
+if(BUILD_TESTING)
+  add_test(NAME cli.casework COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/casework.json")
+endif()
+
+# A chamfer across the tangent edge between a rounding and the face it runs
+# into (mitcad#3038, OCCT port patch 3038): a cylinder's rounded top rim
+# chamfered over the rounding, and a sphere cap's rounded rim chamfered past
+# the rounding onto the sphere; each ok, with the exact volumes.
+if(BUILD_TESTING)
+  add_test(NAME cli.chamfer_across_rounding
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/chamfer_across_rounding.json")
+  set_tests_properties(cli.chamfer_across_rounding PROPERTIES TIMEOUT 600)
+endif()
+
+# A rounding over a square notch whose roundings cannot join (mitcad#3038):
+# the kernel's open shell is refused at once, in words, instead of after a
+# minute of shape healing that cannot close it.
+if(BUILD_TESTING)
+  add_test(NAME cli.fillet_square_notch_refused_at_once
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/fillet_square_notch_refused_at_once.json")
+  set_tests_properties(cli.fillet_square_notch_refused_at_once PROPERTIES TIMEOUT 60)
+endif()
+
+# Four items of documents of the reported .f3z package that fell back to the
+# file's bodies (mitcad#3002; the package of cli.f3d_reported_package, found
+# by its content id): each document imported alone, its item parametric
+# (a mirror of a cut that changed nothing, a pattern of a notch's walls, an
+# electronics board, a component mirror) and no item of it falling back
+# (skipped without the package).
+if(BUILD_TESTING)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    foreach(mitcad_package_case mirror-held-tool face-pattern-notch board component-mirror)
+      string(REPLACE "-" "_" mitcad_package_test "${mitcad_package_case}")
+      add_test(NAME cli.f3d_reported_package_${mitcad_package_test}
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/f3d-reported-package-items-test.py"
+                --case ${mitcad_package_case} --cli "$<TARGET_FILE:mitcad-cli>"
+                --work "${CMAKE_CURRENT_BINARY_DIR}/f3d-reported-package-${mitcad_package_case}")
+      set_tests_properties(cli.f3d_reported_package_${mitcad_package_test} PROPERTIES TIMEOUT 900
+        ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
+        SKIP_REGULAR_EXPRESSION "f3d reported package items: skipped")
+    endforeach()
+  endif()
+endif()
+
+# Split Body through a shelled drum with radial holes (mitcad#3040, the CAD
+# acid tests' acid-8 stages 5 to 7): the Shell leaves the cavity hollow, the
+# plane through a row of holes splits it into two valid pieces whose volumes
+# add up to the drum's, and the upper one mirrors into a third body.
+if(BUILD_TESTING)
+  add_test(NAME cli.split_shelled_drum_reported
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/split_shelled_drum_reported.json")
+  set_tests_properties(cli.split_shelled_drum_reported PROPERTIES TIMEOUT 300)
+endif()
+
+# Interference where the occurrences place the bodies, on the OCCT kernel
+# (mitcad#2973, the check of mitcad#2685): cubes held apart and placed
+# overlapping, and held on each other and placed apart.
+if(BUILD_TESTING)
+  add_test(NAME cli.interference_placements
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/interference_placements.json")
+endif()
+
+# Items replayed on a body that carries a swept thread's difference from the
+# file's within the geometric tolerance (mitcad#2921, mitcad#3056): a design
+# of the lab queue found by its content id in MITCAD_F3D_BACKUP or
+# MITCAD_F3D_CORPUS, the items it names parametric, verified, without a
+# retry on the file's exact state and with no base feature after them;
+# skipped without the design.
+if(BUILD_TESTING)
+  add_test(NAME f3d.sweep_carried
+    COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
+            "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/f3d-sweep-carried"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/f3d-sweep-carried-test.cmake")
+  set_tests_properties(f3d.sweep_carried PROPERTIES
+    SKIP_REGULAR_EXPRESSION "f3d sweep carried: skipped" TIMEOUT 1800)
+endif()
+
+# The Fillet preview of the reported capital A (GitHub #1066, mitcad#3031,
+# mitcad#3066): its top rounded with 0.2 mm, built, and with the default
+# 2 mm, refused in words or built; each rounded A valid and meshed by the
+# view's meshing face by face without a face that does not end (skipped
+# without `github-1066/` under MITCAD_MITCAD_REPORTED).
+if(BUILD_TESTING)
+  add_test(NAME cli.fillet_letter_reported
+    COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
+            "-DPROBE=$<TARGET_FILE:test_probe_face_meshing>"
+            "-DSCRIPTS=${CMAKE_CURRENT_SOURCE_DIR}/tests"
+            "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/fillet-letter-reported"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/fillet-letter-reported-test.cmake")
+  set_tests_properties(cli.fillet_letter_reported PROPERTIES
+    SKIP_REGULAR_EXPRESSION "fillet letter reported: skipped" TIMEOUT 1800)
+endif()
+
+# A toroidal face's ring in the measure query (mitcad#3101): a ring torus's
+# inner and outer diameters and tube radius, a rim rounding's whole ring,
+# a cylinder's circle as before, on the OCCT kernel.
+if(BUILD_TESTING)
+  add_test(NAME cli.measure_torus
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/measure_torus.json")
+endif()
+
+# A plate's start face chamfered by 0.3 with its tangent chain, the outline
+# and a rounded elliptical opening's rim (GitHub #978's sketch rebuilt), and
+# the same chamfer edited to 1 and back: one body of eighteen faces, the
+# plate less the bevels (port patch 2993, mitcad#2993).
+if(BUILD_TESTING)
+  add_test(NAME cli.chamfer_elliptic_opening
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/chamfer_elliptic_opening.json")
+  set_tests_properties(cli.chamfer_elliptic_opening PROPERTIES TIMEOUT 120)
+endif()
+
+# Update Link keeps joints on the faces of a linked part that gains faces
+# (mitcad#3087, GitHub mitcad/Mitcad#1055), on a reported sheet metal
+# bracket under MITCAD_MITCAD_REPORTED: blocks joined to a renumbered face,
+# a changed but kept face and a face that is gone of the grounded bracket,
+# then a third flange taken by Update Link; the first two stay where they
+# were, the third joint is marked (skipped without the design).
+if(BUILD_TESTING)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME cli.link_flange_faces_reported
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/link-flange-faces-reported-test.py"
+              --cli "$<TARGET_FILE:mitcad-cli>"
+              --work "${CMAKE_CURRENT_BINARY_DIR}/link-flange-faces-reported")
+    set_tests_properties(cli.link_flange_faces_reported PROPERTIES TIMEOUT 900
+      ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
+      SKIP_REGULAR_EXPRESSION "link flange faces reported: skipped")
+  endif()
+endif()
+
+# Kerf Cuts (mitcad/Mitcad#964): blocklayer's kerf layout cut into a board
+# and a 90° V-fold, with analytic volumes; a bend past the board's end
+# refused.
+if(BUILD_TESTING)
+  add_test(NAME cli.kerf_cuts COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/kerf_cuts.json")
+endif()
+
+# Chamfers across the tangent edge between a rounding and its face on the
+# stress corpus' remaining shapes (mitcad#3140, after port patch 3038):
+# both rims of a half torus' flat face, a spline extrusion's rounded top rim
+# and a large cone frustum's; each ok with its volume (the torus' exact).
+if(BUILD_TESTING)
+  add_test(NAME cli.chamfer_across_rounding_rims
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/chamfer_across_rounding_rims.json")
+  set_tests_properties(cli.chamfer_across_rounding_rims PROPERTIES TIMEOUT 600)
 endif()
 
 # Every mitcad-cli test (mitcad-cli loads Qt's DLLs, mitcad-cli render): on

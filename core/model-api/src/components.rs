@@ -29,6 +29,52 @@ pub(crate) enum TransformInput {
     Parts(Parts),
 }
 
+/// An option's value in `insert_component`'s and
+/// `set_component_parameters`' `parameters`: a number or an expression, or
+/// a boolean option's true or false, written 1 or 0 as `configure` writes
+/// it (mitcad#2691).
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+enum OptionInput {
+    Flag(bool),
+    Value(ValueInput),
+}
+
+impl From<OptionInput> for ValueInput {
+    fn from(input: OptionInput) -> Self {
+        match input {
+            OptionInput::Flag(on) => ValueInput::Name(if on { "1" } else { "0" }.to_owned()),
+            OptionInput::Value(value) => value,
+        }
+    }
+}
+
+/// `insert_component`'s `parameters` ([`OptionInput`]); also the `form`
+/// query's `values` (mitcad#2691).
+pub(crate) fn option_values<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<BTreeMap<String, ValueInput>>, D::Error> {
+    let given: Option<BTreeMap<String, OptionInput>> = Option::deserialize(deserializer)?;
+    Ok(given.map(|values| {
+        values
+            .into_iter()
+            .map(|(option, value)| (option, value.into()))
+            .collect()
+    }))
+}
+
+/// `set_component_parameters`' `parameters` ([`OptionInput`]; null
+/// removes a value); also the `form` query's with `component`.
+pub(crate) fn changed_option_values<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<BTreeMap<String, Option<ValueInput>>, D::Error> {
+    let given: BTreeMap<String, Option<OptionInput>> = BTreeMap::deserialize(deserializer)?;
+    Ok(given
+        .into_iter()
+        .map(|(option, value)| (option, value.map(ValueInput::from)))
+        .collect())
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Parts {
@@ -147,8 +193,9 @@ named_enum! {
             #[serde(default)]
             mount: Option<Box<mitcad_model::MountInput>>,
             /// Linked with options (mitcad#801): values of the source's
-            /// user parameters, expressions of this design's parameters.
-            #[serde(default)]
+            /// user parameters, expressions of this design's parameters;
+            /// a boolean option's true or false is 1 or 0 (mitcad#2691).
+            #[serde(default, deserialize_with = "option_values")]
             parameters: Option<BTreeMap<String, ValueInput>>,
             /// Linked in a configuration row of the design (mitcad#2695),
             /// with `parameters` or alone.
@@ -182,13 +229,19 @@ named_enum! {
         },
         // Options of an inserted component (mitcad#801).
         "set_component_parameters" => SetComponentParameters {
-            component: String,
-            /// {option: expression or number}; null removes the
-            /// component's own value.
+            /// Left out with `occurrence`: its component.
             #[serde(default)]
+            component: Option<String>,
+            /// {option: expression or number, or true or false for 1 or
+            /// 0 (mitcad#2691)}; null removes the component's own value.
+            #[serde(default, deserialize_with = "changed_option_values")]
             parameters: BTreeMap<String, Option<ValueInput>>,
             #[serde(default)]
             config: Option<String>,
+            /// One occurrence of the component only (mitcad#2691): it
+            /// moves to a component of the source in the new values.
+            #[serde(default)]
+            occurrence: Option<String>,
         },
         // Save Component as Design (mitcad#1057): the component written as
         // a design of its own, optionally replaced by a link to it.
@@ -335,6 +388,15 @@ named_enum! {
             #[serde(default)]
             parameters: Option<BTreeMap<String, ValueInput>>,
         },
+        // Values an occurrence keeps of its own (mitcad#2691): its
+        // component's source's per-occurrence options.
+        "set_occurrence_parameters" => SetOccurrenceParameters {
+            occurrence: String,
+            /// {option: expression or number, or true or false}; null
+            /// gives the occurrence the component's row's value again.
+            #[serde(deserialize_with = "changed_option_values")]
+            parameters: BTreeMap<String, Option<ValueInput>>,
+        },
     }
 }
 
@@ -411,6 +473,8 @@ pub(crate) fn link_parts_json<K: Kernel>(
         // Its configuration rows, which an insert offers (mitcad#2695).
         "rows": tree.rows,
         "default_row": tree.default_row,
+        // Only these rows: else the rows are presets (mitcad#2691).
+        "closed": tree.closed,
     }))
 }
 
@@ -799,8 +863,8 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                 }
                 if parts.is_some() && library.is_some() {
                     return Err(ApiError(
-                        "a library part is inserted whole; chosen parts are for a linked design \
-                         file"
+                        "`parts` chooses parts of a linked design file; one part of a library \
+                         design of several parts is `library.part`"
                             .to_owned(),
                     ));
                 }
@@ -854,13 +918,41 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                 component,
                 parameters,
                 config,
+                occurrence,
             } => {
+                let occurrence = occurrence
+                    .as_deref()
+                    .map(|text| self.occurrence_ref(text))
+                    .transpose()?;
+                let component = match (component, occurrence) {
+                    (Some(component), _) => self.component_ref(&component)?,
+                    (None, Some(occurrence)) => self
+                        .assembly()
+                        .occurrence(occurrence)
+                        .map(|o| o.component)
+                        .ok_or_else(|| ApiError(format!("no occurrence {occurrence}")))?,
+                    (None, None) => {
+                        return Err(ApiError(
+                            "set_component_parameters needs a component or an occurrence"
+                                .to_owned(),
+                        ));
+                    }
+                };
                 let change = mitcad_model::OptionsChange {
-                    component: self.component_ref(&component)?,
+                    component,
                     parameters,
                     config,
+                    occurrence,
                 };
                 let changed = self.set_component_parameters(&change)?;
+                super::component_options::changed_json(self, &changed)
+            }
+            ComponentCommand::SetOccurrenceParameters {
+                occurrence,
+                parameters,
+            } => {
+                let occurrence = self.occurrence_ref(&occurrence)?;
+                let changed = self.set_occurrence_parameters(occurrence, &parameters)?;
                 super::component_options::changed_json(self, &changed)
             }
             ComponentCommand::SaveComponentAsDesign {
@@ -1099,6 +1191,7 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                     base: base.map(PathBuf::from),
                     name,
                     parameters,
+                    config: None,
                 };
                 let done = self.replace_component(&options)?;
                 replaced_json(&done)
@@ -1260,6 +1353,9 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
 
     fn components_json(&self) -> Value {
         let a = self.assembly();
+        // Components with variants (mitcad#2691), which the Browser shows
+        // as one entry.
+        let families = self.variant_families();
         let component = |uid: ComponentUid| {
             let def = a.component(uid);
             let features: Vec<_> = self
@@ -1306,14 +1402,35 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                 value["link_tree"] = json!(true);
                 // Read in options of its own (mitcad#2695): the row it
                 // starts from, its values as written, the row its values
-                // match and what is wrong with them; null without.
+                // match, whether its rows are the only combinations (an
+                // open table's rows are presets, mitcad#2691) and what is
+                // wrong with them; null without.
                 value["link_options"] = self.component_options(uid).map_or(Value::Null, |o| {
+                    let closed = o
+                        .configured
+                        .as_ref()
+                        .is_some_and(|c| c.state.configurations.closed);
                     json!({"config": o.config, "parameters": o.parameters,
-                           "row": o.combination.row, "error": o.error})
+                           "row": o.combination.row, "closed": closed, "error": o.error})
                 });
+            }
+            // A circuit board linked from its file: its options
+            // (mitcad#2847, Board Options…).
+            if let Some(board) = def.and_then(|d| d.link.as_ref()).and_then(|l| l.board) {
+                value["board"] = json!({"holes": board.holes.as_str(), "copper": board.copper,
+                                        "silkscreen": board.silkscreen});
             }
             if let Some(linked) = a.linked_in(uid) {
                 value["linked_in"] = json!(linked);
+            }
+            // Inserted with options whose source keeps values per
+            // occurrence (mitcad#2691): those values, and the family of
+            // its variants with the entry's name.
+            if let Some(values) = self.per_occurrence_values(uid) {
+                value["per_occurrence"] = json!(values);
+            }
+            if let Some(family) = families.iter().find(|f| f.components.contains(&uid)) {
+                value["variants"] = json!({"name": family.name, "components": family.components});
             }
             // The empty component of a referenced file an import did not
             // find: the file's path as saved (mitcad#2658, Locate Missing

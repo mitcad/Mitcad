@@ -17,7 +17,11 @@
 # and the app's logs as <dir>/hidden.log and <dir>/no-hidden.log.
 # Each hidden run of the void should show one dashed line with its gaps at
 # both zooms, the outline continuous, A-A a chain line; no dashed line with
-# Hidden Edges off.
+# Hidden Edges off. Each picture is also read along the middle of the void's
+# top run (ui-image-stats.py --line-runs, a line per check): the hidden
+# run's gaps (one per 4 mm), the outline's, A-A's (two per 15.5 mm), and
+# the script fails after both pictures when a run shows fewer than half the
+# gaps its pen has, the outline a gap, or Hidden Edges off a line there.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drawing-hidden-runs-look.sh <dir>
@@ -63,6 +67,77 @@ shot() {
   sleep 1
   ui_capture "$DIR/$1.png"
   echo "ok   $DIR/$1.png"
+  measure "$1"
+}
+
+STATS=$(cd "$(dirname "$0")" && pwd)/ui-image-stats.py
+PROBLEMS=()
+# runs what picture x0 x1 y: what the picture shows along the sheet's line
+# from (x0, y) to (x1, y) (mm) into RUNS, and as a line.
+runs() {
+  RUNS=$(python3 "$STATS" --line-runs "$DIR/$2.png" $(sheet_at "$3" "$5") $(sheet_at "$4" "$5")) ||
+    ui_fail "could not read $DIR/$2.png"
+  echo "     $1 (sheet x $3 to $4, y $5): $RUNS"
+}
+field() { printf '%s' "$RUNS" | sed -n "s/.*\"$1\": \([0-9.]*\).*/\1/p"; }
+problem() {
+  PROBLEMS+=("$1")
+  echo "FAIL $1"
+}
+# dashed what period gaps x0 x1: RUNS shows at least half the gaps a pen
+# of `gaps` gaps per `period` mm has along the part of x0..x1 on the screen.
+dashed() {
+  local mm least
+  mm=$(awk -v a="$4" -v b="$5" -v s="$(field sampled)" -v l="$(field length)" \
+    'BEGIN { printf "%.1f", l > 0 ? (b - a) * s / l : 0 }')
+  if awk -v m="$mm" -v p="$2" 'BEGIN { exit !(m < 2 * p) }'; then
+    echo "     $1: $mm mm on the screen, too short to judge"
+    return
+  fi
+  least=$(awk -v m="$mm" -v p="$2" -v n="$3" 'BEGIN { l = int(m / p * n / 2); print (l < 1 ? 1 : l) }')
+  if [ "$(field gaps)" -ge "$least" ]; then
+    echo "ok   $1: $(field gaps) gaps in $mm mm (at least $least)"
+  else
+    problem "$1: $(field gaps) gaps in $mm mm, at least $least expected"
+  fi
+}
+continuous() {
+  if [ "$(field sampled)" -lt 20 ]; then
+    echo "     $1: off the screen, not judged"
+  elif [ "$(field dashes)" = 1 ] && [ "$(field gaps)" = 0 ]; then
+    echo "ok   $1: continuous"
+  else
+    problem "$1: $(field dashes) pieces with $(field gaps) gaps, one continuous line expected"
+  fi
+}
+no_line() {
+  if [ "$(field sampled)" -lt 20 ]; then
+    echo "     $1: off the screen, not judged"
+  elif [ $(($(field ink) * 50)) -le "$(field sampled)" ]; then
+    echo "ok   $1: no line"
+  else
+    problem "$1: $(field ink) of $(field sampled) pixels inked, no line expected"
+  fi
+}
+# measure picture: along the middle of the void's top run (at most 30 mm
+# to either side of the zoom's centre, and 150 pixels): the hidden run
+# (sheet y 228), the outline (y 240) and A-A (y 220).
+measure() {
+  local half x0 x1
+  half=$(awk -v a="$(sheet_at 135 228)" -v b="$(sheet_at 155 228)" 'BEGIN {
+    split(a, p, " "); split(b, q, " "); s = sqrt((q[1] - p[1]) ^ 2 + (q[2] - p[2]) ^ 2) / 20
+    h = s > 0 ? 150 / s : 30; printf "%.2f", h > 30 ? 30 : h }')
+  x0=$(awk -v h="$half" 'BEGIN { printf "%.2f", 145 - h }')
+  x1=$(awk -v h="$half" 'BEGIN { printf "%.2f", 145 + h }')
+  runs "hidden run" "$1" "$x0" "$x1" 228
+  case $1 in
+    no-hidden*) no_line "$1: the void's top run" ;;
+    *) dashed "$1: the void's top run" 4 1 "$x0" "$x1" ;;
+  esac
+  runs "outline" "$1" "$x0" "$x1" 240
+  continuous "$1: the outline's top"
+  runs "A-A" "$1" "$x0" "$x1" 220
+  dashed "$1: the section line A-A" 15.5 2 "$x0" "$x1"
 }
 
 # pictures prefix design: the design opened, its drawing opened (the sheet
@@ -88,4 +163,7 @@ echo "--- Hidden Edges on"
 pictures hidden "$FILE"
 echo "--- Hidden Edges off"
 pictures no-hidden "$OFF_FILE"
+if [ ${#PROBLEMS[@]} -gt 0 ]; then
+  ui_fail "the pictures show: $(printf '%s; ' "${PROBLEMS[@]}")"
+fi
 ui_finish "Drawing hidden runs pictures in $DIR"

@@ -1,0 +1,82 @@
+(kicad_pcb
+	(version 20240108)
+	(generator "mitcad-test")
+	(general
+		(thickness 1.6)
+	)
+	(paper "A4")
+	(layers
+		(0 "F.Cu" signal)
+		(31 "B.Cu" signal)
+		(37 "F.SilkS" user "F.Silkscreen")
+		(44 "Edge.Cuts" user)
+		(47 "F.CrtYd" user "F.Courtyard")
+		(49 "F.Fab" user)
+	)
+	(setup
+		(pad_to_mask_clearance 0)
+	)
+	(net 0 "")
+	(footprint "Acme_Sensors:Sensor_2x1"
+		(layer "F.Cu")
+		(uuid "00000000-0000-0000-0000-000000003151")
+		(at 10 5)
+		(property "Reference" "U1"
+			(at 0 -1.5 0)
+			(layer "F.SilkS")
+			(effects (font (size 1 1) (thickness 0.15)))
+		)
+		(property "Value" "Sensor"
+			(at 0 1.5 0)
+			(layer "F.Fab")
+			(effects (font (size 1 1) (thickness 0.15)))
+		)
+		(attr smd)
+		(fp_rect
+			(start -0.5 -0.25)
+			(end 2.5 1.25)
+			(stroke (width 0.05) (type solid))
+			(fill none)
+			(layer "F.CrtYd")
+		)
+		(pad "1" smd rect
+			(at 0.4 0.5)
+			(size 0.6 0.8)
+			(layers "F.Cu" "F.Paste" "F.Mask")
+		)
+		(pad "2" smd rect
+			(at 1.6 0.5)
+			(size 0.6 0.8)
+			(layers "F.Cu" "F.Paste" "F.Mask")
+		)
+		(model "${ACME_3DMODELS}/Sensor.3dshapes/sensor.step"
+			(offset (xyz 0 0 0))
+			(scale (xyz 1 1 1))
+			(rotate (xyz 0 0 0))
+		)
+	)
+	(gr_line
+		(start 0 0)
+		(end 20 0)
+		(stroke (width 0.05) (type default))
+		(layer "Edge.Cuts")
+	)
+	(gr_line
+		(start 20 0)
+		(end 20 10)
+		(stroke (width 0.05) (type default))
+		(layer "Edge.Cuts")
+	)
+	(gr_line
+		(start 20 10)
+		(end 0 10)
+		(stroke (width 0.05) (type default))
+		(layer "Edge.Cuts")
+	)
+	(gr_line
+		(start 0 10)
+		(end 0 0)
+		(stroke (width 0.05) (type default))
+		(layer "Edge.Cuts")
+	)
+)

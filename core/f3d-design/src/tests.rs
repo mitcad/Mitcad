@@ -2520,29 +2520,98 @@ const INSIDE: &str = "e0e0e0e0-0000-0000-0000-0000000000e0";
 #[test]
 fn captured_positions() {
     for (version, gap) in [(6, 8), (5, 4)] {
-        let v = captured_position_design(version, gap);
+        let v = captured_position_design(version, vec![0; gap]);
         let snapshot = &v["timeline"]["items"][2];
         assert_eq!(snapshot["objectType"], "Snapshot");
-        let positions = snapshot["detail"]["positions"].as_array().unwrap();
-        assert_eq!(positions.len(), 2, "version {version}");
-        let one = &positions[0];
-        assert_eq!(one["occurrence"]["_f3d"]["path"], json!([80]));
-        assert_eq!(one["occurrence"]["_f3d"]["context_component"], 2);
-        assert_eq!(one["transform"][0], json!([0.0, -1.0, 0.0, 0.0]));
-        assert_eq!(one["transform"][2], json!([0.0, 0.0, 1.0, 2.0]));
-        let two = &positions[1];
-        assert_eq!(two["occurrence"]["_f3d"]["path"], json!([80, null]));
-        assert_eq!(
-            two["occurrence"]["_f3d"]["path_guids"],
-            json!([OCC_A, INSIDE])
-        );
-        assert_eq!(two["transform"][0], json!([1.0, 0.0, 0.0, 0.0]));
+        assert_captured_positions(snapshot, version);
+        assert!(snapshot["detail"]["_f3d"].is_null(), "no joint values");
+    }
+}
+
+/// The two positions of [`captured_position_design`]. The level inside the
+/// component of another document is one whose GUID no occurrence object of
+/// the file holds (`unknown_levels`, mitcad#3003).
+fn assert_captured_positions(snapshot: &Value, version: u32) {
+    let positions = snapshot["detail"]["positions"].as_array().unwrap();
+    assert_eq!(positions.len(), 2, "version {version}");
+    let one = &positions[0];
+    assert_eq!(one["occurrence"]["_f3d"]["path"], json!([80]));
+    assert_eq!(one["occurrence"]["_f3d"]["context_component"], 2);
+    assert!(one["occurrence"]["_f3d"]["unknown_levels"].is_null());
+    assert_eq!(one["transform"][0], json!([0.0, -1.0, 0.0, 0.0]));
+    assert_eq!(one["transform"][2], json!([0.0, 0.0, 1.0, 2.0]));
+    let two = &positions[1];
+    assert_eq!(two["occurrence"]["_f3d"]["path"], json!([80, null]));
+    assert_eq!(
+        two["occurrence"]["_f3d"]["path_guids"],
+        json!([OCC_A, INSIDE])
+    );
+    assert_eq!(two["occurrence"]["_f3d"]["unknown_levels"], json!([1]));
+    assert_eq!(two["transform"][0], json!([1.0, 0.0, 0.0, 0.0]));
+}
+
+/// Captured positions of joints' values (mitcad#3003), class versions 6, 5
+/// and 4: the joint values come before the placements, so the count of
+/// placements is after them, as in the reported assembly package's top
+/// design (one value each, no parameter, the joint's state in another
+/// document) and the joint test model (a value with its parameter holder).
+/// The placements read as without joint values, and the joint values give
+/// each value's code and value and the joint's occurrence.
+#[test]
+fn captured_positions_of_joint_values() {
+    // A joint's state in another document, through an assembly context.
+    let other_state = cat(&[
+        &[1],
+        &0x401u64.to_le_bytes(),
+        &[1],
+        &0x0aef_9089_2acd_c23cu64.to_le_bytes(),
+        &[0],
+        &s8(JOINT_STATE),
+        &[0],
+    ]);
+    let pi = std::f64::consts::PI;
+    // `u32 | f64 | ref parameter or 00 | u32 | u32 code | f64 value | u8`.
+    let value = |link: &[u8], code: u32, x: f64| {
+        cat(&[
+            &u32b(2),
+            &f64s(&[pi]),
+            link,
+            &u32b(if link.len() == 1 { 1 } else { 2 }),
+            &u32b(code),
+            &f64s(&[x]),
+            &[1],
+        ])
+    };
+    let first = value(&[0], 2, 0.75);
+    let second = value(&r(30), 8, 0.6);
+    for version in [6, 5, 4] {
+        let mut prefix = if version >= 6 { u32b(0) } else { Vec::new() };
+        prefix.extend(u32b(2));
+        for (state, values) in [(&other_state, &first), (&r(530), &second)] {
+            let refs = cat(&[state, &r(510)]);
+            if version <= 4 {
+                prefix.extend(cat(&[&refs, &u32b(2), &u32b(1), values]));
+            } else {
+                prefix.extend(cat(&[&u32b(1), values, &refs, &u32b(2)]));
+            }
+        }
+        let v = captured_position_design(version, prefix);
+        let snapshot = &v["timeline"]["items"][2];
+        assert_captured_positions(snapshot, version);
+        let joints = snapshot["detail"]["_f3d"]["joint_values"]
+            .as_array()
+            .unwrap();
+        assert_eq!(joints.len(), 2, "version {version}");
+        assert_eq!(joints[0]["values"], json!([{"code": 2, "value": 0.75}]));
+        assert_eq!(joints[0]["occurrence"]["_f3d"]["path"], json!([80]));
+        assert_eq!(joints[1]["values"], json!([{"code": 8, "value": 0.6}]));
     }
 }
 
 /// The design of [`captured_positions`]: the snapshot's class `version`,
-/// `gap` bytes between its root part and its count.
-fn captured_position_design(version: u32, gap: usize) -> Value {
+/// `prefix` the bytes between its root part and its count of placements
+/// (the joint values, mitcad#3003).
+fn captured_position_design(version: u32, prefix: Vec<u8>) -> Value {
     const ROOT_GUID: &str = "22222222-0000-0000-0000-000000000002";
     const PIN_GUID: &str = "55555555-0000-0000-0000-000000000005";
     const DOC: &str = "dddddddd-0000-0000-0000-000000000000";
@@ -2552,6 +2621,7 @@ fn captured_position_design(version: u32, gap: usize) -> Value {
         (PLACEMENT, 5),
         (CONTEXT_PATH, 1),
         (CONTEXT_LEVEL, 4),
+        (JOINT_STATE, 5),
     ] {
         d.class(g, ROOT, v);
     }
@@ -2561,6 +2631,8 @@ fn captured_position_design(version: u32, gap: usize) -> Value {
         COMPONENT,
         cat(&[&[0, 0], &s16(ROOT_GUID), &s16("Bracket")]),
     );
+    // A joint's state the joint values may name.
+    d.obj(530, JOINT_STATE, vec![0, 0]);
     let t = [
         1.0, 0.0, 0.0, 10.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
     ];
@@ -2591,7 +2663,7 @@ fn captured_position_design(version: u32, gap: usize) -> Value {
         SNAPSHOT,
         cat(&[
             &[0, 0],
-            &vec![0; gap],
+            &prefix,
             &u32b(2),
             &[0],
             &r(510),
@@ -6357,4 +6429,104 @@ fn board_hole_reads_as_a_hole() {
     let v = make(ROOT);
     let h = &v["timeline"]["items"][2];
     assert!(h["objectType"].is_null(), "{h}");
+}
+
+/// An electronics board item (mitcad#3002): its record names the board's
+/// own extrusion first, which no timeline item lists, and the extrusion's
+/// profile names the outline sketch, whose feature no timeline item lists
+/// either. The item comes as that extrusion at its place, named by the
+/// extrusion's tail; the outline sketch comes as a sketch item of its own
+/// right before it, which the extrusion's profile names.
+#[test]
+fn a_board_item_comes_as_its_boards_extrusion() {
+    let make = |class: &str| {
+        let mut d = sample();
+        d.class(class, ROOT, 2);
+        d.objects.retain(|o| o.0 != 3);
+        d.obj(3, TIMELINE, cat(&[&[0, 0], &r(1), &u32b(1), &r(700)]));
+        d.obj(700, class, cat(&[&[0, 0], &[0], &r(20), &[0], &r(10)]));
+        let (m, b) = d.streams();
+        serde_json::to_value(Design::parse(&m, b).unwrap().dump("x", "Design1")).unwrap()
+    };
+    let v = make(PCB_FEATURE);
+    let items = v["timeline"]["items"].as_array().unwrap();
+    assert_eq!(items.len(), 2, "{items:?}");
+    let sketch = &items[0];
+    assert_eq!(sketch["objectType"], "Sketch", "{sketch}");
+    assert_eq!(sketch["index"], 1);
+    assert_eq!(sketch["_f3d"]["object_id"], 40);
+    assert_eq!(sketch["_f3d"]["sketch_for"], 0);
+    let board = &items[1];
+    assert_eq!(board["objectType"], "ExtrudeFeature", "{board}");
+    assert_eq!(board["index"], 0);
+    assert_eq!(board["name"], "Boss");
+    assert_eq!(board["_f3d"]["object_id"], 20);
+    assert_eq!(board["_f3d"]["class"], EXTRUDE);
+    assert_eq!(board["detail"]["profile"][0]["sketch_timeline_index"], 1);
+    assert_eq!(board["detail"]["extentOne"]["distance"]["name"], "d1");
+    // The same record of another class is an item of no known type, and
+    // nothing is added for it.
+    let other = "0000BBBB-0000-0000-0000-000000000002";
+    let v = make(other);
+    let items = v["timeline"]["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1, "{items:?}");
+    assert!(items[0]["objectType"].is_null(), "{}", items[0]);
+}
+
+/// A component mirror item (mitcad#3002): its record names the mirror
+/// plane as a frame input (a rigid matrix: its third column the plane's
+/// normal, its fourth the origin, cm), the mirrored occurrences and the
+/// component creation, which names the new component through one object.
+#[test]
+fn a_component_mirror_reads_its_plane_occurrences_and_new_component() {
+    const BETWEEN: &str = "0000CCCC-0000-0000-0000-000000000003";
+    let mut d = sample();
+    for (g, v) in [
+        (MIRROR_COMPONENT, 0),
+        (FRAME_INPUT, 6),
+        (CREATE_COMPONENT, 0),
+        (BETWEEN, 1),
+    ] {
+        d.class(g, ROOT, v);
+    }
+    d.objects.retain(|o| o.0 != 3);
+    d.obj(3, TIMELINE, cat(&[&[0, 0], &r(1), &u32b(1), &r(700)]));
+    d.obj(
+        700,
+        MIRROR_COMPONENT,
+        cat(&[
+            &r(710),
+            &[0, 1],
+            &r(720),
+            &[0],
+            &r(721),
+            &[0],
+            &r(720),
+            &r(730),
+        ]),
+    );
+    // The plane 0.59 cm below the origin, its normal -z.
+    let m = [
+        1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, -1.0, -0.59, 0.0, 0.0, 0.0, 1.0,
+    ];
+    d.obj(710, FRAME_INPUT, cat(&[&[0; 35], &f64s(&m), &[0; 8]]));
+    d.obj(720, OCCURRENCE, vec![0, 0]);
+    d.obj(721, OCCURRENCE, vec![0, 0]);
+    d.obj(730, CREATE_COMPONENT, cat(&[&r(731), &[0, 0]]));
+    d.obj(731, BETWEEN, cat(&[&[1], &r(5), &[0, 0]]));
+    let (m, b) = d.streams();
+    let v = serde_json::to_value(Design::parse(&m, b).unwrap().dump("x", "Design1")).unwrap();
+    let item = &v["timeline"]["items"][0];
+    assert_eq!(item["objectType"], "MirrorComponent", "{item}");
+    let det = &item["detail"];
+    assert_eq!(
+        det["mirrorPlane"]["origin"],
+        json!([0.0, 0.0, -0.59]),
+        "{det}"
+    );
+    assert_eq!(det["mirrorPlane"]["normal"], json!([0.0, 0.0, -1.0]));
+    assert_eq!(det["mirrorPlane"]["xDirection"], json!([1.0, 0.0, 0.0]));
+    // Each occurrence once, in the record's order.
+    assert_eq!(det["mirroredOccurrences"], json!([720, 721]));
+    assert_eq!(det["createdComponent"], 5);
 }

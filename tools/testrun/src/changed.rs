@@ -169,7 +169,7 @@ fn base_name(path: &str) -> &str {
 }
 
 /// The packages a crate's test runs: `cargo-tests.cmake -- run <package>`,
-/// `-- parts <package>`, `-- build [--release] <package>...`, or `cargo
+/// `-- parts <package>`, `-- build|doc [--release] <package>...`, or `cargo
 /// test --doc -p <package>...`; none for another command.
 pub fn cargo_packages(command: &[String]) -> Vec<String> {
     if command.iter().any(|w| base_name(w) == "cargo-tests.cmake")
@@ -178,7 +178,8 @@ pub fn cargo_packages(command: &[String]) -> Vec<String> {
         let rest = &command[at + 1..];
         return match rest.first().map(String::as_str) {
             Some("run" | "parts") => rest.get(1).cloned().into_iter().collect(),
-            Some("build") => rest[1..]
+            // `doc` since 2.12.2026: the doctests through the script (D3).
+            Some("build" | "doc") => rest[1..]
                 .iter()
                 .filter(|w| !w.starts_with('-'))
                 .cloned()
@@ -618,6 +619,8 @@ mod tests {
             "cmake {script} build --release mitcad-f3d mitcad-ipt"
         ));
         assert_eq!(cargo_packages(&build), ["mitcad-f3d", "mitcad-ipt"]);
+        let docs = words(&format!("cmake {script} doc --release mitcad-model"));
+        assert_eq!(cargo_packages(&docs), ["mitcad-model"]);
         let doc = "/r/bin/cargo test --doc --manifest-path /s/core/Cargo.toml";
         let doc = words(&format!("{doc} -p mitcad-model --package mitcad-solver"));
         assert_eq!(cargo_packages(&doc), ["mitcad-model", "mitcad-solver"]);

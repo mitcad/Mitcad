@@ -24,3 +24,5 @@ or, as a skill, the file `references/<id>.md`.
 - [verification](references/verification.md): after every modeling change; status, dimensions, bodies, pictures and recovery.
 - [3d-printing](references/3d-printing.md): when a component is to be FDM/FFF printed; orientation, fits, printable details, manufacturing checks and the export for a slicer.
 - [bug-reporting](references/bug-reporting.md): when a result is unexpected (a refusal or failure you cannot explain, wrong geometry, misleading text); the evidence to collect, how to collect it safely, and a report template.
+- [feature-request](references/feature-request.md): when the user pressed Refine with AI in Send Feedback, or asks for help writing a wish for MitCad; what, why and how, a short interview, the features that exist, and the fill of the form.
+- [configurable-designs](references/configurable-designs.md): when a design is to be configured by its user (options on a form, a family of sizes) or a configurable design is inserted; typed and published parameters, sections, rows, repeating by values.

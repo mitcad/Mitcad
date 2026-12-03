@@ -102,6 +102,27 @@ impl RuleViolation {
     }
 }
 
+/// A warning of a rule that applies (a `warn` action, mitcad#2691): the
+/// combination is allowed, and the message is worth showing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RuleWarning {
+    /// The rule's name.
+    pub rule: String,
+    /// The rule's message.
+    pub message: String,
+    /// The parameters the rule's `when` names, in the order it names them
+    /// (none for a rule without one): the form's fields it is shown on.
+    pub parameters: Vec<String>,
+}
+
+impl RuleWarning {
+    /// The warning in words: `the rule Thin wall: a wall this thin may not
+    /// print well`.
+    pub fn text(&self) -> String {
+        format!("the rule {}: {}", self.rule, self.message)
+    }
+}
+
 /// A problem of a rule with its place in the rule (mitcad#1064), for the
 /// block editor to mark the block that is wrong
 /// ([`Configurations::placed_rule_problems`]).
@@ -163,6 +184,8 @@ pub struct ConfigureOutcome {
     /// The combination's row.
     pub row: Option<String>,
     pub refused: Option<RuleViolation>,
+    /// The warnings of the rules that apply after it (mitcad#2691).
+    pub warnings: Vec<RuleWarning>,
 }
 
 /// The `configure` query: each option as the choosers show it after the
@@ -175,6 +198,9 @@ pub struct ConfigureReport {
     pub moves: Vec<ConfigurationMove>,
     pub refused: Option<RuleViolation>,
     pub problems: Vec<String>,
+    /// The warnings of the rules that apply to the values shown
+    /// (mitcad#2691).
+    pub warnings: Vec<RuleWarning>,
 }
 
 /// Combinations of earlier options that leave an option no value.
@@ -845,6 +871,14 @@ fn is_check(action: &RuleAction) -> bool {
     action.require.is_some() || action.forbid.is_some()
 }
 
+/// The parameters a condition names, each once, in the order it names
+/// them; none when it does not parse.
+fn condition_names(condition: &str) -> Vec<String> {
+    super::parse_condition(condition)
+        .map(|expr| expr.references().into_iter().map(str::to_owned).collect())
+        .unwrap_or_default()
+}
+
 impl Configurations {
     /// The restrictions of the active rules on an option (mitcad#799): the
     /// `values`, `exclude`, `min`, `max` and `step` of the actions that
@@ -858,6 +892,10 @@ impl Configurations {
         let mut out = Vec::new();
         for rule in &self.rules {
             for action in active_actions(rule, parameters)? {
+                // A warning never narrows (mitcad#2691).
+                if action.warn.is_some() {
+                    continue;
+                }
                 let at = |e: String| format!("the rule {}: {e}", rule.name);
                 if action.is_restriction() {
                     if action.option.as_deref() != Some(opt.name.as_str()) {
@@ -928,6 +966,10 @@ impl Configurations {
         let mut out = Vec::new();
         for rule in &self.rules {
             for action in active_actions(rule, parameters)? {
+                // A warning never refuses (mitcad#2691).
+                if action.warn.is_some() {
+                    continue;
+                }
                 if let Some(condition) = &action.require {
                     let ok = holds(parameters, condition)
                         .map_err(|e| format!("the rule {}: require: {e}", rule.name))?;
@@ -976,6 +1018,38 @@ impl Configurations {
             })
             .map(|rule| rule.name.clone())
             .collect()
+    }
+
+    /// The warnings of the rules that apply to the parameters (`warn`,
+    /// mitcad#2691), in the rules' order: the combination is allowed. A
+    /// rule whose `when` cannot be worked out gives none (its problem is
+    /// one of [`Configurations::rule_problems`]).
+    pub fn warnings(&self, parameters: &Parameters) -> Vec<RuleWarning> {
+        let mut out = Vec::new();
+        for rule in &self.rules {
+            let Ok(actions) = active_actions(rule, parameters) else {
+                continue;
+            };
+            for action in actions {
+                let Some(message) = &action.warn else {
+                    continue;
+                };
+                out.push(RuleWarning {
+                    rule: rule.name.clone(),
+                    message: if message.trim().is_empty() {
+                        "the combination is allowed, with a warning".to_owned()
+                    } else {
+                        message.clone()
+                    },
+                    parameters: rule
+                        .when
+                        .as_deref()
+                        .map(condition_names)
+                        .unwrap_or_default(),
+                });
+            }
+        }
+        out
     }
 
     // Actions of other kinds than a restriction, `require` and `forbid`
@@ -1027,7 +1101,7 @@ impl Configurations {
     }
 
     /// What is wrong with an action of another kind; any action that is no
-    /// restriction, `require` or `forbid` is one of no kind so far.
+    /// restriction, `require`, `forbid` or `warn` is one of no kind so far.
     fn other_action_problem(&self, action: &RuleAction, parameters: &Parameters) -> Option<String> {
         // `in_table` (mitcad#806).
         if let Some(in_table) = action.as_in_table() {
@@ -1044,7 +1118,7 @@ impl Configurations {
         }
         Some(
             "an action has no kind: give it an option with values, exclude, min, max or \
-             step, require or forbid, or in_table"
+             step, require, forbid or warn, or in_table"
                 .to_owned(),
         )
     }
@@ -1116,6 +1190,7 @@ impl Configurations {
                 let kinds = usize::from(action.is_restriction())
                     + usize::from(action.require.is_some())
                     + usize::from(action.forbid.is_some())
+                    + usize::from(action.warn.is_some())
                     + usize::from(other);
                 if kinds > 1 {
                     out.push(problem(
@@ -1123,7 +1198,7 @@ impl Configurations {
                         false,
                         format!(
                             "{label}: an action has two kinds: an option's values, require, \
-                             forbid and in_table go in actions of their own"
+                             forbid, warn and in_table go in actions of their own"
                         ),
                     ));
                     continue;

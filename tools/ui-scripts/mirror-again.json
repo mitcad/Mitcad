@@ -1,0 +1,7 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of the Mirror Shift + click UI test (mitcad#3095; tools/ui-mirror-again-test.sh): one asymmetric box on XY, from (10, 20, 0) to (40, 30, 5), 1500 mm3 (its body F1.b0, Body1 in the browser), clear of the YZ and XZ planes. All geometry is synthetic."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [10, 20], "length": 30, "width": 10, "height": 5, "operation": "new_body"}},
+  {"expect": {"bodies": 1}}
+]

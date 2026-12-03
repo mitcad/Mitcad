@@ -468,8 +468,8 @@ CommandDef woodJointCommand(const CommandContext& context) {
     }
     def.inputs.push_back(input);
     if (id == QStringLiteral("mortise_body")) {
-      for (const InputDef& own : woodInputs()) {
-        def.inputs.push_back(own);
+      for (const InputDef& woodInput : woodInputs()) {
+        def.inputs.push_back(woodInput);
       }
     }
   }

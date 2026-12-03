@@ -288,6 +288,29 @@ int commandSearchTests() {
     CHECK(many.front() == QStringLiteral("command.%1").arg(mitcad::search::kRecentCommands + 4));
     CHECK(withRecentCommand(both, QStringLiteral("c"), 2) == (QStringList{QStringLiteral("c"), arc}));
   }
+  {
+    // Two commands of the same name that both run in a sketch (the Manage
+    // tab's Edit Parameters, registered first, and SKETCH > MODIFY's,
+    // mitcad#2951): the sketch's own is selected; the one run last still
+    // comes first.
+    using mitcad::search::withRecentCommand;
+    std::vector<Candidate> twins(2);
+    twins[0].id = QStringLiteral("solid.parameters");
+    twins[1].id = QStringLiteral("sketch.parameters");
+    for (Candidate& twin : twins) {
+      twin.shown = QStringLiteral("Edit Parameters\xe2\x80\xa6");
+      twin.english = twin.shown;
+    }
+    const QString text = normalizedText(QStringLiteral("Edit Parameters"));
+    CHECK(list(twins, text).current == 0);
+    CHECK(list(twins, text).rows.front() == 0); // outside a sketch: as registered
+    twins[1].ofOpenMode = true;
+    const auto inSketch = list(twins, text);
+    CHECK(inSketch.current == 0);
+    CHECK(inSketch.rows == (std::vector<int>{1, 0}));
+    const auto ranManage = list(twins, text, withRecentCommand(QStringList(), twins[0].id));
+    CHECK(ranManage.rows == (std::vector<int>{0, 1}));
+  }
   return failures;
 }
 MITCAD_UNIT_TEST(commandSearchTests);

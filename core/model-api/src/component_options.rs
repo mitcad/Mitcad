@@ -20,14 +20,20 @@ use mitcad_model::{Document, OptionsChanged};
 /// `source`, `config` (the row it starts from), `parameters` (its values as
 /// written, by option), `row` (its combination's row, or null),
 /// `designation`, `error` (the rule a bound value breaks, or why its
-/// source cannot be made; null) and `options` (as the `configure` query
-/// gives them, its bound ones driven). None for another component.
+/// source cannot be made; null), `options` (as the `configure` query
+/// gives them, its bound ones driven) and `warnings` (the warnings of its
+/// source's rules that apply to its values, mitcad#2691). None for
+/// another component.
 pub(crate) fn options_json<K: Kernel>(doc: &Document<K>, component: ComponentUid) -> Option<Value> {
     let options = doc.component_options(component)?;
     let choosers = options.configured.as_ref().map_or_else(
         || json!([]),
         |c| part_options::options_json(&c.state, &options.parameters),
     );
+    let warnings = match &options.configured {
+        Some(c) => c.state.configurations.warnings(&c.state.parameters),
+        None => Vec::new(),
+    };
     Some(json!({
         "part": options.part,
         "source": options.source,
@@ -37,12 +43,19 @@ pub(crate) fn options_json<K: Kernel>(doc: &Document<K>, component: ComponentUid
         "designation": options.combination.designation,
         "error": options.error,
         "options": choosers,
+        "warnings": super::configurations::warnings_json(&warnings),
+        // Its variants (mitcad#2691): the components of its source in its
+        // values but for those kept per occurrence.
+        "variants": doc.component_variants(component),
     }))
 }
 
-/// The answer of `set_component_parameters`: the component, its part, the
-/// `moves` of its constants, `refused` (the rule a bound value breaks, or
-/// null) and its options as [`options_json`] gives them.
+/// The answer of `set_component_parameters` and `set_occurrence_parameters`:
+/// the component, its part, the `moves` of its constants, `refused` (the
+/// rule a bound value breaks, or null) and its options and `warnings` as
+/// [`options_json`] gives them; with an occurrence (mitcad#2691) also
+/// `occurrence`, `reused` (the component is one the design had in those
+/// values) and `removed` (the component it left, gone, or null).
 pub(crate) fn changed_json<K: Kernel>(doc: &Document<K>, changed: &OptionsChanged) -> Value {
     let mut value = options_json(doc, changed.component).unwrap_or_else(|| json!({}));
     value["component"] = json!(changed.component);
@@ -59,6 +72,12 @@ pub(crate) fn changed_json<K: Kernel>(doc: &Document<K>, changed: &OptionsChange
         .broken
         .as_ref()
         .map_or(Value::Null, BrokenRule::json);
+    value["reused"] = json!(changed.reused);
+    if let Some(occurrence) = changed.occurrence {
+        value["occurrence"] = json!(occurrence);
+        value["occurrence_name"] = json!(doc.assembly().occurrence_name(occurrence));
+        value["removed"] = json!(changed.removed);
+    }
     value
 }
 

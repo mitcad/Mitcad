@@ -56,6 +56,17 @@ struct PaintLayerProbe;
 // 'sketch overlay' drawn by the view: …"), a slow upload or draw, and every
 // GL error with the step it followed.
 //
+// Changed rows alone (mitcad#2997): a paint that changed only some rows of
+// the picture (a sketch tool's preview following the pointer, the
+// pointer's place over the badge) converts and uploads only those rows into
+// the same texture (glTexSubImage2D of the rows, in OCCT's frame just
+// before the quad), instead of the whole picture of the view's size at each
+// pointer move; the layer keeps its canvas and the one painted before it to
+// find them (PictureRows.hpp). A paint that changed nothing uploads nothing.
+// When most rows changed (a camera move) the whole picture goes up as
+// before. MITCAD_VIEWPORT_LAYER_UPLOAD=whole (a diagnostic override)
+// uploads the whole picture at every paint, for a comparison.
+//
 // Where the view cannot draw it (a GL error after its texture upload, also
 // as RGBA, or after its draw; the driver refusing its texture; a view
 // larger than the driver's largest texture; an upload and draw of more than
@@ -187,6 +198,16 @@ private:
   QSize m_pixels;
   qreal m_ratio = 0.0;
   Pose m_pose;
+  // The canvas it paints in and the one it painted before (premultiplied,
+  // the view's size), kept while it is shown, to find the rows a paint
+  // changed (mitcad#2997, PictureRows.hpp).
+  QImage m_canvas;
+  QImage m_previous;
+  // The whole picture goes up at the next paint.
+  bool m_wholeNext = false;
+  // Why the texture took no changed rows on their own ("" while it does):
+  // the whole picture goes up at each change for the rest of the session.
+  QString m_rowsRefused;
 };
 
 } // namespace mitcad

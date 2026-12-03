@@ -567,6 +567,8 @@ pub(crate) fn place_bodies<K: Kernel>(
 ) -> Result<FeatureOutput<K::Shape>, String> {
     let mut changes = Vec::new();
     let mut sheets = std::collections::BTreeMap::new();
+    // Each copy's body (mitcad#3103): its material and appearance.
+    let mut made_from = std::collections::BTreeMap::new();
     for (j, body) in bodies.iter().enumerate() {
         let shape = ctx.body(*body)?;
         let instance = copy.then_some(Instance::new(ctx.uid, 1));
@@ -579,6 +581,7 @@ pub(crate) fn place_bodies<K: Kernel>(
         }
         .map_err(|e| e.to_string())?;
         let uid = if copy {
+            made_from.insert(BodyUid::new(ctx.uid, j as u32), *body);
             BodyUid::new(ctx.uid, j as u32)
         } else {
             *body
@@ -591,6 +594,7 @@ pub(crate) fn place_bodies<K: Kernel>(
     Ok(FeatureOutput {
         sheets,
         changes,
+        made_from,
         ..FeatureOutput::default()
     })
 }

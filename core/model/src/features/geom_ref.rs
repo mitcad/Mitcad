@@ -170,6 +170,23 @@ pub enum PathRef {
     Spatial(super::spatial_path::SpatialPath),
 }
 
+/// The axis of a revolution or a helix (mitcad#2889): a reference as
+/// [`EvalContext::axis`] takes it (a sketch line, an origin or
+/// construction axis, a straight edge, a fixed axis), or a straight free
+/// edge of a surface body, which has no name, picked as a path's free
+/// edges are (`{"body": "F2.b0", "openings": [{"opening": {...}, "at":
+/// [[x, y, z]]}]}`, [`PathRef::Edges`] without named edges): the openings
+/// must pick exactly one free edge, a straight one, and the axis runs
+/// along it from its start to its end.
+#[derive(Debug, Clone, PartialEq)]
+pub enum AxisRef {
+    Ref(GeomRef),
+    FreeEdge {
+        body: BodyUid,
+        openings: Vec<super::sheet_edges::OpeningEdgesRef>,
+    },
+}
+
 /// A curve of a fixed path (mitcad#548), as [`crate::kernel::Curve3`]
 /// holds it: `{"type": "line", "start", "end"}`, `{"type": "conic",
 /// "center", "normal", "x_axis", "major", "minor", "start", "end",
@@ -565,13 +582,6 @@ impl Want {
                 Self::Plane | Self::Line | Self::Axis | Self::Point | Self::FaceOrPlane
             ),
         }
-    }
-}
-
-fn article(kind: DatumKind) -> &'static str {
-    match kind {
-        DatumKind::Axis => "an",
-        DatumKind::Plane | DatumKind::Point => "a",
     }
 }
 
@@ -981,6 +991,75 @@ fn check_spatial_axis(
     Ok(())
 }
 
+// The axis of a revolution or a helix (mitcad#2889).
+impl AxisRef {
+    pub fn add_to(&self, references: &mut References) {
+        match self {
+            Self::Ref(reference) => reference.add_to(references),
+            Self::FreeEdge { body, openings } => {
+                references.body(*body);
+                super::sheet_edges::add_references(references, openings);
+            }
+        }
+    }
+
+    pub fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
+        match self {
+            Self::Ref(reference) => reference.check(ctx, Want::Line),
+            Self::FreeEdge { body, openings } => {
+                if openings.is_empty() {
+                    return Err("the axis picks no free edge".to_owned());
+                }
+                ctx.body(*body)?;
+                super::sheet_edges::check(ctx, openings).map_err(|e| format!("axis: {e}"))
+            }
+        }
+    }
+
+    /// The reference, when the axis is one (not a free edge).
+    pub fn reference(&self) -> Option<&GeomRef> {
+        match self {
+            Self::Ref(reference) => Some(reference),
+            Self::FreeEdge { .. } => None,
+        }
+    }
+
+    /// The axis line, from the start of a free edge to its end.
+    pub fn resolve<K: Kernel>(&self, ctx: &mut EvalContext<'_, K>) -> Result<DatumAxis, String> {
+        use super::sheet_edges::{FreeEdgePieces, free_edge_pieces};
+        use crate::kernel::Curve3;
+        let (body, openings) = match self {
+            Self::Ref(reference) => return ctx.axis(reference),
+            Self::FreeEdge { body, openings } => (*body, openings),
+        };
+        // The body as the feature reads it (another component's moved into
+        // its coordinates), a surface body's boundary.
+        let shape = Resolver::shape(ctx, body)?;
+        ctx.require_surfaces(body, &shape)?;
+        let pieces = free_edge_pieces(ctx, body, &shape, openings).map_err(|e| match e {
+            FreeEdgePieces::NoEdges => {
+                "the axis's openings pick no free edge of the body".to_owned()
+            }
+            FreeEdgePieces::Unnamed => {
+                "the free edge of the axis bounds a face without a name".to_owned()
+            }
+            FreeEdgePieces::Failed(e) => e,
+        })?;
+        match pieces.as_slice() {
+            [piece] => match piece.curve {
+                Curve3::Line { start, end } => DatumAxis::through(start, end)
+                    .ok_or_else(|| "the free edge of the axis has no length".to_owned()),
+                _ => Err("the free edge picked as the axis is not straight".to_owned()),
+            },
+            [] => Err("the axis's openings pick no free edge of the body".to_owned()),
+            _ => Err(
+                "the axis's openings pick more than one free edge: pick a single straight one"
+                    .to_owned(),
+            ),
+        }
+    }
+}
+
 impl PathRef {
     pub fn add_to(&self, references: &mut References) {
         match self {
@@ -1151,6 +1230,20 @@ pub trait Resolver {
         ))
     }
 
+    /// The pieces of a path of a body's edges with free edges among them
+    /// (mitcad#2889: a point or a plane along such a path), joined end to
+    /// end as a sweep's path of edges is, in the feature's coordinates.
+    fn edge_path(
+        &mut self,
+        body: BodyUid,
+        _edges: &[EdgeName],
+        _openings: &[super::sheet_edges::OpeningEdgesRef],
+    ) -> Result<Vec<crate::sweeps::PathCurve>, String> {
+        Err(format!(
+            "the open edges of body {body} are not available here"
+        ))
+    }
+
     /// A point or a curve of a 3D sketch (mitcad#1550) in the feature's
     /// coordinates, as [`crate::kernel::Curve3`] (a point as
     /// [`crate::kernel::Curve3::Point`]); None when `sketch` is not a 3D
@@ -1164,13 +1257,20 @@ pub trait Resolver {
     }
 }
 
-fn not_a(resolver: &impl Resolver, uid: FeatureUid, datum: &Datum, wanted: &str) -> String {
-    let kind = datum.kind();
-    format!(
-        "{} is {} {kind}, not {wanted}",
-        resolver.name(uid),
-        article(kind)
-    )
+/// That a datum is of another kind than the one wanted: one whole message
+/// for each pair of kinds (mitcad#3077), no article or kind put in as a
+/// value.
+fn not_a(resolver: &impl Resolver, uid: FeatureUid, datum: &Datum, wanted: DatumKind) -> String {
+    let name = resolver.name(uid);
+    match (datum.kind(), wanted) {
+        // (A datum of the wanted kind is used, not refused.)
+        (DatumKind::Axis, DatumKind::Plane) => format!("{name} is an axis, not a plane"),
+        (_, DatumKind::Plane) => format!("{name} is a point, not a plane"),
+        (DatumKind::Point, DatumKind::Axis) => format!("{name} is a point, not an axis"),
+        (_, DatumKind::Axis) => format!("{name} is a plane, not an axis"),
+        (DatumKind::Axis, DatumKind::Point) => format!("{name} is an axis, not a point"),
+        (_, DatumKind::Point) => format!("{name} is a plane, not a point"),
+    }
 }
 
 fn surface_of(
@@ -1262,7 +1362,7 @@ pub(crate) fn resolve_plane(
     };
     match (datum, reference) {
         (Datum::Plane(plane), _) => Ok(plane),
-        (other, GeomRef::Datum(uid)) => Err(not_a(r, *uid, &other, "a plane")),
+        (other, GeomRef::Datum(uid)) => Err(not_a(r, *uid, &other, DatumKind::Plane)),
         _ => Err(reference.error(|what| format!("{what} is not a plane"))),
     }
 }
@@ -1338,7 +1438,7 @@ pub(crate) fn resolve_axis(
     };
     match (datum, reference) {
         (Datum::Axis(axis), _) => Ok(axis),
-        (other, GeomRef::Datum(uid)) => Err(not_a(r, *uid, &other, "an axis")),
+        (other, GeomRef::Datum(uid)) => Err(not_a(r, *uid, &other, DatumKind::Axis)),
         _ => Err(reference.error(|what| format!("{what} is not an axis"))),
     }
 }
@@ -1540,7 +1640,7 @@ pub(crate) fn resolve_point(r: &mut impl Resolver, reference: &GeomRef) -> Resul
     };
     match (datum, reference) {
         (Datum::Point(point), _) => Ok(point.point),
-        (other, GeomRef::Datum(uid)) => Err(not_a(r, *uid, &other, "a point")),
+        (other, GeomRef::Datum(uid)) => Err(not_a(r, *uid, &other, DatumKind::Point)),
         _ => Err(reference.error(|what| format!("{what} is not a point"))),
     }
 }
@@ -1611,13 +1711,12 @@ pub(crate) fn resolve_path(
             edges,
             openings,
         } => {
-            // Free edges (mitcad#2820) only where the path's curves are
-            // read.
+            // Free edges (mitcad#2820, #2889): the path's pieces joined end
+            // to end as a sweep's are, measured along them as an
+            // Intersection Curve's are.
             if !openings.is_empty() {
-                return Err(
-                    "a point along a path takes named edges only, not open edges of a surface body"
-                        .to_owned(),
-                );
+                let pieces = r.edge_path(*body, edges, openings)?;
+                return Ok(super::intersection_curve::CurveChain::new(&pieces)?.path_point(at));
             }
             let shape = r.shape(*body)?;
             let mut found = Vec::with_capacity(edges.len());
@@ -2223,6 +2322,18 @@ impl<K: Kernel> Resolver for EvalContext<'_, K> {
         path.resolve(self)
     }
 
+    // Free edges along a path (mitcad#2889): the body as the feature reads
+    // it (another component's moved into its coordinates).
+    fn edge_path(
+        &mut self,
+        body: BodyUid,
+        edges: &[EdgeName],
+        openings: &[super::sheet_edges::OpeningEdgesRef],
+    ) -> Result<Vec<crate::sweeps::PathCurve>, String> {
+        let shape = Resolver::shape(self, body)?;
+        super::path::resolve_edges_on(self, body, &shape, edges, openings)
+    }
+
     fn spatial_entity(
         &mut self,
         sketch: FeatureUid,
@@ -2651,6 +2762,53 @@ impl PathRef {
 impl<'de> Deserialize<'de> for PathRef {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         PathRef::from_value(Value::deserialize(deserializer)?).map_err(serde::de::Error::custom)
+    }
+}
+
+// An axis (mitcad#2889): a reference as it is written, or a free edge as a
+// path of free edges alone is (its points turn with Reorient Design as a
+// path's do).
+impl Serialize for AxisRef {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Ref(reference) => reference.serialize(serializer),
+            Self::FreeEdge { body, openings } => PathRef::Edges {
+                body: *body,
+                edges: Vec::new(),
+                openings: openings.clone(),
+            }
+            .serialize(serializer),
+        }
+    }
+}
+
+impl AxisRef {
+    pub fn from_value(value: Value) -> Result<Self, String> {
+        if !value.get("openings").is_some_and(Value::is_array) {
+            return GeomRef::from_value(value).map(Self::Ref);
+        }
+        match PathRef::from_value(value)? {
+            PathRef::Edges {
+                body,
+                edges,
+                openings,
+            } if edges.is_empty() => Ok(Self::FreeEdge { body, openings }),
+            _ => Err(
+                "an axis of open edges is one free edge, without named edges beside it".to_owned(),
+            ),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for AxisRef {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        AxisRef::from_value(Value::deserialize(deserializer)?).map_err(serde::de::Error::custom)
+    }
+}
+
+impl From<GeomRef> for AxisRef {
+    fn from(reference: GeomRef) -> Self {
+        Self::Ref(reference)
     }
 }
 

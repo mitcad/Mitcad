@@ -272,13 +272,13 @@ fi
 # The interface languages (mitcad#1460): the catalogue of each language of
 # app/translations/languages.txt, with Qt's catalogue for Finnish, Italian,
 # Japanese, Simplified Chinese, Ukrainian, Brazilian Portuguese, Spanish,
-# German and French. The pseudo-language is only for tests.
+# German, French and Polish. The pseudo-language is only for tests.
 while read -r code _; do
   case $code in '' | '#'*) continue ;; esac
   [ -s "$DIR/usr/share/mitcad/translations/mitcad_$code.qm" ] ||
     ui_fail "the AppImage has no usr/share/mitcad/translations/mitcad_$code.qm"
 done < "$ROOT/app/translations/languages.txt"
-for code in fi it ja zh_CN uk pt_BR es de fr; do
+for code in fi it ja zh_CN uk pt_BR es de fr pl; do
   [ -s "$DIR/usr/share/mitcad/translations/qtbase_$code.qm" ] ||
     ui_fail "the AppImage has no usr/share/mitcad/translations/qtbase_$code.qm"
 done
@@ -329,8 +329,12 @@ done
 # the throwing copies mitcad and mitcad-cli export (mitcad#2881).
 bash "$ROOT/tools/occt-own-functions-test.sh" "$DIR/usr/lib" ||
   ui_fail "the AppImage's OCCT libraries can call the executables' copies of their functions"
-# Exec=mitcad, with a file field code since mitcad#2527 (Exec=mitcad %f).
-grep -qxE 'Exec=mitcad( %[fFuU])?' "$DIR/mitcad.desktop" || ui_fail "the desktop file does not start mitcad"
+# Exec=mitcad with the file or the MitCad link after "--" (%u: a file since
+# mitcad#2527, a mitcad:// link since mitcad#2403).
+grep -qx 'Exec=mitcad -- %u' "$DIR/mitcad.desktop" || ui_fail "the desktop file does not start mitcad"
+# MitCad links (mitcad#2403): the desktop file takes mitcad:// links.
+grep -qE '^MimeType=(.*;)?x-scheme-handler/mitcad;' "$DIR/mitcad.desktop" ||
+  ui_fail "the desktop file takes no mitcad:// links"
 # The entry point (packaging/linux/AppRun, mitcad#1170): `cli` runs
 # mitcad-cli, anything else mitcad; behind linuxdeploy's hooks script, if
 # it made one.
@@ -602,9 +606,9 @@ read -r width height <<< "$(ui_png_size "$WORK/demo.png")"
 [ "${width:-0}" -gt 0 ] && [ "${height:-0}" -gt 0 ] || ui_fail "no screenshot"
 echo "ok   the demo block's screenshot ($(stat -c %s "$WORK/demo.png") bytes)"
 entry=$WORK/home/.local/share/applications/mitcad.desktop
-# Exec="<the AppImage>", with the file field code the packaged entry carries
-# since mitcad#2527 (Exec=mitcad %f becomes Exec="<the AppImage>" %f).
-grep -qxF -e "Exec=\"$COPY\"" -e "Exec=\"$COPY\" %f" "$entry" || ui_fail "no desktop file running the AppImage in $entry"
+# Exec="<the AppImage>", with the arguments the packaged entry carries
+# (Exec=mitcad -- %u becomes Exec="<the AppImage>" -- %u).
+grep -qxF "Exec=\"$COPY\" -- %u" "$entry" || ui_fail "no desktop file running the AppImage in $entry"
 # The keys AppImage managers list programs by (mitcad#2413).
 grep -qxF "TryExec=$COPY" "$entry" || ui_fail "no TryExec naming the AppImage in $entry"
 grep -qx "X-AppImage-Name=MitCad" "$entry" || ui_fail "no X-AppImage-Name in $entry"

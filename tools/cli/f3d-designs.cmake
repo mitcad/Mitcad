@@ -112,10 +112,15 @@ set(designs
     # 17) builds the file's new faces; the body it leaves is 1.1e-3 off its
     # state by volume (17.5 mm³: the sweep's faces lie up to 8.3 um off the
     # stored ones) but on it within the geometric tolerance, and is
-    # parametric since mitcad#2879, the body carrying its difference on. In
-    # the lab queue (mitcad#2739): an extrusion whose profile's curve the
-    # sketch no longer has falls back.
-    "db73863f|Thread1,Revolve4,Fillet6,#9,#17|Axis1,C-Pattern1,Extrude3,Extrude6,Fillet4,Fillet5,GeometricRelationship1,Plane1,Plane2,Plane3,Thread1,Thread2"
+    # parametric since mitcad#2879, the body carrying its difference on. The
+    # join on the outline the sweep leaves on the nut's top (item 19) is
+    # parametric with no base feature after it since mitcad#2921 (its
+    # linked curves projections of the replay's edges); f3d.sweep_carried
+    # checks it while the design is queued. In the lab queue (mitcad#2739):
+    # an extrusion whose profile's curve the sketch no longer has falls
+    # back, and a rounding of a bump on the nut's rim (item 137) falls back
+    # on the replay's body, read on the file's exact state (mitcad#3056).
+    "db73863f|Thread1,Revolve4,Fillet6,#9,#17,#19|Axis1,C-Pattern1,Extrude3,Extrude6,Fillet4,Fillet5,GeometricRelationship1,Plane1,Plane2,Plane3,Thread1,Thread2"
     # A grid-unit chute (27 items; mitcad#641): a base, a frame, a chute of
     # stacked rings and a catch, every size a count of grid cells. The
     # pastes and the derive keep their bodies in base features of their
@@ -249,7 +254,17 @@ set(designs
     # (#15, inferred). Nothing falls back. The final bodies are within 1e-4
     # of the stored volumes (a tolerance that stood in the field of retried
     # items, where it checked nothing, until mitcad#2739).
-    "f43a378e|#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#25,#26,#27,#28,#29,#30,#31,#33,#34,#35,#36,#37|#15||1e-4")
+    "f43a378e|#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#25,#26,#27,#28,#29,#30,#31,#33,#34,#35,#36,#37|#15||1e-4"
+    # A turned foot (12 items, mitcad#3106): a disc with a tapered ring on
+    # it, the ring's inner rim rounded with 1, a groove revolved into its
+    # outer side, then the edge between the groove and the strip 0.28 wide
+    # left of the ring's top rounded with 1 (#11). The ball rolls off the
+    # strip, over the earlier rounding, and comes to rest on the ring's
+    # inner wall (rolled_past.hpp); before, the strip's plane was continued
+    # and the rounding took 2 mm³ away where the file takes 53, and the
+    # item fell back. Nothing falls back; the final body is the stored
+    # volume within 1e-6.
+    "bd357d92|#0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11|||1e-6")
 
 # Seconds as the trace gives them (two decimals) in hundredths.
 function(hundredths seconds out)

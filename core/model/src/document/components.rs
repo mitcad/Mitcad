@@ -160,6 +160,37 @@ impl DocState {
             .ok_or_else(|| invalid(format!("occurrence {uid} does not exist")))
     }
 
+    /// The other members of the rigid groups before the marker that hold
+    /// an occurrence where they were made (mitcad#2946): not suppressed,
+    /// with their members' placements recorded; through groups that share
+    /// members too. Each once.
+    pub(crate) fn held_group_mates(&self, uid: OccurrenceUid) -> Vec<OccurrenceUid> {
+        let groups: Vec<&[OccurrenceUid]> = self.features[..self.marker]
+            .iter()
+            .filter(|f| !f.suppressed)
+            .filter_map(|f| match &f.def {
+                FeatureDef::RigidGroup(g) if g.relative.is_some() => Some(g.occurrences.as_slice()),
+                _ => None,
+            })
+            .collect();
+        let mut held = vec![uid];
+        let mut grown = true;
+        while grown {
+            grown = false;
+            for members in &groups {
+                if members.iter().any(|o| held.contains(o)) {
+                    for o in *members {
+                        if !held.contains(o) {
+                            held.push(*o);
+                            grown = true;
+                        }
+                    }
+                }
+            }
+        }
+        held.split_off(1)
+    }
+
     /// The timeline features before the marker that place an occurrence.
     pub(crate) fn positioning_features(&self, uid: OccurrenceUid) -> Vec<String> {
         self.features[..self.marker]
@@ -1001,12 +1032,39 @@ impl<K: Kernel> Document<K> {
                 by.join(", ")
             )));
         }
+        // The other members of a rigid group that holds them where it was
+        // made (mitcad#2946) move with it by the same motion.
+        let motion = transform.after(&crate::assembly::inverse(&occurrence.transform));
+        let mut carried: Vec<(OccurrenceUid, Transform)> = Vec::new();
+        for mate in self.state.held_group_mates(uid) {
+            // A patterned one is where its pattern puts it.
+            let Some(o) = self
+                .state
+                .assembly
+                .occurrence(mate)
+                .filter(|o| o.pattern.is_none())
+            else {
+                continue;
+            };
+            if o.grounded {
+                return Err(invalid(format!(
+                    "{name} is in a rigid group with {}, which is grounded",
+                    self.state.assembly.occurrence_name(mate)
+                )));
+            }
+            carried.push((mate, motion.after(&o.transform)));
+        }
         self.apply(|state| {
             state
                 .assembly
                 .occurrence_mut(uid)
                 .expect("exists")
                 .transform = transform;
+            for (mate, placed) in &carried {
+                if let Some(o) = state.assembly.occurrence_mut(*mate) {
+                    o.transform = *placed;
+                }
+            }
             Ok((format!("Move {name}"), ()))
         })?;
         Ok(None)
@@ -1231,7 +1289,8 @@ impl<K: Kernel> Document<K> {
             let Some(shape) = self.body_shape(uid) else {
                 continue;
             };
-            let mut body = self.body_attributes(uid);
+            // A copy's material and look from its source stay (mitcad#3103).
+            let mut body = self.body_attributes_made_own(uid);
             let mut mapped = BTreeMap::new();
             let mut bed = None;
             if map_faces {
@@ -1479,6 +1538,19 @@ impl<K: Kernel> Document<K> {
         path: &str,
         options: &InsertOptions,
     ) -> Result<super::mounts::Inserted, ModelError> {
+        self.insert_file_reusing(path, options, true)
+    }
+
+    /// [`Document::insert_file`]; with options, `reuse` places another
+    /// occurrence of a component of the same file in the same option
+    /// values when the design has one (mitcad#2691, `component_reuse.rs`)
+    /// instead of making a new one. Replace Component makes its own.
+    pub(super) fn insert_file_reusing(
+        &mut self,
+        path: &str,
+        options: &InsertOptions,
+        reuse: bool,
+    ) -> Result<super::mounts::Inserted, ModelError> {
         if options.parameters.is_some() || options.config.is_some() {
             if options.parts.is_some() {
                 return Err(invalid(
@@ -1496,9 +1568,10 @@ impl<K: Kernel> Document<K> {
             // (mitcad#2695); one without is made by a derived part.
             let (source, text, resolved) = self.read_file_to_insert(path, options)?;
             if super::link_tree::has_components(&source) {
-                return self.insert_tree_with_options(path, options, &source, &text, &resolved);
+                return self
+                    .insert_tree_with_options(path, options, &source, &text, &resolved, reuse);
             }
-            return self.insert_file_with_options(path, options, &parameters);
+            return self.insert_file_with_options(path, options, &parameters, reuse);
         }
         check_transform(&options.transform)?;
         let parent = self.state.assembly.active;
@@ -1582,7 +1655,26 @@ impl<K: Kernel> Document<K> {
             None => options.transform,
         };
         let transform = plan.as_ref().map_or(dropped, |p| p.placement);
+        // The design's purchased items with its own parameters
+        // (mitcad#2941): linked whole as one base feature, all of them,
+        // each times its component's placements in the design; copied, its
+        // root's (and its one component's, mitcad#2429), its components
+        // keeping theirs (`copy_component_mapped`). Linked with its
+        // components, `build_link_tree` gives them; chosen parts list none.
+        let purchased = if !options.link {
+            Some(source.inserted_purchased_rows(single.map_or(ComponentUid::ROOT, |t| t.component)))
+        } else if tree.is_none() && chosen.is_none() {
+            Some(source.all_purchased_rows())
+        } else {
+            None
+        };
         let label = format!("Insert {}", file_label(path));
+        // Read again from where it was read while the design has no folder
+        // (mitcad#2691).
+        if options.link {
+            let recorded = recorded_link_path(path, &resolved, options.base.as_deref());
+            self.remember_link_folder(&recorded, options.base.as_deref());
+        }
         self.apply(|state| {
             let name = match &options.name {
                 Some(name) => {
@@ -1646,6 +1738,9 @@ impl<K: Kernel> Document<K> {
                     super::mounts::copied_mounts(state, made, &listed, &copy)
                 }
             };
+            if let Some(rows) = &purchased {
+                state.assembly.component_mut(made).expect("made").purchased = rows.clone();
+            }
             let joint = match &plan {
                 Some(plan) => Some(super::mounts::attach_mount(
                     state, parent, occurrence, &frames, plan,
@@ -1660,6 +1755,8 @@ impl<K: Kernel> Document<K> {
                 plan,
                 moves: Vec::new(),
                 broken: None,
+                reused: false,
+                others: Vec::new(),
             };
             Ok((label, inserted))
         })
@@ -1833,7 +1930,8 @@ impl<K: Kernel> Document<K> {
         // A cancel (P7) stops this too.
         let monitor = self.monitor.as_ref();
         let result = recompute(kernel, source, &mut Cache::default(), monitor)?;
-        let mounts = super::mounts::evaluated_mounts(source, &result);
+        let mut mounts = super::mounts::evaluated_mounts(source, &result);
+        super::mounts::measure_feet(kernel, source, &result, &mut mounts);
         let names = super::display_names(source, &result);
         let a = source.assembly.at_placements(&result.placements);
         let placement = |o: OccurrenceUid| {
@@ -1988,14 +2086,30 @@ impl<K: Kernel> Document<K> {
     /// reads them while the design is open (mitcad#1416, `link_updates.rs`).
     pub fn update_links(&mut self, base: Option<&Path>) -> Result<Vec<String>, ModelError> {
         let mut messages = Vec::new();
-        let mut updates = self.library_link_updates(&mut messages)?;
+        // Those kept with their components (mitcad#2209), library parts
+        // too (mitcad#2911).
+        let mut trees = Vec::new();
+        // Links saved before their components kept the purchased items of
+        // their designs take them from their unchanged files (mitcad#2950).
+        let mut rows = Vec::new();
+        let mut updates = self.library_link_updates(&mut messages, &mut trees, &mut rows)?;
         let mut sources = self.options_file_updates(base, &|_| true, &mut messages)?;
         // Library parts with options linked before their materials came
         // with them take them once (mitcad#1923).
         sources.extend(self.options_library_look_updates(&mut messages)?);
-        // Those kept with their components (mitcad#2209).
-        let mut trees = Vec::new();
-        updates.extend(self.file_link_updates(base, &|_| true, &mut messages, &mut trees)?);
+        updates.extend(self.file_link_updates(
+            base,
+            &|_| true,
+            &mut messages,
+            &mut trees,
+            &mut rows,
+        )?);
+        // Purchased items alone change no geometry: nothing is computed
+        // for them.
+        if !rows.is_empty() {
+            self.state.take_purchased_rows(rows);
+            self.state_changed();
+        }
         // Part of opening the file: no undo step, but a new revision. The
         // new state is computed before it is taken.
         if !updates.is_empty() || !sources.is_empty() || !trees.is_empty() {
@@ -2005,6 +2119,9 @@ impl<K: Kernel> Document<K> {
             messages.extend(super::link_tree::apply_tree_updates(&mut state, trees)?);
             // A file read again leaves its old source unused (mitcad#801).
             state.prune_library_sources(&self.state);
+            // The references to the linked bodies' faces stay on their
+            // faces (mitcad#3087).
+            messages.extend(self.follow_linked_faces(&self.state, &mut state)?);
             let result = self.compute(&state)?;
             self.state = state;
             self.state_changed();
@@ -2083,7 +2200,7 @@ impl NotFollowed {
         match self {
             Self::Outside => "the file is outside the project, so the link is not followed; to \
                               follow it, move the file into the project, or make the folder \
-                              that holds both a project (File › Project › New Project…), then \
+                              that holds both a project (File › New Project…), then \
                               Update Link"
                 .to_owned(),
             Self::NoFolder => "the design is not saved yet, so the link is not followed; save \
@@ -2099,7 +2216,7 @@ impl NotFollowed {
             Self::Outside => format!(
                 "{name}: the file is outside the project, so the link is not followed and it \
                  keeps the bodies saved with the project; to follow it, move the file into the \
-                 project, or make the folder that holds both a project (File › Project › New \
+                 project, or make the folder that holds both a project (File › New \
                  Project…), then Update Link"
             ),
             Self::NoFolder => format!(
@@ -2116,7 +2233,7 @@ impl NotFollowed {
             Self::Outside => format!(
                 "{name}: the file is outside the project, so the link is not followed and it \
                  keeps the design saved with the project; to follow it, move the file into the \
-                 project, or make the folder that holds both a project (File › Project › New \
+                 project, or make the folder that holds both a project (File › New \
                  Project…), then Update Link"
             ),
             Self::NoFolder => format!(

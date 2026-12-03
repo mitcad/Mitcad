@@ -8,6 +8,7 @@
 #include "MainWindow.hpp"
 
 #include <algorithm>
+#include <stdexcept>
 #include <utility>
 
 #include <QBuffer>
@@ -15,11 +16,15 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QDockWidget>
+#include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QImage>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QKeySequence>
+#include <QMessageBox>
+#include <QPointer>
 #include <QSaveFile>
 #include <QStringList>
 #include <QTabBar>
@@ -31,8 +36,15 @@
 #include "DocumentFrame.hpp"
 #include "OcctViewer.hpp"
 #include "WindowManager.hpp"
+#include "cloud/CloudClient.hpp"
+#include "cloud/CloudConsent.hpp"
+#include "cloud/CloudController.hpp"
+#include "cloud/CloudDialogs.hpp"
+#include "cloud/CloudSpaces.hpp"
+#include "cloud/PublishSuggest.hpp"
 #include "framework/AppSettings.hpp"
 #include "framework/CommandRegistry.hpp"
+#include "framework/Dialogs.hpp"
 #include "framework/Diagnostics.hpp"
 #include "framework/FloatingLayout.hpp"
 #include "framework/PaintWatch.hpp"
@@ -40,8 +52,11 @@
 #include "framework/TestSync.hpp"
 #include "framework/TitleBar.hpp"
 #include "files/Autosave.hpp"
+#include "files/BackgroundSync.hpp"
 #include "files/FileFormats.hpp"
+#include "files/ProjectDialogs.hpp"
 #include "files/ProjectIndicator.hpp"
+#include "files/Projects.hpp"
 #include "files/RecentDesigns.hpp"
 #include "files/RemoteController.hpp"
 #include "files/StartPage.hpp"
@@ -172,14 +187,119 @@ void MainWindow::createStartPage() {
       return projectMarks(row, remote.ahead >= 0 ? remote.ahead : row.ahead,
                           remote.behind >= 0 ? remote.behind : row.behind, remote.problem, remote.conflict);
     }
-    return projectMarks(row, row.ahead, row.behind, QString(), false);
+    // Another project: what its background sync left, in words (mitcad#2348).
+    return backgroundMarks(row);
   };
+  host.projectsListed = [](const QVector<ProjectRow>& projects, bool shown) {
+    BackgroundSync::instance().setProjects(projects, shown);
+  };
+  // The MitCad Cloud card (mitcad#2322): the service's address, the
+  // account signed in and whether the cloud is connected as the app's own
+  // identity (reports without an account); the card follows the account as
+  // it changes. Read when the card is filled: the window's cloud is made
+  // after its toolbar. No card at all while MitCad Cloud is not available
+  // (mitcad#2988, cloud/CloudConsent.hpp): no cloudService.
+  if (cloudAvailable()) {
+    host.cloudService = [this] { return m_cloud != nullptr ? m_cloud->service() : QString(); };
+  }
+  host.cloudAccount = [this] {
+    return m_cloud != nullptr && m_cloud->signedIn() ? m_cloud->accountName() : QString();
+  };
+  host.cloudAppIdentity = [this] { return m_cloud != nullptr && m_cloud->installation(); };
+  host.cloudNotices = [this] { return m_reports != nullptr ? m_reports->unreadNotices() : 0; };
+  // The card's activity (mitcad#2347): the window's cloud's.
+  host.activity = [this]() -> CloudActivity* { return m_cloud != nullptr ? m_cloud->activity() : nullptr; };
+  // The Community row's gallery (mitcad#2335): the window's cloud's.
+  host.community = [this]() -> CloudCommunity* { return m_cloud != nullptr ? m_cloud->community() : nullptr; };
+  // A publication's Open (mitcad#2978): read-only in a tab of its own.
+  host.openCommunity = [this](const community::Publication& publication, const QString& licence,
+                              const QString& design, std::function<void(const QString&)> done) {
+    openCommunityPublication(publication, licence, design, std::move(done));
+  };
+  // The project groups (mitcad#2336): the window's cloud's spaces, and the
+  // add card's and the rows' actions as the window's commands do them.
+  host.spaces = [this]() -> CloudSpaces* { return m_cloud != nullptr ? m_cloud->spaces() : nullptr; };
+  host.projectMade = [this](const QString& root, const QJsonObject& answer) {
+    if (projectReplacesDesign() && !maybeSave()) {
+      return;
+    }
+    NewProjectResult result;
+    result.kind = NewProjectResult::Kind::Created;
+    result.folder = root;
+    result.answer = answer;
+    handleNewProject(result, QString());
+  };
+  host.projectCloned = [this](const QString& root) {
+    if (!projectReplacesDesign() || maybeSave()) {
+      openProjectFolder(root, false);
+    }
+  };
+  host.openProjectFolder = [this](const QString& folder) {
+    if (!projectReplacesDesign() || maybeSave()) {
+      openProjectFolder(folder, false);
+    }
+  };
+  // More Options…: back to the design, then New Project's dialog as before
+  // the card (Git or MitCad Cloud storage, a shared folder, the local
+  // settings).
+  host.newProjectDialog = [this] {
+    leaveStartPageForDesign();
+    if (projectReplacesDesign() && !maybeSave()) {
+      return;
+    }
+    NewProjectOptions options;
+    // Its Storage offers MitCad Cloud while it is on (mitcad#2628).
+    options.mitcadCloud = mitcadCloudOn();
+    handleNewProject(askNewProject(this, options), QString());
+  };
+  // The add card's move form (mitcad#2486), as Project Settings' storage
+  // change and cloud.move_project (mitcad#2628).
+  host.moveToCloud = [this](const QString& root) { moveProjectToMitCadCloud(root); };
+  host.removeFromList = [this](const QString& root) {
+    ProjectsSettings::forget(root);
+    qInfo().noquote() << QStringLiteral("Start page: removed %1 from the list").arg(root);
+    showHint(tr("%1 is no longer listed; its folder stays as it is. Open Project brings it back.")
+                 .arg(QFileInfo(root).fileName()));
+    refreshProjectsPanel();
+  };
+  host.removeWorkingCopy = [this](const QString& root, const QString& name) { removeCloudWorkingCopy(root, name); };
+  // A git project's Sync Now (its marks clicked, or its menu): as the
+  // Projects panel's, the project opened first.
+  host.syncProject = [this](const QString& root) { panelProjectAction(root, QStringLiteral("file.sync")); };
+  host.cloudRights = [this](const QString& root) { showCloudRights(this, root, QString()); };
+  host.openInCloud = [this](const QString& next) {
+    if (m_cloud == nullptr) {
+      return;
+    }
+    // Signed in through the one-time link; where none is made, the page
+    // itself (the browser may be signed in already).
+    const QString page = m_cloud->service() + (next.isEmpty() ? QStringLiteral("/") : next);
+    m_cloud->openInCloud(next, [page](bool opened, const QString& error) {
+      if (!opened) {
+        qInfo().noquote() << QStringLiteral("Cloud web link: not made (%1); the page opened as it is")
+                                 .arg(error.isEmpty() ? QStringLiteral("no answer") : error);
+        openExternalUrl(QUrl(page));
+      }
+    });
+  };
+  // Suggest with AI in the publish forms (mitcad#2609): the chat's agent
+  // (agent/MainWindowChat.cpp), read when a form asks; its changes reach the
+  // page through StartPage::aiStateChanged.
+  host.aiReady = [this] { return chatReady(); };
+  host.aiCheck = [this] { lookForChatAgent(); };
+  host.aiSuggest = [this](const QString& text, const QString& context) { askChat(text, context); };
+  host.aiDone = [this] { endChatAsk(); };
   // The tutorials to start (mitcad#2346): each installed when needed and
   // started in an empty design of its own (openListedTutorial).
   host.tutorials = [this](std::function<void()> back) -> QWidget* {
     TutorialChoice::Host choice;
     choice.back = std::move(back);
     choice.start = [this](const QString& url, const QJsonObject& tutorial) { openListedTutorial(url, tutorial); };
+    // The courses from MitCad Cloud (mitcad#2401): a lesson started from
+    // its installed folder; Update brings the courses up to date too.
+    choice.startLesson = [this](const QString& folder, const QString& page, const QJsonObject& tutorial,
+                                const QString& course) { openCloudLesson(folder, page, tutorial, course); };
+    choice.cloudUpdate = [this](const std::function<void(const QString& note)>& done) { updateCloudTutorials(done); };
     return new TutorialChoice(std::move(choice));
   };
   host.version = QCoreApplication::applicationVersion();
@@ -188,6 +308,14 @@ void MainWindow::createStartPage() {
   // the repository README.md names, the tag v<version>).
   host.releaseUrl = QStringLiteral("https://github.com/mitcad/Mitcad/releases/tag/v%1").arg(host.version);
   m_startPage = new StartPage(m_viewer, std::move(host));
+  if (m_cloud != nullptr) {
+    connect(m_cloud, &CloudController::accountChanged, m_startPage, &StartPage::cloudAccountChanged);
+    connect(m_cloud, &CloudController::notificationArrived, m_startPage, &StartPage::cloudActivityArrived);
+  }
+  // The cloud card's My Reports line follows the new replies.
+  if (m_reports != nullptr) {
+    connect(m_reports, &ReportCenter::noticesChanged, m_startPage, &StartPage::cloudNoticesChanged);
+  }
   if (m_paintWatch != nullptr) {
     m_paintWatch->watch(m_startPage, QStringLiteral("Start page"));
   }
@@ -242,9 +370,14 @@ void MainWindow::updateStartPage(const QString& tab) {
       m_floating->showOnlyCards({QStringLiteral("startPage")});
     } else if (!m_nativeUi) {
       m_startHiddenDocks.clear();
+      m_startDockSizes.clear();
+      m_startWindowSize = size();
       for (QDockWidget* dock : findChildren<QDockWidget*>(QString(), Qt::FindDirectChildrenOnly)) {
         if (!dock->isHidden()) {
           m_startHiddenDocks << dock->objectName();
+          if (!dock->isFloating()) {
+            m_startDockSizes.insert(dock->objectName(), dock->size());
+          }
           dock->hide();
         }
       }
@@ -260,6 +393,8 @@ void MainWindow::updateStartPage(const QString& tab) {
       m_noDesign = false;
       updateWindowTitle();
       qInfo().noquote() << QStringLiteral("Design shown again after the last design closed");
+      // Its project open again in the Projects panel (mitcad#2469).
+      updateOpenProjects(this);
       if (DocumentFrame* frame = DocumentFrame::containing(this)) {
         frame->documentShownChanged(this);
       }
@@ -377,6 +512,7 @@ void MainWindow::logToolbarPanelAfterStart() {
     if (startPageShown()) {
       return; // back on the page meanwhile
     }
+    restoreStartDockSizes();
     // The user's state given back (mitcad#2426): hidden, the way back at
     // the top edge.
     if (m_toolbarPanelHidden) {
@@ -403,6 +539,41 @@ void MainWindow::logToolbarPanelAfterStart() {
     qInfo().noquote() << QStringLiteral("Toolbar panel after the Start page: %1")
                              .arg(toolbarPanelState(panel, layout, partsHidden));
   });
+}
+
+void MainWindow::restoreStartDockSizes() {
+  // The Docked layout's docks the page hid, now shown again with the
+  // toolbar panel placed: the sizes they had before the page. Not when the
+  // window changed size meanwhile (the docks then share the new room as
+  // the layout gives it).
+  QHash<QString, QSize> sizes;
+  sizes.swap(m_startDockSizes);
+  if (m_floating != nullptr || m_nativeUi || sizes.isEmpty() || size() != m_startWindowSize) {
+    return;
+  }
+  QList<QDockWidget*> docks;
+  QList<int> widths;
+  QList<int> heights;
+  for (auto it = sizes.cbegin(); it != sizes.cend(); ++it) {
+    auto* dock = findChild<QDockWidget*>(it.key(), Qt::FindDirectChildrenOnly);
+    if (dock == nullptr || dock->isHidden() || dock->isFloating()) {
+      continue; // still hidden (a drawing's docks), closed or floated
+    }
+    docks << dock;
+    widths << it.value().width();
+    heights << it.value().height();
+  }
+  if (docks.isEmpty()) {
+    return;
+  }
+  resizeDocks(docks, heights, Qt::Vertical);
+  resizeDocks(docks, widths, Qt::Horizontal);
+  qDebug().noquote() << QStringLiteral("Start page: docks given back their sizes (%1)").arg(docks.size());
+  // Where they are now, for the UI tests (ui-projects: the Projects panel
+  // keeps its height over the add card).
+  if (m_loggedWindowSize.isValid()) {
+    TestSync::singleShot(0, this, [this] { logLayout(); });
+  }
 }
 
 void MainWindow::leaveStartPage() {
@@ -452,11 +623,190 @@ bool MainWindow::closeToStartPage() {
   m_noDesign = true;
   updateWindowTitle();
   updateStartToolbar();
+  // No design here: its project leaves the Projects panel unless another
+  // window has one of its designs (mitcad#2469).
+  updateOpenProjects(this);
   if (DocumentFrame* frame = DocumentFrame::containing(this)) {
     frame->documentShownChanged(this);
   }
   qInfo() << "Document closed";
   qInfo().noquote() << QStringLiteral("Last design closed: Start page");
+  return true;
+}
+
+void MainWindow::removeCloudWorkingCopy(const QString& root, const QString& name) {
+  // The project open in this window keeps its folder.
+  if (m_project.isProject() && sameRoot(m_project.root, root)) {
+    showHint(tr("%1 is open in this window: open another project first, then remove its working copy.").arg(name));
+    return;
+  }
+  // Saves that wait for an upload are named: they would be lost.
+  const QJsonObject status =
+      cloudCommandNow({{QStringLiteral("cmd"), QStringLiteral("status")}, {QStringLiteral("root"), root}});
+  const int waiting = static_cast<int>(status.value(QStringLiteral("waiting")).toArray().size());
+  QString text = tr("Remove the working copy of %1 from this computer? It stays in MitCad Cloud; opening it there "
+                    "downloads it again.")
+                     .arg(name);
+  if (waiting > 0) {
+    text += QLatin1Char(' ') + tr("%n saves were not uploaded yet: they are lost.", nullptr, waiting);
+  }
+  qInfo().noquote() << QStringLiteral("Start page remove from this computer: asked for %1 (%2 waiting)")
+                           .arg(name)
+                           .arg(waiting);
+  if (sheetQuestion(this, tr("Remove from This Computer"), text, QMessageBox::Yes | QMessageBox::Cancel,
+                    QMessageBox::Cancel) != QMessageBox::Yes) {
+    return;
+  }
+  // Only a MitCad Cloud working copy: its state file says so.
+  if (!QFileInfo(QDir(root).filePath(QStringLiteral(".mitcad/local/cloud.json"))).isFile()) {
+    showError(tr("Could not remove %1: the folder is not a MitCad Cloud working copy.").arg(name));
+    return;
+  }
+  if (!QDir(root).removeRecursively()) {
+    showError(tr("Could not remove all of %1 from this computer: a file in it may be open elsewhere.")
+                  .arg(QDir::toNativeSeparators(root)));
+  }
+  ProjectsSettings::forget(root);
+  qInfo().noquote() << QStringLiteral("Start page removed the working copy of %1").arg(name);
+  refreshProjectsPanel();
+}
+
+bool MainWindow::showStartAddCard(const QString& groupKey) {
+  // The AppKit frontend's ribbon has the tab too; a window without a ribbon
+  // keeps the dialogs.
+  if (m_ribbon == nullptr) {
+    return false;
+  }
+  createStartPage();
+  if (!m_startPage->showAddCard(groupKey)) {
+    return false;
+  }
+  if (!startPageShown()) {
+    m_ribbon->showTab(kStartTab);
+  }
+  return true;
+}
+
+bool MainWindow::showStartCommunity(const QString& from) {
+  // Open Project…'s Browse Community… (mitcad#2978).
+  if (m_ribbon == nullptr) {
+    return false;
+  }
+  createStartPage();
+  if (!m_startPage->browseCommunity(from)) {
+    return false;
+  }
+  if (!startPageShown()) {
+    m_ribbon->showTab(kStartTab);
+  }
+  return true;
+}
+
+bool MainWindow::showStartPublishCard(const QString& design, bool untitled, const QString& from) {
+  if (m_ribbon == nullptr) {
+    return false;
+  }
+  createStartPage();
+  StartAddCard::Publish publish;
+  publish.design = design;
+  publish.untitled = untitled;
+  const QPointer<MainWindow> window(this);
+  // Back to the design (when the window has one), whose band then says
+  // where the copy went.
+  const auto backToDesign = [window] {
+    if (window && !window->m_noDesign) {
+      window->leaveStartPageForDesign();
+    }
+  };
+  // An untitled design's staged folder goes once the card is done with it.
+  const QString staged = untitled ? QFileInfo(design).absolutePath() : QString();
+  const auto removeStaged = [staged] {
+    if (!staged.isEmpty()) {
+      QDir(staged).removeRecursively();
+    }
+  };
+  publish.published = [window, design, untitled, from, backToDesign, removeStaged](
+                          const QString& name, const QString& where, bool publicCopy, const QJsonObject& project,
+                          const QString& tagsError, const QJsonObject& publication, const QString& publishError) {
+    removeStaged();
+    if (!window) {
+      return;
+    }
+    backToDesign();
+    // The copy's working copy is a project on this computer: listed, so
+    // that the Start page's Publish… finds its design for the pictures and
+    // the 3D view.
+    const QString root = project.value(QStringLiteral("root")).toString();
+    if (!root.isEmpty()) {
+      ProjectsSettings::remember(root);
+      qInfo().noquote() << QStringLiteral("Cloud publish design: the copy's working copy listed");
+      // (The design's preview went with its copy before its publication:
+      // the add card's, files/PublicationFiles.hpp.)
+      window->refreshProjectsPanel();
+    }
+    // An untitled design is saved there (owner 26.11.2026): the window's
+    // design is the project's from now on.
+    QString saved;
+    if (untitled && !root.isEmpty()) {
+      saved = window->savePublishedCopy(root, from);
+    }
+    if (window->m_cloud != nullptr) {
+      window->m_cloud->designPublished(saved.isEmpty() ? design : saved, name, where, publicCopy, project, tagsError,
+                                       publication, publishError, !saved.isEmpty());
+    }
+  };
+  publish.canceled = [backToDesign, removeStaged] {
+    removeStaged();
+    backToDesign();
+  };
+  if (!m_startPage->showPublishCard(QStringLiteral("public"), publish)) {
+    return false;
+  }
+  if (!startPageShown()) {
+    m_ribbon->showTab(kStartTab);
+  }
+  return true;
+}
+
+bool MainWindow::showStartMoveCard(const QString& root) {
+  if (m_ribbon == nullptr || m_cloud == nullptr) {
+    return false;
+  }
+  createStartPage();
+  // The project moved (mitcad#2467): its shown name, its git remote for
+  // the card's note, and whether it keeps versions (All saved history).
+  const ProjectState state = projectOfInspection(inspectFolder(root));
+  StartAddCard::Move move;
+  move.root = QDir::cleanPath(root);
+  move.name = CloudController::shownProjectName(root, state.remoteUrl);
+  move.remoteUrl = state.remoteUrl;
+  move.hasHistory = state.hasHistory();
+  const QPointer<MainWindow> window(this);
+  // Back to the design (when the window has one).
+  const auto backToDesign = [window] {
+    if (window && !window->m_noDesign) {
+      window->leaveStartPageForDesign();
+    }
+  };
+  move.moved = [window, backToDesign](const QString& name, const QString& where, bool publicCopy, int made,
+                                      const QJsonObject& answer, const QString& tagsError) {
+    if (!window) {
+      return;
+    }
+    backToDesign();
+    // One project: its working copy opens (windowForProject), its band says
+    // where it went; a project per folder: the status bar says where.
+    if (window->m_cloud != nullptr) {
+      window->m_cloud->projectMoved(name, where, publicCopy, made, answer, tagsError);
+    }
+  };
+  move.canceled = backToDesign;
+  if (!m_startPage->showMoveCard(QStringLiteral("public"), move)) {
+    return false;
+  }
+  if (!startPageShown()) {
+    m_ribbon->showTab(kStartTab);
+  }
   return true;
 }
 
@@ -468,10 +818,8 @@ void MainWindow::showStartPageAtLaunch(const QString& skip) {
     qInfo().noquote() << QStringLiteral("Start page at launch: off (%1)").arg(skip);
     return;
   }
-  if (!recent::showAtLaunch()) {
-    qInfo().noquote() << QStringLiteral("Start page at launch: off (Show start page at launch)");
-    return;
-  }
+  // Shown at every launch (owner 23.11.2026): the page's Show start page at
+  // launch is gone; a kept "off" (start/showAtLaunch) is not read.
   qInfo().noquote() << QStringLiteral("Start page at launch: shown");
   m_ribbon->showTab(kStartTab);
 }
@@ -546,6 +894,34 @@ void MainWindow::saveDesignPreview(const QString& path, const QImage& image) {
   if (startPageShown()) {
     m_startPage->refresh();
   }
+}
+
+QJsonObject MainWindow::mcpPublishSuggest(const QJsonObject& arguments) {
+  // The open publish form of this window's Start page, else of another
+  // window's (the chat's design may be in another tab than the page).
+  WindowManager* manager = windowManager();
+  QList<MainWindow*> windows{this};
+  if (manager != nullptr) {
+    for (MainWindow* window : manager->windows()) {
+      if (window != nullptr && window != this) {
+        windows << window;
+      }
+    }
+  }
+  for (MainWindow* window : std::as_const(windows)) {
+    if (window->m_startPage == nullptr || !window->m_startPage->publishFormOpen()) {
+      continue;
+    }
+    QString error;
+    QJsonObject filled = window->m_startPage->fillPublishSuggestion(arguments, &error);
+    if (!error.isEmpty()) {
+      throw std::runtime_error(error.toStdString());
+    }
+    filled.insert(QStringLiteral("document"), m_mcpDocumentId);
+    return filled;
+  }
+  qInfo().noquote() << QStringLiteral("Start page: AI suggestion refused, no publish form open");
+  throw std::runtime_error(publish_suggest::noFormText().toStdString());
 }
 
 } // namespace mitcad

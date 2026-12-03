@@ -1,0 +1,160 @@
+# SPDX-License-Identifier: MIT
+# Circumscribed Polygon and Inscribed Polygon with their centre snapped to
+# body geometry that needs a new linked projection (mitcad#3053, GitHub
+# mitcad/Mitcad#1060: the projection reloaded the sketch while the centre's
+# id was still borrowed from it, and the app crashed), on
+# sketch-polygon-body-snaps.json (a 60 x 40 x 20 block at the origin, a
+# cylinder of radius 10 round (-40, 20) whose top cap lies in the block's
+# top face's plane; Sketch2 on the block's top face, empty):
+#   1. Circumscribed Polygon centred on the cap circle's centre (-40, 20):
+#      the circle is projected (linked) and the polygon's centre held on the
+#      projected circle's centre (Coincident).
+#   2. Inscribed Polygon centred on the block's corner (60, 0): the corner
+#      projected, the centre held on it.
+#   3. Circumscribed Polygon centred on the back edge's middle (30, 40): the
+#      edge projected, the centre held at its midpoint.
+#   4. Inscribed Polygon centred on the right edge at (60, 12), away from
+#      its middle and ends: the edge projected, the centre held on it. (Not
+#      the front edge: the sketch's x axis lies along it, and a snap onto
+#      the axis wins over the body edge under it.)
+#   5. Circumscribed Polygon centred on the back edge again at (45, 40): the
+#      edge's projection of step 3 is there, nothing new is projected.
+#   6. Inscribed Polygon placed freely at (-15, 33): nothing held.
+#   Each polygon is one undo step with its projection; nothing is refused.
+#   7. The sketch finished and the cylinder moved to (-40, 25): the first
+#      polygon's centre follows the projected circle's centre.
+# The snapped centres are clicked 0.2 mm off: within the point snap's pixels
+# at the fit's zoom. The size clicks stay on the bodies' free faces, clear
+# of their edges; the top right of the view (the orientation cube) is left
+# alone.
+# Run by tools/ui-sketch-polygon-body-snaps-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F4 \(Sketch2\)'
+key F6
+wait-idle
+capture-undo-depth baseline
+
+# 1. A circumscribed polygon on the cap circle's centre: a new projection.
+mark
+command sketch.polygon
+wait-log '^Sketch tool Circumscribed Polygon'
+wait-idle
+sketch-click -39.8 20.2
+sketch-click -34 20
+wait-log '^Added polygon \(6 sides\) '
+key Escape
+wait-log '^Sketch tool ended: Circumscribed Polygon'
+expect-log '^Projected the body edge E\{'
+expect-log '^Held p[0-9]+ coincident with p[0-9]+, the projected center of E\{'
+expect-log '^Sketch Sketch2: 1 linked projection\(s\)'
+expect-no-log ' not added: '
+expect-undo-depth ${baseline} 1
+wait-idle
+
+# 2. An inscribed polygon on a block corner: a new projection.
+mark
+command sketch.polygon_inscribed
+wait-log '^Sketch tool Inscribed Polygon'
+wait-idle
+sketch-click 59.8 0.2
+sketch-click 55 5
+wait-log '^Added polygon \(6 sides\) '
+key Escape
+wait-log '^Sketch tool ended: Inscribed Polygon'
+expect-log '^Projected the body vertex V\{'
+expect-log '^Held p[0-9]+ coincident with p[0-9]+, the projected corner V\{'
+expect-log '^Sketch Sketch2: 2 linked projection\(s\)'
+expect-no-log ' not added: '
+expect-undo-depth ${baseline} 2
+wait-idle
+
+# 3. A circumscribed polygon on a block edge's middle: a new projection.
+mark
+command sketch.polygon
+wait-log '^Sketch tool Circumscribed Polygon'
+wait-idle
+sketch-click 30 39.8
+sketch-click 30 34
+wait-log '^Added polygon \(6 sides\) '
+key Escape
+wait-log '^Sketch tool ended: Circumscribed Polygon'
+expect-log '^Projected the body edge E\{'
+expect-log '^Held p[0-9]+ at the midpoint of c[0-9]+, the projected edge E\{'
+expect-log '^Sketch Sketch2: 3 linked projection\(s\)'
+expect-no-log ' not added: '
+expect-undo-depth ${baseline} 3
+wait-idle
+
+# 4. An inscribed polygon on a block edge, away from its middle: a new
+# projection.
+mark
+command sketch.polygon_inscribed
+wait-log '^Sketch tool Inscribed Polygon'
+wait-idle
+sketch-click 59.8 12
+sketch-click 56 15
+wait-log '^Added polygon \(6 sides\) '
+key Escape
+wait-log '^Sketch tool ended: Inscribed Polygon'
+expect-log '^Projected the body edge E\{'
+expect-log '^Held p[0-9]+ on c[0-9]+, the projected edge E\{'
+expect-log '^Sketch Sketch2: 4 linked projection\(s\)'
+expect-no-log ' not added: '
+expect-no-log 'the projected corner'
+expect-no-log 'at the midpoint of'
+expect-undo-depth ${baseline} 4
+wait-idle
+
+# 5. A circumscribed polygon on the back edge's projection of step 3.
+mark
+command sketch.polygon
+wait-log '^Sketch tool Circumscribed Polygon'
+wait-idle
+sketch-click 45 39.8
+sketch-click 45 34
+wait-log '^Added polygon \(6 sides\) '
+key Escape
+wait-log '^Sketch tool ended: Circumscribed Polygon'
+expect-no-log '^Projected the body '
+expect-no-log ' linked projection\(s\)'
+expect-no-log ' not added: '
+expect-undo-depth ${baseline} 5
+wait-idle
+
+# 6. An inscribed polygon placed freely.
+mark
+command sketch.polygon_inscribed
+wait-log '^Sketch tool Inscribed Polygon'
+wait-idle
+sketch-click -15 33
+sketch-click -11 33
+wait-log '^Added polygon \(6 sides\) '
+key Escape
+wait-log '^Sketch tool ended: Inscribed Polygon'
+expect-no-log '^Projected the body '
+expect-no-log '^Held p'
+expect-no-log ' linked projection\(s\)'
+expect-no-log ' not added: '
+expect-undo-depth ${baseline} 6
+wait-idle
+
+# 7. The first polygon's centre follows the cylinder. The sketch's entities
+# start with that polygon: its six sides, its six corners, then its centre.
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+capture-model-number centerX '{"query": "sketch", "uid": "F4"}' entities.12.at.0
+expect-near ${centerX} -40 1e-6 0.001
+capture-model-number centerY '{"query": "sketch", "uid": "F4"}' entities.12.at.1
+expect-near ${centerY} 20 1e-6 0.001
+model-command '{"cmd":"edit_feature","uid":"F3","def":{"type":"cylinder","plane":{"type":"origin","plane":"xy"},"center":[-40,25],"diameter":20,"height":20,"operation":"new_body"}}'
+wait-idle
+capture-model-number movedX '{"query": "sketch", "uid": "F4"}' entities.12.at.0
+expect-near ${movedX} -40 1e-6 0.001
+capture-model-number movedY '{"query": "sketch", "uid": "F4"}' entities.12.at.1
+expect-near ${movedY} 25 1e-6 0.001
+expect-never 'TestDriver: FAIL'

@@ -50,16 +50,21 @@ wait-idle
 capture-undo-depth baseline
 mark
 context-menu-logged '^Browser Root/frame:1 at ' 'Edit Options'
-focus-dialog '^Edit Options - frame$' 20
-wait-log '^Edit Options opened for frame$' 20
+wait-log '^Command Edit Options started$' 20
 wait-log '^Edit Options rows: Short, Long [(]Long first[)]$' 10
+wait-log '^Edit Options opened for frame$' 20
 expect-no-log 'no options'
+wait-log '^Panel Edit Options OK at ' 20
+wait-idle
 qt-choice editOptionsRow 'Short'
 wait-log '^Edit Options row chosen: Short$' 10
-button '^OK$'
+# The card's preview (mitcad#2778): the row applied while it is open.
+wait-log '^Preview Edit Options: ok' 60
+wait-idle
+expect-model-bodies 1 60000
+click-logged '^Panel Edit Options OK at '
 wait-log '^Edit Options accepted: row Short$' 20
 wait-log '^Edit Options of frame: row Short$' 60
-focus-main
 wait-idle
 expect-model-bodies 1 60000
 expect-undo-depth ${baseline} 1

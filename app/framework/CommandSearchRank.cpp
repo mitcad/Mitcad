@@ -135,7 +135,8 @@ Listing list(const std::vector<Candidate>& candidates, const QString& text, cons
   // command that can run (mitcad#1681), 1 can run now, 2 cannot. Matches of
   // the same rank keep the commands that can run first; among them the
   // commands run last come first (mitcad#1690: "keskipiste" in a sketch
-  // selects Center Rectangle after it was used), then the name.
+  // selects Center Rectangle after it was used), then the name; of two of
+  // the same name the open mode's own first (mitcad#2951).
   const auto tier = [&](const Match& match) {
     const Candidate& candidate = candidates[static_cast<size_t>(match.index)];
     if (candidate.enabled) {
@@ -148,7 +149,10 @@ Listing list(const std::vector<Candidate>& candidates, const QString& text, cons
     const int tierB = tier(b);
     const QString& nameA = candidates[static_cast<size_t>(a.index)].shown;
     const QString& nameB = candidates[static_cast<size_t>(b.index)].shown;
-    return std::tie(tierA, a.rank, a.recency, nameA, a.index) < std::tie(tierB, b.rank, b.recency, nameB, b.index);
+    const int otherA = candidates[static_cast<size_t>(a.index)].ofOpenMode ? 0 : 1;
+    const int otherB = candidates[static_cast<size_t>(b.index)].ofOpenMode ? 0 : 1;
+    return std::tie(tierA, a.rank, a.recency, nameA, otherA, a.index) <
+           std::tie(tierB, b.rank, b.recency, nameB, otherB, b.index);
   });
   Listing listing;
   for (const Match& match : matches) {

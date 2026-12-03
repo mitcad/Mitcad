@@ -104,6 +104,26 @@ QStyleOptionViewItem panelRowOption(const QStyleOptionViewItem& option);
 QStyleOptionViewItem paintTableRowBand(QPainter* painter, const QTreeView* tree, const QStyleOptionViewItem& option,
                                        const QModelIndex& index);
 
+// A cell of such a table (mitcad#2955): the option to paint it with,
+// `option` without the selected state, so that the cell's text is drawn in
+// its usual colour on the band whatever the style does with a selected cell
+// (a style may fill it and colour its text in colours of its own, not the
+// palette's, which the band's transparent highlight does not reach). The
+// current cell's focus mark stays.
+QStyleOptionViewItem tableCellOption(const QStyleOptionViewItem& option);
+
+// A column delegate of such a table: `Delegate` painting every cell with
+// tableCellOption. Every column of the table uses one, its default delegate
+// too.
+template <class Delegate> class TableCellDelegate : public Delegate {
+public:
+  using Delegate::Delegate;
+
+  void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override {
+    Delegate::paint(painter, tableCellOption(option), index);
+  }
+};
+
 // A tree in a panel: no frame, the panel's surface behind its rows (its base
 // transparent), no selection marks of the style's beside the rows' bands
 // (its Highlight and Accent transparent; no style sheet, so that the rest of

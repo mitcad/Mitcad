@@ -3022,16 +3022,61 @@ pub(crate) fn solve_notices(
     notices
 }
 
+/// Who holds a redundant constraint or dimension that is not the
+/// sketch's own (mitcad#1171).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RedundantHolder {
+    Offset,
+    Pattern,
+}
+
+/// The warning that counts the redundant items of one kind (0 dimensions,
+/// 1 constraints, 2 fixed entities) of an offset, a pattern or the sketch
+/// (None): one whole message for each holder and kind, for one and for
+/// several, the count a plural template's (mitcad#3077).
+fn redundant_message(holder: Option<RedundantHolder>, kind: usize, n: usize) -> String {
+    use RedundantHolder as H;
+    let plural_count = n;
+    match (holder, kind, n == 1) {
+        (Some(H::Offset), 0, true) => "An offset: 1 dimension follows from the others".to_owned(),
+        (Some(H::Offset), 0, false) => {
+            format!("An offset: {plural_count} dimensions follow from the others")
+        }
+        (Some(H::Offset), 1, true) => "An offset: 1 constraint follows from the others".to_owned(),
+        (Some(H::Offset), 1, false) => {
+            format!("An offset: {plural_count} constraints follow from the others")
+        }
+        (Some(H::Pattern), 0, true) => "A pattern: 1 dimension follows from the others".to_owned(),
+        (Some(H::Pattern), 0, false) => {
+            format!("A pattern: {plural_count} dimensions follow from the others")
+        }
+        (Some(H::Pattern), 1, true) => "A pattern: 1 constraint follows from the others".to_owned(),
+        (Some(H::Pattern), 1, false) => {
+            format!("A pattern: {plural_count} constraints follow from the others")
+        }
+        (_, 0, true) => "Redundant: 1 dimension follows from the others".to_owned(),
+        (_, 0, false) => format!("Redundant: {plural_count} dimensions follow from the others"),
+        (_, 1, true) => "Redundant: 1 constraint follows from the others".to_owned(),
+        (_, 1, false) => format!("Redundant: {plural_count} constraints follow from the others"),
+        (_, _, true) => "Redundant: 1 fixed entity follows from the others".to_owned(),
+        (_, _, false) => {
+            format!("Redundant: {plural_count} fixed entities follow from the others")
+        }
+    }
+}
+
 /// The solve's redundant constraints grouped by where they come from
 /// (mitcad#1171): an offset's own (its lines' distances and parallels, its
 /// helpers' lengths, its tangent corners), a pattern's, then the sketch's,
-/// each group a message that counts them ("An offset: 2 dimensions follow
-/// from the others", "Redundant: 1 constraint follows from the others";
-/// mitcad#1612: no ids, the entities it names select and paint it)
-/// with the entities they name (an offset's results, a pattern's entities
-/// for what they hold themselves), for the Sketch Palette to select. The
-/// ids themselves are the query's `redundant`. Without the definition every
-/// item is the sketch's own and a constraint.
+/// each group a message for each kind that counts them ("An offset: 2
+/// dimensions follow from the others", "Redundant: 1 constraint follows
+/// from the others"; mitcad#1612: no ids, the entities it names select and
+/// paint it; mitcad#3077: one whole message per kind, no count of several
+/// kinds joined into one value) with the entities they name (an offset's
+/// results, a pattern's entities for what they hold themselves), for the
+/// Sketch Palette to select. The ids themselves are the query's
+/// `redundant`. Without the definition every item is the sketch's own and
+/// a constraint.
 pub(crate) fn redundant_groups(
     status: &SketchStatus,
     def: Option<&SketchDef>,
@@ -3039,17 +3084,17 @@ pub(crate) fn redundant_groups(
     use mitcad_model::sketch::offset::constraints_of;
     // Who holds what: (the name, its constraints and dimensions, what it
     // is about), offsets then patterns.
-    let owners: Vec<(String, BTreeSet<ConstraintUid>, Vec<String>)> = def
+    let owners: Vec<(RedundantHolder, BTreeSet<ConstraintUid>, Vec<String>)> = def
         .map(|def| {
             let offsets = def.offsets.iter().map(|o| {
                 let own = constraints_of(o, &def.entities, &def.constraints, &def.dimensions);
                 let made = o.results.iter().map(|r| Ref::Curve(*r).to_string());
-                ("An offset".to_owned(), own, made.collect())
+                (RedundantHolder::Offset, own, made.collect())
             });
             let patterns = def.patterns.iter().map(|p| {
                 let made = p.entities.iter().map(ToString::to_string);
                 (
-                    "A pattern".to_owned(),
+                    RedundantHolder::Pattern,
                     BTreeSet::from([p.id]),
                     made.collect(),
                 )
@@ -3058,8 +3103,9 @@ pub(crate) fn redundant_groups(
         })
         .unwrap_or_default();
     // Per owner and the sketch's own (last): dimensions, constraints,
-    // fixed entities and the entities they name.
-    let mut groups: Vec<([usize; 3], Vec<String>)> = vec![([0; 3], Vec::new()); owners.len() + 1];
+    // fixed entities, each with the entities they name.
+    let mut groups: Vec<([usize; 3], [Vec<String>; 3])> =
+        vec![([0; 3], Default::default()); owners.len() + 1];
     // The sketch's own, in words when they are few (mitcad#1774): what
     // follows from what.
     if let Some(words) = def.and_then(|def| own_in_words(status, def, &owners)) {
@@ -3102,44 +3148,23 @@ pub(crate) fn redundant_groups(
         };
         let (counts, entities) = &mut groups[group];
         counts[kind] += 1;
+        let entities = &mut entities[kind];
         for e in about {
             if !entities.contains(&e) {
                 entities.push(e);
             }
         }
     }
-    groups
-        .into_iter()
-        .enumerate()
-        .filter(|(_, (counts, _))| counts.iter().sum::<usize>() > 0)
-        .map(|(i, (counts, entities))| {
-            let names = [
-                ("dimension", "dimensions"),
-                ("constraint", "constraints"),
-                ("fixed entity", "fixed entities"),
-            ];
-            let parts: Vec<String> = counts
-                .iter()
-                .zip(names)
-                .filter(|(n, _)| **n > 0)
-                .map(|(n, (one, many))| format!("{n} {}", if *n == 1 { one } else { many }))
-                .collect();
-            let counted = match parts.as_slice() {
-                [rest @ .., last] if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
-                _ => parts.join(""),
-            };
-            let verb = if counts.iter().sum::<usize>() == 1 {
-                "follows"
-            } else {
-                "follow"
-            };
-            let origin = owners.get(i).map_or("Redundant", |o| o.0.as_str());
-            (
-                format!("{origin}: {counted} {verb} from the others"),
-                entities,
-            )
-        })
-        .collect()
+    let mut out = Vec::new();
+    for (i, (counts, entities)) in groups.into_iter().enumerate() {
+        let holder = owners.get(i).map(|o| o.0);
+        for (kind, (n, entities)) in counts.into_iter().zip(entities).enumerate() {
+            if n > 0 {
+                out.push((redundant_message(holder, kind, n), entities));
+            }
+        }
+    }
+    out
 }
 
 /// The most of the sketch's own redundant constraints and dimensions that
@@ -3227,16 +3252,18 @@ fn partly_in_words(
 }
 
 /// The sketch's own redundant constraints and dimensions (those of no
-/// offset or pattern), each a warning that says in words what it follows
-/// from (mitcad#1774, `conflict::follows`: "Redundant: the Coincident
-/// between two points follows from the Tangent between a line and an arc
-/// and the projected geometry"), with the entities it names; None when
+/// offset or pattern), each a warning that a person reads as one whole
+/// message for its kind (mitcad#3148, `conflict::redundant`: "Redundant:
+/// the Coincident follows from the others") and agents in words with what
+/// it follows from (mitcad#1774, `conflict::follows`: "Redundant: the
+/// Coincident between two points follows from the Tangent between a line
+/// and an arc and the projected geometry"), with the entities it names; None when
 /// there is none, more than three, or a fixed entity among them, which
 /// [`redundant_groups`] counts as before.
 fn own_in_words(
     status: &SketchStatus,
     def: &SketchDef,
-    owners: &[(String, BTreeSet<ConstraintUid>, Vec<String>)],
+    owners: &[(RedundantHolder, BTreeSet<ConstraintUid>, Vec<String>)],
 ) -> Option<Vec<(String, Vec<String>)>> {
     use mitcad_model::sketch::conflict;
     use mitcad_model::sketch::solve::DimensionInput;
@@ -3279,6 +3306,7 @@ fn own_in_words(
                 .map(Vec::as_slice)
                 .unwrap_or(&[]);
             let words = conflict::follows(&ctx, *k, set)?;
+            let said = conflict::redundant(&ctx, *k)?;
             let refs = match (
                 def.constraints.iter().find(|c| c.id == *k),
                 def.dimensions.iter().find(|d| d.id == *k),
@@ -3288,7 +3316,9 @@ fn own_in_words(
                 (None, None) => Vec::new(),
             };
             let about = refs.iter().map(ToString::to_string).collect();
-            Some((format!("Redundant: {words}"), about))
+            // A person reads one whole message for its kind, the entities
+            // painted; agents what it follows from (mitcad#3148).
+            Some((notice::said(said, format!("Redundant: {words}")), about))
         })
         .collect()
 }
@@ -5756,6 +5786,32 @@ mod notice_tests {
         assert!(solve_notices(None, &SketchStatus::default(), &[], &[]).is_empty());
     }
 
+    /// Several of a kind (mitcad#3077): the whole message for several, its
+    /// count a plural template's, apart from the other kinds.
+    #[test]
+    fn several_redundant_items_are_counted_by_kind() {
+        let status = SketchStatus {
+            redundant: vec![
+                SolverItem::Constraint(ConstraintUid(3)),
+                SolverItem::Constraint(ConstraintUid(4)),
+                SolverItem::Fixed(Ref::Point(EntityUid(7))),
+                SolverItem::Fixed(Ref::Point(EntityUid(8))),
+            ],
+            ..SketchStatus::default()
+        };
+        let messages: Vec<String> = redundant_groups(&status, None)
+            .into_iter()
+            .map(|(message, _)| message)
+            .collect();
+        assert_eq!(
+            messages,
+            [
+                "Redundant: 2 constraints follow from the others",
+                "Redundant: 2 fixed entities follow from the others"
+            ]
+        );
+    }
+
     /// The redundant constraints by where they come from (mitcad#1171): an
     /// offset's own, counted and with its curves, then the sketch's with
     /// the entities they name.
@@ -5812,14 +5868,76 @@ mod notice_tests {
             redundant_groups(&status, Some(&def)),
             [
                 (
-                    "An offset: 1 dimension and 1 constraint follow from the others".to_owned(),
+                    "An offset: 1 dimension follows from the others".to_owned(),
                     strings(&["c1", "c2"])
                 ),
                 (
-                    "Redundant: 1 constraint and 1 fixed entity follow from the others".to_owned(),
-                    strings(&["c5", "c6", "p7"])
+                    "An offset: 1 constraint follows from the others".to_owned(),
+                    strings(&["c1", "c2"])
+                ),
+                (
+                    "Redundant: 1 constraint follows from the others".to_owned(),
+                    strings(&["c5", "c6"])
+                ),
+                (
+                    "Redundant: 1 fixed entity follows from the others".to_owned(),
+                    strings(&["p7"])
                 ),
             ]
         );
+    }
+
+    /// A few of the sketch's own redundant items (mitcad#3148): a person
+    /// reads one whole message for the item's kind, with no English words
+    /// put in as a value; agents read what it follows from (mitcad#1774),
+    /// and the entities it is on are painted.
+    #[test]
+    fn a_redundant_item_is_one_whole_message_for_its_kind() {
+        use mitcad_model::sketch::{Constraint, Entity};
+        let c = |n: u32| EntityUid(n);
+        let mut def = SketchDef::default();
+        for (line, start, end) in [(3, 1, 2), (6, 4, 5)] {
+            def.entities
+                .push(Entity::point(c(start), [0.0, f64::from(start)]));
+            def.entities
+                .push(Entity::point(c(end), [10.0, f64::from(start)]));
+            def.entities.push(Entity::new(
+                c(line),
+                EntityKind::Line {
+                    start: c(start),
+                    end: c(end),
+                    centerline: false,
+                },
+            ));
+        }
+        // Two parallels of the same lines: k8 follows from k7.
+        for k in [7, 8] {
+            def.constraints.push(Constraint::new(
+                ConstraintUid(k),
+                ConstraintKind::Parallel { a: c(3), b: c(6) },
+            ));
+        }
+        let status = SketchStatus {
+            redundant: vec![SolverItem::Constraint(ConstraintUid(8))],
+            redundant_sets: vec![vec![
+                SolverItem::Constraint(ConstraintUid(7)),
+                SolverItem::Constraint(ConstraintUid(8)),
+            ]],
+            ..SketchStatus::default()
+        };
+        let groups = redundant_groups(&status, Some(&def));
+        assert_eq!(groups.len(), 1, "{groups:?}");
+        let (text, about) = &groups[0];
+        let said = notice::FeatureError::from_text(text);
+        assert_eq!(
+            said.message,
+            "Redundant: the Parallel follows from the others"
+        );
+        assert_eq!(
+            said.agent_text(),
+            "Redundant: the Parallel between two lines follows from the Parallel between two \
+             lines"
+        );
+        assert_eq!(about, &["c3".to_owned(), "c6".to_owned()]);
     }
 }

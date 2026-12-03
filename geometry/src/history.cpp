@@ -635,6 +635,27 @@ ShapePtr FaceNamer::shape() const {
   return shape;
 }
 
+ShapePtr FaceNamer::shape_with_face_names() const {
+  // Derived names of the right counts, all empty: the shape takes them in
+  // place of working its edges' and vertices' names out.
+  ShapeMap edges;
+  ShapeMap vertices;
+  TopExp::MapShapes(m_result, TopAbs_EDGE, edges);
+  TopExp::MapShapes(m_result, TopAbs_VERTEX, vertices);
+  Shape::DerivedNames none;
+  none.edge_faces.assign(static_cast<std::size_t>(edges.Extent()), {-1, -1});
+  none.edge_names.assign(static_cast<std::size_t>(edges.Extent()), std::string());
+  none.vertex_faces.assign(static_cast<std::size_t>(vertices.Extent()), std::vector<int>());
+  none.vertex_names.assign(static_cast<std::size_t>(vertices.Extent()), std::string());
+  auto shape = std::make_shared<Shape>(m_result, named_faces(), std::move(none));
+  shape->set_open_edge_names(m_openEdges);
+  shape->set_unified(m_unified);
+  if (m_valid) {
+    shape->set_checked_valid(true);
+  }
+  return shape;
+}
+
 std::vector<FaceNamer::Piece> FaceNamer::pieces() const {
   std::vector<std::pair<ShapeKey, Piece>> keyed;
   int solids = 0;

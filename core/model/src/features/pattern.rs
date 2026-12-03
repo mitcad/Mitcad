@@ -1190,6 +1190,12 @@ impl PartialEq for Placed {
     }
 }
 
+/// The features a place's copy is of: its feature and the patterns whose
+/// copies put it there.
+fn place_features(place: &Placed) -> impl Iterator<Item = FeatureUid> + '_ {
+    std::iter::once(place.feature).chain(place.steps.iter().map(|(_, i)| i.feature))
+}
+
 impl Placed {
     /// The place's steps composed: where the original goes.
     fn at(&self) -> Transform {
@@ -1444,6 +1450,8 @@ fn repeat_body_places<K: Kernel>(
     let mut joined_sheets: Vec<(BodyUid, Option<crate::sheet::SheetState>)> = Vec::new();
     let mut pending = Vec::new();
     let mut next = 0u32;
+    // Each copy's body (mitcad#3103): its material and appearance.
+    let mut made_from = std::collections::BTreeMap::new();
     let leaves_out = combine && leaves_out_coincident(ctx);
     for (place, elements) in places.iter().zip(own) {
         let bodies = body_leaf(ctx, place.feature)?.unwrap_or_default();
@@ -1560,6 +1568,7 @@ fn repeat_body_places<K: Kernel>(
                     None if sheet.is_some() => crate::sheet::body_copy::scaled(ctx, body),
                     None => {}
                 }
+                made_from.insert(uid, body);
                 changes.push(BodyChange::Set(uid, copy));
                 next += 1;
             }
@@ -1584,6 +1593,7 @@ fn repeat_body_places<K: Kernel>(
     Ok(FeatureOutput {
         changes,
         sheets,
+        made_from,
         ..FeatureOutput::default()
     })
 }
@@ -1626,6 +1636,8 @@ fn repeat_body_places_joining_any<K: Kernel>(
     }
     let mut joining = Joining::new(ctx.kernel, start);
     let mut next = 0u32;
+    // Each copy's body (mitcad#3103): its material and appearance.
+    let mut made_from = std::collections::BTreeMap::new();
     let leaves_out = leaves_out_coincident(ctx);
     for (place, elements) in places.iter().zip(own) {
         let bodies = body_leaf(ctx, place.feature)?.unwrap_or_default();
@@ -1681,6 +1693,7 @@ fn repeat_body_places_joining_any<K: Kernel>(
                 )?;
                 match joined {
                     None => {
+                        made_from.insert(uid, body);
                         joining.add(ctx.kernel, uid, copy);
                         next += 1;
                         match image {
@@ -1695,6 +1708,7 @@ fn repeat_body_places_joining_any<K: Kernel>(
                     }
                     Some(strays) => {
                         for stray in strays {
+                            made_from.insert(BodyUid::new(ctx.uid, next), body);
                             joining.add(ctx.kernel, BodyUid::new(ctx.uid, next), stray);
                             next += 1;
                         }
@@ -1703,7 +1717,9 @@ fn repeat_body_places_joining_any<K: Kernel>(
             }
         }
     }
-    Ok(any_output(ctx, joining, &sheets, pending))
+    let mut output = any_output(ctx, joining, &sheets, pending);
+    output.made_from = made_from;
+    Ok(output)
 }
 
 /// The elements other than the original that are not suppressed.
@@ -2441,6 +2457,8 @@ fn repeat_inner_elements<K: Kernel>(
             let combine = combine.joins();
             let mut changes = Vec::new();
             let mut sheets = std::collections::BTreeMap::new();
+            // Each copy's body (mitcad#3103): its material and appearance.
+            let mut made_from = std::collections::BTreeMap::new();
             let count = bodies.len() as u32;
             // Skipped copies (mitcad#547): their numbers are the elements'.
             // Taken out first, so that a later copy on a skipped copy's
@@ -2549,6 +2567,7 @@ fn repeat_inner_elements<K: Kernel>(
                         None if sheet.is_some() => crate::sheet::body_copy::scaled(ctx, *body),
                         None => {}
                     }
+                    made_from.insert(uid, *body);
                     changes.push(BodyChange::Set(uid, copy));
                 }
                 if let Some(merged) = merged {
@@ -2568,13 +2587,25 @@ fn repeat_inner_elements<K: Kernel>(
             Ok(FeatureOutput {
                 changes,
                 sheets,
+                made_from,
                 ..FeatureOutput::default()
             })
         }
         PatternObjects::Features { features } => {
             let mut set = BodySet::new(ctx.bodies());
             let mut places: Vec<Placed> = Vec::new();
+            // A table pattern's rows leave out features whose suppression
+            // conditions hold with their values (mitcad#2691).
+            let rows = ctx.table_rows.clone();
             for uid in features {
+                // One the design suppresses and no row builds: no copies
+                // (a suppressed pattern has no elements to place by).
+                if let Some(rows) = &rows
+                    && rows.builds_nowhere(*uid)
+                    && ctx.feature_entry(*uid).is_ok_and(|e| e.suppressed)
+                {
+                    continue;
+                }
                 // One element of a pattern or mirror among them
                 // (mitcad#2710): the copies its other elements placed are
                 // left out; an element it does not have is refused.
@@ -2602,6 +2633,28 @@ fn repeat_inner_elements<K: Kernel>(
                     if !places.contains(&place) {
                         places.push(place);
                     }
+                }
+            }
+            if let Some(rows) = &rows {
+                places.retain(|p| !place_features(p).any(|f| rows.builds_nowhere(f)));
+                if places.is_empty() {
+                    return Ok(FeatureOutput::default());
+                }
+                // Sheet features are repeated at every element at once.
+                let partly = |p: &Placed| {
+                    elements
+                        .iter()
+                        .any(|e| place_features(p).any(|f| rows.leaves_out(e.index, f)))
+                };
+                let sheet = |p: &Placed| {
+                    ctx.feature_entry(p.feature)
+                        .is_ok_and(|e| changes_sheet(&e.def) || makes_sheets(&e.def))
+                        || crate::sheet::replay::kept_as_change(ctx, p.feature, None)
+                };
+                if places.iter().any(|p| partly(p) && sheet(p)) {
+                    return Err(format!(
+                        "{UNSUPPORTED}rows that leave out copies of sheet metal features"
+                    ));
                 }
             }
             // Sheet features are repeated by the pattern's elements: not
@@ -2710,6 +2763,17 @@ fn repeat_inner_elements<K: Kernel>(
                             .saturating_add(place.count.saturating_mul(e.index));
                         !skipped.contains(&copy)
                     });
+                }
+                per_place = Some(own);
+            }
+            // A table pattern's rows that leave a feature out (mitcad#2691):
+            // their copies of it, and of what a pattern among the features
+            // left out placed, are not made.
+            if let Some(rows) = rows.as_ref().filter(|r| r.leaves_out_some()) {
+                let mut own =
+                    per_place.unwrap_or_else(|| places.iter().map(|_| elements.to_vec()).collect());
+                for (list, place) in own.iter_mut().zip(&places) {
+                    list.retain(|e| !place_features(place).any(|f| rows.leaves_out(e.index, f)));
                 }
                 per_place = Some(own);
             }
@@ -2844,6 +2908,8 @@ fn repeat_inner_elements<K: Kernel>(
                 .kernel
                 .face_tool(&shape, &found)
                 .map_err(|e| e.to_string())?;
+            // The faces' place, for the elements' dots (mitcad#3050).
+            ctx.faces_box = ctx.kernel.bounding_box(&tool).ok().flatten();
             let operation = if op == BooleanOp::Cut {
                 Operation::Cut
             } else {
@@ -3132,7 +3198,7 @@ impl Copying<'_> {
             return Err("all its copies skipped".to_owned());
         }
         if self.dressups.contains(&uid) {
-            return Err("a fillet, chamfer or thread".to_owned());
+            return Err("a fillet, chamfer, thread or draft".to_owned());
         }
         let entry = ctx.feature_entry(uid)?;
         if changes_sheet(&entry.def) {
@@ -3189,7 +3255,7 @@ impl Copying<'_> {
         let entry = ctx.feature_entry(uid)?;
         let stored = ctx.feature_tool(uid)?;
         let all = if self.compute == ComputeOption::Adjust {
-            adjust_copies(ctx, set, &entry, place, &stored, own)?
+            adjust_copies(ctx, set, &entry, place, Some(&stored), own)?
         } else {
             moved_list(ctx, &stored, &place.steps, own)?
         };
@@ -3208,6 +3274,12 @@ impl Copying<'_> {
         };
         if copies.is_empty() {
             return Err("no copy near the body".to_owned());
+        }
+        // Copies that Copying::place cuts one by one (mitcad#2849).
+        if operation == Operation::Cut
+            && crosses_free_form(ctx, set, &participants, &[copies.as_slice()])
+        {
+            return Err("its copies come near free-form faces".to_owned());
         }
         // As Copying::place unites them (all_at_once, moved_copies).
         let tool = if copies.len() == 1 {
@@ -3345,7 +3417,13 @@ impl Copying<'_> {
     /// none of whose copies reaches a body fails the pattern as it does
     /// alone. Where the kernel cannot unite the places' tools (copies of
     /// different places crossing, mitcad#2756), the places are cut one
-    /// after another ([`Copying::cut_one_by_one`]).
+    /// after another ([`Copying::cut_one_by_one`]). Where copies with
+    /// free-form faces come near free-form faces of the bodies or of each
+    /// other ([`crosses_free_form`], mitcad#2849: the two crossing coil
+    /// cuts of a knurl), every copy is cut on its own, place after place,
+    /// without uniting any: the union of the crossing coils, which the
+    /// kernel refused after a long try, and a cut of several copies at
+    /// once, which could lose a section, are not tried.
     fn cut_together<K: Kernel>(
         &self,
         ctx: &mut EvalContext<'_, K>,
@@ -3359,9 +3437,8 @@ impl Copying<'_> {
         let participants = self
             .cut_participants(ctx, set, &places[0])?
             .unwrap_or_default();
-        // Each place's copies that reach the bodies, and their union.
+        // Each place's copies that reach the bodies.
         let mut lists = Vec::with_capacity(places.len());
-        let mut tools = Vec::with_capacity(places.len());
         for place in places {
             let stored = ctx.feature_tool(place.feature)?;
             if is_scoped_cut(ctx, place.feature) {
@@ -3375,11 +3452,27 @@ impl Copying<'_> {
                 elements,
                 Some((&*set, participants.as_slice())),
             )?;
-            match united(ctx, &copies)? {
+            if copies.is_empty() {
+                return Err(self.unreached(ctx, place));
+            }
+            lists.push(copies);
+        }
+        let each: Vec<&[K::Shape]> = lists.iter().map(Vec::as_slice).collect();
+        if crosses_free_form(ctx, set, &participants, &each) {
+            for (place, copies) in places.iter().zip(&lists) {
+                if !cut_each(ctx, set, &participants, copies)? {
+                    return Err(self.unreached(ctx, place));
+                }
+            }
+            return Ok(());
+        }
+        // Each place's copies united.
+        let mut tools = Vec::with_capacity(places.len());
+        for (place, copies) in places.iter().zip(&lists) {
+            match united(ctx, copies)? {
                 Some(tool) => tools.push(tool),
                 None => return Err(self.unreached(ctx, place)),
             }
-            lists.push(copies);
         }
         let tool = if tools.len() == 1 {
             tools.pop().expect("one tool")
@@ -3398,22 +3491,20 @@ impl Copying<'_> {
                     if KernelError::is_out_of_memory(&message) {
                         return Err(message);
                     }
-                    return self.cut_one_by_one(ctx, set, places, &participants, &tools, &lists);
+                    return self.cut_one_by_one(ctx, set, places, &participants, &tools);
                 }
             }
         };
-        let all: Vec<K::Shape> = lists.concat();
-        if !cut_checked(ctx, set, &participants, &tool, &all)? {
+        if !apply_tool(ctx, set, Operation::Cut, &participants, &tool)? {
             return Err(self.unreached(ctx, &places[0]));
         }
         Ok(())
     }
 
     /// A run of cuts ([`Copying::cut_together`]) whose tools could not be
-    /// united: each place's tool (its copies united, `tools`; the copies
-    /// themselves, `lists`) cut out of the bodies in turn
-    /// ([`cut_checked`]), the bodies the places one by one give. A place
-    /// whose tool reaches no body fails the pattern as it does alone.
+    /// united: each place's tool (its copies united) cut out of the bodies
+    /// in turn, the bodies the places one by one give. A place whose tool
+    /// reaches no body fails the pattern as it does alone.
     fn cut_one_by_one<K: Kernel>(
         &self,
         ctx: &mut EvalContext<'_, K>,
@@ -3421,10 +3512,9 @@ impl Copying<'_> {
         places: &[Placed],
         participants: &[BodyUid],
         tools: &[K::Shape],
-        lists: &[Vec<K::Shape>],
     ) -> Result<(), String> {
-        for ((place, tool), copies) in places.iter().zip(tools).zip(lists) {
-            if !cut_checked(ctx, set, participants, tool, copies)? {
+        for (place, tool) in places.iter().zip(tools) {
+            if !apply_tool(ctx, set, Operation::Cut, participants, tool)? {
                 return Err(self.unreached(ctx, place));
             }
         }
@@ -3464,7 +3554,12 @@ impl Copying<'_> {
 
     fn unreached<K: Kernel>(&self, ctx: &EvalContext<'_, K>, place: &Placed) -> String {
         let name = ctx.feature_name(place.feature);
-        if self.dressups.contains(&place.feature) {
+        let draft = ctx
+            .feature_entry(place.feature)
+            .is_ok_and(|e| matches!(e.def, FeatureDef::Draft(_)));
+        if self.dressups.contains(&place.feature) && draft {
+            format!("no copy of the faces {name} drafts is on a body")
+        } else if self.dressups.contains(&place.feature) {
             format!("no copy of the edges of {name} is on a body")
         } else {
             format!("no copy of {name} reaches a body")
@@ -3498,7 +3593,20 @@ impl Copying<'_> {
         }
         let tool_use = replay_tool(ctx, *uid, Some(set))?
             .ok_or_else(|| format!("{} cannot be patterned or mirrored", entry.name))?;
-        let stored = ctx.feature_tool(*uid)?;
+        let stored = match ctx.feature_tool(*uid) {
+            Ok(tool) => Some(tool),
+            // A feature the design suppresses that a table pattern's rows
+            // build (mitcad#2691): each copy's tool is built at its row's
+            // place, with no original to move.
+            Err(_)
+                if self.compute == ComputeOption::Adjust
+                    && entry.suppressed
+                    && ctx.table_rows.is_some() =>
+            {
+                None
+            }
+            Err(e) => return Err(e),
+        };
         let participants = if self.original_bodies && tool_use.participants.is_empty() {
             changed_bodies(ctx, *uid, set)?
         } else {
@@ -3506,7 +3614,7 @@ impl Copying<'_> {
         };
         let mut reached = false;
         if self.compute == ComputeOption::Adjust {
-            let mut copies = adjust_copies(ctx, set, &entry, place, &stored, elements)?;
+            let mut copies = adjust_copies(ctx, set, &entry, place, stored.as_ref(), elements)?;
             refuse_foreign_copies(ctx, *uid, &copies)?;
             if matches!(tool_use.operation, Operation::Cut | Operation::Join) {
                 copies = reaching(ctx, set, &participants, copies);
@@ -3520,21 +3628,24 @@ impl Copying<'_> {
                 }
             }
         } else if !elements.is_empty() {
+            let Some(stored) = &stored else {
+                return Err(format!("{} is suppressed", entry.name));
+            };
             if is_scoped_cut(ctx, *uid) {
-                let all = moved_list(ctx, &stored, &place.steps, elements)?;
+                let all = moved_list(ctx, stored, &place.steps, elements)?;
                 refuse_foreign_copies(ctx, *uid, &all)?;
             }
             // A join's copies that touch nothing become bodies here, so only
             // a cut's are left out.
             let cut = tool_use.operation == Operation::Cut;
             let reach = cut.then_some((&*set, participants.as_slice()));
-            let copies = reached_copies(ctx, &stored, &place.steps, elements, reach)?;
-            if let Some(tool) = united(ctx, &copies)? {
-                reached = if cut {
-                    cut_checked(ctx, set, &participants, &tool, &copies)?
-                } else {
-                    apply_tool(ctx, set, tool_use.operation, &participants, &tool)?
-                };
+            let copies = reached_copies(ctx, stored, &place.steps, elements, reach)?;
+            // Free-form copies that may cross free-form faces are cut one
+            // after another, without their union (mitcad#2849).
+            if cut && crosses_free_form(ctx, set, &participants, &[copies.as_slice()]) {
+                reached = cut_each(ctx, set, &participants, &copies)?;
+            } else if let Some(tool) = united(ctx, &copies)? {
+                reached = apply_tool(ctx, set, tool_use.operation, &participants, &tool)?;
             }
         }
         Ok(reached)
@@ -4044,6 +4155,9 @@ fn repeat_bodies_joining_any<K: Kernel>(
         sources.push(sheet);
     }
     let mut next = elements.iter().map(|e| e.index).max().unwrap_or(0) * count;
+    // Each copy's body, and that of a copy's solids that stay apart
+    // (mitcad#3103): their material and appearance.
+    let mut made_from = std::collections::BTreeMap::new();
     let leaves_out = leaves_out_coincident(ctx);
     // Skipped copies (mitcad#547): their numbers are the elements'. Taken
     // out first, so that a later copy on a skipped copy's place is made
@@ -4082,6 +4196,7 @@ fn repeat_bodies_joining_any<K: Kernel>(
             )?;
             match joined {
                 None => {
+                    made_from.insert(uid, *body);
                     joining.add(ctx.kernel, uid, copy);
                     match image {
                         Some(image) => {
@@ -4095,6 +4210,7 @@ fn repeat_bodies_joining_any<K: Kernel>(
                 }
                 Some(strays) => {
                     for stray in strays {
+                        made_from.insert(BodyUid::new(ctx.uid, next), *body);
                         joining.add(ctx.kernel, BodyUid::new(ctx.uid, next), stray);
                         next += 1;
                     }
@@ -4102,7 +4218,9 @@ fn repeat_bodies_joining_any<K: Kernel>(
             }
         }
     }
-    Ok(any_output(ctx, joining, &sheets, pending))
+    let mut output = any_output(ctx, joining, &sheets, pending);
+    output.made_from = made_from;
+    Ok(output)
 }
 
 /// The output of a `combine_any` pattern: the bodies it changed or made,
@@ -4147,10 +4265,10 @@ fn any_output<K: Kernel>(
 /// body are left out, as Adjust skips them) and much faster on large
 /// bodies with many copies. Only taken when it makes no new body (no body
 /// split apart), so the bodies keep the ids one copy after another gives
-/// them, and, for a cut of copies with free-form faces, when it took
-/// their material out of the bodies ([`keeps_copy_material`],
-/// mitcad#2756). None when the copies are to be applied one by one (the
-/// bodies unchanged).
+/// them, and, for a cut, when no copy with free-form faces comes near a
+/// free-form face of the bodies or of another copy ([`crosses_free_form`],
+/// mitcad#2756, mitcad#2849). None when the copies are to be applied one
+/// by one (the bodies unchanged).
 fn all_at_once<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     set: &mut BodySet<K::Shape>,
@@ -4161,98 +4279,132 @@ fn all_at_once<K: Kernel>(
     if copies.len() < 2 || !matches!(operation, Operation::Cut | Operation::Join) {
         return None;
     }
+    if operation == Operation::Cut && crosses_free_form(ctx, set, participants, &[copies]) {
+        return None;
+    }
     let refs: Vec<&K::Shape> = copies.iter().collect();
     let tool = ctx.kernel.unite(&refs).ok()?;
     let (saved, next_body) = (set.clone(), ctx.next_body);
-    let kept = match apply_tool_strays(ctx, set, operation, participants, &tool, false) {
-        // (mitcad#2756) A cut of copies with free-form faces is kept only
-        // when it took their material out of the bodies: the copies of a
-        // knurl's coil cut at once, crossing the other coil's grooves
-        // where the groove bottoms touch tangentially, left a groove
-        // segment (1.5 mm³) in the body that the copies one by one cut out.
-        Ok(reached) if ctx.next_body == next_body => {
-            if operation == Operation::Cut
-                && has_free_form_faces(ctx, &copies[0])
-                && keeps_copy_material(ctx, set, participants, copies)
-            {
-                None
-            } else {
-                Some(reached)
-            }
+    match apply_tool_strays(ctx, set, operation, participants, &tool, false) {
+        Ok(reached) if ctx.next_body == next_body => Some(reached),
+        _ => {
+            *set = saved;
+            ctx.next_body = next_body;
+            None
         }
-        _ => None,
-    };
-    if kept.is_none() {
-        *set = saved;
-        ctx.next_body = next_body;
     }
-    kept
 }
 
-/// Whether a shape has a face on a free-form surface (not a plane,
-/// cylinder, cone, sphere or torus): a sweep's, a coil's. False where the
-/// kernel cannot tell.
+/// Whether a kind of surface (as [`Kernel::faces`] names it) is free-form:
+/// not a plane, cylinder, cone, sphere or torus (a sweep's, a coil's, a
+/// thread's).
+fn is_free_form(surface: &str) -> bool {
+    !matches!(surface, "plane" | "cylinder" | "cone" | "sphere" | "torus")
+}
+
+/// Whether a shape has a face on a free-form surface ([`is_free_form`]).
+/// False where the kernel cannot tell.
 fn has_free_form_faces<K: Kernel>(ctx: &EvalContext<'_, K>, shape: &K::Shape) -> bool {
-    ctx.kernel.faces(shape).is_ok_and(|faces| {
-        faces.iter().any(|face| {
-            !matches!(
-                face.surface.as_str(),
-                "plane" | "cylinder" | "cone" | "sphere" | "torus"
-            )
-        })
-    })
+    ctx.kernel
+        .faces(shape)
+        .is_ok_and(|faces| faces.iter().any(|face| is_free_form(&face.surface)))
 }
 
-/// How many points [`keeps_copy_material`] spreads over each face of a
-/// copy: a grid of about 12 by 12 over its parameters, every 3 to 4 mm
-/// along a 40 mm groove.
-const KEPT_POINTS_PER_FACE: usize = 144;
-
-/// How deep (mm) inside a cut's result a point on a copy's face must lie
-/// to count as material the cut kept ([`keeps_copy_material`]): five
-/// times the import's default geometric tolerance (mitcad#224), the
-/// largest fuzzy value an imported cut may be made with; a groove segment
-/// kept in a body lies tenths of a millimetre deep.
-const KEPT_DEPTH: f64 = 0.05;
-
-/// Whether a cut left material of its copies in the bodies (mitcad#2756):
-/// a point on a copy's face lies inside a participant as the cut left it,
-/// farther than [`KEPT_DEPTH`] from its faces. A correct cut leaves every
-/// such point outside the bodies or on their faces. False where the kernel
-/// cannot spread the points or classify them.
-fn keeps_copy_material<K: Kernel>(
+/// Whether copies to be cut out of the bodies in one operation (each
+/// place's copies a list: the place's tool moved, so its first copy tells
+/// its faces' kinds) are to be cut one after another instead (mitcad#2756,
+/// mitcad#2849): a copy with free-form faces comes near (its box within
+/// [`REACH`]) a free-form face of a participant, or another copy with
+/// free-form faces. Where free-form faces of the tool and the body cross,
+/// one operation can lose a section without a word: the copies of a
+/// knurl's coil cut at once, crossing the other coil's grooves where the
+/// groove bottoms touch tangentially, kept a groove segment (1.5 mm³) in
+/// the body that the copies cut one by one take out, as the same cutters
+/// one by one do. Deciding before the operation, from boxes, costs next to
+/// nothing; checking points spread over the copies' faces against the
+/// result after it (as mitcad#2756 did) took most of the knurl's minutes.
+/// Copies of planes, cylinders, cones, spheres and tori, and free-form
+/// copies apart from every other free-form face (threaded holes over a
+/// plate), are cut at once as before. False for fewer than two copies, and
+/// where the kernel cannot measure the boxes or the faces' kinds.
+fn crosses_free_form<K: Kernel>(
     ctx: &EvalContext<'_, K>,
     set: &BodySet<K::Shape>,
     participants: &[BodyUid],
-    copies: &[K::Shape],
+    places: &[&[K::Shape]],
 ) -> bool {
-    let mut points: Vec<[f64; 3]> = Vec::new();
-    for copy in copies {
-        // Every face of the copy (none is a face of no shape).
-        let Ok(faces) = ctx.kernel.new_faces(&[], copy, KEPT_POINTS_PER_FACE) else {
-            return false;
-        };
-        points.extend(faces.into_iter().flat_map(|face| face.points));
-    }
-    if points.is_empty() {
+    if places.iter().map(|copies| copies.len()).sum::<usize>() < 2 {
         return false;
     }
-    set.participants(participants).into_iter().any(|body| {
-        let Ok(inside) = ctx.kernel.points_inside(body, &points) else {
-            return false;
+    // The boxes of the copies with free-form faces.
+    let mut boxes: Vec<BoundingBox> = Vec::new();
+    for copies in places {
+        let Some(first) = copies.first() else {
+            continue;
         };
-        let deep: Vec<[f64; 3]> = points
-            .iter()
-            .zip(&inside)
-            .filter(|(_, inside)| **inside)
-            .map(|(point, _)| *point)
-            .collect();
-        !deep.is_empty()
-            && ctx.kernel.boundary_distances(body, &deep).is_ok_and(|d| {
-                d.iter()
-                    .any(|distance| distance.is_finite() && *distance > KEPT_DEPTH)
-            })
-    })
+        if !has_free_form_faces(ctx, first) {
+            continue;
+        }
+        for copy in copies.iter() {
+            match ctx.kernel.enclosing_box(copy) {
+                Ok(Some(b)) => boxes.push(b),
+                Ok(None) => {}
+                Err(_) => return false,
+            }
+        }
+    }
+    if boxes.is_empty() {
+        return false;
+    }
+    let near_each_other = boxes
+        .iter()
+        .enumerate()
+        .any(|(i, a)| boxes[i + 1..].iter().any(|b| meet(a, b)));
+    let crosses = near_each_other
+        || set.participants(participants).into_iter().any(|body| {
+            let (Ok(faces), Ok(face_boxes)) = (ctx.kernel.faces(body), ctx.kernel.face_boxes(body))
+            else {
+                return false;
+            };
+            faces.len() == face_boxes.len()
+                && faces.iter().zip(&face_boxes).any(|(face, [min, max])| {
+                    let face_box = BoundingBox {
+                        min: *min,
+                        max: *max,
+                    };
+                    is_free_form(&face.surface) && boxes.iter().any(|b| meet(b, &face_box))
+                })
+        });
+    if crosses {
+        trace_run(ctx, || {
+            format!(
+                "{} copies with free-form faces cut one by one: they come near free-form \
+                 faces of {}",
+                boxes.len(),
+                if near_each_other {
+                    "each other"
+                } else {
+                    "the bodies"
+                }
+            )
+        });
+    }
+    crosses
+}
+
+/// Copies cut out of the bodies one after another, each on its own (as the
+/// same cutters one by one cut); whether one reached a body.
+fn cut_each<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    set: &mut BodySet<K::Shape>,
+    participants: &[BodyUid],
+    copies: &[K::Shape],
+) -> Result<bool, String> {
+    let mut reached = false;
+    for copy in copies {
+        reached |= apply_tool(ctx, set, Operation::Cut, participants, copy)?;
+    }
+    Ok(reached)
 }
 
 /// Adjust's copies of the feature at `place` at the elements, in their
@@ -4260,7 +4412,9 @@ fn keeps_copy_material<K: Kernel>(
 /// ([`super::Evaluate::placed_tool`]; for rigid motions, and for
 /// reflections where every step that reflects it is a mirror's that
 /// rebuilds, [`rebuilds_step`]: an extrusion, mitcad#2430, a rib or a web,
-/// mitcad#2431), else `stored`, the tool it left, moved there. The rebuilt
+/// mitcad#2431), else `stored`, the tool it left, moved there (None: the
+/// design suppresses the feature, which a table pattern's rows build,
+/// mitcad#2691). The rebuilt
 /// tool sees the bodies of `set`, as the pattern has made them so far
 /// (mitcad#2380: a hole through all of a flange the pattern copied before
 /// it goes through that copy of the flange).
@@ -4269,7 +4423,7 @@ pub(super) fn adjust_copies<K: Kernel>(
     set: &BodySet<K::Shape>,
     entry: &FeatureEntry,
     place: &Placed,
-    stored: &K::Shape,
+    stored: Option<&K::Shape>,
     elements: &[Element],
 ) -> Result<Vec<K::Shape>, String> {
     let now: Vec<(BodyUid, K::Shape)> = set
@@ -4278,7 +4432,7 @@ pub(super) fn adjust_copies<K: Kernel>(
         .filter_map(|uid| set.get(uid).map(|shape| (uid, shape.clone())))
         .collect();
     let outer = ctx.pattern_bodies.replace(now);
-    let copies = adjust_copies_among(ctx, entry, place, Some(stored), elements);
+    let copies = adjust_copies_among(ctx, entry, place, stored, elements);
     ctx.pattern_bodies = outer;
     copies.map(|all| all.into_iter().flatten().collect())
 }
@@ -4325,6 +4479,9 @@ fn adjust_copies_among<K: Kernel>(
         .steps
         .iter()
         .all(|(step, instance)| rebuilds_step(ctx, step, instance.feature));
+    // A table pattern's rows (mitcad#2691): each copy's tool is built with
+    // its row's values; a row whose tool fails makes no copy and says so.
+    let rows = ctx.table_rows.clone();
     let mut copies = Vec::with_capacity(elements.len());
     for element in elements {
         let instance = element.instance(ctx.uid);
@@ -4333,13 +4490,25 @@ fn adjust_copies_among<K: Kernel>(
             || (transform.is_orthogonal()
                 && steps_rebuild
                 && rebuilds_step(ctx, &element.transform, ctx.uid));
-        let placed = if rebuilds {
-            entry
-                .def
-                .evaluator::<K>()
-                .placed_tool(ctx, place.feature, &transform)
-        } else {
-            None
+        let row = rows.as_ref().and_then(|rows| rows.get(element.index));
+        let placed = match row {
+            Some(row) => super::table_pattern::row_tool(ctx, row, entry, place.feature, &transform),
+            None if rebuilds => {
+                entry
+                    .def
+                    .evaluator::<K>()
+                    .placed_tool(ctx, place.feature, &transform)
+            }
+            None => None,
+        };
+        let placed = match (placed, row) {
+            (Some(Err(e)), Some(row))
+                if !KernelError::is_out_of_memory(&e) && !e.contains("cancelled") =>
+            {
+                ctx.warn(row.failed(&e));
+                continue;
+            }
+            (placed, _) => placed,
         };
         let copy = match (placed, stored) {
             (Some(tool), _) => Some(placed_copy(
@@ -4358,8 +4527,30 @@ fn adjust_copies_among<K: Kernel>(
                 instance,
                 false,
             )?),
+            // A feature the design suppresses that cannot build its tool
+            // again: no original to move to the row's place (mitcad#2691).
+            (None, None) if row.is_some() || entry.suppressed => {
+                let why = format!(
+                    "{} is suppressed in the design and cannot be built again with the row's \
+                     values",
+                    entry.name
+                );
+                match row {
+                    Some(row) => {
+                        ctx.warn(row.without(&why));
+                        continue;
+                    }
+                    None => return Err(format!("{} is suppressed", entry.name)),
+                }
+            }
+            // Only the rebuilt tools asked for (adjust_rebuilt): none here.
             (None, None) => None,
         };
+        // Where the copy is, for the element's dot (mitcad#3050): a tool
+        // rebuilt at its place may end elsewhere than the original moved.
+        if let Some(copy) = &copy {
+            record_copy_box(ctx, element.index, copy);
+        }
         copies.push(copy);
     }
     Ok(copies)
@@ -4448,37 +4639,6 @@ fn united<K: Kernel>(
             ctx.kernel.unite(&refs).map(Some).map_err(|e| e.to_string())
         }
     }
-}
-
-/// Identical's cut of a place's copies with `tool`, their union (or the
-/// one copy), in one operation as before; where the copies have free-form
-/// faces and the cut left their material in the bodies
-/// ([`keeps_copy_material`], mitcad#2756: the copies of a knurl's coil cut
-/// at once kept a groove segment where they cross the other coil's
-/// grooves), the bodies are as before it and the copies are cut one after
-/// another, as Adjust cuts them. Whether a copy reached a body.
-fn cut_checked<K: Kernel>(
-    ctx: &mut EvalContext<'_, K>,
-    set: &mut BodySet<K::Shape>,
-    participants: &[BodyUid],
-    tool: &K::Shape,
-    copies: &[K::Shape],
-) -> Result<bool, String> {
-    let saved = (set.clone(), ctx.next_body, ctx.pieces.clone());
-    let reached = apply_tool(ctx, set, Operation::Cut, participants, tool)?;
-    if !reached
-        || copies.len() < 2
-        || !has_free_form_faces(ctx, &copies[0])
-        || !keeps_copy_material(ctx, set, participants, copies)
-    {
-        return Ok(reached);
-    }
-    (*set, ctx.next_body, ctx.pieces) = saved;
-    let mut reached = false;
-    for copy in copies {
-        reached |= apply_tool(ctx, set, Operation::Cut, participants, copy)?;
-    }
-    Ok(reached)
 }
 
 /// How near (mm) the faces of two copies lie to each other, and their
@@ -5073,6 +5233,166 @@ pub(super) fn check_scale_values(
     Ok(())
 }
 
+// Where a pattern's elements are, for its panel's dots (mitcad#3050).
+
+/// Adds the box of a copy made at element `index` to the element's
+/// ([`EvalContext::copy_boxes`]). A copy the kernel measures no box of adds
+/// nothing: the element's dot is then the originals' place moved there.
+fn record_copy_box<K: Kernel>(ctx: &mut EvalContext<'_, K>, index: u32, copy: &K::Shape) {
+    let Ok(Some(found)) = ctx.kernel.bounding_box(copy) else {
+        return;
+    };
+    ctx.copy_boxes
+        .entry(index)
+        .and_modify(|b| *b = b.union(&found))
+        .or_insert(found);
+}
+
+/// The middle of a box.
+fn box_middle(found: &BoundingBox) -> [f64; 3] {
+    std::array::from_fn(|i| (found.min[i] + found.max[i]) / 2.0)
+}
+
+/// Where each of a pattern's elements is, by number as
+/// [`EvalContext::elements`] (element 0 the original's), into
+/// [`EvalContext::element_points`]: the middle of the box of the copies
+/// Adjust made at the element ([`adjust_copies_among`]: a tool rebuilt at
+/// its place, such as an extrusion up to an object or a table pattern's
+/// row, is where it was built, not where the original moved there would
+/// be), else the middle of the originals' box moved by the element's
+/// transform (a suppressed element, copies moved as the original is, a
+/// copy that failed before it was made). The pattern's panel puts each
+/// element's dot, which suppresses and restores its copy, there.
+pub(super) fn report_element_points<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    objects: &PatternObjects,
+) {
+    let boxes = std::mem::take(&mut ctx.copy_boxes);
+    if ctx.elements.is_empty() {
+        return;
+    }
+    let original = originals_box(ctx, objects).map(|b| box_middle(&b));
+    ctx.element_points = ctx
+        .elements
+        .iter()
+        .enumerate()
+        .map(
+            |(i, transform)| match u32::try_from(i).ok().and_then(|index| boxes.get(&index)) {
+                Some(found) => Some(box_middle(found)),
+                None => original.map(|p| transform.apply_point(p)),
+            },
+        )
+        .collect();
+}
+
+/// The box of a pattern's originals where they are: its bodies, the tools
+/// of its features at their places (the bodies a pattern of bodies among
+/// them repeats as they were before it; the faces a feature without a tool
+/// made, [`own_faces_box`]), or its faces. None where none has a box
+/// (components).
+fn originals_box<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    objects: &PatternObjects,
+) -> Option<BoundingBox> {
+    let mut boxes = Vec::new();
+    match objects {
+        PatternObjects::Bodies { bodies } => {
+            for body in bodies {
+                if let Ok(shape) = ctx.body(*body) {
+                    boxes.push(ctx.kernel.bounding_box(&shape).ok().flatten());
+                }
+            }
+        }
+        PatternObjects::Features { features } => {
+            for uid in features {
+                let Ok(places) = originals(ctx, *uid, 0) else {
+                    continue;
+                };
+                for place in places {
+                    let tools: Vec<K::Shape> = match body_leaf(ctx, place.feature) {
+                        Ok(Some(bodies)) => bodies
+                            .iter()
+                            .filter_map(|b| source_body(ctx, place.feature, *b).ok())
+                            .collect(),
+                        Ok(None) => ctx.feature_tool(place.feature).ok().into_iter().collect(),
+                        Err(_) => Vec::new(),
+                    };
+                    let at = place.at();
+                    if tools.is_empty() {
+                        // A fillet's or a chamfer's faces: moved to the
+                        // place as a box's corners are.
+                        if let Some(own) = own_faces_box(ctx, place.feature) {
+                            boxes.push(Some(moved_box(&own, &at)));
+                        }
+                        continue;
+                    }
+                    for tool in tools {
+                        let moved = if at.is_identity() {
+                            Some(tool)
+                        } else {
+                            ctx.kernel.transform_shape(&tool, &at, None).ok()
+                        };
+                        if let Some(moved) = moved {
+                            boxes.push(ctx.kernel.bounding_box(&moved).ok().flatten());
+                        }
+                    }
+                }
+            }
+        }
+        PatternObjects::Faces { .. } => return ctx.faces_box,
+        PatternObjects::Components { .. } => return None,
+    }
+    boxes.into_iter().flatten().reduce(|a, b| a.union(&b))
+}
+
+/// The box of the faces `feature` made on the bodies before the pattern,
+/// for a feature without a tool body (a fillet, a chamfer): the faces all
+/// of whose names are the feature's own. A face that carries another
+/// feature's name too is left out: a joined extrusion's side that lies on
+/// the body's side is one face with both names, and the body's whole side
+/// is not the extrusion's place.
+fn own_faces_box<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    feature: FeatureUid,
+) -> Option<BoundingBox> {
+    let prefix = format!("{feature}:");
+    let mut boxes = Vec::new();
+    for (_, shape) in ctx.bodies() {
+        let Ok(faces) = ctx.kernel.faces(&shape) else {
+            continue;
+        };
+        let own: Vec<usize> = faces
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| !f.names.is_empty() && f.names.iter().all(|n| n.starts_with(&prefix)))
+            .map(|(i, _)| i)
+            .collect();
+        if own.is_empty() {
+            continue;
+        }
+        if let Ok(found) = ctx.kernel.face_bounding_boxes(&shape, &own) {
+            boxes.extend(found.into_iter().flatten());
+        }
+    }
+    boxes.into_iter().reduce(|a, b| a.union(&b))
+}
+
+/// The box around a box's corners moved by `transform`.
+fn moved_box(found: &BoundingBox, transform: &Transform) -> BoundingBox {
+    let mut corners = found.corners().map(|c| transform.apply_point(c));
+    let first = corners.next().expect("a box has corners");
+    corners.fold(
+        BoundingBox {
+            min: first,
+            max: first,
+        },
+        |b, c| BoundingBox {
+            min: std::array::from_fn(|i| b.min[i].min(c[i])),
+            max: std::array::from_fn(|i| b.max[i].max(c[i])),
+        },
+    )
+}
+
 impl FeatureInfo for RectangularPatternDef {
     fn references(&self) -> References {
         let mut references = References::default();
@@ -5217,7 +5537,7 @@ impl FeatureInfo for PathPatternDef {
 impl<K: Kernel> Evaluate<K> for RectangularPatternDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
         let (elements, scaling) = self.elements(ctx)?;
-        repeat_inner_elements(
+        let output = repeat_inner_elements(
             ctx,
             &self.objects,
             self.compute,
@@ -5227,14 +5547,18 @@ impl<K: Kernel> Evaluate<K> for RectangularPatternDef {
             scaling.as_ref(),
             &self.skipped_copies,
             &self.inner_elements,
-        )
+        );
+        if output.is_ok() {
+            report_element_points(ctx, &self.objects);
+        }
+        output
     }
 }
 
 impl<K: Kernel> Evaluate<K> for CircularPatternDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
         let (elements, scaling) = self.elements(ctx)?;
-        repeat(
+        let output = repeat(
             ctx,
             &self.objects,
             self.compute,
@@ -5243,14 +5567,18 @@ impl<K: Kernel> Evaluate<K> for CircularPatternDef {
             Combine::of(self.combine, self.combine_any),
             scaling.as_ref(),
             &self.skipped_copies,
-        )
+        );
+        if output.is_ok() {
+            report_element_points(ctx, &self.objects);
+        }
+        output
     }
 }
 
 impl<K: Kernel> Evaluate<K> for PathPatternDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
         let (elements, scaling) = self.elements(ctx)?;
-        repeat_inner_elements(
+        let output = repeat_inner_elements(
             ctx,
             &self.objects,
             self.compute,
@@ -5260,6 +5588,10 @@ impl<K: Kernel> Evaluate<K> for PathPatternDef {
             scaling.as_ref(),
             &self.skipped_copies,
             &self.inner_elements,
-        )
+        );
+        if output.is_ok() {
+            report_element_points(ctx, &self.objects);
+        }
+        output
     }
 }

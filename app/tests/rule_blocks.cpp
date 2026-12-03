@@ -303,8 +303,8 @@ void textTests() {
         options[1].min == QStringLiteral("300 mm") && options[1].max == QStringLiteral("2500 mm"));
   CHECK(problemOf(QStringLiteral("when Color == 'Black'\nthen Length max 1000 mm"), options).isEmpty());
   CHECK(problemOf(QStringLiteral("when Color == 'Black'\nthen Length maximum 1000 mm"), options) ==
-        QStringLiteral("Line 2, column 13: maximum is no action: write min, max, step, only, not, require, forbid "
-                       "or combination in table"));
+        QStringLiteral("Line 2, column 13: maximum is no action: write min, max, step, only, not, require, forbid, "
+                       "warn or combination in table"));
   CHECK(problemOf(QStringLiteral("when Color == 'Black'\nthen Length max 1000"), options) ==
         QStringLiteral("Line 2, column 17: 1000 needs a unit: Length is in mm (1000 mm)"));
   CHECK(problemOf(QStringLiteral("then Lenght max 1000 mm"), options) ==
@@ -567,8 +567,8 @@ void pageTests() {
   RulesPage page(design.source());
   RuleCanvas* canvas = page.canvas();
   CHECK(page.rules().empty() && !canvas->hasRule());
-  CHECK(page.leadLine()->text() ==
-        QStringLiteral("Rules take away values and combinations that are not allowed. Most designs need none."));
+  CHECK(page.leadLine()->text() == QStringLiteral("Rules take away values and combinations that are not allowed, "
+                                                  "or warn about them. Most designs need none."));
   CHECK(page.closedNote()->isHidden());
 
   CHECK(page.addRule()); // the empty rule

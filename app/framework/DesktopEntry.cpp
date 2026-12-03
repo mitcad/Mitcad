@@ -425,6 +425,17 @@ void integrateDesktop() {
       qDebug().noquote() << QStringLiteral("Desktop entry: updating the MIME database in %1").arg(database);
     }
   }
+  // The desktop file handles mitcad:// links (mitcad#2403): the desktop's
+  // cache of which desktop file takes which scheme is made again.
+  const QString applications = QDir(dataHome).filePath(QStringLiteral("applications"));
+  if (result.written.contains(QDir(dataHome).filePath(kDesktopFile))) {
+    const QString update = QStandardPaths::findExecutable(QStringLiteral("update-desktop-database"));
+    if (update.isEmpty() || !QProcess::startDetached(update, {applications})) {
+      qDebug().noquote() << QStringLiteral("Desktop entry: the desktop database in %1 was not updated").arg(applications);
+    } else {
+      qDebug().noquote() << QStringLiteral("Desktop entry: updating the desktop database in %1").arg(applications);
+    }
+  }
 #endif
 }
 

@@ -4,8 +4,10 @@
 //! fills and drawn items, in millimetres with y up (the file's y points
 //! down), from the board's place origin when the file sets one.
 
-use crate::geom::{Affine, Area, Loop, P2, Seg, add, chain, dist, nest};
+use crate::geom::{Affine, Area, Loop, P2, Seg, add, chain, dist, nest, unbridged_areas};
+use crate::layer::snap_corners;
 use crate::sexpr::{Node, parse};
+use crate::text::{BoardText, TextRead, drawn_box_layer, expand_variables, read_text};
 
 /// The board thickness when the file gives none (mm).
 pub const DEFAULT_THICKNESS: f64 = 1.6;
@@ -25,8 +27,13 @@ pub struct Board {
     pub drawn: Vec<Drawn>,
     /// Zone fills on copper layers.
     pub fills: Vec<(String, Area)>,
-    /// Texts on each side's silkscreen (left out of its bodies): top, bottom.
-    pub silk_texts: [usize; 2],
+    /// The texts of the outer copper and silkscreen layers, the board's
+    /// and its footprints', their variables put in (mitcad#2847).
+    pub texts: Vec<BoardText>,
+    /// Texts there that are not drawn, the layer of each: knockout texts
+    /// (letters cut out of a filled box) and text boxes.
+    pub knockout_texts: Vec<String>,
+    pub text_boxes: Vec<String>,
 }
 
 /// A footprint placed on the board.
@@ -309,7 +316,8 @@ fn on_layer(layers: &[String], layer: &str) -> bool {
 }
 
 /// The copper of one outer side: pads, vias, tracks, drawn items and zone
-/// fills on `F.Cu` (top) or `B.Cu` (bottom).
+/// fills on `F.Cu` (top) or `B.Cu` (bottom); corners of two outlines that
+/// meet are one point (`layer.rs`'s `snap_corners`, mitcad#3006).
 pub fn copper(board: &Board, top: bool) -> Vec<Area> {
     let layer = if top { "F.Cu" } else { "B.Cu" };
     let mut out = Vec::new();
@@ -342,18 +350,23 @@ pub fn copper(board: &Board, top: bool) -> Vec<Area> {
             .filter(|(l, _)| l == layer)
             .map(|(_, a)| a.clone()),
     );
+    snap_corners(&mut out);
     out
 }
 
-/// The silkscreen of one side: its drawn items (texts are not drawn).
+/// The silkscreen of one side: its drawn items (its texts are in
+/// [`Board::texts`], laid out with a font by the caller); as in
+/// [`copper`], corners of two outlines that meet are one point.
 pub fn silkscreen(board: &Board, top: bool) -> Vec<Area> {
     let layer = if top { "F.SilkS" } else { "B.SilkS" };
-    board
+    let mut out: Vec<Area> = board
         .drawn
         .iter()
         .filter(|d| d.layer == layer)
         .map(|d| d.area.clone())
-        .collect()
+        .collect();
+    snap_corners(&mut out);
+    out
 }
 
 /// The layer's name as the file writes it in version 6 and later
@@ -548,17 +561,16 @@ fn graphic(node: &Node, kind: &str, map: &Affine) -> Option<Graphic> {
     })
 }
 
-/// A drawn item's outline as areas: its strokes as bands, a filled one's
-/// inside too; and whether a curve of it could not be drawn (a Bézier
-/// curve's stroke).
-fn drawn_areas(g: &Graphic) -> (Vec<Area>, bool) {
+/// A drawn item's outline as areas: its strokes as bands (a Bézier
+/// curve's along its points, as the board program strokes it), a filled
+/// one's inside too.
+fn drawn_areas(g: &Graphic) -> Vec<Area> {
     let mut out = Vec::new();
-    let mut skipped = false;
     if g.filled && g.closed {
         match g.segs.as_slice() {
             [Seg::Circle { center, radius }] => {
                 out.push(Area::circle(*center, radius + g.width / 2.0));
-                return (out, false);
+                return out;
             }
             segs => out.push(Area::new(Loop {
                 segs: segs.to_vec(),
@@ -567,22 +579,10 @@ fn drawn_areas(g: &Graphic) -> (Vec<Area>, bool) {
     }
     if g.width > 0.0 {
         for s in &g.segs {
-            match s {
-                Seg::Line { start, end } => out.push(Area::stadium(*start, *end, g.width)),
-                Seg::Arc { .. } => match Area::arc_band(s, g.width) {
-                    Some(a) => out.push(a),
-                    None => skipped = true,
-                },
-                Seg::Circle { center, radius } => out.push(Area::ring(
-                    *center,
-                    radius + g.width / 2.0,
-                    radius - g.width / 2.0,
-                )),
-                Seg::Bezier { .. } => skipped = true,
-            }
+            out.extend(Area::stroke(s, g.width));
         }
     }
-    (out, skipped)
+    out
 }
 
 /// What a footprint's pad list needs of the footprint.
@@ -624,7 +624,9 @@ pub fn parse_board(text: &str) -> Result<Board, String> {
         vias: Vec::new(),
         drawn: Vec::new(),
         fills: Vec::new(),
-        silk_texts: [0, 0],
+        texts: Vec::new(),
+        knockout_texts: Vec::new(),
+        text_boxes: Vec::new(),
     };
     for item in root.items() {
         let Some(head) = item.head() else { continue };
@@ -669,11 +671,7 @@ pub fn parse_board(text: &str) -> Result<Board, String> {
                         board_map.apply(m),
                         board_map.apply(e),
                     );
-                    let area = match &seg {
-                        Seg::Line { start, end } => Some(Area::stadium(*start, *end, w)),
-                        _ => Area::arc_band(&seg, w),
-                    };
-                    if let Some(area) = area {
+                    for area in Area::stroke(&seg, w) {
                         board.drawn.push(Drawn {
                             layer: canonical_layer(layer),
                             area,
@@ -690,13 +688,27 @@ pub fn parse_board(text: &str) -> Result<Board, String> {
                     let (Some(layer), Some(pts)) = (layer, fill.child("pts")) else {
                         continue;
                     };
+                    // Its holes are joined to its outline by cuts of no
+                    // width: an outer loop and real holes (mitcad#3009).
                     let segs = poly_segs(pts, &board_map);
                     if segs.len() >= 3 {
-                        board.fills.push((layer, Area::new(Loop { segs })));
+                        board.fills.extend(
+                            unbridged_areas(&segs)
+                                .into_iter()
+                                .map(|area| (layer.clone(), area)),
+                        );
                     }
                 }
             }
-            "gr_text" | "gr_text_box" => count_text(item, &mut board),
+            "gr_text" => {
+                let text = item.str_at(1).unwrap_or_default();
+                keep_text(read_text(item, text, &board_map, false), &mut board);
+            }
+            "gr_text_box" => {
+                if let Some(layer) = drawn_box_layer(item) {
+                    board.text_boxes.push(layer.to_owned());
+                }
+            }
             _ => {
                 if let Some(kind) = head.strip_prefix("gr_")
                     && let Some(g) = graphic(item, kind, &board_map)
@@ -706,15 +718,52 @@ pub fn parse_board(text: &str) -> Result<Board, String> {
             }
         }
     }
+    // The board's variables in the texts: its title block's and its own
+    // properties' (a footprint's own were put in with it).
+    let mut variables: Vec<(String, String)> = Vec::new();
+    if let Some(block) = root.child("title_block") {
+        for (key, name) in [
+            ("title", "TITLE"),
+            ("date", "ISSUE_DATE"),
+            ("rev", "REVISION"),
+            ("company", "COMPANY"),
+        ] {
+            if let Some(value) = block.text(key) {
+                variables.push((name.to_owned(), value.to_owned()));
+            }
+        }
+        for c in block.children("comment") {
+            if let (Some(n), Some(value)) = (c.str_at(1), c.str_at(2)) {
+                variables.push((format!("COMMENT{n}"), value.to_owned()));
+            }
+        }
+    }
+    for p in root.children("property") {
+        if let (Some(key), Some(value)) = (p.str_at(1), p.str_at(2)) {
+            variables.push((key.to_owned(), value.to_owned()));
+        }
+    }
+    let lookup = |name: &str| {
+        variables
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.clone())
+    };
+    for t in &mut board.texts {
+        if t.names_variable() {
+            t.text = expand_variables(&t.text, &lookup);
+        }
+    }
     Ok(board)
 }
 
-fn count_text(item: &Node, board: &mut Board) {
-    let hidden = item.has_atom("hide") || item.flag("hide") == Some(true);
-    match item.text("layer").map(canonical_layer).as_deref() {
-        Some("F.SilkS") if !hidden => board.silk_texts[0] += 1,
-        Some("B.SilkS") if !hidden => board.silk_texts[1] += 1,
-        _ => {}
+/// A text item read: a text of the copper or silkscreen kept, a knockout
+/// one's layer noted.
+fn keep_text(read: TextRead, board: &mut Board) {
+    match read {
+        TextRead::Drawn(t) => board.texts.push(t),
+        TextRead::Knockout(layer) => board.knockout_texts.push(layer.to_owned()),
+        TextRead::Other => {}
     }
 }
 
@@ -724,7 +773,7 @@ fn keep_graphic(g: Graphic, board: &mut Board) {
     match g.layer.as_str() {
         "Edge.Cuts" => board.outline.extend(g.segs),
         "F.Cu" | "B.Cu" | "F.SilkS" | "B.SilkS" => {
-            let (areas, _) = drawn_areas(&g);
+            let areas = drawn_areas(&g);
             board.drawn.extend(areas.into_iter().map(|area| Drawn {
                 layer: g.layer.clone(),
                 area,
@@ -786,15 +835,17 @@ fn footprint(node: &Node, board_map: &Affine, board: &mut Board) -> Footprint {
         pad_extent: None,
     };
     let mut extent: Option<[P2; 2]> = None;
+    // Its texts, whose variables are put in once its fields are read.
+    let mut texts: Vec<TextRead> = Vec::new();
     for item in node.items() {
         let Some(head) = item.head() else { continue };
         match head {
             "property" => {
-                // A property shown on the silkscreen is a text there.
-                count_text(item, board);
                 let (Some(key), Some(value)) = (item.str_at(1), item.str_at(2)) else {
                     continue;
                 };
+                // A property shown on the silkscreen is a text there.
+                texts.push(read_text(item, value, &place.to_board, true));
                 match key {
                     "Reference" => f.reference = value.to_owned(),
                     "Value" => f.value = value.to_owned(),
@@ -811,7 +862,13 @@ fn footprint(node: &Node, board_map: &Affine, board: &mut Board) -> Footprint {
                     (Some("value"), Some(v)) => f.value = v.to_owned(),
                     _ => {}
                 }
-                count_text(item, board);
+                let text = item.str_at(2).unwrap_or_default();
+                texts.push(read_text(item, text, &place.to_board, true));
+            }
+            "fp_text_box" => {
+                if let Some(layer) = drawn_box_layer(item) {
+                    board.text_boxes.push(layer.to_owned());
+                }
             }
             "attr" => {
                 f.attributes.extend(
@@ -871,6 +928,34 @@ fn footprint(node: &Node, board_map: &Affine, board: &mut Board) -> Footprint {
         }
     }
     f.pad_extent = extent;
+    // Its fields in its texts: `${REFERENCE}`, `${VALUE}`, its footprint's
+    // name and library, and its properties by name.
+    let lookup = |name: &str| -> Option<String> {
+        let upper = name.to_ascii_uppercase();
+        match upper.as_str() {
+            "REFERENCE" => return Some(f.reference.clone()),
+            "VALUE" => return Some(f.value.clone()),
+            "FOOTPRINT_NAME" => return Some(f.name().to_owned()),
+            "FOOTPRINT_LIBRARY" => {
+                return f.lib_id.split_once(':').map(|(lib, _)| lib.to_owned());
+            }
+            _ => {}
+        }
+        f.properties
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.clone())
+    };
+    for read in texts {
+        let read = match read {
+            TextRead::Drawn(mut t) => {
+                t.text = expand_variables(&t.text, &lookup);
+                TextRead::Drawn(t)
+            }
+            other => other,
+        };
+        keep_text(read, board);
+    }
     f
 }
 
@@ -987,7 +1072,7 @@ fn pad_copper(node: &Node, shape: &str, size: P2, map: &Affine) -> Vec<Area> {
                     };
                     // A primitive has no layer of its own.
                     if let Some(g) = primitive(p, kind) {
-                        out.extend(drawn_areas(&g).0);
+                        out.extend(drawn_areas(&g));
                     }
                 }
             }

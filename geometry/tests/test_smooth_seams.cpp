@@ -34,6 +34,11 @@
 //   their sizes off by noise below the tolerance are one surface; other
 //   values or types are different; a B-spline is never judged.
 // - smooth_surface_groups: the faces model_render takes as one surface.
+//
+// A face without a surface (mitcad#3047): a cylinder whose side lost its
+// surface, its edges' p-curves stored on none: its seam and rims are not
+// smooth (drawn), without OCCT's continuity test, which crashed on it; a
+// whole cylinder beside it keeps its seam hidden, a box its edges.
 
 #include <cmath>
 #include <cstdint>
@@ -68,8 +73,11 @@
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepPrimAPI_MakeSphere.hxx>
 #include <BRep_Builder.hxx>
+#include <BRep_TFace.hxx>
 #include <BRep_Tool.hxx>
+#include <Geom2d_Curve.hxx>
 #include <GeomAPI_Interpolate.hxx>
+#include <Geom_Surface.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <Geom_Plane.hxx>
 #include <NCollection_Array1.hxx>
@@ -559,6 +567,125 @@ void test_analytic_surfaces() {
   CHECK(same(free_form, floor));
 }
 
+// A cylinder whose side face has lost its surface, its edges' p-curves on
+// it stored on no surface (mitcad#3047): what OCCT's BRepTools_Modifier
+// leaves of a B-spline face it rebuilds from its triangulation alone (the
+// B-spline conversion of a drawn body's GTransform). The side face is
+// returned in `side`, a cap in `cap`.
+TopoDS_Shape cylinder_without_side_surface(TopoDS_Face& side, TopoDS_Face& cap) {
+  const TopoDS_Shape cylinder = BRepPrimAPI_MakeCylinder(5.0, 10.0).Shape();
+  for (TopExp_Explorer it(cylinder, TopAbs_FACE); it.More(); it.Next()) {
+    const TopoDS_Face& face = TopoDS::Face(it.Current());
+    if (BRepAdaptor_Surface(face).GetType() == GeomAbs_Cylinder) {
+      side = face;
+    } else if (cap.IsNull()) {
+      cap = face;
+    }
+  }
+  CHECK(!side.IsNull() && !cap.IsNull());
+  if (side.IsNull()) {
+    return cylinder;
+  }
+  // The p-curves of the side's edges, a seam's both.
+  struct OnSide {
+    TopoDS_Edge edge;
+    occ::handle<Geom2d_Curve> pcurve;
+    occ::handle<Geom2d_Curve> reversed;
+  };
+  std::vector<OnSide> edges;
+  const TopoDS_Face forward = TopoDS::Face(side.Oriented(TopAbs_FORWARD));
+  std::set<const TopoDS_TShape*> seen;
+  for (TopExp_Explorer it(forward, TopAbs_EDGE); it.More(); it.Next()) {
+    const TopoDS_Edge edge = TopoDS::Edge(it.Current().Oriented(TopAbs_FORWARD));
+    if (!seen.insert(edge.TShape().get()).second || BRep_Tool::Degenerated(edge)) {
+      continue;
+    }
+    double first = 0.0;
+    double last = 0.0;
+    OnSide on{edge, BRep_Tool::CurveOnSurface(edge, forward, first, last), {}};
+    if (BRep_Tool::IsClosed(edge, forward)) {
+      const TopoDS_Edge back = TopoDS::Edge(edge.Oriented(TopAbs_REVERSED));
+      on.reversed = BRep_Tool::CurveOnSurface(back, forward, first, last);
+    }
+    edges.push_back(on);
+  }
+  // The surface taken away, the p-curves stored again on the face, now on
+  // no surface.
+  occ::down_cast<BRep_TFace>(side.TShape())->Surface(occ::handle<Geom_Surface>());
+  BRep_Builder builder;
+  for (const OnSide& on : edges) {
+    if (on.reversed.IsNull()) {
+      builder.UpdateEdge(on.edge, on.pcurve, forward, BRep_Tool::Tolerance(on.edge));
+    } else {
+      builder.UpdateEdge(on.edge, on.pcurve, on.reversed, forward, BRep_Tool::Tolerance(on.edge));
+    }
+  }
+  return cylinder;
+}
+
+// A face without a surface whose edges keep p-curves on it (mitcad#3047,
+// GitHub #1038: the view crashed in OCCT's continuity test on a Scale
+// preview's body): smooth_across gives false for its seam and for its
+// edge to a cap, without asking OCCT, and smooth_seams leaves all of its
+// edges drawn. A whole cylinder beside it keeps its seam hidden, a box
+// all its edges drawn.
+void test_face_without_surface() {
+  TopoDS_Face side;
+  TopoDS_Face cap;
+  const TopoDS_Shape bare = cylinder_without_side_surface(side, cap);
+  if (side.IsNull() || cap.IsNull()) {
+    return;
+  }
+  CHECK(!mitcad::geometry::has_surface(side));
+  CHECK(mitcad::geometry::has_surface(cap));
+  // The state OCCT's test does not survive: p-curves found on the face.
+  TopoDS_Edge seam;
+  TopoDS_Edge rim;
+  for (TopExp_Explorer it(side, TopAbs_EDGE); it.More(); it.Next()) {
+    const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+    if (BRep_Tool::IsClosed(edge, side)) {
+      seam = edge;
+    } else if (!BRep_Tool::Degenerated(edge)) {
+      for (TopExp_Explorer at(cap, TopAbs_EDGE); at.More(); at.Next()) {
+        if (at.Current().IsSame(edge)) {
+          rim = edge;
+        }
+      }
+    }
+  }
+  CHECK(!seam.IsNull() && !rim.IsNull());
+  if (seam.IsNull() || rim.IsNull()) {
+    return;
+  }
+  double first = 0.0;
+  double last = 0.0;
+  CHECK(!BRep_Tool::CurveOnSurface(seam, side, first, last).IsNull());
+  CHECK(!BRep_Tool::CurveOnSurface(rim, side, first, last).IsNull());
+
+  CHECK(!mitcad::geometry::smooth_across(seam, side, side));
+  CHECK(!mitcad::geometry::smooth_across(rim, side, cap));
+  CHECK(!mitcad::geometry::smooth_across(rim, cap, side));
+  CHECK(smooth_seams(bare).Extent() == 0);
+
+  // Beside a whole cylinder and a box: the cylinder's seam alone.
+  BRep_Builder builder;
+  TopoDS_Compound all;
+  builder.MakeCompound(all);
+  builder.Add(all, bare);
+  const TopoDS_Shape whole = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(20, 0, 0), gp::DZ()), 5.0, 10.0).Shape();
+  builder.Add(all, whole);
+  builder.Add(all, BRepPrimAPI_MakeBox(gp_Pnt(40, 0, 0), 20.0, 20.0, 10.0).Shape());
+  const ShapeMap seams = smooth_seams(all);
+  CHECK(seams.Extent() == 1);
+  for (int i = 1; i <= seams.Extent(); ++i) {
+    bool of_whole = false;
+    for (TopExp_Explorer it(whole, TopAbs_EDGE); it.More(); it.Next()) {
+      of_whole = of_whole || it.Current().IsSame(seams(i));
+    }
+    CHECK(of_whole);
+  }
+}
+
 } // namespace
 } // namespace test
 
@@ -577,6 +704,7 @@ MITCAD_BUNDLED_TEST(smooth_seams) {
   test::guarded("two collinear lines", test::test_two_collinear_lines);
   test::guarded("mirrored pipe", test::test_mirrored_pipe);
   test::guarded("analytic surfaces", test::test_analytic_surfaces);
+  test::guarded("face without surface", test::test_face_without_surface);
   if (test::failures == 0) {
     std::puts("test_smooth_seams: all checks passed");
   }

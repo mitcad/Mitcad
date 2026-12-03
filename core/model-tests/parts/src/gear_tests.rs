@@ -806,3 +806,261 @@ fn crown_gears_refuse_what_does_not_mesh() {
         assert!(message.contains(expected), "{message}");
     }
 }
+
+/// The bounds of all of a feature's bodies: the mock kernel's union keeps
+/// a lantern gear's discs and pins as solids of their own, each a body.
+fn feature_bounds(doc: &Document<MockKernel>, uid: FeatureUid) -> ([f64; 3], [f64; 3]) {
+    let mut min = [f64::INFINITY; 3];
+    let mut max = [f64::NEG_INFINITY; 3];
+    for body in doc.bodies().iter().filter(|b| b.uid.feature == uid) {
+        let b = body.shape.bounds.expect("bounds");
+        min = std::array::from_fn(|i| min[i].min(b.min[i]));
+        max = std::array::from_fn(|i| max[i].max(b.max[i]));
+    }
+    (min, max)
+}
+
+#[test]
+fn a_lantern_gear_meshes_with_its_driver() {
+    let mut doc = Document::new(MockKernel::default());
+    // A lantern gear of 10 pins of module 2 (mitcad#2607): pins of half the
+    // pitch across (pi mm) on its pitch circle of 20, 10 long between two
+    // discs as thick as a pin, a module outside the pins.
+    let lantern = add(
+        &mut doc,
+        json!({"type": "gear", "kind": "lantern", "plane": "xy", "module": 2, "teeth": 10,
+               "face_width": 10, "operation": "new_body"}),
+    )
+    .unwrap();
+    assert_eq!(status(&doc, lantern), FeatureStatus::Ok);
+    let pi = std::f64::consts::PI;
+    let values = gear_values(&doc, lantern);
+    assert!(values.get("error").is_none(), "{values}");
+    assert!(values.get("pressure_angle").is_none(), "{values}");
+    for (key, expected) in [
+        ("pins", 10.0),
+        ("pitch_diameter", 20.0),
+        ("pin_diameter", pi),
+        ("inside_diameter", 20.0 - pi),
+        ("outside_diameter", 24.0 + pi),
+        ("rim", pi),
+        ("length", 10.0 + 2.0 * pi),
+    ] {
+        assert!(
+            (number(&values, key) - expected).abs() < 1.0e-9,
+            "{key}: {values}"
+        );
+    }
+    assert_eq!(
+        values["computed"],
+        json!(["pin_diameter", "rim"]),
+        "{values}"
+    );
+    // Two discs and ten pins, the discs below the plane and beyond the pins.
+    let sweeps = specs(&doc)
+        .iter()
+        .filter(|s| s.starts_with("gear_sweep F1 "))
+        .count();
+    assert_eq!(sweeps, 12);
+    let (min, max) = feature_bounds(&doc, lantern);
+    assert!(
+        near(min[2], -pi) && near(max[2], 10.0 + pi),
+        "{min:?} {max:?}"
+    );
+    assert!(near(max[0], 12.0 + pi / 2.0), "{min:?} {max:?}");
+
+    // Its driver of 30 teeth meshing it at the centre distance 30 + 10.
+    let driver = add(
+        &mut doc,
+        json!({"type": "gear", "kind": "spur", "tooth_form": "lantern", "module": 2, "teeth": 30,
+               "mate_teeth": 10, "face_width": 10, "mesh_with": {"gear": lantern},
+               "operation": "new_body"}),
+    )
+    .unwrap();
+    assert_eq!(status(&doc, driver), FeatureStatus::Ok);
+    let (min, max) = bounds(&doc, "F2.b0");
+    assert!(
+        ((min[0] + max[0]) / 2.0 - 40.0).abs() < 0.5,
+        "{min:?} {max:?}"
+    );
+    assert!(near(min[2], 0.0) && near(max[2], 10.0), "{min:?} {max:?}");
+    let values = gear_values(&doc, driver);
+    assert!(values.get("error").is_none(), "{values}");
+    assert_eq!(values["tooth_form"], json!("lantern"), "{values}");
+    assert!(values.get("pressure_angle").is_none(), "{values}");
+    for (key, expected) in [
+        ("pitch_diameter", 60.0),
+        ("mate_teeth", 10.0),
+        ("mate_pitch_diameter", 20.0),
+        ("pin_diameter", pi),
+        ("centre_distance", 40.0),
+        ("ratio", 10.0 / 30.0),
+    ] {
+        assert!(
+            (number(&values, key) - expected).abs() < 1.0e-9,
+            "{key}: {values}"
+        );
+    }
+    // Teeth out to where they are a quarter module wide, in contact more
+    // than a pitch; the roots a quarter module below a pin.
+    assert!(number(&values, "contact_ratio") > 1.0, "{values}");
+    let outside = number(&values, "outside_diameter");
+    assert!(outside > 64.0 && outside < 68.0, "{values}");
+    assert!(
+        (number(&values, "root_diameter") - (60.0 - pi - 1.0)).abs() < 1.0e-9,
+        "{values}"
+    );
+    assert_eq!(values["computed"], json!(["pin_diameter"]), "{values}");
+
+    // A lantern gear meshing a driver: beside it at its angle.
+    let other = add(
+        &mut doc,
+        json!({"type": "gear", "kind": "lantern", "module": 2, "teeth": 10, "face_width": 12,
+               "rim": 3, "mesh_with": {"gear": driver, "angle": "90 deg"},
+               "operation": "new_body"}),
+    )
+    .unwrap();
+    assert_eq!(status(&doc, other), FeatureStatus::Ok);
+    let (min, max) = feature_bounds(&doc, other);
+    assert!(
+        ((min[1] + max[1]) / 2.0 - 40.0).abs() < 0.5,
+        "{min:?} {max:?}"
+    );
+    assert!(near(min[2], -3.0) && near(max[2], 15.0), "{min:?} {max:?}");
+    let values = gear_values(&doc, other);
+    assert!(
+        (number(&values, "centre_distance") - 40.0).abs() < 1.0e-9,
+        "{values}"
+    );
+}
+
+#[test]
+fn lantern_gears_refuse_what_does_not_mesh() {
+    let mut doc = Document::new(MockKernel::default());
+    let with = |base: Value, extra: Value| {
+        let mut def = base;
+        for (key, value) in extra.as_object().unwrap() {
+            if value.is_null() {
+                def.as_object_mut().unwrap().remove(key);
+            } else {
+                def[key] = value.clone();
+            }
+        }
+        def
+    };
+    let lantern = json!({"type": "gear", "kind": "lantern", "plane": "xy", "module": 2,
+                         "teeth": 10, "face_width": 10, "operation": "new_body"});
+    let driver = json!({"type": "gear", "kind": "spur", "tooth_form": "lantern", "plane": "xy",
+                        "center": [200, 0], "module": 2, "teeth": 30, "mate_teeth": 10,
+                        "face_width": 10, "operation": "new_body"});
+    for (def, expected) in [
+        (
+            with(lantern.clone(), json!({"backlash": 0.1})),
+            "a lantern gear takes no backlash",
+        ),
+        (
+            with(lantern.clone(), json!({"pressure_angle": "20 deg"})),
+            "a lantern gear has no pressure angle",
+        ),
+        (
+            with(lantern.clone(), json!({"pin_diameter": 6.5})),
+            "the pins touch each other",
+        ),
+        (
+            with(lantern.clone(), json!({"tooth_form": "cycloid"})),
+            "a lantern gear has pins: it takes no tooth form",
+        ),
+        (
+            with(lantern.clone(), json!({"teeth": 4})),
+            "at least 5 pins",
+        ),
+        (
+            with(driver.clone(), json!({"mate_teeth": null})),
+            "needs the number of pins of the lantern gear it drives",
+        ),
+        (
+            with(
+                driver.clone(),
+                json!({"kind": "helical", "helix_angle": "10 deg"}),
+            ),
+            "lantern teeth are for a spur gear",
+        ),
+        (
+            with(driver.clone(), json!({"teeth": 12, "mate_teeth": 6})),
+            "less than a pitch",
+        ),
+        (
+            with(driver.clone(), json!({"pin_diameter": 5.5})),
+            "the pins are too thick",
+        ),
+        (
+            with(driver.clone(), json!({"profile_shift": 0.2})),
+            "a gear with lantern teeth has no profile shift",
+        ),
+        (
+            json!({"type": "gear", "kind": "spur", "plane": "xy", "module": 2, "teeth": 20,
+                   "face_width": 10, "pin_diameter": 3, "operation": "new_body"}),
+            "a spur gear has no pin diameter",
+        ),
+    ] {
+        let message = rejected(&mut doc, def);
+        assert!(message.contains(expected), "{message}");
+    }
+    let made = add(&mut doc, lantern.clone()).unwrap();
+    assert_eq!(status(&doc, made), FeatureStatus::Ok);
+    let meshing = |extra: Value| {
+        let placed = with(
+            driver.clone(),
+            json!({"plane": null, "center": null, "mesh_with": {"gear": made}}),
+        );
+        with(placed, extra)
+    };
+    for (def, expected) in [
+        (
+            meshing(json!({"mate_teeth": 8})),
+            "made for a lantern gear of 8 pins",
+        ),
+        (
+            meshing(json!({"face_width": 12})),
+            "no wider than the lantern gear's pins",
+        ),
+        (meshing(json!({"pin_diameter": 3})), "made for pins of 3 mm"),
+        (
+            meshing(json!({"module": 1, "teeth": 60})),
+            "of different modules do not mesh",
+        ),
+        (
+            meshing(json!({"tooth_form": null, "mate_teeth": null, "teeth": 20})),
+            "a lantern gear meshes only with a spur gear with lantern teeth",
+        ),
+        (
+            json!({"type": "gear", "kind": "lantern", "module": 2, "teeth": 10, "face_width": 10,
+                   "mesh_with": {"gear": made}, "operation": "new_body"}),
+            "two lantern gears do not mesh",
+        ),
+    ] {
+        let message = rejected(&mut doc, def);
+        assert!(message.contains(expected), "{message}");
+    }
+    // A driver's tips reach into a lantern gear's bore: a lantern gear of
+    // 20 pins of 1 mm with a bore of 16 mm, its driver of 100 teeth
+    // reaching within 7.81 mm of its axis.
+    let bored = add(
+        &mut doc,
+        json!({"type": "gear", "kind": "lantern", "plane": "xy", "center": [0, 300], "module": 1,
+               "teeth": 20, "face_width": 10, "bore": {"type": "plain", "diameter": 16},
+               "operation": "new_body"}),
+    )
+    .unwrap();
+    assert_eq!(status(&doc, bored), FeatureStatus::Ok);
+    let message = rejected(
+        &mut doc,
+        json!({"type": "gear", "kind": "spur", "tooth_form": "lantern", "module": 1, "teeth": 100,
+               "mate_teeth": 20, "face_width": 10, "mesh_with": {"gear": bored},
+               "operation": "new_body"}),
+    );
+    assert!(
+        message.contains("the driver's tips reach into the lantern gear's bore"),
+        "{message}"
+    );
+}

@@ -945,6 +945,8 @@ pub(crate) fn footprint<K: crate::kernel::Kernel>(
             Some(&d.objects)
         }
         F::PatternAtPoints(d) => Some(&d.objects),
+        // A table pattern's copies (mitcad#2691).
+        F::TablePattern(d) => Some(&d.objects),
         _ if def.active_cut_scope().is_some() => {
             all = false;
             let scope = def.active_cut_scope().expect("checked");

@@ -1,8 +1,9 @@
 [
   {"comment": "SPDX-License-Identifier: MIT"},
-  {"comment": "A design for tools/ui-scripts/favorite-parameters.mitcad-ui (mitcad#2203): the user parameters width = 1200 mm (600 mm to 2400 mm in 10 mm steps, strict: a slider, and a value above the maximum is refused), depth = width / 20 (a formula, 60 mm) and shelves = 4 (no unit), none starred; a 10 x 10 mm board extruded depth high."},
+  {"comment": "A design for tools/ui-scripts/favorite-parameters.mitcad-ui (mitcad#2203): the user parameters width = 1200 mm (600 mm to 2400 mm in 10 mm steps, strict, its widget a slider: a value above the maximum is refused), depth = width / 20 (a formula, 60 mm) and shelves = 4 (no unit), none starred; a 10 x 10 mm board extruded depth high."},
   {"cmd": "add_parameter", "name": "width", "unit": "mm", "expression": "1200 mm",
    "min": "600 mm", "max": "2400 mm", "step": "10 mm", "strict": true},
+  {"cmd": "set_parameter", "name": "width", "widget": "slider"},
   {"cmd": "add_parameter", "name": "depth", "unit": "mm", "expression": "width / 20"},
   {"cmd": "add_parameter", "name": "shelves", "unit": "", "expression": "4"},
   {"cmd": "sketch.create"},

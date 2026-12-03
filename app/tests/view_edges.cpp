@@ -4,6 +4,8 @@
 // display meshes; the body's own edges get no 3D polygon (mitcad#1553);
 // a highlight of an edge takes the body's copy, so that it lies on the
 // polyline the body is drawn with; the same curve gives the same polyline.
+// A face without a surface whose edges keep p-curves on it (mitcad#3047)
+// leaves all its edges drawn and does not crash the seam check.
 #include "view/ViewEdges.hpp"
 #include "view/ViewTessellation.hpp"
 
@@ -22,8 +24,12 @@
 #include <Select3D_SensitiveEntity.hxx>
 #include <StdSelect_BRepOwner.hxx>
 #include <StdSelect_BRepSelectionTool.hxx>
+#include <BRep_Builder.hxx>
+#include <BRep_TFace.hxx>
 #include <BRep_Tool.hxx>
 #include <GC_MakeArcOfCircle.hxx>
+#include <Geom2d_Curve.hxx>
+#include <Geom_Surface.hxx>
 #include <NCollection_Array1.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <Poly_Polygon3D.hxx>
@@ -296,6 +302,66 @@ void smoothSeamsLeftOut() {
   mitcad::dropSmoothSeams(boxSelection, boxEdges);
   CHECK(pickedEdges(boxSelection) == 12);
 }
+
+// A body with a face whose surface is missing while its edges keep
+// p-curves on it, stored on no surface (mitcad#3047, GitHub #1038: the
+// view crashed in OCCT's continuity test while showing a Scale preview's
+// body): its lines are made, every edge drawn, the seam too (its
+// smoothness cannot be worked out), none left out as a smooth seam.
+void faceWithoutSurfaceDrawn() {
+  const TopoDS_Shape cylinder = BRepPrimAPI_MakeCylinder(5.0, 10.0).Shape();
+  TopoDS_Face side;
+  for (TopExp_Explorer it(cylinder, TopAbs_FACE); it.More(); it.Next()) {
+    if (BRepAdaptor_Surface(TopoDS::Face(it.Current())).GetType() == GeomAbs_Cylinder) {
+      side = TopoDS::Face(it.Current());
+    }
+  }
+  CHECK(!side.IsNull());
+  if (side.IsNull()) {
+    return;
+  }
+  const TopoDS_Face forward = TopoDS::Face(side.Oriented(TopAbs_FORWARD));
+  struct OnSide {
+    TopoDS_Edge edge;
+    occ::handle<Geom2d_Curve> pcurve;
+    occ::handle<Geom2d_Curve> reversed;
+  };
+  std::vector<OnSide> edges;
+  for (TopExp_Explorer it(forward, TopAbs_EDGE); it.More(); it.Next()) {
+    const TopoDS_Edge edge = TopoDS::Edge(it.Current().Oriented(TopAbs_FORWARD));
+    bool known = false;
+    for (const OnSide& on : edges) {
+      known = known || on.edge.IsSame(edge);
+    }
+    if (known || BRep_Tool::Degenerated(edge)) {
+      continue;
+    }
+    double first = 0.0;
+    double last = 0.0;
+    OnSide on{edge, BRep_Tool::CurveOnSurface(edge, forward, first, last), {}};
+    if (BRep_Tool::IsClosed(edge, forward)) {
+      const TopoDS_Edge back = TopoDS::Edge(edge.Oriented(TopAbs_REVERSED));
+      on.reversed = BRep_Tool::CurveOnSurface(back, forward, first, last);
+    }
+    edges.push_back(on);
+  }
+  occ::down_cast<BRep_TFace>(side.TShape())->Surface(occ::handle<Geom_Surface>());
+  BRep_Builder builder;
+  for (const OnSide& on : edges) {
+    if (on.reversed.IsNull()) {
+      builder.UpdateEdge(on.edge, on.pcurve, forward, BRep_Tool::Tolerance(on.edge));
+    } else {
+      builder.UpdateEdge(on.edge, on.pcurve, on.reversed, forward, BRep_Tool::Tolerance(on.edge));
+    }
+  }
+  TopLoc_Location location;
+  CHECK(BRep_Tool::Surface(side, location).IsNull());
+
+  const mitcad::ViewEdges lines(cylinder);
+  CHECK(lines.seamCount() == 0);
+  CHECK(lines.drawnCount() == 3);
+  CHECK(lines.size() == 3);
+}
 } // namespace
 
 MITCAD_BUNDLED_TEST(view_edges) {
@@ -303,6 +369,7 @@ MITCAD_BUNDLED_TEST(view_edges) {
   highlightsOnTheBodysLines();
   sketchCurvesCutAsBodyEdges();
   smoothSeamsLeftOut();
+  faceWithoutSurfaceDrawn();
   if (failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", failures);
     return 1;

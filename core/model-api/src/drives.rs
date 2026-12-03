@@ -225,6 +225,28 @@ impl<K: Kernel> DrivesOps<K> for Document<K> {
                 "a pair with cycloidal teeth has no profile shift".to_owned(),
             ));
         }
+        // A lantern gear and its driver (mitcad#2607): straight teeth of
+        // an exact fit, shaped by the pins.
+        let lantern = query.tooth_form == ToothForm::Lantern;
+        if lantern {
+            if query.kind == Some(GearKind::Helical) {
+                return Err(ApiError(
+                    "a lantern gear and its driver have straight teeth: they are not helical"
+                        .to_owned(),
+                ));
+            }
+            if query.pressure_angle.is_some() || query.max_profile_shift.is_some() {
+                return Err(ApiError(
+                    "a lantern gear and its driver have no pressure angle and no profile shift: the pins shape the teeth"
+                        .to_owned(),
+                ));
+            }
+        }
+        let (spur, helical) = if lantern {
+            (true, false)
+        } else {
+            (spur, helical)
+        };
         let options = GearPairOptions {
             ratio: query.ratio,
             spur,
@@ -234,13 +256,21 @@ impl<K: Kernel> DrivesOps<K> for Document<K> {
                 .modules
                 .map_or(defaults.modules, |[low, high]| (low, high)),
             second_series: query.second_series,
-            min_teeth: or(query.min_teeth, defaults.min_teeth),
+            min_teeth: or(
+                query.min_teeth,
+                if lantern {
+                    drives::LANTERN_MIN_TEETH
+                } else {
+                    defaults.min_teeth
+                },
+            ),
             max_teeth: or(query.max_teeth, defaults.max_teeth),
             ratio_tolerance: or(query.ratio_tolerance, defaults.ratio_tolerance),
             max_profile_shift: or(query.max_profile_shift, defaults.max_profile_shift),
             max_helix_angle: or(query.max_helix_angle, defaults.max_helix_angle),
             limit: query.limit.unwrap_or(defaults.limit),
             cycloid,
+            lantern,
         };
         let pairs = drives::gear_pairs(distance, &options).map_err(ApiError)?;
         let candidates: Vec<Value> = pairs
@@ -257,6 +287,17 @@ impl<K: Kernel> DrivesOps<K> for Document<K> {
                         "module": pair.module,
                         "teeth": pair.teeth[i],
                     });
+                    // The lantern gear (the fewer teeth) and its driver.
+                    if lantern {
+                        let pins = drives::lantern_index(pair.teeth);
+                        if i == pins {
+                            gear["kind"] = json!(GearKind::Lantern);
+                        } else {
+                            gear["tooth_form"] = json!(ToothForm::Lantern);
+                            gear["mate_teeth"] = json!(pair.teeth[pins]);
+                        }
+                        return gear;
+                    }
                     if cycloid {
                         gear["tooth_form"] = json!(ToothForm::Cycloid);
                     } else {
@@ -750,6 +791,66 @@ mod tests {
         )
         .unwrap_err();
         assert!(error.contains("no pressure angle"), "{error}");
+    }
+
+    /// Lantern pairs (mitcad#2607): the fewer teeth the lantern gear's
+    /// pins, the other its driver; made by `add_gear_pair` in mesh.
+    #[test]
+    fn lantern_gear_pairs_fit_exactly_and_mesh() {
+        let mut doc = Document::new(MockKernel::default());
+        let result = query(
+            &doc,
+            json!({"query": "gear_pair", "ratio": 4, "tooth_form": "lantern",
+                   "first": {"face": "xy", "offset1": 0, "offset2": 0},
+                   "second": {"face": "xy", "offset1": 40, "offset2": 0}}),
+        )
+        .unwrap();
+        let candidates = result["candidates"].as_array().unwrap();
+        assert!(!candidates.is_empty(), "{result}");
+        for c in candidates {
+            assert_eq!(c["fit"], json!("exact"), "{c}");
+            assert_eq!(c["first"]["kind"], json!("lantern"), "{c}");
+            assert_eq!(c["second"]["tooth_form"], json!("lantern"), "{c}");
+            assert_eq!(c["second"]["mate_teeth"], c["first"]["teeth"], "{c}");
+            assert!(c["second"].get("pressure_angle").is_none(), "{c}");
+        }
+        // The fewest teeth first: a lantern of 8 pins and a driver of 32
+        // teeth of 2 mm.
+        let first = &candidates[0];
+        assert_eq!(first["teeth"], json!([8.0, 32.0]), "{result}");
+        assert_eq!(first["module"], json!(2.0), "{result}");
+        // Made as a pair: the driver meshes with the lantern gear.
+        let part = |gear: &Value, x: f64| {
+            let mut gear = gear.clone();
+            gear["face_width"] = json!(10);
+            gear["operation"] = json!("new_body");
+            gear["at"] = json!({"face": "xy", "offset1": x, "offset2": 0});
+            gear
+        };
+        let made = command(
+            &mut doc,
+            json!({"cmd": "add_gear_pair", "first": part(&first["first"], 0.0),
+                   "second": part(&first["second"], 40.0)}),
+        );
+        let second: mitcad_model::ids::FeatureUid =
+            serde_json::from_value(made["uids"][1].clone()).unwrap();
+        assert!(doc.status(second).is_some_and(|s| s.is_ok()), "{made}");
+        assert!(
+            doc.warnings(second).is_empty(),
+            "{:?}",
+            doc.warnings(second)
+        );
+        // Helical teeth and a pressure angle mean nothing to them.
+        for extra in [json!({"kind": "helical"}), json!({"pressure_angle": 0.3})] {
+            let mut asked = json!({"query": "gear_pair", "ratio": 4, "tooth_form": "lantern",
+                                   "first": {"axis": "z"},
+                                   "second": {"face": "xy", "offset1": 40, "offset2": 0}});
+            for (key, value) in extra.as_object().unwrap() {
+                asked[key] = value.clone();
+            }
+            let error = query(&doc, asked).unwrap_err();
+            assert!(error.contains("lantern gear and its driver"), "{error}");
+        }
     }
 
     #[test]

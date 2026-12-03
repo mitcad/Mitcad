@@ -1,0 +1,131 @@
+# SPDX-License-Identifier: MIT
+# Publish to Library to MitCad Cloud (mitcad#2907), the shared steps against
+# the stand-in service (mitcad-cli cloud test-server --scenario libraries:
+# the Community library's tree with Brackets; MITCAD_CLOUD_SERVICE,
+# MITCAD_TEST_CLOUD_BROWSER and MITCAD_TEST_KEYCHAIN=off set by the
+# wrapper). The wrapper makes the design ${MITCAD_TEST_WORK}/Bench.mitcad,
+# points the Mitcad documents folder at ${MITCAD_TEST_WORK}/projects
+# (MITCAD_PROJECTS_DIR) and the libraries' MitCad Cloud projects at a folder
+# of the test's own (MITCAD_COMMUNITY_LIBRARIES_DIR), and starts MitCad with
+# Bench open:
+#   1. Sign In to MitCad Cloud.
+#   2. Publish to Library: with no library of one's own, New library… is
+#      chosen; Git library (advanced) is closed and its folder, remote and
+#      buttons hidden (out of the tab order); the component's name is the
+#      design's, its id shown under it. The library named Garden Parts (its
+#      id garden-parts shown), the group Brackets, notes for the reviewers;
+#      Publish: the library made in the documents folder's
+#      Libraries/garden-parts, Bench added, version 0.1.0 sent and in review,
+#      said in words; the list now chooses Garden Parts.
+#   3. Git library (advanced) opened: its fields shown; closed again.
+#   4. Close, Publish to Library again: Garden Parts chosen (the design's
+#      library), the component's id bench-2 (unique in the library); Publish:
+#      the version raised to 0.1.1 by itself and sent, in review; Library
+#      Manager opens on Garden Parts with its two components.
+# The wrapper then checks that the stand-in holds garden-parts with 0.1.0
+# and 0.1.1 in review (/fake/libraries) and the library folder's manifest
+# two components at 0.1.1.
+# Run by tools/ui-publish-library-cloud-test.sh (Linux),
+# tools/ui-windows-publish-library-cloud-test.ps1 (Windows) and
+# tools/ui-macos-publish-library-cloud-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+
+# 1. Sign in.
+mark
+command cloud.sign_in
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as ' 60
+focus-main
+wait-log '^Cloud: signed in as '
+wait-idle
+
+# 2. Publish to Library: a new library, MitCad Cloud first.
+mark
+command tools.publish_library
+focus-dialog '^Publish to Library$'
+wait-idle
+expect-widget-property publishLibrary currentText 'New library…'
+expect-widget-property publishNewLibrary visible true
+# The git section closed, its fields hidden and so out of the tab order.
+expect-widget-property publishGitToggle checked false
+expect-widget-property publishGitSection visible false
+expect-widget-property publishFolder visible false
+expect-widget-property publishRemote visible false
+expect-widget-property publishPush visible false
+expect-widget-property publishName text 'Bench'
+expect-widget-property publishComponentId text 'Id: bench'
+focus-widget publishLibraryName
+type 'Garden Parts'
+wait-idle
+expect-widget-property publishLibraryId text 'Id: garden-parts'
+focus-widget publishGroup
+type 'Brackets'
+focus-widget publishNotes
+type 'A garden bench.'
+wait-idle
+screenshot ${MITCAD_CLOUD_SHOTS}/publish-library.png
+mark
+button '^Publish$' publishPublish
+wait-log '^Publish to Library: library garden-parts [(]new[)]$' 30
+wait-log '^Publish to Library: added bench to garden-parts$' 30
+wait-log '^Publish to Library: sent garden-parts 0[.]1[.]0, in_review$' 120
+expect-no-log '^Publish to Library: version '
+expect-no-log '^Publish to Library: failed: '
+wait-idle
+expect-file '${MITCAD_TEST_WORK}/projects/Libraries/garden-parts/mitcad-library.json'
+expect-widget-property publishResult text 'Sent Garden Parts 0.1.0 to MitCad Cloud: in review; it is public once a curator approves it.'
+expect-widget-property publishLibrary currentText 'Garden Parts'
+expect-widget-property publishComponentId text 'Id: bench-2'
+screenshot ${MITCAD_CLOUD_SHOTS}/published-library.png
+
+# 3. Git library (advanced): opened, its fields shown; closed again.
+mark
+button '^Git library' publishGitToggle
+wait-log '^Publish to Library: git section opened$'
+wait-idle
+expect-widget-property publishGitSection visible true
+expect-widget-property publishFolder visible true
+expect-widget-property publishRemote visible true
+button '^Git library' publishGitToggle
+wait-idle
+expect-widget-property publishGitSection visible false
+
+# 4. Again: the design's library chosen, its version raised by itself.
+mark
+button '^Close$' publishClose
+focus-main
+wait-idle
+mark
+command tools.publish_library
+focus-dialog '^Publish to Library$'
+wait-idle
+expect-widget-property publishLibrary currentText 'Garden Parts'
+expect-widget-property publishNewLibrary visible false
+expect-widget-property publishGitSection visible false
+expect-widget-property publishComponentId text 'Id: bench-2'
+focus-widget publishGroup
+type 'Brackets'
+wait-idle
+mark
+button '^Publish$' publishPublish
+wait-log '^Publish to Library: library garden-parts [(](own|account)[)]$' 30
+wait-log '^Publish to Library: added bench-2 to garden-parts$' 30
+wait-log '^Publish to Library: version 0[.]1[.]0 raised to 0[.]1[.]1$' 60
+wait-log '^Publish to Library: sent garden-parts 0[.]1[.]1, in_review$' 120
+expect-no-log '^Publish to Library: failed: '
+wait-idle
+expect-widget-property publishResult text 'Sent Garden Parts 0.1.1 to MitCad Cloud: in review; it is public once a curator approves it.'
+mark
+button 'Library Manager' publishManager
+wait-log '^Publish to Library: Library Manager on garden-parts$'
+focus-dialog '^Library Manager$'
+wait-log '^Library Manager: showing garden-parts with 2 components$' 30
+key Escape
+focus-dialog '^Publish to Library$'
+mark
+button '^Close$' publishClose
+focus-main
+expect-never 'TestDriver: FAIL'

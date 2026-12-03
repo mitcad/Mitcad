@@ -47,6 +47,16 @@ pub mod sources;
 pub use sources::{ClonesRead, repository_key};
 // In-app tutorials in git repositories, fetched as libraries are (mitcad#2012).
 pub mod tutorials;
+// The Library Manager's edits of a library of one's own and what the
+// Community library needs of it (mitcad#2776).
+pub mod edit;
+// A Community library's version from MitCad Cloud kept as a clone
+// (mitcad#2776).
+pub mod snapshot;
+pub use snapshot::KeptSnapshot;
+// Designs of several parts: the manifest's `parts` and their checks
+// (mitcad#2909).
+pub mod parts;
 
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
@@ -59,6 +69,7 @@ use gix::bstr::ByteSlice;
 use gix::refs::Target;
 use gix::refs::transaction::{Change, LogChange, PreviousValue, RefEdit, RefLog};
 use mitcad_model::file::BREP_DIR;
+use mitcad_model::library::InstalledLibrary;
 use mitcad_model::{BlobStore, LibraryRequest, LibrarySource, LinkResolver, MemoryStore, Sha256};
 use serde::Serialize;
 
@@ -476,6 +487,8 @@ impl LibraryRepo {
             // Not for print services (mitcad#2214): the component's, else
             // the library's.
             non_printable: manifest.non_printable_of(item),
+            // Its parts (mitcad#2909), each made a component of its own.
+            parts: item.parts.clone(),
             text,
         })
     }
@@ -1435,6 +1448,21 @@ impl LinkResolver for LibraryResolver {
             .map_err(|e| e.to_string())?;
         repo.source(commit, &request.component, &request.url)
             .map_err(|e| e.to_string())
+    }
+
+    /// The library's clone in the cache or an extra folder has the version
+    /// (mitcad#2691): looked up as `library_source` does, which reads
+    /// only those folders and never fetches.
+    fn installed(&self, request: &LibraryRequest) -> bool {
+        self.cache
+            .find(&request.library, &request.url, &request.rev)
+            .is_ok()
+    }
+
+    /// The libraries of the cache and the extra folders at their newest
+    /// versions (mitcad#2691), read as the pickers read them.
+    fn installed_libraries(&self) -> Result<Vec<InstalledLibrary>, String> {
+        Ok(api::installed_libraries(&self.cache))
     }
 
     fn library_texture(&self, request: &LibraryRequest, path: &str) -> Result<Vec<u8>, String> {

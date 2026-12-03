@@ -117,6 +117,37 @@
     </message>
 </context>
 <context>
+    <name>BackgroundSync</name>
+    <message>
+        <source>Left as it is: the server refused the sign-in</source>
+        <translation>Laissé tel quel&#xa0;: le serveur a refusé la connexion</translation>
+    </message>
+    <message>
+        <source>Not checked: the server could not be reached; tried again later</source>
+        <translation>Non vérifié&#xa0;: serveur injoignable&#xa0;; nouvel essai plus tard</translation>
+    </message>
+    <message>
+        <source>Left as it is: %1</source>
+        <translation>Laissé tel quel&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Left as it is: local changes not recorded as versions. Sync asks to record them first</source>
+        <translation>Laissé tel quel&#xa0;: modifications locales non enregistrées comme versions. Synchroniser demande d&apos;abord de les enregistrer</translation>
+    </message>
+    <message>
+        <source>Left as it is: files changed here and on the server. Sync asks what to keep</source>
+        <translation>Laissé tel quel&#xa0;: fichiers modifiés ici et sur le serveur. Synchroniser demande quoi garder</translation>
+    </message>
+    <message>
+        <source>Left as it is: versions here and on the server. Sync combines them</source>
+        <translation>Laissé tel quel&#xa0;: versions ici et sur le serveur. Synchroniser les combine</translation>
+    </message>
+    <message>
+        <source>Get newer versions automatically is off: Sync takes them</source>
+        <translation>«&#xa0;Récupérer automatiquement les nouvelles versions&#xa0;» est désactivé&#xa0;: Synchroniser les récupère</translation>
+    </message>
+</context>
+<context>
     <name>BindingList</name>
     <message>
         <source>Appearance</source>
@@ -318,6 +349,16 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     <message>
         <source>The web browser component could not be downloaded: %1</source>
         <translation>Le composant navigateur web n&apos;a pas pu être téléchargé&#xa0;: %1</translation>
+    </message>
+</context>
+<context>
+    <name>BrowserVariants</name>
+    <message numerus="yes">
+        <source>%1 · %n</source>
+        <translation>
+            <numerusform>%1 · %n</numerusform>
+            <numerusform>%1 · %n</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -625,6 +666,22 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     <message>
         <source>Corrugated polypropylene 5 mm</source>
         <translation>Polypropylène alvéolaire 5 mm</translation>
+    </message>
+    <message>
+        <source>Metric</source>
+        <translation>Métrique</translation>
+    </message>
+    <message>
+        <source>Inch</source>
+        <translation>Pouces</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Serré</translation>
+    </message>
+    <message>
+        <source>Loose</source>
+        <translation>Large</translation>
     </message>
     <message>
         <source>New Body</source>
@@ -1337,6 +1394,10 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     <message>
         <source>Carrier</source>
         <translation>Porte-satellites</translation>
+    </message>
+    <message>
+        <source>Crown Drive</source>
+        <translation>Engrenage à roue de champ</translation>
     </message>
     <message>
         <source>Thread</source>
@@ -2439,12 +2500,64 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Sous le plan</translation>
     </message>
     <message>
+        <source>Cabinet</source>
+        <translation>Armoire</translation>
+    </message>
+    <message>
+        <source>Drawer</source>
+        <translation>Tiroir</translation>
+    </message>
+    <message>
+        <source>Birch Plywood</source>
+        <translation>Contreplaqué bouleau</translation>
+    </message>
+    <message>
+        <source>Birch</source>
+        <translation>Bouleau</translation>
+    </message>
+    <message>
+        <source>Oak</source>
+        <translation>Chêne</translation>
+    </message>
+    <message>
+        <source>Pine</source>
+        <translation>Pin</translation>
+    </message>
+    <message>
         <source>Dado</source>
         <translation>Rainure transversale</translation>
     </message>
     <message>
+        <source>MDF</source>
+        <translation>MDF</translation>
+    </message>
+    <message>
+        <source>Shelf Pins</source>
+        <translation>Taquets d&apos;étagère</translation>
+    </message>
+    <message>
+        <source>In a Rabbet</source>
+        <translation>En feuillure</translation>
+    </message>
+    <message>
         <source>Rabbet</source>
         <translation>Feuillure</translation>
+    </message>
+    <message>
+        <source>In a Groove</source>
+        <translation>En rainure</translation>
+    </message>
+    <message>
+        <source>Lift-Off</source>
+        <translation>Amovible</translation>
+    </message>
+    <message>
+        <source>Hinged</source>
+        <translation>À charnière</translation>
+    </message>
+    <message>
+        <source>Sliding</source>
+        <translation>Coulissant</translation>
     </message>
     <message>
         <source>Tongue and Groove</source>
@@ -2473,6 +2586,14 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     <message>
         <source>Dogbone</source>
         <translation>Os de chien</translation>
+    </message>
+    <message>
+        <source>Pins</source>
+        <translation>Goupilles</translation>
+    </message>
+    <message>
+        <source>Dovetail</source>
+        <translation>Queues d&apos;aronde</translation>
     </message>
     <message>
         <source>Through Dovetail</source>
@@ -2739,6 +2860,18 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Hélice</translation>
     </message>
     <message>
+        <source>Z axis and X axis</source>
+        <translation>Axe Z et axe X</translation>
+    </message>
+    <message>
+        <source>Z axis and Y axis</source>
+        <translation>Axe Z et axe Y</translation>
+    </message>
+    <message>
+        <source>X axis and Y axis</source>
+        <translation>Axe X et axe Y</translation>
+    </message>
+    <message>
         <source>G54</source>
         <translation>G54</translation>
     </message>
@@ -2927,6 +3060,14 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Roue de champ</translation>
     </message>
     <message>
+        <source>Lantern</source>
+        <translation>Lanterne</translation>
+    </message>
+    <message>
+        <source>Lantern Driver</source>
+        <translation>Menant de lanterne</translation>
+    </message>
+    <message>
         <source>Millimeters</source>
         <translation>Millimètres</translation>
     </message>
@@ -3014,6 +3155,70 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <source>Other program…</source>
         <translation>Autre programme…</translation>
     </message>
+    <message>
+        <source>In Longer Board</source>
+        <translation>Dans une planche plus longue</translation>
+    </message>
+    <message>
+        <source>End to End</source>
+        <translation>De bout en bout</translation>
+    </message>
+    <message>
+        <source>Curve Start</source>
+        <translation>Début de la courbe</translation>
+    </message>
+    <message>
+        <source>Curve Middle</source>
+        <translation>Milieu de la courbe</translation>
+    </message>
+    <message>
+        <source>Radius + Angle</source>
+        <translation>Rayon + angle</translation>
+    </message>
+    <message>
+        <source>Width + Height</source>
+        <translation>Largeur + hauteur</translation>
+    </message>
+    <message>
+        <source>Radius</source>
+        <translation>Rayon</translation>
+    </message>
+    <message>
+        <source>Width</source>
+        <translation>Largeur</translation>
+    </message>
+    <message>
+        <source>Height</source>
+        <translation>Hauteur</translation>
+    </message>
+    <message>
+        <source>Saw / Straight Bit</source>
+        <translation>Scie / fraise droite</translation>
+    </message>
+    <message>
+        <source>V-Bit / Tapered, Flat Tip</source>
+        <translation>Fraise en V / conique, pointe plate</translation>
+    </message>
+    <message>
+        <source>Tapered, Ball Tip</source>
+        <translation>Conique, pointe sphérique</translation>
+    </message>
+    <message>
+        <source>Included Angle</source>
+        <translation>Angle de pointe</translation>
+    </message>
+    <message>
+        <source>Flute Length</source>
+        <translation>Longueur de coupe</translation>
+    </message>
+    <message>
+        <source>Touching</source>
+        <translation>Jointives</translation>
+    </message>
+    <message>
+        <source>Glue Gap</source>
+        <translation>Jeu de colle</translation>
+    </message>
 </context>
 <context>
     <name>CloudAddress</name>
@@ -3028,6 +3233,435 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     <message>
         <source>This is not a valid repository address: %1</source>
         <translation>Ceci n&apos;est pas une adresse de dépôt valide&#xa0;: %1</translation>
+    </message>
+</context>
+<context>
+    <name>CloudClient</name>
+    <message>
+        <source>Sign in to MitCad Cloud first.</source>
+        <translation>Connectez-vous d&apos;abord à MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud sign-in has ended. Sign in again; your saves are kept on this computer.</source>
+        <translation>Votre connexion à MitCad Cloud a expiré. Reconnectez-vous&#xa0;; vos enregistrements sont conservés sur cet ordinateur.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not reachable. Saves stay on this computer and upload later.</source>
+        <translation>MitCad Cloud est injoignable. Les enregistrements restent sur cet ordinateur et seront envoyés plus tard.</translation>
+    </message>
+    <message>
+        <source>It is no longer in MitCad Cloud, or you no longer have access to it.</source>
+        <translation>Cet élément n&apos;est plus dans MitCad Cloud, ou vous n&apos;y avez plus accès.</translation>
+    </message>
+    <message>
+        <source>You do not have the right for this.</source>
+        <translation>Vous n&apos;avez pas le droit de faire ceci.</translation>
+    </message>
+    <message>
+        <source>Someone else is editing it.</source>
+        <translation>Quelqu&apos;un d&apos;autre est en train de le modifier.</translation>
+    </message>
+    <message>
+        <source>Someone else saved a newer version first.</source>
+        <translation>Quelqu&apos;un d&apos;autre a enregistré une version plus récente avant vous.</translation>
+    </message>
+    <message>
+        <source>The storage is full. Your save is kept on this computer and uploads when there is space.</source>
+        <translation>L&apos;espace de stockage est plein. Votre enregistrement est conservé sur cet ordinateur et sera envoyé dès qu&apos;il y aura de la place.</translation>
+    </message>
+    <message>
+        <source>That name is taken. Choose another one.</source>
+        <translation>Ce nom est déjà pris. Choisissez-en un autre.</translation>
+    </message>
+    <message>
+        <source>Too many attempts. Try again in a moment.</source>
+        <translation>Trop de tentatives. Réessayez dans un instant.</translation>
+    </message>
+    <message>
+        <source>Could not sign in: the browser did not answer within 5 minutes.</source>
+        <translation>Connexion impossible&#xa0;: le navigateur n&apos;a pas répondu dans les 5 minutes.</translation>
+    </message>
+    <message>
+        <source>Canceled.</source>
+        <translation>Annulé.</translation>
+    </message>
+    <message>
+        <source>Viewer</source>
+        <translation>Observateur</translation>
+    </message>
+    <message>
+        <source>Reader</source>
+        <translation>Lecteur</translation>
+    </message>
+    <message>
+        <source>Commenter</source>
+        <translation>Commentateur</translation>
+    </message>
+    <message>
+        <source>Editor</source>
+        <translation>Éditeur</translation>
+    </message>
+    <message>
+        <source>Manager</source>
+        <translation>Gestionnaire</translation>
+    </message>
+</context>
+<context>
+    <name>CloudController</name>
+    <message>
+        <source>MitCad Cloud notice</source>
+        <translation>Avis de MitCad Cloud</translation>
+    </message>
+</context>
+<context>
+    <name>CloudDialogs</name>
+    <message>
+        <source>Sign In to MitCad Cloud</source>
+        <translation>Se connecter à MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>MitCad opens your browser to sign in. Come back here after.</source>
+        <translation>MitCad ouvre votre navigateur pour la connexion. Revenez ici ensuite.</translation>
+    </message>
+    <message>
+        <source>Open Browser to Sign In</source>
+        <translation>Ouvrir le navigateur pour se connecter</translation>
+    </message>
+    <message>
+        <source>Waiting for the browser…</source>
+        <translation>En attente du navigateur…</translation>
+    </message>
+    <message>
+        <source>No browser? Copy this address into one:</source>
+        <translation>Pas de navigateur&#xa0;? Copiez cette adresse dans un navigateur&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Sign-in address</source>
+        <translation>Adresse de connexion</translation>
+    </message>
+    <message>
+        <source>Try Again</source>
+        <translation>Réessayer</translation>
+    </message>
+    <message>
+        <source>Could not sign in: the sign-in was not finished in the browser.</source>
+        <translation>Connexion impossible&#xa0;: la connexion n&apos;a pas été terminée dans le navigateur.</translation>
+    </message>
+    <message>
+        <source>Could not sign in: %1</source>
+        <translation>Connexion impossible&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>MitCad could not open a browser. Copy the address above into one.</source>
+        <translation>MitCad n&apos;a pas pu ouvrir de navigateur. Copiez l&apos;adresse ci-dessus dans un navigateur.</translation>
+    </message>
+    <message>
+        <source>Open from MitCad Cloud</source>
+        <translation>Ouvrir depuis MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Search this list</source>
+        <translation>Rechercher dans cette liste</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>Rechercher</translation>
+    </message>
+    <message>
+        <source>Spaces</source>
+        <translation>Espaces</translation>
+    </message>
+    <message>
+        <source>Projects and folders</source>
+        <translation>Projets et dossiers</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Ouvrir</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>My projects</source>
+        <translation>Mes projets</translation>
+    </message>
+    <message>
+        <source>Shared with you (%1)</source>
+        <translation>Partagés avec vous (%1)</translation>
+    </message>
+    <message>
+        <source>Shared with you</source>
+        <translation>Partagés avec vous</translation>
+    </message>
+    <message>
+        <source>You are signed in as %1 but have no projects. Make one with New Project, its Storage MitCad Cloud, or ask your organization&apos;s admin for access.</source>
+        <translation>Vous êtes connecté en tant que %1 mais n&apos;avez aucun projet. Créez-en un avec Nouveau projet, stockage MitCad Cloud, ou demandez l&apos;accès à l&apos;administrateur de votre organisation.</translation>
+    </message>
+    <message>
+        <source>%1 — No access</source>
+        <translation>%1 — Aucun accès</translation>
+    </message>
+    <message>
+        <source>%1 — %2 · in %3</source>
+        <translation>%1 — %2 · dans %3</translation>
+    </message>
+    <message>
+        <source>%1 — %2</source>
+        <translation>%1 — %2</translation>
+    </message>
+    <message>
+        <source>You cannot open it: ask its owner for access.</source>
+        <translation>Vous ne pouvez pas l&apos;ouvrir&#xa0;: demandez l&apos;accès à son propriétaire.</translation>
+    </message>
+    <message>
+        <source>Nothing is shared with you yet.</source>
+        <translation>Rien n&apos;est encore partagé avec vous.</translation>
+    </message>
+    <message>
+        <source>Nothing here yet.</source>
+        <translation>Rien ici pour l&apos;instant.</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Afficher</translation>
+    </message>
+    <message>
+        <source>Anyone may use, change and sell it, if they name you.</source>
+        <translation>Chacun peut l&apos;utiliser, le modifier et le vendre, s&apos;il vous cite.</translation>
+    </message>
+    <message>
+        <source>Anyone may use, change and sell it, if they name you and share changes alike.</source>
+        <translation>Chacun peut l&apos;utiliser, le modifier et le vendre, s&apos;il vous cite et partage ses modifications dans les mêmes conditions.</translation>
+    </message>
+    <message>
+        <source>Anyone may use and change it, not sell it, if they name you.</source>
+        <translation>Chacun peut l&apos;utiliser et le modifier, mais pas le vendre, s&apos;il vous cite.</translation>
+    </message>
+    <message>
+        <source>Anyone may use and change it, not sell it, if they name you and share changes alike.</source>
+        <translation>Chacun peut l&apos;utiliser et le modifier, mais pas le vendre, s&apos;il vous cite et partage ses modifications dans les mêmes conditions.</translation>
+    </message>
+    <message>
+        <source>Anyone may do anything with it; no credit needed.</source>
+        <translation>Chacun peut en faire ce qu&apos;il veut, sans avoir à vous citer.</translation>
+    </message>
+    <message>
+        <source>Anyone may do anything with it if they keep your notice.</source>
+        <translation>Chacun peut en faire ce qu&apos;il veut s&apos;il conserve votre mention de droits.</translation>
+    </message>
+    <message>
+        <source>Anyone may do anything with it if they keep your notices; patents granted.</source>
+        <translation>Chacun peut en faire ce qu&apos;il veut s&apos;il conserve vos mentions de droits&#xa0;; brevets concédés.</translation>
+    </message>
+    <message>
+        <source>Open hardware: anyone may make and change it if they keep your notice.</source>
+        <translation>Matériel libre&#xa0;: chacun peut le fabriquer et le modifier s&apos;il conserve votre mention de droits.</translation>
+    </message>
+    <message>
+        <source>Open hardware: changes to your design itself are shared alike.</source>
+        <translation>Matériel libre&#xa0;: les modifications de votre conception elle-même sont partagées dans les mêmes conditions.</translation>
+    </message>
+    <message>
+        <source>Open hardware: changed designs and what is built on them are shared alike.</source>
+        <translation>Matériel libre&#xa0;: les conceptions modifiées et ce qui est construit à partir d&apos;elles sont partagés dans les mêmes conditions.</translation>
+    </message>
+    <message>
+        <source>New Project in MitCad Cloud</source>
+        <translation>Nouveau projet dans MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Group</source>
+        <translation>Groupe</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>Dossier</translation>
+    </message>
+    <message>
+        <source>New folder</source>
+        <translation>Nouveau dossier</translation>
+    </message>
+    <message>
+        <source>Name of the new folder</source>
+        <translation>Nom du nouveau dossier</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Nom</translation>
+    </message>
+    <message>
+        <source>License</source>
+        <translation>Licence</translation>
+    </message>
+    <message>
+        <source>Public from the first save: everyone can see every version you save. Free projects are public; MitCad Cloud Pro keeps projects private.</source>
+        <translation>Public dès le premier enregistrement&#xa0;: tout le monde peut voir chaque version que vous enregistrez. Les projets gratuits sont publics&#xa0;; MitCad Cloud Pro garde les projets privés.</translation>
+    </message>
+    <message>
+        <source>Projects in an organization&apos;s space are private to the organization.</source>
+        <translation>Les projets de l&apos;espace d&apos;une organisation sont réservés à cette organisation.</translation>
+    </message>
+    <message>
+        <source>Create Project</source>
+        <translation>Créer le projet</translation>
+    </message>
+    <message>
+        <source>My public projects</source>
+        <translation>Mes projets publics</translation>
+    </message>
+    <message>
+        <source>(Chosen once; later versions can only move to a license this one allows.)</source>
+        <translation>(Choisie une seule fois&#xa0;; les versions suivantes ne peuvent passer qu&apos;à une licence que celle-ci autorise.)</translation>
+    </message>
+    <message>
+        <source>New Folder…</source>
+        <translation>Nouveau dossier…</translation>
+    </message>
+    <message>
+        <source>You cannot make projects in any space. Ask your organization&apos;s admin for access.</source>
+        <translation>Vous ne pouvez créer de projets dans aucun espace. Demandez l&apos;accès à l&apos;administrateur de votre organisation.</translation>
+    </message>
+    <message>
+        <source>%1 was saved by %2 at %3</source>
+        <translation>%2 a enregistré %1 à %3</translation>
+    </message>
+    <message>
+        <source>Your changes since %1 are not in that version.</source>
+        <translation>Vos modifications depuis %1 ne sont pas dans cette version.</translation>
+    </message>
+    <message>
+        <source>Keep mine as the newest version (%1&apos;s stays in history)</source>
+        <translation>Garder la mienne comme version la plus récente (celle de %1 reste dans l&apos;historique)</translation>
+    </message>
+    <message>
+        <source>Take %1&apos;s version (yours is kept as a copy on this computer)</source>
+        <translation>Prendre la version de %1 (la vôtre est conservée en copie sur cet ordinateur)</translation>
+    </message>
+    <message>
+        <source>Save mine as a new file “%1”</source>
+        <translation>Enregistrer la mienne dans un nouveau fichier «&#xa0;%1&#xa0;»</translation>
+    </message>
+    <message>
+        <source>%1 is no longer in MitCad Cloud for you</source>
+        <translation>%1 n&apos;est plus dans MitCad Cloud pour vous</translation>
+    </message>
+    <message>
+        <source>It was deleted, or your access to it was removed. Your copy is not saved there.</source>
+        <translation>Il a été supprimé, ou votre accès a été retiré. Votre copie n&apos;y est pas enregistrée.</translation>
+    </message>
+    <message>
+        <source>Keep mine on this computer only</source>
+        <translation>Garder la mienne sur cet ordinateur seulement</translation>
+    </message>
+    <message>
+        <source>You can read %1 but not change it</source>
+        <translation>Vous pouvez lire %1 mais pas le modifier</translation>
+    </message>
+    <message>
+        <source>Your save is kept on this computer. Ask for edit access, or keep your changes as a new file.</source>
+        <translation>Votre enregistrement est conservé sur cet ordinateur. Demandez un accès en modification, ou gardez vos modifications dans un nouveau fichier.</translation>
+    </message>
+    <message>
+        <source>Whole files: MitCad does not merge two versions of a design.</source>
+        <translation>Fichiers entiers&#xa0;: MitCad ne combine pas deux versions d&apos;une conception.</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>Continuer</translation>
+    </message>
+    <message>
+        <source>admin of %1</source>
+        <translation>administrateur de %1</translation>
+    </message>
+    <message>
+        <source>owner of %1</source>
+        <translation>propriétaire de %1</translation>
+    </message>
+    <message>
+        <source>given on this file</source>
+        <translation>accordé sur ce fichier</translation>
+    </message>
+    <message>
+        <source>from %1</source>
+        <translation>via %1</translation>
+    </message>
+    <message>
+        <source>Who has access and why</source>
+        <translation>Qui a accès et pourquoi</translation>
+    </message>
+    <message>
+        <source>Person</source>
+        <translation>Personne</translation>
+    </message>
+    <message>
+        <source>Role</source>
+        <translation>Rôle</translation>
+    </message>
+    <message>
+        <source>Why</source>
+        <translation>Pourquoi</translation>
+    </message>
+    <message>
+        <source>Who has access</source>
+        <translation>Qui a accès</translation>
+    </message>
+    <message>
+        <source>Person&apos;s e-mail address</source>
+        <translation>Adresse e-mail de la personne</translation>
+    </message>
+    <message>
+        <source>E-mail address</source>
+        <translation>Adresse e-mail</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Ajouter</translation>
+    </message>
+    <message>
+        <source>Remove Access</source>
+        <translation>Retirer l&apos;accès</translation>
+    </message>
+    <message>
+        <source>Only a Manager can change who has access.</source>
+        <translation>Seul un Gestionnaire peut modifier qui a accès.</translation>
+    </message>
+    <message>
+        <source>Rights of %1</source>
+        <translation>Droits sur %1</translation>
+    </message>
+    <message>
+        <source>Restricted: only the people listed here and the organization&apos;s admins have access.</source>
+        <translation>Restreint&#xa0;: seules les personnes listées ici et les administrateurs de l&apos;organisation y ont accès.</translation>
+    </message>
+    <message>
+        <source>Everyone</source>
+        <translation>Tout le monde</translation>
+    </message>
+    <message>
+        <source>Choose a person whose access was given on this file or project.</source>
+        <translation>Choisissez une personne dont l&apos;accès a été accordé sur ce fichier ou ce projet.</translation>
+    </message>
+    <message>
+        <source>Make Public</source>
+        <translation>Rendre public</translation>
+    </message>
+    <message>
+        <source>Make %1 a public project?</source>
+        <translation>Rendre public le projet %1&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Versions you save keep this license even if you choose another one later for new versions. It is not in the Community gallery until you publish it.</source>
+        <translation>Les versions que vous enregistrez gardent cette licence même si vous en choisissez une autre plus tard pour les nouvelles versions. Le projet n&apos;apparaît pas dans la galerie Communauté tant que vous ne le publiez pas.</translation>
+    </message>
+    <message>
+        <source>Everyone will be able to see and download %1 under the license %2. It moves to My public projects, in the same folder.</source>
+        <translation>Tout le monde pourra voir et télécharger %1 sous la licence %2. Le projet passe dans Mes projets publics, dans le même dossier.</translation>
+    </message>
+    <message>
+        <source>Keep It Private</source>
+        <translation>Le garder privé</translation>
     </message>
 </context>
 <context>
@@ -3071,6 +3705,39 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     <message>
         <source>This computer knows another key of the server: it changed its keys, or someone is between you and it. Ask its administrator before you trust it.</source>
         <translation>Cet ordinateur connaît une autre clé de ce serveur&#xa0;: le serveur a changé de clés, ou quelqu&apos;un s&apos;interpose entre vous et lui. Demandez à son administrateur avant de lui faire confiance.</translation>
+    </message>
+</context>
+<context>
+    <name>CloudService</name>
+    <message>
+        <source>MitCad Cloud: %1</source>
+        <translation>MitCad Cloud&#xa0;: %1</translation>
+    </message>
+</context>
+<context>
+    <name>ComponentForm</name>
+    <message numerus="yes">
+        <source>All %n occurrences</source>
+        <translation>
+            <numerusform>Toutes les occurrences (%n)</numerusform>
+            <numerusform>Toutes les occurrences (%n)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Only this occurrence</source>
+        <translation>Cette occurrence seulement</translation>
+    </message>
+    <message>
+        <source>Only %1</source>
+        <translation>Seulement %1</translation>
+    </message>
+    <message>
+        <source>This occurrence</source>
+        <translation>Cette occurrence</translation>
+    </message>
+    <message>
+        <source>This occurrence (%1)</source>
+        <translation>Cette occurrence (%1)</translation>
     </message>
 </context>
 <context>
@@ -3201,6 +3868,37 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     </message>
 </context>
 <context>
+    <name>ConfigurationRows</name>
+    <message>
+        <source>Preset</source>
+        <translation>Préréglage</translation>
+    </message>
+    <message>
+        <source>Row</source>
+        <translation>Ligne</translation>
+    </message>
+    <message>
+        <source>Choose a preset: it fills in the options&apos; values, which can still be changed</source>
+        <translation>Choisissez un préréglage&#xa0;: il remplit les valeurs des options, qui restent modifiables</translation>
+    </message>
+    <message>
+        <source>Choose a row: a saved combination of the options&apos; values</source>
+        <translation>Choisissez une ligne&#xa0;: une combinaison enregistrée des valeurs des options</translation>
+    </message>
+    <message>
+        <source>Custom</source>
+        <translation>Personnalisé</translation>
+    </message>
+    <message>
+        <source>No row</source>
+        <translation>Aucune ligne</translation>
+    </message>
+    <message>
+        <source>The row these option values choose: %1</source>
+        <translation>La ligne choisie par ces valeurs d&apos;options&#xa0;: %1</translation>
+    </message>
+</context>
+<context>
     <name>ConvertToFeatures</name>
     <message>
         <source>Convert to Features</source>
@@ -3240,6 +3938,13 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     <message>
         <source>Reading the bodies&apos; display meshes</source>
         <translation>Lecture des maillages d&apos;affichage des corps</translation>
+    </message>
+</context>
+<context>
+    <name>DocumentSession</name>
+    <message>
+        <source>A face of the result could not be drawn in time and is left out of the preview; the shape may be malformed. Try a smaller size.</source>
+        <translation>Une face du résultat n&apos;a pas pu être dessinée à temps et ne figure pas dans l&apos;aperçu ; la forme est peut-être mal construite. Essayez une taille plus petite.</translation>
     </message>
 </context>
 <context>
@@ -4274,8 +4979,8 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Ouvrir…</translation>
     </message>
     <message>
-        <source>Opens a MitCad design, or a file Import takes as a new design</source>
-        <translation>Ouvre une conception MitCad, ou un fichier qu&apos;Importer prend comme nouvelle conception</translation>
+        <source>Opens a design from this computer, a project, MitCad Cloud or a git address</source>
+        <translation>Ouvre une conception depuis cet ordinateur, un projet, MitCad Cloud ou une adresse git</translation>
     </message>
     <message>
         <source>Close</source>
@@ -4302,8 +5007,8 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Enregistrer sous…</translation>
     </message>
     <message>
-        <source>Writes the design to another file or project</source>
-        <translation>Écrit la conception dans un autre fichier ou projet</translation>
+        <source>Saves the design in another file, a project or MitCad Cloud</source>
+        <translation>Enregistre la conception dans un autre fichier, un projet ou MitCad Cloud</translation>
     </message>
     <message>
         <source>Exit</source>
@@ -4922,6 +5627,77 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     </message>
 </context>
 <context>
+    <name>MyReports</name>
+    <message>
+        <source>New</source>
+        <translation>Nouveau</translation>
+    </message>
+    <message>
+        <source>Needs info</source>
+        <translation>Informations requises</translation>
+    </message>
+    <message>
+        <source>Confirmed</source>
+        <translation>Confirmé</translation>
+    </message>
+    <message>
+        <source>Planned</source>
+        <translation>Planifié</translation>
+    </message>
+    <message>
+        <source>In progress</source>
+        <translation>En cours</translation>
+    </message>
+    <message>
+        <source>Fixed</source>
+        <translation>Corrigé</translation>
+    </message>
+    <message>
+        <source>Fixed in %1</source>
+        <translation>Corrigé dans %1</translation>
+    </message>
+    <message>
+        <source>Won&apos;t do</source>
+        <translation>Ne sera pas fait</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>Doublon</translation>
+    </message>
+    <message>
+        <source>Answered</source>
+        <translation>Répondu</translation>
+    </message>
+    <message>
+        <source>Public</source>
+        <translation>Public</translation>
+    </message>
+    <message>
+        <source>Private</source>
+        <translation>Privé</translation>
+    </message>
+    <message>
+        <source>Private to %1</source>
+        <translation>Réservé à %1</translation>
+    </message>
+    <message>
+        <source>MitCad&apos;s team replied to “%1”.</source>
+        <translation>L&apos;équipe MitCad a répondu à «&#xa0;%1&#xa0;».</translation>
+    </message>
+    <message>
+        <source>MitCad&apos;s team replied to “%1”: %2</source>
+        <translation>L&apos;équipe MitCad a répondu à «&#xa0;%1&#xa0;»&#xa0;: %2</translation>
+    </message>
+    <message>
+        <source>“%1” is now %2.</source>
+        <translation>Nouveau statut de «&#xa0;%1&#xa0;»&#xa0;: %2.</translation>
+    </message>
+    <message>
+        <source>“%1” was joined to another issue.</source>
+        <translation>«&#xa0;%1&#xa0;» a été rattaché à un autre signalement.</translation>
+    </message>
+</context>
+<context>
     <name>NestFlatPatterns</name>
     <message>
         <source>Nest Flat Patterns</source>
@@ -5075,6 +5851,121 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     </message>
 </context>
 <context>
+    <name>PlaceDialogs</name>
+    <message>
+        <source>A project</source>
+        <translation>Un projet</translation>
+    </message>
+    <message>
+        <source>Projects</source>
+        <translation>Projets</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Git address</source>
+        <translation>Adresse git</translation>
+    </message>
+    <message>
+        <source>This computer</source>
+        <translation>Cet ordinateur</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Ouvrir</translation>
+    </message>
+    <message>
+        <source>A design, or a file Open imports as a new design:</source>
+        <translation>Une conception, ou un fichier que la commande Ouvrir importe comme nouvelle conception&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Type a path, or choose Browse…</source>
+        <translation>Saisissez un chemin, ou choisissez Parcourir…</translation>
+    </message>
+    <message>
+        <source>&amp;Browse…</source>
+        <translation>&amp;Parcourir…</translation>
+    </message>
+    <message>
+        <source>Recent on this computer:</source>
+        <translation>Récents sur cet ordinateur&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Reading the projects…</source>
+        <translation>Lecture des projets…</translation>
+    </message>
+    <message>
+        <source>Browse and &amp;Search…</source>
+        <translation>Parcourir et &amp;rechercher…</translation>
+    </message>
+    <message>
+        <source>The projects&apos; folders and designs, with their versions and a search</source>
+        <translation>Les dossiers et conceptions des projets, avec leurs versions et une recherche</translation>
+    </message>
+    <message>
+        <source>A&amp;nother Folder…</source>
+        <translation>Autre &amp;dossier…</translation>
+    </message>
+    <message>
+        <source>A project&apos;s folder not listed, or a folder of designs to make a project</source>
+        <translation>Un dossier de projet non listé, ou un dossier de conceptions dont faire un projet</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud projects and the files shared with you. Continue lists them; the one you choose is downloaded to this computer and opens.</source>
+        <translation>Vos projets MitCad Cloud et les fichiers partagés avec vous. Continuer les liste&#xa0;; celui que vous choisissez est téléchargé sur cet ordinateur et s&apos;ouvre.</translation>
+    </message>
+    <message>
+        <source>The address of a project&apos;s git repository, as https://… or git@…. Its folder on this computer is asked next.</source>
+        <translation>L&apos;adresse du dépôt git d&apos;un projet, sous la forme https://… ou git@…. Son dossier sur cet ordinateur est demandé ensuite.</translation>
+    </message>
+    <message>
+        <source>&amp;Read-only</source>
+        <translation>&amp;Lecture seule</translation>
+    </message>
+    <message>
+        <source>Opens a design without its edit lock, to look at it while someone else edits it</source>
+        <translation>Ouvre une conception sans son verrou de modification, pour la consulter pendant que quelqu&apos;un d&apos;autre la modifie</translation>
+    </message>
+    <message>
+        <source>&amp;Open</source>
+        <translation>&amp;Ouvrir</translation>
+    </message>
+    <message>
+        <source>No projects yet: Another Folder… opens a folder as a project.</source>
+        <translation>Aucun projet pour l&apos;instant&#xa0;: Autre dossier… ouvre un dossier comme projet.</translation>
+    </message>
+    <message>
+        <source>The projects on this computer and their designs:</source>
+        <translation>Les projets sur cet ordinateur et leurs conceptions&#xa0;:</translation>
+    </message>
+    <message>
+        <source>&amp;Continue</source>
+        <translation>&amp;Continuer</translation>
+    </message>
+    <message>
+        <source>Save As</source>
+        <translation>Enregistrer sous</translation>
+    </message>
+    <message>
+        <source>The file of %1 on this computer:</source>
+        <translation>Le fichier de %1 sur cet ordinateur&#xa0;:</translation>
+    </message>
+    <message>
+        <source>%1 is saved in a project, which keeps its versions. The project, the folder in it and the name are chosen next, or a new project.</source>
+        <translation>La conception %1 est enregistrée dans un projet, qui conserve ses versions. Le projet, le dossier dans ce projet et le nom sont choisis ensuite, ou un nouveau projet.</translation>
+    </message>
+    <message>
+        <source>%1 is saved in MitCad Cloud as a project of its own; every save of it goes there. Its name and place are chosen next.</source>
+        <translation>La conception %1 est enregistrée dans MitCad Cloud comme projet à part entière&#xa0;; chacun de ses enregistrements y va. Son nom et son emplacement sont choisis ensuite.</translation>
+    </message>
+    <message>
+        <source>&amp;Save</source>
+        <translation>&amp;Enregistrer</translation>
+    </message>
+</context>
+<context>
     <name>ProjectBrowser</name>
     <message>
         <source>Editing</source>
@@ -5161,8 +6052,8 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Annuler</translation>
     </message>
     <message>
-        <source>Cloud project</source>
-        <translation>Projet cloud</translation>
+        <source>Versions also in a git remote</source>
+        <translation>Versions aussi dans un dépôt git distant</translation>
     </message>
     <message>
         <source>Local project</source>
@@ -5211,10 +6102,6 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <source>✓ MitCad adds the project beside the repository&apos;s files (%1).</source>
         <translation>✓ MitCad ajoute le projet à côté des fichiers du dépôt (%1).</translation>
     </message>
-    <message>
-        <source>An empty repository is made in this folder: Create Project Here makes a Cloud project in it.</source>
-        <translation>Un dépôt vide est créé dans ce dossier&#xa0;: Créer le projet ici y crée un projet cloud.</translation>
-    </message>
     <message numerus="yes">
         <source>✓ Project &quot;%1&quot;: %n version(s)</source>
         <translation>
@@ -5227,24 +6114,12 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>, dernière version %1 par %2</translation>
     </message>
     <message>
-        <source>The repository is empty: Create Project Here makes a Cloud project in it.</source>
-        <translation>Le dépôt est vide&#xa0;: Créer le projet ici y crée un projet cloud.</translation>
-    </message>
-    <message>
         <source>The repository has files but no MitCad project (%1): Make It a Project adds one beside them.</source>
         <translation>Le dépôt contient des fichiers mais aucun projet MitCad (%1)&#xa0;: En faire un projet en ajoute un à côté d&apos;eux.</translation>
     </message>
     <message>
-        <source>Cloud projects need the installed git program, which was not found: &lt;a href=&quot;https://git-scm.com/downloads&quot;&gt;install git&lt;/a&gt; and start MitCad again. Component libraries over https:// work without it.</source>
-        <translation>Les projets cloud nécessitent le programme git installé, qui est introuvable&#xa0;: &lt;a href=&quot;https://git-scm.com/downloads&quot;&gt;installez git&lt;/a&gt; et redémarrez MitCad. Les bibliothèques de composants en https:// fonctionnent sans lui.</translation>
-    </message>
-    <message>
         <source>New Project</source>
         <translation>Nouveau projet</translation>
-    </message>
-    <message>
-        <source>A project is a folder whose designs keep their versions: Local on this computer, or Cloud in a git repository that others share.</source>
-        <translation>Un projet est un dossier dont les conceptions conservent leurs versions&#xa0;: Local sur cet ordinateur, ou Cloud dans un dépôt git partagé avec d&apos;autres.</translation>
     </message>
     <message>
         <source>Brow&amp;se…</source>
@@ -5259,20 +6134,8 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>&amp;Local – versions sur cet ordinateur</translation>
     </message>
     <message>
-        <source>Cl&amp;oud (git) – versions also in a git repository, shared</source>
-        <translation>Cl&amp;oud (git) – versions aussi dans un dépôt git, partagé</translation>
-    </message>
-    <message>
         <source>Storage:</source>
         <translation>Stockage&#xa0;:</translation>
-    </message>
-    <message>
-        <source>Cloud</source>
-        <translation>Cloud</translation>
-    </message>
-    <message>
-        <source>With Cloud, the name and email go into every version: anyone who can read the repository sees them.</source>
-        <translation>Avec Cloud, le nom et l&apos;adresse e-mail figurent dans chaque version&#xa0;: toute personne pouvant lire le dépôt les voit.</translation>
     </message>
     <message>
         <source>Open It &amp;Instead</source>
@@ -5365,12 +6228,16 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Le projet n&apos;a pas pu être créé.</translation>
     </message>
     <message>
-        <source>Open from Cloud</source>
-        <translation>Ouvrir depuis le cloud</translation>
+        <source>Open from Git</source>
+        <translation>Ouvrir depuis Git</translation>
     </message>
     <message>
-        <source>Opens a Cloud project from its git repository into a new folder on this computer; each version saved there is sent back. Signing in is git&apos;s: an SSH key or a credential helper.</source>
-        <translation>Ouvre un projet cloud depuis son dépôt git dans un nouveau dossier de cet ordinateur&#xa0;; chaque version qui y est enregistrée est renvoyée. La connexion est gérée par git&#xa0;: une clé SSH ou un assistant d&apos;identification.</translation>
+        <source>Opens a Git project from its git repository into a new folder on this computer; each version saved there is sent back. Signing in is git&apos;s: an SSH key or a credential helper.</source>
+        <translation>Ouvre un projet Git depuis son dépôt git dans un nouveau dossier de cet ordinateur&#xa0;; chaque version qui y est enregistrée est renvoyée. La connexion est celle de git&#xa0;: une clé SSH ou un assistant d&apos;identification.</translation>
+    </message>
+    <message>
+        <source>This repository has another history: Change… only takes a new address of the same repository. Choose an empty repository with Stop Syncing and Share, or open that project with Open from Git.</source>
+        <translation>Ce dépôt a un autre historique&#xa0;: Changer… n&apos;accepte qu&apos;une nouvelle adresse du même dépôt. Choisissez un dépôt vide avec Arrêter la synchronisation et Partager, ou ouvrez ce projet avec Ouvrir depuis Git.</translation>
     </message>
     <message>
         <source>Your Name</source>
@@ -5445,16 +6312,52 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>✓ Le même dépôt&#xa0;: il contient l&apos;historique du projet.</translation>
     </message>
     <message>
-        <source>This repository has another history: Change… only takes a new address of the same repository. Choose an empty repository with Stop Syncing and Share, or open that project with Open from Cloud.</source>
-        <translation>Ce dépôt a un autre historique&#xa0;: Changer… n&apos;accepte qu&apos;une nouvelle adresse du même dépôt. Choisissez un dépôt vide avec Arrêter la synchronisation et Partager, ou ouvrez ce projet avec Ouvrir depuis le cloud.</translation>
-    </message>
-    <message>
         <source>&amp;Change</source>
         <translation>&amp;Changer</translation>
     </message>
     <message>
         <source>New subfolder:</source>
         <translation>Nouveau sous-dossier&#xa0;:</translation>
+    </message>
+    <message>
+        <source>An empty repository is made in this folder: Create Project Here makes a Git project in it.</source>
+        <translation>Un dépôt vide est créé dans ce dossier&#xa0;: Créer le projet ici y crée un projet Git.</translation>
+    </message>
+    <message>
+        <source>The repository is empty: Create Project Here makes a Git project in it.</source>
+        <translation>Le dépôt est vide&#xa0;: Créer le projet ici y crée un projet Git.</translation>
+    </message>
+    <message>
+        <source>Git projects need the installed git program, which was not found: &lt;a href=&quot;https://git-scm.com/downloads&quot;&gt;install git&lt;/a&gt; and start MitCad again. Component libraries over https:// work without it.</source>
+        <translation>Les projets Git nécessitent le programme git installé, qui est introuvable&#xa0;: &lt;a href=&quot;https://git-scm.com/downloads&quot;&gt;installez git&lt;/a&gt; et redémarrez MitCad. Les bibliothèques de composants via https:// fonctionnent sans lui.</translation>
+    </message>
+    <message>
+        <source>A project is a folder whose designs keep their versions: Local on this computer, Git also in a git repository that others share, or MitCad Cloud in MitCad Cloud.</source>
+        <translation>Un projet est un dossier dont les conceptions conservent leurs versions&#xa0;: Local sur cet ordinateur, Git également dans un dépôt git partagé avec d&apos;autres, ou MitCad Cloud dans MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>A project is a folder whose designs keep their versions: Local on this computer, or Git also in a git repository that others share.</source>
+        <translation>Un projet est un dossier dont les conceptions conservent leurs versions&#xa0;: Local sur cet ordinateur, ou Git également dans un dépôt git partagé avec d&apos;autres.</translation>
+    </message>
+    <message>
+        <source>&amp;Git – versions also in a git repository, shared</source>
+        <translation>&amp;Git – versions aussi dans un dépôt git, partagées</translation>
+    </message>
+    <message>
+        <source>MitCad Cl&amp;oud – versions in MitCad Cloud, shared</source>
+        <translation>MitCad Cl&amp;oud – versions dans MitCad Cloud, partagées</translation>
+    </message>
+    <message>
+        <source>Create asks for the project&apos;s name, group and license in MitCad Cloud next.</source>
+        <translation>Créer demande ensuite le nom, le groupe et la licence du projet dans MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>Git Remote</source>
+        <translation>Dépôt Git distant</translation>
+    </message>
+    <message>
+        <source>With Git, the name and email go into every version: anyone who can read the repository sees them.</source>
+        <translation>Avec Git, le nom et l&apos;e-mail figurent dans chaque version&#xa0;: toute personne pouvant lire le dépôt les voit.</translation>
     </message>
     <message>
         <source>The name of the folder Create in a New Subfolder makes for the project</source>
@@ -5488,6 +6391,10 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>&amp;Nom&#xa0;:</translation>
     </message>
     <message>
+        <source>Publications shared in the MitCad Cloud community, on the Start page</source>
+        <translation>Publications partagées dans la communauté MitCad Cloud, sur la page d&apos;accueil</translation>
+    </message>
+    <message>
         <source>Type the design&apos;s name.</source>
         <translation>Saisissez le nom de la conception.</translation>
     </message>
@@ -5498,10 +6405,6 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     <message>
         <source>%1 is in %2 already: choose another name or folder.</source>
         <translation>%1 est déjà dans %2&#xa0;: choisissez un autre nom ou dossier.</translation>
-    </message>
-    <message>
-        <source>Cloud project</source>
-        <translation>Projet cloud</translation>
     </message>
     <message>
         <source>Local project</source>
@@ -5534,6 +6437,10 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     <message>
         <source>A new folder in the selected project or folder, named here</source>
         <translation>Un nouveau dossier dans le projet ou le dossier sélectionné, nommé ici</translation>
+    </message>
+    <message>
+        <source>Versions also in a git remote</source>
+        <translation>Versions aussi dans un dépôt git distant</translation>
     </message>
     <message>
         <source>New Folder</source>
@@ -5587,6 +6494,26 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>toutes les %1 minutes</translation>
     </message>
     <message>
+        <source>&amp;Git</source>
+        <translation>&amp;Git</translation>
+    </message>
+    <message>
+        <source>MitCad Cl&amp;oud</source>
+        <translation>MitCad Cl&amp;oud</translation>
+    </message>
+    <message>
+        <source>Versions on this computer</source>
+        <translation>Versions sur cet ordinateur</translation>
+    </message>
+    <message>
+        <source>Versions also in a git repository that others share</source>
+        <translation>Versions aussi dans un dépôt git partagé avec d&apos;autres</translation>
+    </message>
+    <message>
+        <source>Versions kept by MitCad Cloud, shared by its rights</source>
+        <translation>Versions conservées par MitCad Cloud, partagées selon ses droits</translation>
+    </message>
+    <message>
         <source>✓ An empty repository is made in this folder: the project&apos;s versions go there.</source>
         <translation>✓ Un dépôt vide est créé dans ce dossier&#xa0;: les versions du projet y vont.</translation>
     </message>
@@ -5597,10 +6524,6 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     <message>
         <source>✓ The repository has this project&apos;s history: they are brought together.</source>
         <translation>✓ Le dépôt contient l&apos;historique de ce projet&#xa0;: les deux sont réunis.</translation>
-    </message>
-    <message>
-        <source>The repository holds another project, or another history of this one. Choose an empty repository, or open that project with Open from Cloud.</source>
-        <translation>Le dépôt contient un autre projet, ou un autre historique de celui-ci. Choisissez un dépôt vide, ou ouvrez ce projet avec Ouvrir depuis le cloud.</translation>
     </message>
     <message>
         <source>✓ The project&apos;s versions go after the repository&apos;s files (%1).</source>
@@ -5621,10 +6544,6 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     <message>
         <source>&amp;Local</source>
         <translation>&amp;Local</translation>
-    </message>
-    <message>
-        <source>Cl&amp;oud (git)</source>
-        <translation>Cl&amp;oud (git)</translation>
     </message>
     <message>
         <source>Storage:</source>
@@ -5683,8 +6602,8 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Ses pages sont dans le dossier web du projet&#xa0;: ouvrez web/index.html dans un navigateur, ou faites servir le dépôt par un hébergeur web statique.</translation>
     </message>
     <message>
-        <source>Not turned on: File › Project › Web Viewer writes a page per design into the project&apos;s web folder.</source>
-        <translation>Non activé&#xa0;: Fichier › Projet › Visionneuse web écrit une page par conception dans le dossier web du projet.</translation>
+        <source>Not turned on: File › Share › Web Viewer… writes a page per design into the project&apos;s web folder.</source>
+        <translation>Non activé&#xa0;: Fichier › Partager › Visionneuse web… écrit une page par conception dans le dossier web du projet.</translation>
     </message>
     <message>
         <source>The name the Projects panel shows for this project on this computer; empty: %1</source>
@@ -5863,6 +6782,14 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Envoyer chaque version immédiatement</translation>
     </message>
     <message>
+        <source>Get newer versions automatically</source>
+        <translation>Récupérer automatiquement les nouvelles versions</translation>
+    </message>
+    <message>
+        <source>While the project, or the files they change, are not open. Off: only Sync takes them</source>
+        <translation>Tant que le projet, ou les fichiers qu&apos;elles modifient, ne sont pas ouverts. Désactivé&#xa0;: seul Synchroniser les récupère</translation>
+    </message>
+    <message>
         <source>as in Preferences (%1)</source>
         <translation>comme dans les Préférences (%1)</translation>
     </message>
@@ -5899,12 +6826,59 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Le nom affiché sur cet ordinateur uniquement. Vide&#xa0;: l&apos;adresse du dépôt ou le nom du dossier est utilisé.</translation>
     </message>
     <message>
+        <source>A MitCad Cloud project stays in MitCad Cloud</source>
+        <translation>Un projet MitCad Cloud reste dans MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>In MitCad Cloud:</source>
+        <translation>Dans MitCad Cloud&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Sharing</source>
+        <translation>Partage</translation>
+    </message>
+    <message>
+        <source>Who has access to the project and why. A Manager adds people by their e-mail address or removes their access.</source>
+        <translation>Qui a accès au projet et pourquoi. Un Gestionnaire ajoute des personnes par leur adresse e-mail ou retire leur accès.</translation>
+    </message>
+    <message>
+        <source>&amp;Rights…</source>
+        <translation>&amp;Droits…</translation>
+    </message>
+    <message>
+        <source>Who has access to the project, with which role, and why</source>
+        <translation>Qui a accès au projet, avec quel rôle, et pourquoi</translation>
+    </message>
+    <message>
         <source>Remove Project…</source>
         <translation>Retirer le projet…</translation>
     </message>
     <message>
+        <source>The repository holds another project, or another history of this one. Choose an empty repository, or open that project with Open from Git.</source>
+        <translation>Le dépôt contient un autre projet, ou un autre historique de celui-ci. Choisissez un dépôt vide, ou ouvrez ce projet avec Ouvrir depuis Git.</translation>
+    </message>
+    <message>
         <source>The folder stops being a project and keeps its designs; you confirm what goes first</source>
         <translation>Le dossier cesse d&apos;être un projet et conserve ses conceptions&#xa0;; vous confirmez d&apos;abord ce qui est retiré</translation>
+    </message>
+</context>
+<context>
+    <name>ProjectStorage</name>
+    <message>
+        <source>Local</source>
+        <translation>Local</translation>
+    </message>
+    <message>
+        <source>Git</source>
+        <translation>Git</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>No versions</source>
+        <translation>Aucune version</translation>
     </message>
 </context>
 <context>
@@ -5950,20 +6924,19 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Illisible</translation>
     </message>
     <message>
-        <source>No versions</source>
-        <translation>Aucune version</translation>
+        <source>A save needs your choice</source>
+        <translation>Un enregistrement attend votre choix</translation>
     </message>
-    <message>
-        <source>Cloud</source>
-        <translation>Cloud</translation>
+    <message numerus="yes">
+        <source>%n saves wait</source>
+        <translation>
+            <numerusform>%n enregistrement en attente</numerusform>
+            <numerusform>%n enregistrements en attente</numerusform>
+        </translation>
     </message>
     <message>
         <source>No remote chosen</source>
         <translation>Aucun dépôt distant choisi</translation>
-    </message>
-    <message>
-        <source>Local</source>
-        <translation>Local</translation>
     </message>
     <message>
         <source>Conflict</source>
@@ -9491,6 +10464,10 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <source>Type the teeth of the wheel.</source>
         <translation>Saisissez le nombre de dents de la roue.</translation>
     </message>
+    <message>
+        <source>Type the teeth of the crown gear.</source>
+        <translation>Saisissez le nombre de dents de la roue de champ.</translation>
+    </message>
     <message numerus="yes">
         <source>Ring of %n teeth, center distance %1</source>
         <translation>
@@ -9554,8 +10531,24 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Entraxe %1, angle d&apos;inclinaison %2</translation>
     </message>
     <message>
+        <source>Ratio %1 : 1, the pinion driving the crown gear</source>
+        <translation>Rapport %1 : 1, le pignon entraînant la roue de champ</translation>
+    </message>
+    <message>
+        <source>Pinion axis %1 above the crown gear&apos;s back, face width at most %2</source>
+        <translation>Axe du pignon à %1 au-dessus du dos de la roue de champ, largeur de denture %2 au plus</translation>
+    </message>
+    <message>
         <source>Places gears that turn together, on joints with motion links</source>
         <translation>Place des engrenages qui tournent ensemble, sur des liaisons avec des liens de mouvement</translation>
+    </message>
+    <message>
+        <source>Crown Teeth</source>
+        <translation>Dents de la roue de champ</translation>
+    </message>
+    <message>
+        <source>More than the pinion has</source>
+        <translation>Plus que le pignon</translation>
     </message>
     <message>
         <source>Left-handed</source>
@@ -9564,6 +10557,10 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     <message>
         <source>The worm and the wheel left-handed</source>
         <translation>La vis et la roue à gauche</translation>
+    </message>
+    <message>
+        <source>Crown Bore</source>
+        <translation>Alésage de la roue de champ</translation>
     </message>
     <message>
         <source>%1: OK changes it in place</source>
@@ -10903,10 +11900,6 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Engrenage</translation>
     </message>
     <message>
-        <source>Spur, helical, ring, rack, bevel, crown, cycloidal gears, worms and worm wheels</source>
-        <translation>Engrenages droits, hélicoïdaux, couronnes dentées, crémaillères, engrenages coniques, roues de champ, engrenages cycloïdaux, vis sans fin et roues de vis sans fin</translation>
-    </message>
-    <message>
         <source>Mesh With</source>
         <translation>Engrène avec</translation>
     </message>
@@ -10955,8 +11948,20 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Angle d&apos;inclinaison</translation>
     </message>
     <message>
+        <source>Spur, helical, ring, rack, bevel, crown, cycloidal, lantern gears and worms</source>
+        <translation>Engrenages droits, hélicoïdaux, couronnes dentées, crémaillères, engrenages coniques, roues de champ, engrenages cycloïdaux, lanternes et vis sans fin</translation>
+    </message>
+    <message>
+        <source>Pins</source>
+        <translation>Fuseaux</translation>
+    </message>
+    <message>
         <source>Mesh Angle</source>
         <translation>Angle d&apos;engrènement</translation>
+    </message>
+    <message>
+        <source>Disc Thickness</source>
+        <translation>Épaisseur des disques</translation>
     </message>
     <message>
         <source>Wheel Width</source>
@@ -10979,7 +11984,7 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Cercle roulant de creux</translation>
     </message>
     <message>
-        <source>Bore and Hub</source>
+        <source>Bore and hub</source>
         <translation>Alésage et moyeu</translation>
     </message>
     <message>
@@ -11053,6 +12058,10 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     <message>
         <source>ratio %1</source>
         <translation>rapport %1</translation>
+    </message>
+    <message>
+        <source>contact ratio %1</source>
+        <translation>rapport de conduite %1</translation>
     </message>
     <message>
         <source>undercut</source>
@@ -11263,20 +12272,20 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Pointe de foret</translation>
     </message>
     <message>
+        <source>Screw Standard</source>
+        <translation>Norme de vis</translation>
+    </message>
+    <message>
+        <source>Metric or inch screws; an inch flat head&apos;s countersink is 82 degrees</source>
+        <translation>Vis métriques ou en pouces&#xa0;; la fraisure d&apos;une tête fraisée en pouces fait 82 degrés</translation>
+    </message>
+    <message>
         <source>Screw Size</source>
         <translation>Taille de vis</translation>
     </message>
     <message>
-        <source>The ISO metric screw the hole is for; it sizes the hole and its recesses</source>
-        <translation>La vis métrique ISO à laquelle le trou est destiné&#xa0;; elle dimensionne le trou et ses logements</translation>
-    </message>
-    <message>
         <source>Fit</source>
         <translation>Ajustement</translation>
-    </message>
-    <message>
-        <source>ISO 273&apos;s clearance: Fine, Normal (the medium series) or Coarse</source>
-        <translation>Le jeu selon ISO 273&#xa0;: Fin, Normal (la série moyenne) ou Large</translation>
     </message>
     <message>
         <source>Hole diameter; a tapered pipe thread&apos;s tap drill; the screw&apos;s (Clearance) or pin&apos;s (Press Fit)</source>
@@ -11391,6 +12400,14 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>La hauteur au-dessus du cercle du trou à laquelle est imprimé le toit plat, pour que son pont s&apos;affaisse sur ce cercle</translation>
     </message>
     <message>
+        <source>The screw the hole is for; it sizes the hole and its recesses</source>
+        <translation>La vis à laquelle le trou est destiné&#xa0;; elle dimensionne le trou et ses logements de tête</translation>
+    </message>
+    <message>
+        <source>Metric: ISO 273&apos;s Fine, Normal or Coarse; inch: Close, Normal or Loose</source>
+        <translation>Métrique&#xa0;: Fin, Normal ou Grossier selon l&apos;ISO 273&#xa0;; pouces&#xa0;: Serré, Normal ou Large</translation>
+    </message>
+    <message>
         <source>Threads on cylindrical faces: cosmetic, or modeled into the geometry</source>
         <translation>Filetages sur des faces cylindriques&#xa0;: cosmétiques, ou modélisés dans la géométrie</translation>
     </message>
@@ -11445,6 +12462,18 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     <message>
         <source>Position: %1</source>
         <translation>Position&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Inner diameter</source>
+        <translation>Diamètre intérieur</translation>
+    </message>
+    <message>
+        <source>Outer diameter</source>
+        <translation>Diamètre extérieur</translation>
+    </message>
+    <message>
+        <source>Tube radius</source>
+        <translation>Rayon du tube</translation>
     </message>
     <message>
         <source>Axis: through %1, direction %2</source>
@@ -12922,12 +13951,52 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Sélectionnez une géométrie à l&apos;intérieur de %1, le composant qui reçoit la contrainte.</translation>
     </message>
     <message>
+        <source>That is on the component of origin A: pick origin B on another component.</source>
+        <translation>C&apos;est sur le composant de l&apos;origine A : choisissez l&apos;origine B sur un autre composant.</translation>
+    </message>
+    <message>
         <source>Return on Release</source>
         <translation>Retour au relâchement</translation>
     </message>
     <message>
+        <source>That is on the component of geometry 2: pick geometry on another component.</source>
+        <translation>C&apos;est sur le composant de la géométrie 2&#xa0;: choisissez une géométrie sur un autre composant.</translation>
+    </message>
+    <message>
+        <source>That is on the component of geometry 1: pick geometry on another component.</source>
+        <translation>C&apos;est sur le composant de la géométrie 1&#xa0;: choisissez une géométrie sur un autre composant.</translation>
+    </message>
+    <message>
         <source>After a drag, the motion springs back to its rest value</source>
         <translation>Après un glissement, le mouvement revient à sa valeur de repos</translation>
+    </message>
+    <message>
+        <source>That is on the component of origin B: pick origin A on another component.</source>
+        <translation>C&apos;est sur le composant de l&apos;origine B : choisissez l&apos;origine A sur un autre composant.</translation>
+    </message>
+    <message>
+        <source>That is component B: pick another component as component A.</source>
+        <translation>C&apos;est le composant B&#xa0;: choisissez un autre composant comme composant A.</translation>
+    </message>
+    <message>
+        <source>That is component A: pick another component as component B.</source>
+        <translation>C&apos;est le composant A&#xa0;: choisissez un autre composant comme composant B.</translation>
+    </message>
+    <message>
+        <source>The height is a length of 0 or more.</source>
+        <translation>La hauteur est une longueur de 0 ou plus.</translation>
+    </message>
+    <message>
+        <source>Free Height</source>
+        <translation>Hauteur libre</translation>
+    </message>
+    <message>
+        <source>The room above the grid for the components on it; 0: no limit</source>
+        <translation>L&apos;espace au-dessus de la grille pour les composants qui s&apos;y trouvent&#xa0;; 0&#xa0;: aucune limite</translation>
+    </message>
+    <message>
+        <source>The component&apos;s height above its foot when its size gives a wrong one; 0: from its size</source>
+        <translation>La hauteur du composant au-dessus de son pied quand sa taille en donne une fausse&#xa0;; 0&#xa0;: d&apos;après sa taille</translation>
     </message>
     <message>
         <source>No constraint holds this geometry: choose another.</source>
@@ -13826,12 +14895,16 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Choisissez d&apos;abord un composant avec des repères de montage dans Insérer depuis la bibliothèque.</translation>
     </message>
     <message>
-        <source>Click where %1 mounts: a face, a hole or a grid; Enter drops it in; Shift+click places at once</source>
-        <translation>Cliquez à l&apos;endroit où se monte %1&#xa0;: une face, un trou ou une grille&#xa0;; Enter l&apos;insère&#xa0;; Shift+clic le place aussitôt</translation>
+        <source>Click where %1 mounts: a face, a plane, a hole or a baseplate grid; Enter drops it in at the origin</source>
+        <translation>Cliquez là où monter %1&#xa0;: une face, un plan, un trou ou une grille de plaque de base&#xa0;; Enter l&apos;insère à l&apos;origine</translation>
     </message>
     <message>
-        <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Click where it mounts, or press Enter to drop it in at the origin and join it later with Joint.</source>
-        <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Cliquez à l&apos;endroit où il se monte, ou appuyez sur Enter pour l&apos;insérer à l&apos;origine et le lier plus tard avec Liaison.</translation>
+        <source>Click where %1 mounts: a hole or a shaft; Enter drops it in at the origin</source>
+        <translation>Cliquez là où monter %1&#xa0;: un trou ou un arbre&#xa0;; Enter l&apos;insère à l&apos;origine</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Shown where Enter drops it in, at the origin. Click where it mounts to place it there; dropped in, it is joined later with Joint.</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Affiché là où Enter l&apos;insère, à l&apos;origine. Cliquez là où il se monte pour l&apos;y placer&#xa0;; une fois inséré, il est lié plus tard avec Liaison.</translation>
     </message>
     <message>
         <source>By its frame %1, %2</source>
@@ -13846,8 +14919,16 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Une fois placé&#xa0;: %1</translation>
     </message>
     <message>
+        <source>Placed another occurrence of %1, which has these options already, on %2.</source>
+        <translation>Une autre occurrence de %1, qui a déjà ces options, a été placée sur %2.</translation>
+    </message>
+    <message>
         <source>Placed %1 on %2.</source>
         <translation>Composant %1 placé sur %2.</translation>
+    </message>
+    <message>
+        <source>Inserted another occurrence of %1, which has these options already; join it with Joint, its mount frames are joint origins.</source>
+        <translation>Une autre occurrence de %1, qui a déjà ces options, a été insérée&#xa0;; liez-la avec Liaison, ses repères de montage sont des origines de liaison.</translation>
     </message>
     <message>
         <source>Inserted %1; join it with Joint, its mount frames are joint origins.</source>
@@ -13858,12 +14939,12 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Placer un composant</translation>
     </message>
     <message>
-        <source>Places a library component by its mount frame on a face, a hole or a grid</source>
-        <translation>Place un composant de bibliothèque par son repère de montage sur une face, un trou ou une grille</translation>
+        <source>Places a library component on a face, a plane, a hole or a baseplate grid</source>
+        <translation>Place un composant de bibliothèque sur une face, un plan, un trou ou une grille de plaque de base</translation>
     </message>
     <message>
-        <source>A face, a hole&apos;s round face or rim, or a grid; none drops the component in</source>
-        <translation>Une face, la face cylindrique ou le bord d&apos;un trou, ou une grille&#xa0;; sans rien, le composant est simplement inséré</translation>
+        <source>A face, a plane, a hole or a baseplate grid; none drops it in</source>
+        <translation>Une face, un plan, un trou ou une grille de plaque de base&#xa0;; sans sélection, il est inséré à l&apos;origine</translation>
     </message>
     <message>
         <source>The component&apos;s frame that goes on the pick (a lamp&apos;s ceiling or wall frame)</source>
@@ -15596,6 +16677,10 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Le nombre de triangles pour la mise à plat des faces&#xa0;: plus il y en a, plus on est proche des faces</translation>
     </message>
     <message>
+        <source>Sharp edges between flat faces where the sheet bends; none: a plate, or the body&apos;s own round bends</source>
+        <translation>Arêtes vives entre faces planes où la tôle se plie&#xa0;; aucune&#xa0;: une plaque, ou les plis arrondis propres du corps</translation>
+    </message>
+    <message>
         <source>The gap between two faces at a rip, or at the seam of a closed curved face</source>
         <translation>L&apos;écart entre deux faces à une déchirure, ou à la jointure d&apos;une face courbe fermée</translation>
     </message>
@@ -15858,10 +16943,6 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     <message>
         <source>Bend Edges</source>
         <translation>Arêtes de pli</translation>
-    </message>
-    <message>
-        <source>Straight edges between flat faces where the sheet bends; none: a plate</source>
-        <translation>Arêtes droites entre faces planes où la tôle se plie&#xa0;; aucune&#xa0;: une plaque</translation>
     </message>
     <message>
         <source>Rip Edges</source>
@@ -17720,10 +18801,6 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Fusionner&#xa0;: les courbes tangentes d&apos;une section forment une seule face&#xa0;; Conserver&#xa0;: une face par courbe</translation>
     </message>
     <message>
-        <source>Rails guide a loft of profiles or faces: select those as sections, or remove the rails.</source>
-        <translation>Des rails guident un lissage de profils ou de faces&#xa0;: sélectionnez-les comme sections, ou retirez les rails.</translation>
-    </message>
-    <message>
         <source>Whole Opening</source>
         <translation>Ouverture entière</translation>
     </message>
@@ -18560,10 +19637,6 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Une charnière vivante&#xa0;: une plaque pliée le long d&apos;une ligne d&apos;esquisse, fendue dans son déplié</translation>
     </message>
     <message>
-        <source>Slit Lattice</source>
-        <translation>Motif de fentes</translation>
-    </message>
-    <message>
         <source>Slit Width</source>
         <translation>Largeur des fentes</translation>
     </message>
@@ -18601,6 +19674,14 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     </message>
     <message>
         <source>Cut Sheet</source>
+        <translation>Feuille de débit</translation>
+    </message>
+    <message>
+        <source>Slit lattice</source>
+        <translation>Motif de fentes</translation>
+    </message>
+    <message>
+        <source>Cut sheet</source>
         <translation>Feuille de débit</translation>
     </message>
     <message>
@@ -18692,8 +19773,128 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Désactivé&#xa0;: le flan à plat avec ses rainages</translation>
     </message>
     <message>
+        <source>Casework</source>
+        <translation>Caisson</translation>
+    </message>
+    <message>
+        <source>A cabinet, a box or a drawer of wooden panels joined by wood joints</source>
+        <translation>Une armoire, une boîte ou un tiroir en panneaux de bois réunis par des assemblages bois</translation>
+    </message>
+    <message>
+        <source>Outside, from side to side</source>
+        <translation>Hors tout, d&apos;un côté à l&apos;autre</translation>
+    </message>
+    <message>
+        <source>Outside, from the front to the back</source>
+        <translation>Hors tout, de l&apos;avant à l&apos;arrière</translation>
+    </message>
+    <message>
+        <source>Outside</source>
+        <translation>Hors tout</translation>
+    </message>
+    <message>
+        <source>The panels&apos; thickness; empty: the type&apos;s</source>
+        <translation>L&apos;épaisseur des panneaux&#xa0;; vide&#xa0;: celle du type</translation>
+    </message>
+    <message>
+        <source>Joint Depth</source>
+        <translation>Profondeur d&apos;assemblage</translation>
+    </message>
+    <message>
+        <source>How deep the dados, rabbets and grooves are; empty: a third of the thickness</source>
+        <translation>La profondeur des rainures transversales, feuillures et rainures&#xa0;; vide&#xa0;: un tiers de l&apos;épaisseur</translation>
+    </message>
+    <message>
+        <source>Shelves</source>
+        <translation>Étagères</translation>
+    </message>
+    <message>
+        <source>Spaced evenly between the bottom and the top</source>
+        <translation>Réparties régulièrement entre le fond et le dessus</translation>
+    </message>
+    <message>
+        <source>Shelf Joint</source>
+        <translation>Assemblage des étagères</translation>
+    </message>
+    <message>
+        <source>Fixed shelves in dados, or loose ones on pins in rows of holes</source>
+        <translation>Étagères fixes dans des rainures transversales, ou mobiles sur des taquets dans des rangées de trous</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Panneau arrière</translation>
+    </message>
+    <message>
+        <source>Back Thickness</source>
+        <translation>Épaisseur du panneau arrière</translation>
+    </message>
+    <message>
+        <source>Doors</source>
+        <translation>Portes</translation>
+    </message>
+    <message>
+        <source>Door Gap</source>
+        <translation>Jeu des portes</translation>
+    </message>
+    <message>
+        <source>Round each door</source>
+        <translation>Autour de chaque porte</translation>
+    </message>
+    <message>
+        <source>Corner Joint</source>
+        <translation>Assemblage d&apos;angle</translation>
+    </message>
+    <message>
+        <source>How the front and the back meet the sides</source>
+        <translation>Comment l&apos;avant et l&apos;arrière rejoignent les côtés</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>Fond</translation>
+    </message>
+    <message>
+        <source>Bottom Thickness</source>
+        <translation>Épaisseur du fond</translation>
+    </message>
+    <message>
+        <source>Lid</source>
+        <translation>Couvercle</translation>
+    </message>
+    <message>
+        <source>Lid Thickness</source>
+        <translation>Épaisseur du couvercle</translation>
+    </message>
+    <message>
+        <source>Empty: 6 mm for a sliding lid, else the panels&apos; thickness</source>
+        <translation>Vide&#xa0;: 6&#xa0;mm pour un couvercle coulissant, sinon l&apos;épaisseur des panneaux</translation>
+    </message>
+    <message>
+        <source>Front Overlay</source>
+        <translation>Débord de la façade</translation>
+    </message>
+    <message>
+        <source>How far the front reaches past the box on each side</source>
+        <translation>De combien la façade dépasse la boîte de chaque côté</translation>
+    </message>
+    <message>
+        <source>Slide Clearance</source>
+        <translation>Jeu des coulisses</translation>
+    </message>
+    <message>
+        <source>The room for a drawer slide on each side</source>
+        <translation>La place d&apos;une coulisse de tiroir de chaque côté</translation>
+    </message>
+    <message>
         <source>As a Component</source>
         <translation>Comme composant</translation>
+    </message>
+    <message>
+        <source>In a component of its own; off: in the active component</source>
+        <translation>Dans son propre composant&#xa0;; désactivé&#xa0;: dans le composant actif</translation>
+    </message>
+    <message>
+        <source>Shelves must be a whole number, 0 or more.</source>
+        <translation>Le nombre d&apos;étagères doit être un entier, 0 ou plus.</translation>
     </message>
     <message>
         <source>In a component of its own, a part to save into a library</source>
@@ -19423,12 +20624,24 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>La conception et son historique deviennent un composant de cette conception</translation>
     </message>
     <message>
+        <source>The next window asks where the file goes.</source>
+        <translation>La fenêtre suivante demande où enregistrer le fichier.</translation>
+    </message>
+    <message>
+        <source>The preset the design is linked in</source>
+        <translation>Le préréglage dans lequel la conception est liée</translation>
+    </message>
+    <message>
         <source>The configuration row the design is linked in</source>
         <translation>La ligne de configuration dans laquelle la conception est liée</translation>
     </message>
     <message>
         <source>Configuration &amp;row:</source>
         <translation>&amp;Ligne de configuration&#xa0;:</translation>
+    </message>
+    <message>
+        <source>&amp;Preset:</source>
+        <translation>&amp;Préréglage&#xa0;:</translation>
     </message>
     <message>
         <source>Link only the occurrences and bodies you tick of the copy</source>
@@ -19582,6 +20795,18 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>; sur les %1 expressions du document, %2 ont été converties, %3 ont gardé la valeur de FreeCAD et %4 ne pilotent rien de ce que l&apos;import reprend.</translation>
     </message>
     <message>
+        <source>%1 of the file&apos;s %2 solids match by volume.</source>
+        <translation>%1 des %2 solides du fichier concordent en volume.</translation>
+    </message>
+    <message>
+        <source>%1 of the %2 solids stored in its linked documents match by volume.</source>
+        <translation>%1 des %2 solides enregistrés dans ses documents liés concordent en volume.</translation>
+    </message>
+    <message>
+        <source>The file stores no solids to compare them with.</source>
+        <translation>Le fichier n&apos;enregistre aucun solide auquel les comparer.</translation>
+    </message>
+    <message>
         <source>Import Report</source>
         <translation>Rapport d&apos;import</translation>
     </message>
@@ -19640,10 +20865,6 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (FreeCAD %2)&lt;br&gt;%3 objects: %4.&lt;br&gt;%5</source>
         <translation>&lt;b&gt;%1&lt;/b&gt; (FreeCAD %2)&lt;br&gt;%3 objets&#xa0;: %4.&lt;br&gt;%5</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;%1&lt;/b&gt; (%2)&lt;br&gt;%3 timeline items: %4.&lt;br&gt;%5 bodies; %6 of the file&apos;s %7 solids match by volume.</source>
-        <translation>&lt;b&gt;%1&lt;/b&gt; (%2)&lt;br&gt;%3 éléments de la chronologie&#xa0;: %4.&lt;br&gt;%5 corps&#xa0;; %6 des %7 solides du fichier concordent en volume.</translation>
     </message>
     <message>
         <source>&lt;br&gt;Components with their design history: %1 replayed, %2 as their stored bodies.</source>
@@ -19740,6 +20961,10 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     <message>
         <source>Where the design shows bodies, each in its own component&apos;s coordinates, or in a coordinate system</source>
         <translation>Là où la conception affiche les corps, chacun dans les coordonnées de son propre composant, ou dans un système de coordonnées</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt; (%2)&lt;br&gt;%3 timeline items: %4.&lt;br&gt;%5 bodies. %6</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt; (%2)&lt;br&gt;%3 éléments de la chronologie&#xa0;: %4.&lt;br&gt;%5 corps. %6</translation>
     </message>
     <message>
         <source>base feature %1</source>
@@ -23463,12 +24688,16 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Ouvrir la conception source</translation>
     </message>
     <message>
-        <source>Configuration</source>
-        <translation>Configuration</translation>
+        <source>Row</source>
+        <translation>Ligne</translation>
     </message>
     <message>
-        <source>The source&apos;s configuration row the component is made in</source>
-        <translation>La ligne de configuration de la source dans laquelle le composant est créé</translation>
+        <source>Preset</source>
+        <translation>Préréglage</translation>
+    </message>
+    <message>
+        <source>The source&apos;s preset or configuration row the component is made in</source>
+        <translation>Le préréglage ou la ligne de configuration de la source dans lequel le composant est créé</translation>
     </message>
     <message>
         <source>The component&apos;s length; a length bound to another component becomes this number</source>
@@ -25019,20 +26248,44 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>&amp;Cuivre en corps minces</translation>
     </message>
     <message>
-        <source>The pads, tracks, vias and filled zones of the outer layers on the board&apos;s faces</source>
-        <translation>Les pastilles, pistes, vias et zones remplies des couches extérieures sur les faces de la carte</translation>
-    </message>
-    <message>
         <source>&amp;Silkscreen as thin bodies</source>
         <translation>&amp;Sérigraphie en corps minces</translation>
     </message>
     <message>
-        <source>The silkscreen&apos;s lines and shapes on the board&apos;s faces; its texts are left out</source>
-        <translation>Les lignes et formes de la sérigraphie sur les faces de la carte&#xa0;; ses textes sont omis</translation>
+        <source>The pads, tracks, vias, filled zones and texts of the outer layers on the board&apos;s faces</source>
+        <translation>Les pastilles, pistes, vias, zones remplies et textes des couches externes sur les faces de la carte</translation>
+    </message>
+    <message>
+        <source>The silkscreen&apos;s lines, shapes and texts on the board&apos;s faces</source>
+        <translation>Les lignes, formes et textes de la sérigraphie sur les faces de la carte</translation>
     </message>
     <message>
         <source>&amp;Insert</source>
         <translation>&amp;Insérer</translation>
+    </message>
+    <message>
+        <source>Board Options</source>
+        <translation>Options de carte</translation>
+    </message>
+    <message>
+        <source>Read %1 again from %2 with these options. Its components and their placements stay.</source>
+        <translation>Relire %1 depuis %2 avec ces options. Ses composants et leurs placements sont conservés.</translation>
+    </message>
+    <message>
+        <source>the top copper</source>
+        <translation>le cuivre du dessus</translation>
+    </message>
+    <message>
+        <source>the bottom copper</source>
+        <translation>le cuivre du dessous</translation>
+    </message>
+    <message>
+        <source>the top silkscreen</source>
+        <translation>la sérigraphie du dessus</translation>
+    </message>
+    <message>
+        <source>the bottom silkscreen</source>
+        <translation>la sérigraphie du dessous</translation>
     </message>
     <message numerus="yes">
         <source>Inserted %1 with %n component(s).</source>
@@ -25047,6 +26300,415 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
             <numerusform>Carte %1 insérée avec %n composant&#xa0;; %2 sans modèle 3D lisible sont affichés sous forme de boîtes (le journal indique pourquoi).</numerusform>
             <numerusform>Carte %1 insérée avec %n composants&#xa0;; %2 sans modèle 3D lisible sont affichés sous forme de boîtes (le journal indique pourquoi).</numerusform>
         </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n layer(s) could not be built and are left out: %1 (the log says why).</source>
+        <translation>
+            <numerusform>%n couche n&apos;a pas pu être construite et est omise&#xa0;: %1 (le journal indique pourquoi).</numerusform>
+            <numerusform>%n couches n&apos;ont pas pu être construites et sont omises&#xa0;: %1 (le journal indique pourquoi).</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Edit Options</source>
+        <translation>Modifier les options</translation>
+    </message>
+    <message>
+        <source>Changes an inserted component&apos;s options, shown in the view as they are chosen</source>
+        <translation>Modifie les options d&apos;un composant inséré, affichées dans la vue au fur et à mesure du choix</translation>
+    </message>
+    <message>
+        <source>Change Options of %1</source>
+        <translation>Modifier les options de %1</translation>
+    </message>
+    <message>
+        <source>The occurrence now uses %1, which has these options already.</source>
+        <translation>L&apos;occurrence utilise maintenant %1, qui a déjà ces options.</translation>
+    </message>
+    <message>
+        <source>1 cut of %1, %2 open at %3°</source>
+        <translation>1 saignée de %1, ouverte de %2 à %3°</translation>
+    </message>
+    <message>
+        <source>1 cut of %1, closed at %2°</source>
+        <translation>1 saignée de %1, fermée à %2°</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n cut(s) of %1 at %2 centers · %3 wood between · kerfs %4 open at %5°</source>
+        <translation>
+            <numerusform>%n saignée de %1 au pas de %2 · %3 de bois entre · saignées ouvertes de %4 à %5°</numerusform>
+            <numerusform>%n saignées de %1 au pas de %2 · %3 de bois entre · saignées ouvertes de %4 à %5°</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Radius %1 outside, %2 inside · arc %3 · cut %4 deep in %5</source>
+        <translation>Rayon %1 extérieur, %2 intérieur · arc %3 · saignée de %4 de profondeur dans %5</translation>
+    </message>
+    <message>
+        <source>Bit %1° included (%2° per side)</source>
+        <translation>Fraise à %1° de pointe (%2° par côté)</translation>
+    </message>
+    <message>
+        <source>Centers from the end (%1): %2</source>
+        <translation>Centres depuis l&apos;extrémité (%1)&#xa0;: %2</translation>
+    </message>
+    <message>
+        <source>Kerf Cuts</source>
+        <translation>Saignées de cintrage</translation>
+    </message>
+    <message>
+        <source>Kerfs cut into a board so that it bends to a radius</source>
+        <translation>Saignées pratiquées dans une planche pour qu&apos;elle se cintre selon un rayon</translation>
+    </message>
+    <message>
+        <source>The planar face to cut into: the side inside the bend</source>
+        <translation>La face plane à entailler&#xa0;: le côté intérieur du cintrage</translation>
+    </message>
+    <message>
+        <source>The board&apos;s end the bend is measured from: an end face, or an edge of the face</source>
+        <translation>L&apos;extrémité de la planche depuis laquelle le cintrage est mesuré&#xa0;: une face d&apos;extrémité ou une arête de la face</translation>
+    </message>
+    <message>
+        <source>In Longer Board: the bend along a stretch of the board. End to End: the whole board</source>
+        <translation>Dans une planche plus longue&#xa0;: le cintrage sur une partie de la planche. De bout en bout&#xa0;: toute la planche</translation>
+    </message>
+    <message>
+        <source>Measure To</source>
+        <translation>Mesurer jusqu&apos;à</translation>
+    </message>
+    <message>
+        <source>From the board&apos;s end to the bend&apos;s start or middle</source>
+        <translation>De l&apos;extrémité de la planche au début ou au milieu du cintrage</translation>
+    </message>
+    <message>
+        <source>Specify By</source>
+        <translation>Définir par</translation>
+    </message>
+    <message>
+        <source>The bend&apos;s span, from end to end of its arc</source>
+        <translation>La portée du cintrage, d&apos;un bout à l&apos;autre de son arc</translation>
+    </message>
+    <message>
+        <source>How high the bend rises over its span</source>
+        <translation>La hauteur à laquelle le cintrage s&apos;élève sur sa portée</translation>
+    </message>
+    <message>
+        <source>Measured On</source>
+        <translation>Mesuré sur</translation>
+    </message>
+    <message>
+        <source>Whether Radius, Width and Height are of the bend&apos;s outside or inside</source>
+        <translation>Indique si Rayon, Largeur et Hauteur se rapportent à l&apos;extérieur ou à l&apos;intérieur du cintrage</translation>
+    </message>
+    <message>
+        <source>Tool</source>
+        <translation>Outil</translation>
+    </message>
+    <message>
+        <source>From Library</source>
+        <translation>Depuis la bibliothèque</translation>
+    </message>
+    <message>
+        <source>Fills the tool&apos;s sizes from a tool of your CAM machine library (copied, not linked)</source>
+        <translation>Reprend les dimensions de l&apos;outil d&apos;un outil de votre bibliothèque de machines FAO (copiées, non liées)</translation>
+    </message>
+    <message>
+        <source>Kerf Width</source>
+        <translation>Largeur de saignée</translation>
+    </message>
+    <message>
+        <source>Tip Width</source>
+        <translation>Largeur de pointe</translation>
+    </message>
+    <message>
+        <source>The flat tip&apos;s width; 0 for a sharp V</source>
+        <translation>La largeur de la pointe plate&#xa0;; 0 pour un V pointu</translation>
+    </message>
+    <message>
+        <source>Ball Radius</source>
+        <translation>Rayon de la sphère</translation>
+    </message>
+    <message>
+        <source>The tip&apos;s radius, R in a vendor&apos;s R0.5-15-D3.175</source>
+        <translation>Le rayon de la pointe, R dans une référence de fabricant comme R0.5-15-D3.175</translation>
+    </message>
+    <message>
+        <source>The bit&apos;s widest cutting diameter</source>
+        <translation>Le plus grand diamètre de coupe de la fraise</translation>
+    </message>
+    <message>
+        <source>Taper By</source>
+        <translation>Conicité par</translation>
+    </message>
+    <message>
+        <source>Included Angle</source>
+        <translation>Angle de pointe</translation>
+    </message>
+    <message>
+        <source>Flute Length</source>
+        <translation>Longueur de coupe</translation>
+    </message>
+    <message>
+        <source>How deep the bit cuts; for a tapered bit, where it reaches its diameter</source>
+        <translation>La profondeur de coupe de la fraise&#xa0;; pour une fraise conique, l&apos;endroit où elle atteint son diamètre</translation>
+    </message>
+    <message>
+        <source>no limit</source>
+        <translation>sans limite</translation>
+    </message>
+    <message>
+        <source>Min Thickness</source>
+        <translation>Épaisseur min.</translation>
+    </message>
+    <message>
+        <source>The wood left under the kerfs</source>
+        <translation>Le bois laissé sous les saignées</translation>
+    </message>
+    <message>
+        <source>Kerfs Close</source>
+        <translation>Fermeture des saignées</translation>
+    </message>
+    <message>
+        <source>Touching: the kerfs close at the bend. Glue Gap: they stay a little open for glue</source>
+        <translation>Jointives&#xa0;: les saignées se ferment au cintrage. Jeu de colle&#xa0;: elles restent un peu ouvertes pour la colle</translation>
+    </message>
+    <message>
+        <source>Glue Gap</source>
+        <translation>Jeu de colle</translation>
+    </message>
+    <message>
+        <source>How open the kerfs stay at the bend; empty or 0 spaces them as blocklayer does</source>
+        <translation>L&apos;ouverture des saignées au cintrage&#xa0;; vide ou 0 les espace comme blocklayer</translation>
+    </message>
+    <message>
+        <source>blocklayer</source>
+        <translation>blocklayer</translation>
+    </message>
+    <message>
+        <source>From must be on the board the face is on.</source>
+        <translation>Depuis doit se trouver sur la planche de la face.</translation>
+    </message>
+    <message>
+        <source>%1 (no printer chosen)</source>
+        <translation>%1 (aucune imprimante choisie)</translation>
+    </message>
+    <message>
+        <source>%1 (no printer chosen), margin %2</source>
+        <translation>%1 (aucune imprimante choisie), marge %2</translation>
+    </message>
+    <message>
+        <source>%1, margin %2</source>
+        <translation>%1, marge %2</translation>
+    </message>
+    <message>
+        <source>Split for Print Bed</source>
+        <translation>Scinder pour le plateau d&apos;impression</translation>
+    </message>
+    <message>
+        <source>Cuts a body too large for the printer&apos;s bed into pieces joined by connectors</source>
+        <translation>Coupe un corps trop grand pour le plateau de l&apos;imprimante en morceaux assemblés par des connecteurs</translation>
+    </message>
+    <message>
+        <source>The body to split; its pieces and pins become bodies</source>
+        <translation>Le corps à scinder&#xa0;; ses morceaux et ses goupilles deviennent des corps</translation>
+    </message>
+    <message>
+        <source>What joins the pieces at each cut</source>
+        <translation>Ce qui assemble les morceaux à chaque coupe</translation>
+    </message>
+    <message>
+        <source>Pins per Cut</source>
+        <translation>Goupilles par coupe</translation>
+    </message>
+    <message>
+        <source>Dovetails per Cut</source>
+        <translation>Queues d&apos;aronde par coupe</translation>
+    </message>
+    <message>
+        <source>How many connectors join two pieces at a cut; empty: by the cut&apos;s length</source>
+        <translation>Nombre de connecteurs assemblant deux morceaux à une coupe&#xa0;; vide&#xa0;: selon la longueur de la coupe</translation>
+    </message>
+    <message>
+        <source>Pin Diameter</source>
+        <translation>Diamètre des goupilles</translation>
+    </message>
+    <message>
+        <source>Dovetail Depth</source>
+        <translation>Profondeur des queues d&apos;aronde</translation>
+    </message>
+    <message>
+        <source>A pin&apos;s diameter or a dovetail&apos;s depth; empty: from the cut face</source>
+        <translation>Diamètre d&apos;une goupille ou profondeur d&apos;une queue d&apos;aronde&#xa0;; vide&#xa0;: selon la face de coupe</translation>
+    </message>
+    <message>
+        <source>Pin Length</source>
+        <translation>Longueur des goupilles</translation>
+    </message>
+    <message>
+        <source>Half in each piece; empty: three times the pin&apos;s diameter</source>
+        <translation>Moitié dans chaque morceau&#xa0;; vide&#xa0;: trois fois le diamètre de la goupille</translation>
+    </message>
+    <message>
+        <source>How much wider a hole or socket is on each side</source>
+        <translation>De combien un trou ou un logement est plus large de chaque côté</translation>
+    </message>
+    <message>
+        <source>Bed X</source>
+        <translation>Plateau X</translation>
+    </message>
+    <message>
+        <source>The bed&apos;s size along X; empty: the printer&apos;s</source>
+        <translation>Taille du plateau selon X&#xa0;; vide&#xa0;: celle de l&apos;imprimante</translation>
+    </message>
+    <message>
+        <source>Print bed</source>
+        <translation>Plateau d&apos;impression</translation>
+    </message>
+    <message>
+        <source>Bed Y</source>
+        <translation>Plateau Y</translation>
+    </message>
+    <message>
+        <source>The bed&apos;s size along Y; empty: the printer&apos;s</source>
+        <translation>Taille du plateau selon Y&#xa0;; vide&#xa0;: celle de l&apos;imprimante</translation>
+    </message>
+    <message>
+        <source>The highest print; empty: the printer&apos;s, else no limit</source>
+        <translation>Hauteur d&apos;impression maximale&#xa0;; vide&#xa0;: celle de l&apos;imprimante, sinon sans limite</translation>
+    </message>
+    <message>
+        <source>Kept free on every side of the bed</source>
+        <translation>Laissé libre de chaque côté du plateau</translation>
+    </message>
+    <message>
+        <source>Select the body to split.</source>
+        <translation>Sélectionnez le corps à scinder.</translation>
+    </message>
+    <message>
+        <source>Give the bed&apos;s X and Y, or leave both empty for the printer&apos;s.</source>
+        <translation>Indiquez X et Y du plateau, ou laissez les deux vides pour utiliser ceux de l&apos;imprimante.</translation>
+    </message>
+    <message>
+        <source>XY plane</source>
+        <translation>Plan XY</translation>
+    </message>
+    <message>
+        <source>No place columns · %1</source>
+        <translation>Aucune colonne de position · %1</translation>
+    </message>
+    <message>
+        <source>Table Pattern</source>
+        <translation>Réseau par tableau</translation>
+    </message>
+    <message>
+        <source>Copies features to each row of a table, with the row&apos;s sizes</source>
+        <translation>Copie des fonctions sur chaque ligne d&apos;un tableau, avec les dimensions de la ligne</translation>
+    </message>
+    <message>
+        <source>Table</source>
+        <translation>Tableau</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 (%n row(s))</source>
+        <translation>
+            <numerusform>%1 (%n ligne)</numerusform>
+            <numerusform>%1 (%n lignes)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>One copy for each row of this table</source>
+        <translation>Une copie pour chaque ligne de ce tableau</translation>
+    </message>
+    <message>
+        <source>Rows left out, by number (2, 5): click the dots in the view</source>
+        <translation>Lignes exclues, par numéro (2, 5)&#xa0;: cliquez sur les points dans la vue</translation>
+    </message>
+    <message>
+        <source>None (click a dot)</source>
+        <translation>Aucune (cliquez sur un point)</translation>
+    </message>
+    <message>
+        <source>X Column</source>
+        <translation>Colonne X</translation>
+    </message>
+    <message>
+        <source>Where each copy goes along the plane&apos;s x axis</source>
+        <translation>Position de chaque copie selon l&apos;axe x du plan</translation>
+    </message>
+    <message>
+        <source>Y Column</source>
+        <translation>Colonne Y</translation>
+    </message>
+    <message>
+        <source>Where each copy goes along the plane&apos;s y axis</source>
+        <translation>Position de chaque copie selon l&apos;axe y du plan</translation>
+    </message>
+    <message>
+        <source>Angle Column</source>
+        <translation>Colonne d&apos;angle</translation>
+    </message>
+    <message>
+        <source>How far each copy turns about the plane&apos;s normal</source>
+        <translation>Rotation de chaque copie autour de la normale du plan</translation>
+    </message>
+    <message>
+        <source>The plane the places are measured on; none: the XY plane</source>
+        <translation>Le plan sur lequel les positions sont mesurées&#xa0;; aucun&#xa0;: le plan XY</translation>
+    </message>
+    <message>
+        <source>Plane origin</source>
+        <translation>Origine du plan</translation>
+    </message>
+    <message>
+        <source>The point put on each row&apos;s place; none: the plane&apos;s origin</source>
+        <translation>Le point placé à la position de chaque ligne&#xa0;; aucun&#xa0;: l&apos;origine du plan</translation>
+    </message>
+    <message>
+        <source>Row Values</source>
+        <translation>Valeurs des lignes</translation>
+    </message>
+    <message>
+        <source>Column</source>
+        <translation>Colonne</translation>
+    </message>
+    <message>
+        <source>The column whose cells set the parameter</source>
+        <translation>La colonne dont les cellules définissent le paramètre</translation>
+    </message>
+    <message>
+        <source>Parameter</source>
+        <translation>Paramètre</translation>
+    </message>
+    <message>
+        <source>The parameter each copy is built with</source>
+        <translation>Le paramètre avec lequel chaque copie est construite</translation>
+    </message>
+    <message>
+        <source>Add Parameter</source>
+        <translation>Ajouter un paramètre</translation>
+    </message>
+    <message>
+        <source>Parameter %1</source>
+        <translation>Paramètre %1</translation>
+    </message>
+    <message>
+        <source>Row values</source>
+        <translation>Valeurs des lignes</translation>
+    </message>
+    <message>
+        <source>Parameters each copy takes from its row</source>
+        <translation>Paramètres que chaque copie prend de sa ligne</translation>
+    </message>
+    <message>
+        <source>The design has no table: add one in Edit Parameters.</source>
+        <translation>La conception n&apos;a aucun tableau&#xa0;: ajoutez-en un dans Modifier les paramètres.</translation>
+    </message>
+    <message>
+        <source>Choose the column and the parameter of each row value.</source>
+        <translation>Choisissez la colonne et le paramètre de chaque valeur de ligne.</translation>
+    </message>
+    <message>
+        <source>Column %1 sets one parameter only.</source>
+        <translation>La colonne %1 ne définit qu&apos;un seul paramètre.</translation>
     </message>
 </context>
 <context>
@@ -25094,6 +26756,25 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>%1 days ago</source>
         <translation>Il y a %1 jours</translation>
+    </message>
+</context>
+<context>
+    <name>RecentEntries</name>
+    <message>
+        <source>Design</source>
+        <translation>Conception</translation>
+    </message>
+    <message>
+        <source>Local project</source>
+        <translation>Projet local</translation>
+    </message>
+    <message>
+        <source>Git project</source>
+        <translation>Projet Git</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud project</source>
+        <translation>Projet MitCad Cloud</translation>
     </message>
 </context>
 <context>
@@ -25297,6 +26978,10 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>DXF face</translation>
     </message>
     <message>
+        <source>Split</source>
+        <translation>Scinder</translation>
+    </message>
+    <message>
         <source>Parameters</source>
         <translation>Paramètres</translation>
     </message>
@@ -25313,8 +26998,8 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Plastique</translation>
     </message>
     <message>
-        <source>Favorites</source>
-        <translation>Favoris</translation>
+        <source>Published</source>
+        <translation>Publiés</translation>
     </message>
     <message>
         <source>Rectangle</source>
@@ -25419,6 +27104,14 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>Publish</source>
         <translation>Publier</translation>
+    </message>
+    <message>
+        <source>Manager</source>
+        <translation>Gestionnaire</translation>
+    </message>
+    <message>
+        <source>Cloud</source>
+        <translation>Cloud</translation>
     </message>
     <message>
         <source>As-Built</source>
@@ -25700,6 +27393,10 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Bibliothèques</translation>
     </message>
     <message>
+        <source>Share</source>
+        <translation>Partager</translation>
+    </message>
+    <message>
         <source>Project / Include</source>
         <translation>Projeter / inclure</translation>
     </message>
@@ -25809,6 +27506,18 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>Diameter</source>
         <translation>Diamètre</translation>
+    </message>
+    <message>
+        <source>Inner diameter</source>
+        <translation>Diamètre intérieur</translation>
+    </message>
+    <message>
+        <source>Outer diameter</source>
+        <translation>Diamètre extérieur</translation>
+    </message>
+    <message>
+        <source>Tube radius</source>
+        <translation>Rayon du tube</translation>
     </message>
     <message>
         <source>Items under the pointer</source>
@@ -27072,6 +28781,59 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     </message>
 </context>
 <context>
+    <name>StartAddCard</name>
+    <message numerus="yes">
+        <source>✓ Project %1: %n versions</source>
+        <translation>
+            <numerusform>✓ Projet %1&#xa0;: %n version</numerusform>
+            <numerusform>✓ Projet %1&#xa0;: %n versions</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>✓ %1 is a MitCad project: %n designs</source>
+        <translation>
+            <numerusform>✓ %1 est un projet MitCad&#xa0;: %n conception</numerusform>
+            <numerusform>✓ %1 est un projet MitCad&#xa0;: %n conceptions</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>StartCommunity</name>
+    <message>
+        <source>MitCad Cloud could not answer this just now.</source>
+        <translation>MitCad Cloud n&apos;a pas pu répondre pour l&apos;instant.</translation>
+    </message>
+    <message>
+        <source>Shows the publications tagged %1</source>
+        <translation>Affiche les publications avec l&apos;étiquette %1</translation>
+    </message>
+    <message>
+        <source>By %1, %2</source>
+        <translation>Par %1, %2</translation>
+    </message>
+    <message>
+        <source>More tags: %1</source>
+        <translation>Autres étiquettes&#xa0;: %1</translation>
+    </message>
+</context>
+<context>
+    <name>StartGroups</name>
+    <message numerus="yes">
+        <source>%n projects</source>
+        <translation>
+            <numerusform>%n projet</numerusform>
+            <numerusform>%n projets</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete the folder %1 and its %n projects?</source>
+        <translation>
+            <numerusform>Supprimer le dossier %1 et son projet (%n)&#xa0;?</numerusform>
+            <numerusform>Supprimer le dossier %1 et ses %n projets&#xa0;?</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>StartPage</name>
     <message>
         <source>Drop a CAD file here to open it</source>
@@ -27084,6 +28846,18 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>Takes the missing file off the list</source>
         <translation>Retire le fichier manquant de la liste</translation>
+    </message>
+    <message>
+        <source>Tags</source>
+        <translation>Étiquettes</translation>
+    </message>
+    <message>
+        <source>Tags, separated by commas</source>
+        <translation>Étiquettes, séparées par des virgules</translation>
+    </message>
+    <message>
+        <source>Words others find the design by, separated by commas: lower case, spaces become hyphens, at most 12</source>
+        <translation>Mots grâce auxquels d&apos;autres trouvent la conception, séparés par des virgules&#xa0;: en minuscules, les espaces deviennent des traits d&apos;union, 12 au plus</translation>
     </message>
     <message>
         <source>Missing: the file is not there</source>
@@ -27260,6 +29034,257 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     </message>
 </context>
 <context>
+    <name>VersionComparison</name>
+    <message>
+        <source>Document:</source>
+        <translation>Document&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Parameters:</source>
+        <translation>Paramètres&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Timeline:</source>
+        <translation>Chronologie&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Components:</source>
+        <translation>Composants&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Occurrences:</source>
+        <translation>Occurrences&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Bodies:</source>
+        <translation>Corps&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Timeline groups:</source>
+        <translation>Groupes de chronologie&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Named views:</source>
+        <translation>Vues nommées&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Analyses:</source>
+        <translation>Analyses&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Appearances:</source>
+        <translation>Apparences&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Flat Patterns:</source>
+        <translation>Dépliés&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Materials:</source>
+        <translation>Matériaux&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Print profiles:</source>
+        <translation>Profils d&apos;impression&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Annotations:</source>
+        <translation>Annotations&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Drawings:</source>
+        <translation>Mises en plan&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Tables:</source>
+        <translation>Tableaux&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Geometry:</source>
+        <translation>Géométrie&#xa0;:</translation>
+    </message>
+    <message>
+        <source>added</source>
+        <translation>ajouté</translation>
+    </message>
+    <message>
+        <source>deleted</source>
+        <translation>supprimé</translation>
+    </message>
+    <message>
+        <source>changed</source>
+        <translation>modifié</translation>
+    </message>
+    <message>
+        <source>suppressed</source>
+        <translation>désactivé</translation>
+    </message>
+    <message>
+        <source>unsuppressed</source>
+        <translation>réactivé</translation>
+    </message>
+    <message>
+        <source>hidden</source>
+        <translation>masqué</translation>
+    </message>
+    <message>
+        <source>shown</source>
+        <translation>affiché</translation>
+    </message>
+    <message>
+        <source>shown as the application decides</source>
+        <translation>affiché selon le choix de l&apos;application</translation>
+    </message>
+    <message>
+        <source>grounded</source>
+        <translation>fixe</translation>
+    </message>
+    <message>
+        <source>no longer grounded</source>
+        <translation>n&apos;est plus fixe</translation>
+    </message>
+    <message>
+        <source>transparent</source>
+        <translation>transparent</translation>
+    </message>
+    <message>
+        <source>opaque</source>
+        <translation>opaque</translation>
+    </message>
+    <message>
+        <source>added at the start</source>
+        <translation>ajouté au début</translation>
+    </message>
+    <message>
+        <source>moved to the start</source>
+        <translation>déplacé au début</translation>
+    </message>
+    <message>
+        <source>now a model parameter</source>
+        <translation>désormais un paramètre de modèle</translation>
+    </message>
+    <message>
+        <source>now a user parameter</source>
+        <translation>désormais un paramètre utilisateur</translation>
+    </message>
+    <message>
+        <source>published on the form</source>
+        <translation>publié dans le formulaire</translation>
+    </message>
+    <message>
+        <source>no longer published on the form</source>
+        <translation>n&apos;est plus publié dans le formulaire</translation>
+    </message>
+    <message>
+        <source>its form properties changed</source>
+        <translation>ses propriétés de formulaire ont changé</translation>
+    </message>
+    <message>
+        <source>placement changed</source>
+        <translation>placement modifié</translation>
+    </message>
+    <message>
+        <source>no changes</source>
+        <translation>aucune modification</translation>
+    </message>
+    <message>
+        <source>(not measured)</source>
+        <translation>(non mesuré)</translation>
+    </message>
+    <message>
+        <source>volume %1, area %2 (the same)</source>
+        <translation>volume %1, aire %2 (identiques)</translation>
+    </message>
+    <message>
+        <source>placement moved by %1 mm and turned %2°</source>
+        <translation>placement déplacé de %1 mm et tourné de %2°</translation>
+    </message>
+    <message>
+        <source>placement moved by %1 mm</source>
+        <translation>placement déplacé de %1 mm</translation>
+    </message>
+    <message>
+        <source>placement turned %1°</source>
+        <translation>placement tourné de %1°</translation>
+    </message>
+    <message>
+        <source>added after %1</source>
+        <translation>ajouté après %1</translation>
+    </message>
+    <message>
+        <source>moved after %1</source>
+        <translation>déplacé après %1</translation>
+    </message>
+    <message>
+        <source>renamed from %1</source>
+        <translation>renommé, anciennement %1</translation>
+    </message>
+    <message>
+        <source>now a dimension of %1</source>
+        <translation>désormais une cote de %1</translation>
+    </message>
+    <message>
+        <source>in the group %1</source>
+        <translation>dans le groupe %1</translation>
+    </message>
+    <message>
+        <source>out of the group %1</source>
+        <translation>hors du groupe %1</translation>
+    </message>
+    <message>
+        <source>unit %1</source>
+        <translation>unité %1</translation>
+    </message>
+    <message>
+        <source>comment %1</source>
+        <translation>commentaire %1</translation>
+    </message>
+    <message>
+        <source>owner %1</source>
+        <translation>propriétaire %1</translation>
+    </message>
+    <message>
+        <source>type %1</source>
+        <translation>type %1</translation>
+    </message>
+    <message>
+        <source>volume %1</source>
+        <translation>volume %1</translation>
+    </message>
+    <message>
+        <source>area %1</source>
+        <translation>aire %1</translation>
+    </message>
+    <message>
+        <source>%1 changed</source>
+        <translation>%1 a changé</translation>
+    </message>
+    <message>
+        <source>%1 added</source>
+        <translation>%1 ajouté</translation>
+    </message>
+    <message>
+        <source>%1 deleted</source>
+        <translation>%1 supprimé</translation>
+    </message>
+    <message>
+        <source>Total: %1</source>
+        <translation>Total&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>warning: %1</source>
+        <translation>avertissement&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>No differences</source>
+        <translation>Aucune différence</translation>
+    </message>
+    <message>
+        <source>Summary: %1</source>
+        <translation>Résumé&#xa0;: %1</translation>
+    </message>
+</context>
+<context>
     <name>View</name>
     <message>
         <source>Shaded</source>
@@ -27418,8 +29443,16 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Cache</translation>
     </message>
     <message>
-        <source>Cloud</source>
-        <translation>Cloud</translation>
+        <source>Git</source>
+        <translation>Git</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Links</source>
+        <translation>Liens</translation>
     </message>
     <message>
         <source>Updates</source>
@@ -27514,6 +29547,61 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>%1: %2</source>
         <translation>%1&#xa0;: %2</translation>
+    </message>
+    <message>
+        <source>Turn on MitCad Cloud and sign in first.</source>
+        <translation>Activez d&apos;abord MitCad Cloud et connectez-vous.</translation>
+    </message>
+    <message>
+        <source>New folder</source>
+        <translation>Nouveau dossier</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::AccountIndicator</name>
+    <message>
+        <source>MitCad Cloud off</source>
+        <translation>MitCad Cloud désactivé</translation>
+    </message>
+    <message>
+        <source>Not signed in</source>
+        <translation>Non connecté</translation>
+    </message>
+    <message>
+        <source>&amp;Turn on MitCad Cloud…</source>
+        <translation>&amp;Activer MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Sign &amp;In to MitCad Cloud…</source>
+        <translation>Se &amp;connecter à MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Sign &amp;Out of MitCad Cloud</source>
+        <translation>Se &amp;déconnecter de MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud &amp;Preferences…</source>
+        <translation>&amp;Préférences de MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off: Turn on MitCad Cloud connects it</source>
+        <translation>MitCad Cloud est désactivé&#xa0;: Activer MitCad Cloud le connecte</translation>
+    </message>
+    <message>
+        <source>Signed in to MitCad Cloud as %1</source>
+        <translation>Connecté à MitCad Cloud en tant que %1</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is on; no account is signed in</source>
+        <translation>MitCad Cloud est activé&#xa0;; aucun compte n&apos;est connecté</translation>
+    </message>
+    <message>
+        <source>Click for the account&apos;s menu</source>
+        <translation>Cliquez pour le menu du compte</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud account: %1</source>
+        <translation>Compte MitCad Cloud&#xa0;: %1</translation>
     </message>
 </context>
 <context>
@@ -28277,6 +30365,49 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>All bindings of the design</source>
         <translation>Toutes les associations de la conception</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::BoardModelFoldersBox</name>
+    <message>
+        <source>3D model folders of circuit boards</source>
+        <translation>Dossiers de modèles 3D des cartes électroniques</translation>
+    </message>
+    <message>
+        <source>Folders for the variables of circuit boards&apos; 3D model paths</source>
+        <translation>Dossiers des variables des chemins de modèles 3D des cartes électroniques</translation>
+    </message>
+    <message>
+        <source>Variable</source>
+        <translation>Variable</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>Dossier</translation>
+    </message>
+    <message>
+        <source>Add…</source>
+        <translation>Ajouter…</translation>
+    </message>
+    <message>
+        <source>Chooses a folder and then its variable&apos;s name</source>
+        <translation>Choisit un dossier puis le nom de sa variable</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Retirer</translation>
+    </message>
+    <message>
+        <source>Removes the selected rows from the table; the files stay</source>
+        <translation>Retire les lignes sélectionnées du tableau&#xa0;; les fichiers restent</translation>
+    </message>
+    <message>
+        <source>3D Model Folder</source>
+        <translation>Dossier de modèles 3D</translation>
+    </message>
+    <message>
+        <source>The folder is not there now</source>
+        <translation>Le dossier n&apos;existe plus</translation>
     </message>
 </context>
 <context>
@@ -29087,6 +31218,10 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Déplacer %1</translation>
     </message>
     <message>
+        <source>The items of this set have nothing in the browser.</source>
+        <translation>Les éléments de ce jeu n&apos;ont rien dans le Navigateur.</translation>
+    </message>
+    <message>
         <source>%1 has nothing in the browser.</source>
         <translation>%1 n&apos;a aucun élément dans le Navigateur.</translation>
     </message>
@@ -29109,6 +31244,10 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>Edit in Place</source>
         <translation>Modifier sur place</translation>
+    </message>
+    <message>
+        <source>Board Options…</source>
+        <translation>Options de carte…</translation>
     </message>
     <message>
         <source>Locate Missing File…</source>
@@ -29255,6 +31394,30 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Modifier la vue éclatée</translation>
     </message>
     <message>
+        <source>Duplicate</source>
+        <translation>Dupliquer</translation>
+    </message>
+    <message>
+        <source>The set is empty</source>
+        <translation>Le jeu est vide</translation>
+    </message>
+    <message>
+        <source>Adds the rows selected in the Browser to the set</source>
+        <translation>Ajoute au jeu les lignes sélectionnées dans le Navigateur</translation>
+    </message>
+    <message>
+        <source>Puts the rows selected in the Browser in place of the set&apos;s items</source>
+        <translation>Remplace les éléments du jeu par les lignes sélectionnées dans le Navigateur</translation>
+    </message>
+    <message>
+        <source>Find All in Browser</source>
+        <translation>Tout rechercher dans le Navigateur</translation>
+    </message>
+    <message>
+        <source>Clear Selection Set</source>
+        <translation>Vider le jeu de sélection</translation>
+    </message>
+    <message>
         <source>Select</source>
         <translation>Sélectionner</translation>
     </message>
@@ -29265,6 +31428,14 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>Replace with Selection</source>
         <translation>Remplacer par la sélection</translation>
+    </message>
+    <message>
+        <source>Rename Selection Set</source>
+        <translation>Renommer le jeu de sélection</translation>
+    </message>
+    <message>
+        <source>Delete Selection Set</source>
+        <translation>Supprimer le jeu de sélection</translation>
     </message>
     <message>
         <source>Deactivate</source>
@@ -29618,6 +31789,10 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Masqué avec %1&#xa0;: cliquez pour l&apos;afficher</translation>
     </message>
     <message>
+        <source>Edit Options</source>
+        <translation>Modifier les options</translation>
+    </message>
+    <message>
         <source>%1 of %2, construction: click to pick it</source>
         <translation>%1 de %2, construction&#xa0;: cliquez pour le désigner</translation>
     </message>
@@ -29837,6 +32012,21 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>Configuration row: %1</source>
         <translation>Ligne de configuration&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Preset: Custom, options of its own</source>
+        <translation>Préréglage&#xa0;: personnalisé, options propres</translation>
+    </message>
+    <message>
+        <source>Preset: %1</source>
+        <translation>Préréglage&#xa0;: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: one component, %n occurrence(s), each with the values it keeps of its own</source>
+        <translation>
+            <numerusform>%1&#xa0;: un composant, %n occurrence, chacune avec ses propres valeurs</numerusform>
+            <numerusform>%1&#xa0;: un composant, %n occurrences, chacune avec ses propres valeurs</numerusform>
+        </translation>
     </message>
     <message>
         <source>Analysis</source>
@@ -31603,6 +33793,10 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
 %1</translation>
     </message>
     <message>
+        <source>MitCad example</source>
+        <translation>Exemple MitCad</translation>
+    </message>
+    <message>
         <source>%1 (%2), %3, version %4</source>
         <translation>%1 (%2), %3, version %4</translation>
     </message>
@@ -32219,6 +34413,378 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     </message>
 </context>
 <context>
+    <name>mitcad::CloudController</name>
+    <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off. Turn it on first.</source>
+        <translation>MitCad Cloud est désactivé. Activez-le d&apos;abord.</translation>
+    </message>
+    <message>
+        <source>Could not store the sign-in in the system keychain. MitCad will ask again next time.</source>
+        <translation>Impossible d&apos;enregistrer la connexion dans le trousseau du système. MitCad la redemandera la prochaine fois.</translation>
+    </message>
+    <message>
+        <source>Could not keep this computer&apos;s MitCad Cloud key in the system keychain. Your reports are sent; after a restart MitCad makes a new identity.</source>
+        <translation>Impossible de conserver la clé MitCad Cloud de cet ordinateur dans le trousseau du système. Vos rapports sont envoyés&#xa0;; après un redémarrage, MitCad crée une nouvelle identité.</translation>
+    </message>
+    <message>
+        <source>Could not open the browser.</source>
+        <translation>Impossible d&apos;ouvrir le navigateur.</translation>
+    </message>
+    <message>
+        <source>Signed in to MitCad Cloud as %1.</source>
+        <translation>Connecté à MitCad Cloud en tant que %1.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off. Saves stay on this computer until you turn it on again.</source>
+        <translation>MitCad Cloud est désactivé. Les enregistrements restent sur cet ordinateur jusqu&apos;à ce que vous le réactiviez.</translation>
+    </message>
+    <message>
+        <source>Signed out of MitCad Cloud; it is off now. Saves stay on this computer until you turn it on again.</source>
+        <translation>Déconnecté de MitCad Cloud, désormais désactivé. Les enregistrements restent sur cet ordinateur jusqu&apos;à ce que vous le réactiviez.</translation>
+    </message>
+    <message>
+        <source>You were signed out of MitCad Cloud, so it is off now. Your saves stay on this computer; turn it on to connect again.</source>
+        <translation>Vous avez été déconnecté de MitCad Cloud, qui est donc désactivé. Vos enregistrements restent sur cet ordinateur&#xa0;; activez-le pour vous reconnecter.</translation>
+    </message>
+    <message>
+        <source>Getting %1 from MitCad Cloud…</source>
+        <translation>Récupération de %1 depuis MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Could not open %1: %2</source>
+        <translation>Impossible d&apos;ouvrir %1&#xa0;: %2</translation>
+    </message>
+    <message>
+        <source>Opened %1 from MitCad Cloud.</source>
+        <translation>Ouvert depuis MitCad Cloud&#xa0;: %1.</translation>
+    </message>
+    <message>
+        <source>Making %1 in MitCad Cloud…</source>
+        <translation>Création de %1 dans MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Could not make %1 in MitCad Cloud: %2</source>
+        <translation>Impossible de créer %1 dans MitCad Cloud&#xa0;: %2</translation>
+    </message>
+    <message>
+        <source>%1 is in MitCad Cloud.</source>
+        <translation>%1 est dans MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>Their tags were not kept: %1</source>
+        <translation>Leurs étiquettes n&apos;ont pas été conservées&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>%1 is in MitCad Cloud; MitCad works in its MitCad Cloud copy from now on.</source>
+        <translation>%1 est dans MitCad Cloud&#xa0;; MitCad travaille désormais dans sa copie MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>%1 is in MitCad Cloud without its tags: %2</source>
+        <translation>%1 est dans MitCad Cloud sans ses étiquettes&#xa0;: %2</translation>
+    </message>
+    <message>
+        <source>%1 is saved in MitCad Cloud as %2, without its tags: %3</source>
+        <translation>La conception %1 est enregistrée dans MitCad Cloud sous %2, sans ses étiquettes&#xa0;: %3</translation>
+    </message>
+    <message>
+        <source>%1 is saved in MitCad Cloud as %2 and published in the Community gallery.</source>
+        <translation>La conception %1 est enregistrée dans MitCad Cloud sous %2 et publiée dans la galerie Communauté.</translation>
+    </message>
+    <message>
+        <source>%1 is saved in MitCad Cloud as %2.</source>
+        <translation>La conception %1 est enregistrée dans MitCad Cloud sous %2.</translation>
+    </message>
+    <message>
+        <source>A copy of %1 is in MitCad Cloud as %2, without its tags: %3</source>
+        <translation>Une copie de %1 est dans MitCad Cloud sous %2, sans ses étiquettes&#xa0;: %3</translation>
+    </message>
+    <message>
+        <source>A copy of %1 is published in the Community gallery as %2; the design here stays as it is.</source>
+        <translation>Une copie de %1 est publiée dans la galerie Communauté sous %2&#xa0;; la conception ici reste telle quelle.</translation>
+    </message>
+    <message>
+        <source>A copy of %1 is in MitCad Cloud as %2; the design here stays as it is.</source>
+        <translation>Une copie de %1 est dans MitCad Cloud sous %2&#xa0;; la conception ici reste telle quelle.</translation>
+    </message>
+    <message>
+        <source>Rights… is for a MitCad Cloud project: open one first.</source>
+        <translation>Droits… concerne un projet MitCad Cloud&#xa0;: ouvrez-en un d&apos;abord.</translation>
+    </message>
+    <message>
+        <source>%1 was deleted in MitCad Cloud. Your open copy is not saved there: Save As keeps it.</source>
+        <translation>La conception %1 a été supprimée dans MitCad Cloud. Votre copie ouverte n&apos;y est pas enregistrée&#xa0;: Enregistrer sous la conserve.</translation>
+    </message>
+    <message>
+        <source>This project&apos;s page in MitCad Cloud is not known yet: try again once it is synced.</source>
+        <translation>La page de ce projet dans MitCad Cloud n&apos;est pas encore connue&#xa0;: réessayez une fois synchronisé.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off: this project&apos;s saves stay on this computer until you turn it on.</source>
+        <translation>MitCad Cloud est désactivé&#xa0;: les enregistrements de ce projet restent sur cet ordinateur jusqu&apos;à ce que vous l&apos;activiez.</translation>
+    </message>
+    <message>
+        <source>Saved on this computer; MitCad Cloud cannot take it: %1</source>
+        <translation>Enregistré sur cet ordinateur&#xa0;; MitCad Cloud ne peut pas le prendre&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Saved to MitCad Cloud.</source>
+        <translation>Enregistré dans MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>Your changes are saved as %1.</source>
+        <translation>Vos modifications sont enregistrées sous %1.</translation>
+    </message>
+    <message>
+        <source>Your version is kept on this computer in the project&apos;s folder %1.</source>
+        <translation>Votre version est conservée sur cet ordinateur dans le dossier %1 du projet.</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Désactivé</translation>
+    </message>
+    <message>
+        <source>%1 (%2 KB)</source>
+        <translation>%1 (%2 Ko)</translation>
+    </message>
+    <message numerus="yes">
+        <source>Signed out: %n saves wait</source>
+        <translation>
+            <numerusform>Déconnecté&#xa0;: %n enregistrement en attente</numerusform>
+            <numerusform>Déconnecté&#xa0;: %n enregistrements en attente</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Signed out</source>
+        <translation>Déconnecté</translation>
+    </message>
+    <message numerus="yes">
+        <source>Uploading %n versions… %1%</source>
+        <translation>
+            <numerusform>Envoi de %n version… %1&#xa0;%</numerusform>
+            <numerusform>Envoi de %n versions… %1&#xa0;%</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Uploading %n versions…</source>
+        <translation>
+            <numerusform>Envoi de %n version…</numerusform>
+            <numerusform>Envoi de %n versions…</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>A save needs your choice</source>
+        <translation>Un enregistrement attend votre choix</translation>
+    </message>
+    <message numerus="yes">
+        <source>Offline copy: %n saves wait (storage full)</source>
+        <translation>
+            <numerusform>Copie hors ligne&#xa0;: %n enregistrement en attente (stockage plein)</numerusform>
+            <numerusform>Copie hors ligne&#xa0;: %n enregistrements en attente (stockage plein)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Offline: %n saves wait</source>
+        <translation>
+            <numerusform>Hors ligne&#xa0;: %n enregistrement en attente</numerusform>
+            <numerusform>Hors ligne&#xa0;: %n enregistrements en attente</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Saved to MitCad Cloud %1</source>
+        <translation>Enregistré dans MitCad Cloud %1</translation>
+    </message>
+    <message>
+        <source>Up to date</source>
+        <translation>À jour</translation>
+    </message>
+    <message>
+        <source>Saves stay on this computer until they are uploaded:</source>
+        <translation>Les enregistrements restent sur cet ordinateur jusqu&apos;à leur envoi&#xa0;:</translation>
+    </message>
+    <message>
+        <source>You can read this design but not change it (%1).</source>
+        <translation>Vous pouvez lire cette conception mais pas la modifier (%1).</translation>
+    </message>
+    <message>
+        <source>%1 is editing this design.</source>
+        <translation>%1 modifie cette conception.</translation>
+    </message>
+    <message>
+        <source>Dismiss</source>
+        <translation>Ignorer</translation>
+    </message>
+    <message>
+        <source>View on the Web</source>
+        <translation>Voir sur le Web</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud sign-in has ended. Your saves are kept on this computer.</source>
+        <translation>Votre connexion à MitCad Cloud a expiré. Vos enregistrements sont conservés sur cet ordinateur.</translation>
+    </message>
+    <message>
+        <source>Sign in Again</source>
+        <translation>Se reconnecter</translation>
+    </message>
+    <message>
+        <source>Could not upload: your storage is full. Your save is kept on this computer and uploads when there is space.</source>
+        <translation>Envoi impossible&#xa0;: votre stockage est plein. Votre enregistrement est conservé sur cet ordinateur et sera envoyé dès qu&apos;il y aura de la place.</translation>
+    </message>
+    <message>
+        <source>Could not upload: %1&apos;s storage is full. Your save is kept on this computer and uploads when there is space.</source>
+        <translation>Envoi impossible&#xa0;: le stockage de %1 est plein. Votre enregistrement est conservé sur cet ordinateur et sera envoyé dès qu&apos;il y aura de la place.</translation>
+    </message>
+    <message>
+        <source>Retry Now</source>
+        <translation>Réessayer maintenant</translation>
+    </message>
+    <message>
+        <source>Let %1 Edit</source>
+        <translation>Laisser modifier %1</translation>
+    </message>
+    <message>
+        <source>%1 asked to edit %2.</source>
+        <translation>%1 a demandé à modifier %2.</translation>
+    </message>
+    <message>
+        <source>Not Now</source>
+        <translation>Pas maintenant</translation>
+    </message>
+    <message>
+        <source>Who Has Access</source>
+        <translation>Qui a accès</translation>
+    </message>
+    <message>
+        <source>%1 has not been active for a while and still holds the edit lock.</source>
+        <translation>%1 est inactif depuis un moment et détient toujours le verrou de modification.</translation>
+    </message>
+    <message>
+        <source>Take Over Editing…</source>
+        <translation>Reprendre la modification…</translation>
+    </message>
+    <message>
+        <source>Open a Copy</source>
+        <translation>Ouvrir une copie</translation>
+    </message>
+    <message>
+        <source>%1 is editing this design. Waiting for %1&apos;s answer; you can look and measure.</source>
+        <translation>%1 modifie cette conception. En attente de la réponse de %1&#xa0;; vous pouvez la consulter et mesurer.</translation>
+    </message>
+    <message>
+        <source>%1 is editing this design. You can look and measure.</source>
+        <translation>%1 modifie cette conception. Vous pouvez la consulter et mesurer.</translation>
+    </message>
+    <message>
+        <source>Ask to Edit</source>
+        <translation>Demander à modifier</translation>
+    </message>
+    <message>
+        <source>%1 finished editing.</source>
+        <translation>%1 a terminé la modification.</translation>
+    </message>
+    <message>
+        <source>Start Editing</source>
+        <translation>Commencer la modification</translation>
+    </message>
+    <message>
+        <source>Some components come from files you cannot open. MitCad shows them as they were saved; you cannot update or open them.</source>
+        <translation>Certains composants proviennent de fichiers que vous ne pouvez pas ouvrir. MitCad les affiche tels qu&apos;ils ont été enregistrés&#xa0;; vous ne pouvez ni les mettre à jour ni les ouvrir.</translation>
+    </message>
+    <message>
+        <source>You can edit %1 now.</source>
+        <translation>Vous pouvez maintenant modifier %1.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::CloudLinkPanel</name>
+    <message>
+        <source>Designs</source>
+        <translation>Conceptions</translation>
+    </message>
+    <message>
+        <source>Open as Copy</source>
+        <translation>Ouvrir comme copie</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Opens the selected design as a copy in a new tab; its license and attribution stay with it.</source>
+        <translation>Ouvre la conception sélectionnée comme copie dans un nouvel onglet&#xa0;; sa licence et son attribution l&apos;accompagnent.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::CloudPreferencesBox</name>
+    <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>&amp;Connect to MitCad Cloud</source>
+        <translation>&amp;Se connecter à MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Signs in to MitCad Cloud in your browser; while this is off, MitCad does not contact it</source>
+        <translation>Se connecte à MitCad Cloud dans votre navigateur&#xa0;; tant que cette option est désactivée, MitCad ne le contacte pas</translation>
+    </message>
+    <message>
+        <source>For feedback with files, cloud projects, libraries and settings sync. While this is off, MitCad does not contact MitCad Cloud.</source>
+        <translation>Pour les commentaires avec fichiers, les projets cloud, les bibliothèques et la synchronisation des réglages. Tant que cette option est désactivée, MitCad ne contacte pas MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>Sign &amp;In…</source>
+        <translation>Se &amp;connecter…</translation>
+    </message>
+    <message>
+        <source>Signs in to MitCad Cloud in your browser</source>
+        <translation>Se connecte à MitCad Cloud dans votre navigateur</translation>
+    </message>
+    <message>
+        <source>Account:</source>
+        <translation>Compte&#xa0;:</translation>
+    </message>
+    <message>
+        <source>%1 (not the default)</source>
+        <translation>%1 (pas celui par défaut)</translation>
+    </message>
+    <message>
+        <source>Service:</source>
+        <translation>Service&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Terms:</source>
+        <translation>Conditions&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Turning it off signs this computer out and stops every upload. Your cloud projects stay on the service; their working copies stay on this computer.</source>
+        <translation>La désactivation déconnecte cet ordinateur et arrête tout envoi. Vos projets cloud restent sur le service&#xa0;; leurs copies de travail restent sur cet ordinateur.</translation>
+    </message>
+    <message>
+        <source>Not signed in</source>
+        <translation>Non connecté</translation>
+    </message>
+    <message>
+        <source>Terms of Service</source>
+        <translation>Conditions d&apos;utilisation</translation>
+    </message>
+    <message>
+        <source>Privacy Notice</source>
+        <translation>Politique de confidentialité</translation>
+    </message>
+    <message>
+        <source>Accepted %1 when you connected · %2 · %3</source>
+        <translation>%1 acceptées lors de la connexion · %2 · %3</translation>
+    </message>
+    <message>
+        <source>Connecting accepts the %1; see the %2.</source>
+        <translation>Se connecter vaut acceptation des %1&#xa0;; voir la %2.</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::CloudSection</name>
     <message>
         <source>https://… or git@…:owner/repo.git</source>
@@ -32337,8 +34903,8 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Aucun dépôt à l&apos;adresse %1. Créez-en un (Créer le dépôt dans le navigateur), puis revenez.</translation>
     </message>
     <message>
-        <source>Cloud projects need the installed git program, which was not found: install git (https://git-scm.com/downloads) and start MitCad again. Component libraries over https:// work without it.</source>
-        <translation>Les projets cloud nécessitent le programme git installé, qui est introuvable&#xa0;: installez git (https://git-scm.com/downloads) et redémarrez MitCad. Les bibliothèques de composants en https:// fonctionnent sans lui.</translation>
+        <source>Git projects need the installed git program, which was not found: install git (https://git-scm.com/downloads) and start MitCad again. Component libraries over https:// work without it.</source>
+        <translation>Les projets Git nécessitent le programme git installé, qui est introuvable&#xa0;: installez git (https://git-scm.com/downloads) et redémarrez MitCad. Les bibliothèques de composants via https:// fonctionnent sans lui.</translation>
     </message>
     <message>
         <source>MitCad signs in with your SSH key: add its public key to your own user account on the service (also for an organization&apos;s repository), then come back.</source>
@@ -32359,6 +34925,37 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>The public key %1 is on the clipboard: paste it on the service&apos;s SSH keys page.</source>
         <translation>La clé publique %1 est dans le presse-papiers&#xa0;: collez-la sur la page des clés SSH du service.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::CloudSpaces</name>
+    <message>
+        <source>My public projects</source>
+        <translation>Mes projets publics</translation>
+    </message>
+    <message>
+        <source>My private projects</source>
+        <translation>Mes projets privés</translation>
+    </message>
+    <message>
+        <source>It is no longer listed.</source>
+        <translation>Il n&apos;est plus listé.</translation>
+    </message>
+    <message>
+        <source>Could not move %1: a folder cannot go into itself.</source>
+        <translation>Impossible de déplacer %1&#xa0;: un dossier ne peut pas aller dans lui-même.</translation>
+    </message>
+    <message>
+        <source>%1 is private now: it moved to My private projects, in the same folder.</source>
+        <translation>%1 est désormais privé&#xa0;: déplacé dans Mes projets privés, dans le même dossier.</translation>
+    </message>
+    <message>
+        <source>%1 is public now: it moved to My public projects, in the same folder.</source>
+        <translation>%1 est désormais public&#xa0;: déplacé dans Mes projets publics, dans le même dossier.</translation>
+    </message>
+    <message>
+        <source>Could not make %1: there is no folder for it on this computer.</source>
+        <translation>Impossible de créer %1&#xa0;: il n&apos;y a pas de dossier pour cela sur cet ordinateur.</translation>
     </message>
 </context>
 <context>
@@ -32434,14 +35031,6 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Fermer sans modification (Esc)</translation>
     </message>
     <message>
-        <source>Apply</source>
-        <translation>Appliquer</translation>
-    </message>
-    <message>
-        <source>Add it and keep the panel open for the next one</source>
-        <translation>L&apos;ajouter et garder le panneau ouvert pour le suivant</translation>
-    </message>
-    <message>
         <source>Click to pick %1</source>
         <translation>Cliquez pour désigner %1</translation>
     </message>
@@ -32468,6 +35057,10 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>Enter starts a new line; %1 is OK</source>
         <translation>Enter commence une nouvelle ligne&#xa0;; %1 vaut OK</translation>
+    </message>
+    <message>
+        <source>Shows or hides %1</source>
+        <translation>Affiche ou masque %1</translation>
     </message>
     <message>
         <source>A value or an expression, such as 20, 2 in or d1 * 2</source>
@@ -33049,6 +35642,129 @@ Clic&#xa0;: %2</translation>
     </message>
 </context>
 <context>
+    <name>mitcad::CommunityPicker</name>
+    <message>
+        <source>Search the Community: title, tag, category</source>
+        <translation>Rechercher dans la Communauté&#xa0;: titre, étiquette, catégorie</translation>
+    </message>
+    <message>
+        <source>Search the Community</source>
+        <translation>Rechercher dans la Communauté</translation>
+    </message>
+    <message>
+        <source>Category</source>
+        <translation>Catégorie</translation>
+    </message>
+    <message>
+        <source>All categories</source>
+        <translation>Toutes les catégories</translation>
+    </message>
+    <message>
+        <source>Show d&amp;rafts</source>
+        <translation>Afficher les &amp;brouillons</translation>
+    </message>
+    <message>
+        <source>Also list projects their makers have not published yet</source>
+        <translation>Lister aussi les projets que leurs auteurs n&apos;ont pas encore publiés</translation>
+    </message>
+    <message>
+        <source>Parts in the Community</source>
+        <translation>Composants de la Communauté</translation>
+    </message>
+    <message>
+        <source>Show &amp;More</source>
+        <translation>Afficher &amp;plus</translation>
+    </message>
+    <message>
+        <source>The design of the publication to insert</source>
+        <translation>La conception de la publication à insérer</translation>
+    </message>
+    <message>
+        <source>Desi&amp;gn:</source>
+        <translation>&amp;Conception&#xa0;:</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;Choose a part to see its license and details.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;Choisissez un composant pour voir sa licence et ses détails.&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off.</source>
+        <translation>MitCad Cloud est désactivé.</translation>
+    </message>
+    <message>
+        <source>Draft</source>
+        <translation>Brouillon</translation>
+    </message>
+    <message>
+        <source>%1 by %2</source>
+        <translation>%1 par %2</translation>
+    </message>
+    <message>
+        <source>Nothing is in the Community yet.</source>
+        <translation>Rien dans la Communauté pour l&apos;instant.</translation>
+    </message>
+    <message>
+        <source>Nothing found. Try other words, another category or Show drafts.</source>
+        <translation>Aucun résultat. Essayez d&apos;autres mots, une autre catégorie ou Afficher les brouillons.</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 sur %2</translation>
+    </message>
+    <message>
+        <source>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;%2&lt;/p&gt;</source>
+        <translation>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;%2&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>Reading its details…</source>
+        <translation>Lecture des détails…</translation>
+    </message>
+    <message>
+        <source>by %1</source>
+        <translation>par %1</translation>
+    </message>
+    <message>
+        <source>an unknown maker</source>
+        <translation>un auteur inconnu</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;b&gt;License:&lt;/b&gt; %1&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;Licence&#xa0;:&lt;/b&gt; %1&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;b&gt;Attribution:&lt;/b&gt; %1&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;Attribution&#xa0;:&lt;/b&gt; %1&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;b&gt;Tags:&lt;/b&gt; %1&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;Étiquettes&#xa0;:&lt;/b&gt; %1&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;b&gt;Category:&lt;/b&gt; %1&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;Catégorie&#xa0;:&lt;/b&gt; %1&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;Inserted as a linked component; it keeps its license and attribution in the component&apos;s properties.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;Inséré comme composant lié&#xa0;; il conserve sa licence et son attribution dans les propriétés du composant.&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>It has no MitCad design to insert.</source>
+        <translation>Il n&apos;a aucune conception MitCad à insérer.</translation>
+    </message>
+    <message>
+        <source>Insert copies it into your MitCad Cloud projects first, as the Community asks.</source>
+        <translation>La commande Insérer le copie d&apos;abord dans vos projets MitCad Cloud, comme le demande la Communauté.</translation>
+    </message>
+    <message>
+        <source>Inserting it needs a MitCad Cloud account.</source>
+        <translation>L&apos;insertion nécessite un compte MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>Reading the Community&apos;s licenses…</source>
+        <translation>Lecture des licences de la Communauté…</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::ComponentBrowser</name>
     <message>
         <source>Component from Web</source>
@@ -33278,18 +35994,6 @@ Clic&#xa0;: %2</translation>
     <message>
         <source>Configuration</source>
         <translation>Configuration</translation>
-    </message>
-    <message>
-        <source>Choose a row: a saved combination of the options&apos; values</source>
-        <translation>Choisissez une ligne&#xa0;: une combinaison enregistrée des valeurs des options</translation>
-    </message>
-    <message>
-        <source>Row</source>
-        <translation>Ligne</translation>
-    </message>
-    <message>
-        <source>No row</source>
-        <translation>Aucune ligne</translation>
     </message>
     <message>
         <source>Allowed values: %1</source>
@@ -33590,8 +36294,16 @@ Clic&#xa0;: %2</translation>
         <translation>La conception n&apos;a aucun tableau (Modifier les paramètres, Tableaux)</translation>
     </message>
     <message>
+        <source>the rows&apos; values (%1)</source>
+        <translation>les valeurs des lignes (%1)</translation>
+    </message>
+    <message>
         <source>Allowed values now: %1 (restricted by %2)</source>
         <translation>Valeurs autorisées actuellement&#xa0;: %1 (restreintes par %2)</translation>
+    </message>
+    <message>
+        <source>Only these rows: the values of the rows, %1. Double-click to edit the possible values</source>
+        <translation>Seulement ces lignes&#xa0;: les valeurs des lignes, %1. Double-cliquez pour modifier les valeurs possibles</translation>
     </message>
     <message>
         <source>Double-click to edit the possible values</source>
@@ -33965,10 +36677,6 @@ Clic&#xa0;: %2</translation>
 <context>
     <name>mitcad::DocumentFrame</name>
     <message>
-        <source>Untitled</source>
-        <translation>Sans titre</translation>
-    </message>
-    <message>
         <source>Close</source>
         <translation>Fermer</translation>
     </message>
@@ -34092,11 +36800,7 @@ Clic&#xa0;: %2</translation>
     </message>
 </context>
 <context>
-    <name>mitcad::EditOptionsDialog</name>
-    <message>
-        <source>Edit Options - %1</source>
-        <translation>Modifier les options - %1</translation>
-    </message>
+    <name>mitcad::EditOptionsPanel</name>
     <message>
         <source>The options of %1, shared by all of its occurrences. Choose a value, or give an expression of this design&apos;s parameters: the component then follows them.</source>
         <translation>Les options de %1, partagées par toutes ses occurrences. Choisissez une valeur, ou saisissez une expression des paramètres de cette conception&#xa0;: le composant les suit alors.</translation>
@@ -34111,23 +36815,51 @@ Clic&#xa0;: %2</translation>
     </message>
     <message>
         <source>%1 cannot be configured here: %2.</source>
-        <translation>Le composant %1 ne peut pas être configuré ici&#xa0;: %2.</translation>
+        <translation>%1 ne peut pas être configuré ici&#xa0;: %2.</translation>
     </message>
     <message>
         <source>Option %1</source>
         <translation>Option %1</translation>
     </message>
     <message>
+        <source>Apply to</source>
+        <translation>Appliquer à</translation>
+    </message>
+    <message>
+        <source>The component changes, with all of its occurrences</source>
+        <translation>Le composant change, avec toutes ses occurrences</translation>
+    </message>
+    <message>
+        <source>This occurrence gets a component with these values; the others stay as they are</source>
+        <translation>Cette occurrence reçoit un composant avec ces valeurs&#xa0;; les autres restent telles quelles</translation>
+    </message>
+    <message>
         <source>Set by the component&apos;s own formula</source>
-        <translation>Défini par la formule propre au composant</translation>
+        <translation>Défini par la formule propre du composant</translation>
+    </message>
+    <message>
+        <source>The preset the component&apos;s options start from</source>
+        <translation>Le préréglage dont partent les options du composant</translation>
     </message>
     <message>
         <source>The configuration row the design starts from</source>
         <translation>La ligne de configuration dont part la conception</translation>
     </message>
     <message>
+        <source>&amp;Preset:</source>
+        <translation>&amp;Préréglage&#xa0;:</translation>
+    </message>
+    <message>
         <source>&amp;Row:</source>
         <translation>&amp;Ligne&#xa0;:</translation>
+    </message>
+    <message>
+        <source>The options take the values of the preset %1.</source>
+        <translation>Les options prennent les valeurs du préréglage %1.</translation>
+    </message>
+    <message>
+        <source>The options take the values of the preset %1, but for those bound to this design&apos;s parameters.</source>
+        <translation>Les options prennent les valeurs du préréglage %1, sauf celles associées aux paramètres de cette conception.</translation>
     </message>
     <message>
         <source>The options take the values of row %1.</source>
@@ -34407,44 +37139,16 @@ Clic&#xa0;: %2</translation>
 <context>
     <name>mitcad::FavoriteParametersCard</name>
     <message>
-        <source>Star parameters in the Parameters window to edit them here.</source>
-        <translation>Marquez des paramètres d&apos;une étoile dans la fenêtre Paramètres pour les modifier ici.</translation>
+        <source>Publish parameters with the ★ of the Parameters window to edit them here.</source>
+        <translation>Publiez des paramètres avec la ★ de la fenêtre Paramètres pour les modifier ici.</translation>
     </message>
     <message>
         <source>Open Parameters…</source>
         <translation>Ouvrir les paramètres…</translation>
     </message>
     <message>
-        <source>Opens the Parameters window, whose star column marks the favorites</source>
-        <translation>Ouvre la fenêtre Paramètres, dont la colonne étoile marque les favoris</translation>
-    </message>
-    <message>
-        <source>%1 value</source>
-        <translation>Valeur de %1</translation>
-    </message>
-    <message>
-        <source>%1 slider</source>
-        <translation>Glissière de %1</translation>
-    </message>
-    <message>
-        <source>Measured by a driven dimension; make it driving to set it</source>
-        <translation>Mesuré par une cote pilotée&#xa0;; rendez-la pilotante pour le définir</translation>
-    </message>
-    <message>
-        <source>Enter sends the value; Esc restores it</source>
-        <translation>Enter envoie la valeur&#xa0;; Esc la rétablit</translation>
-    </message>
-    <message>
-        <source>%1 = %2</source>
-        <translation>%1 = %2</translation>
-    </message>
-    <message>
-        <source>= %1</source>
-        <translation>= %1</translation>
-    </message>
-    <message>
-        <source>%1 to %2</source>
-        <translation>%1 à %2</translation>
+        <source>Opens the Parameters window, whose ★ column publishes parameters</source>
+        <translation>Ouvre la fenêtre Paramètres, dont la colonne ★ publie les paramètres</translation>
     </message>
 </context>
 <context>
@@ -34656,6 +37360,233 @@ Clic&#xa0;: %2</translation>
     </message>
 </context>
 <context>
+    <name>mitcad::FormPropertiesDialog</name>
+    <message>
+        <source>Form Properties of %1</source>
+        <translation>Propriétés de formulaire de %1</translation>
+    </message>
+    <message>
+        <source>Number</source>
+        <translation>Nombre</translation>
+    </message>
+    <message>
+        <source>Integer</source>
+        <translation>Entier</translation>
+    </message>
+    <message>
+        <source>Boolean</source>
+        <translation>Booléen</translation>
+    </message>
+    <message>
+        <source>Choice</source>
+        <translation>Choix</translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <translation>Texte</translation>
+    </message>
+    <message>
+        <source>Field</source>
+        <translation>Champ</translation>
+    </message>
+    <message>
+        <source>Slider</source>
+        <translation>Glissière</translation>
+    </message>
+    <message>
+        <source>Check box</source>
+        <translation>Case à cocher</translation>
+    </message>
+    <message>
+        <source>Drop-down</source>
+        <translation>Liste déroulante</translation>
+    </message>
+    <message>
+        <source>Pictures</source>
+        <translation>Images</translation>
+    </message>
+    <message>
+        <source>The name the form shows</source>
+        <translation>Le nom affiché par le formulaire</translation>
+    </message>
+    <message>
+        <source>Label</source>
+        <translation>Libellé</translation>
+    </message>
+    <message>
+        <source>A sentence or two the form shows as the field&apos;s help</source>
+        <translation>Une phrase ou deux que le formulaire affiche comme aide du champ</translation>
+    </message>
+    <message>
+        <source>Help</source>
+        <translation>Aide</translation>
+    </message>
+    <message>
+        <source>Automatic (%1)</source>
+        <translation>Automatique (%1)</translation>
+    </message>
+    <message>
+        <source>The control the form shows; a slider needs a minimum and a maximum</source>
+        <translation>Le contrôle affiché par le formulaire&#xa0;; une glissière nécessite un minimum et un maximum</translation>
+    </message>
+    <message>
+        <source>Widget</source>
+        <translation>Contrôle</translation>
+    </message>
+    <message>
+        <source>Always shown</source>
+        <translation>Toujours affiché</translation>
+    </message>
+    <message>
+        <source>A condition: the field is shown only while it is true</source>
+        <translation>Une condition&#xa0;: le champ n&apos;est affiché que tant qu&apos;elle est vraie</translation>
+    </message>
+    <message>
+        <source>Visible when</source>
+        <translation>Visible si</translation>
+    </message>
+    <message>
+        <source>Edit the condition in the Formula Editor</source>
+        <translation>Modifier la condition dans l&apos;Éditeur de formules</translation>
+    </message>
+    <message>
+        <source>What the value is; Automatic takes it from the unit and the limits</source>
+        <translation>Nature de la valeur&#xa0;; Automatique la déduit de l&apos;unité et des limites</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>Type</translation>
+    </message>
+    <message>
+        <source>The default value as a formula; a value typed on the form overrides it</source>
+        <translation>La valeur par défaut sous forme de formule&#xa0;; une valeur saisie dans le formulaire la remplace</translation>
+    </message>
+    <message>
+        <source>Formula</source>
+        <translation>Formule</translation>
+    </message>
+    <message>
+        <source>Edit the formula in the Formula Editor</source>
+        <translation>Modifier la formule dans l&apos;Éditeur de formules</translation>
+    </message>
+    <message>
+        <source>By formula</source>
+        <translation>Par formule</translation>
+    </message>
+    <message>
+        <source>The value is the formula&apos;s; off keeps the value it has now</source>
+        <translation>La valeur est celle de la formule&#xa0;; désactivé, la valeur actuelle est conservée</translation>
+    </message>
+    <message>
+        <source>As its group (published)</source>
+        <translation>Comme son groupe (publié)</translation>
+    </message>
+    <message>
+        <source>As its group (not published)</source>
+        <translation>Comme son groupe (non publié)</translation>
+    </message>
+    <message>
+        <source>Published</source>
+        <translation>Publié</translation>
+    </message>
+    <message>
+        <source>Not published</source>
+        <translation>Non publié</translation>
+    </message>
+    <message>
+        <source>Whether the parameter is on the design&apos;s form</source>
+        <translation>Indique si le paramètre figure dans le formulaire de la conception</translation>
+    </message>
+    <message>
+        <source>Per occurrence</source>
+        <translation>Par occurrence</translation>
+    </message>
+    <message>
+        <source>Where the design is inserted, each occurrence keeps its own value, such as a label&apos;s text</source>
+        <translation>Là où la conception est insérée, chaque occurrence garde sa propre valeur, comme le texte d&apos;une étiquette</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>Valeur</translation>
+    </message>
+    <message>
+        <source>Picture</source>
+        <translation>Image</translation>
+    </message>
+    <message>
+        <source>An image file beside the design, or the name of an icon of MitCad</source>
+        <translation>Un fichier image à côté de la conception, ou le nom d&apos;une icône de MitCad</translation>
+    </message>
+    <message>
+        <source>Values</source>
+        <translation>Valeurs</translation>
+    </message>
+    <message>
+        <source>The section&apos;s title on the form</source>
+        <translation>Le titre de la section dans le formulaire</translation>
+    </message>
+    <message>
+        <source>A sentence the form shows under the section&apos;s title</source>
+        <translation>Une phrase que le formulaire affiche sous le titre de la section</translation>
+    </message>
+    <message>
+        <source>No icon</source>
+        <translation>Aucune icône</translation>
+    </message>
+    <message>
+        <source>The icon beside the section&apos;s title</source>
+        <translation>L&apos;icône à côté du titre de la section</translation>
+    </message>
+    <message>
+        <source>Icon</source>
+        <translation>Icône</translation>
+    </message>
+    <message>
+        <source>Starts collapsed</source>
+        <translation>Réduite au départ</translation>
+    </message>
+    <message>
+        <source>A condition: the section is shown only while it is true</source>
+        <translation>Une condition&#xa0;: la section n&apos;est affichée que tant qu&apos;elle est vraie</translation>
+    </message>
+    <message>
+        <source>As its parent group (published)</source>
+        <translation>Comme son groupe parent (publié)</translation>
+    </message>
+    <message>
+        <source>As its parent group (not published)</source>
+        <translation>Comme son groupe parent (non publié)</translation>
+    </message>
+    <message>
+        <source>Whether the group&apos;s parameters are on the design&apos;s form; a parameter&apos;s own choice wins</source>
+        <translation>Indique si les paramètres du groupe figurent dans le formulaire de la conception&#xa0;; le choix propre d&apos;un paramètre l&apos;emporte</translation>
+    </message>
+    <message>
+        <source>Move Up</source>
+        <translation>Monter</translation>
+    </message>
+    <message>
+        <source>Move Down</source>
+        <translation>Descendre</translation>
+    </message>
+    <message>
+        <source>Parameters</source>
+        <translation>Paramètres</translation>
+    </message>
+    <message>
+        <source>The group&apos;s parameters in their order on the form</source>
+        <translation>Les paramètres du groupe dans leur ordre sur le formulaire</translation>
+    </message>
+    <message>
+        <source>Subgroups</source>
+        <translation>Sous-groupes</translation>
+    </message>
+    <message>
+        <source>The group&apos;s subgroups in their order on the form</source>
+        <translation>Les sous-groupes du groupe dans leur ordre sur le formulaire</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::FormulaEditor</name>
     <message>
         <source>Formula Editor</source>
@@ -34841,6 +37772,101 @@ Clic&#xa0;: %2</translation>
     <message>
         <source>Give the group a name.</source>
         <translation>Donnez un nom au groupe.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::GroupPicker</name>
+    <message>
+        <source>Choose Group</source>
+        <translation>Choisir un groupe</translation>
+    </message>
+    <message>
+        <source>Where the component is listed in the tree of groups. The tree joins the groups of your libraries and the installed ones with the Community tree of MitCad Cloud.</source>
+        <translation>L&apos;endroit où le composant est listé dans l&apos;arborescence des groupes. L&apos;arborescence réunit les groupes de vos bibliothèques et des bibliothèques installées avec l&apos;arborescence Communauté de MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>Search groups</source>
+        <translation>Rechercher des groupes</translation>
+    </message>
+    <message>
+        <source>Group</source>
+        <translation>Groupe</translation>
+    </message>
+    <message>
+        <source>Where from</source>
+        <translation>Provenance</translation>
+    </message>
+    <message>
+        <source>&amp;New Group…</source>
+        <translation>&amp;Nouveau groupe…</translation>
+    </message>
+    <message>
+        <source>Proposes a new group under the chosen one</source>
+        <translation>Propose un nouveau groupe sous celui choisi</translation>
+    </message>
+    <message>
+        <source>&amp;Choose</source>
+        <translation>&amp;Choisir</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>A new group: it is proposed to the curators with the library&apos;s next version, and marked as proposed until they approve it.</source>
+        <translation>Un nouveau groupe&#xa0;: il est proposé aux curateurs avec la prochaine version de la bibliothèque, et marqué comme proposé jusqu&apos;à leur approbation.</translation>
+    </message>
+    <message>
+        <source>Getting the Community tree from MitCad Cloud…</source>
+        <translation>Récupération de l&apos;arborescence Communauté depuis MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>The Community tree is not here: %1</source>
+        <translation>L&apos;arborescence Communauté n&apos;est pas disponible&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Turn on MitCad Cloud to see the Community tree beside your groups.</source>
+        <translation>Activez MitCad Cloud pour voir l&apos;arborescence Communauté à côté de vos groupes.</translation>
+    </message>
+    <message>
+        <source>Proposed</source>
+        <translation>Proposé</translation>
+    </message>
+    <message>
+        <source>Community</source>
+        <translation>Communauté</translation>
+    </message>
+    <message>
+        <source>Your libraries</source>
+        <translation>Vos bibliothèques</translation>
+    </message>
+    <message>
+        <source>New Group</source>
+        <translation>Nouveau groupe</translation>
+    </message>
+    <message>
+        <source>The top of the tree</source>
+        <translation>Le sommet de l&apos;arborescence</translation>
+    </message>
+    <message>
+        <source>Under:</source>
+        <translation>Sous&#xa0;:</translation>
+    </message>
+    <message>
+        <source>&amp;Name:</source>
+        <translation>&amp;Nom&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Similar groups that exist already; choose one instead of a new group when it fits:</source>
+        <translation>Groupes similaires qui existent déjà&#xa0;; choisissez-en un plutôt qu&apos;un nouveau groupe s&apos;il convient&#xa0;:</translation>
+    </message>
+    <message>
+        <source>&amp;Propose Group</source>
+        <translation>&amp;Proposer le groupe</translation>
+    </message>
+    <message>
+        <source>&amp;Use Similar Group</source>
+        <translation>&amp;Utiliser le groupe similaire</translation>
     </message>
 </context>
 <context>
@@ -35056,6 +38082,10 @@ Clic&#xa0;: %2</translation>
         <translation>Favoris</translation>
     </message>
     <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
         <source>Browse Components</source>
         <translation>Parcourir les composants</translation>
     </message>
@@ -35088,6 +38118,14 @@ Clic&#xa0;: %2</translation>
         <translation>Les composants que vous avez marqués d&apos;une étoile</translation>
     </message>
     <message>
+        <source>MitCad Clou&amp;d</source>
+        <translation>MitCad Clou&amp;d</translation>
+    </message>
+    <message>
+        <source>Parts others published in the MitCad Cloud Community</source>
+        <translation>Composants publiés par d&apos;autres dans la Communauté MitCad Cloud</translation>
+    </message>
+    <message>
         <source>Search: name, standard, size, tag (e.g. 4762, washer, M5)</source>
         <translation>Rechercher&#xa0;: nom, norme, taille, étiquette (p. ex. 4762, rondelle, M5)</translation>
     </message>
@@ -35108,12 +38146,36 @@ Clic&#xa0;: %2</translation>
         <translation>Afficher les éléments &amp;sans licence</translation>
     </message>
     <message>
+        <source>Source</source>
+        <translation>Source</translation>
+    </message>
+    <message>
+        <source>Where the components shown come from</source>
+        <translation>La provenance des composants affichés</translation>
+    </message>
+    <message>
+        <source>All sources</source>
+        <translation>Toutes les sources</translation>
+    </message>
+    <message>
+        <source>My own</source>
+        <translation>Les miens</translation>
+    </message>
+    <message>
         <source>The component keeps this version; it changes only with Components in This Design › Update</source>
         <translation>Le composant garde cette version&#xa0;; elle ne change qu&apos;avec Composants de cette conception › Mettre à jour</translation>
     </message>
     <message>
         <source>&amp;Version:</source>
         <translation>&amp;Version&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Pa&amp;rt:</source>
+        <translation>&amp;Pièce&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Version</source>
+        <translation>Version</translation>
     </message>
     <message>
         <source>&amp;Linked</source>
@@ -35156,6 +38218,18 @@ Clic&#xa0;: %2</translation>
         <translation>Fermer</translation>
     </message>
     <message>
+        <source>&amp;Sign In…</source>
+        <translation>Se &amp;connecter…</translation>
+    </message>
+    <message>
+        <source>Sign in to MitCad Cloud with your account in the browser</source>
+        <translation>Se connecter à MitCad Cloud avec votre compte dans le navigateur</translation>
+    </message>
+    <message>
+        <source>Copy the part into your MitCad Cloud projects and place it in the design, linked</source>
+        <translation>Copier le composant dans vos projets MitCad Cloud et le placer dans la conception, lié</translation>
+    </message>
+    <message>
         <source>&amp;Get Library</source>
         <translation>&amp;Obtenir la bibliothèque</translation>
     </message>
@@ -35166,6 +38240,10 @@ Clic&#xa0;: %2</translation>
     <message>
         <source>Place the component in the design</source>
         <translation>Placer le composant dans la conception</translation>
+    </message>
+    <message>
+        <source>Community · Verified</source>
+        <translation>Communauté · Vérifié</translation>
     </message>
     <message>
         <source>&lt;p&gt;%1 Choose another group, or change the search or the filters.&lt;/p&gt;</source>
@@ -35182,6 +38260,18 @@ Clic&#xa0;: %2</translation>
     <message>
         <source>&lt;p&gt;Nothing found. Fetch newer versions with &lt;b&gt;Update&lt;/b&gt; or add sources in &lt;b&gt;Library Sources…&lt;/b&gt;; items without an accepted license are hidden unless asked for.&lt;/p&gt;</source>
         <translation>&lt;p&gt;Rien n&apos;a été trouvé. Récupérez des versions plus récentes avec &lt;b&gt;Mettre à jour&lt;/b&gt; ou ajoutez des sources dans &lt;b&gt;Sources de bibliothèques…&lt;/b&gt;&#xa0;; les éléments sans licence acceptée sont masqués sauf demande.&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>Verified</source>
+        <translation>Vérifié</translation>
+    </message>
+    <message>
+        <source>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;&lt;b&gt;%2&lt;/b&gt;&lt;/p&gt;&lt;p&gt;&lt;b&gt;Library:&lt;/b&gt; %3, version %4 in the MitCad Cloud Community library&lt;br&gt;&lt;b&gt;Group:&lt;/b&gt; %5&lt;/p&gt;&lt;p&gt;&lt;b&gt;Standard:&lt;/b&gt; %6&lt;/p&gt;&lt;p&gt;&lt;b&gt;License:&lt;/b&gt; %7 %8&lt;/p&gt;%9&lt;p&gt;&lt;b&gt;Insert&lt;/b&gt; gets the library&apos;s version from MitCad Cloud and places the component; the design keeps that version.&lt;/p&gt;</source>
+        <translation>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;&lt;b&gt;%2&lt;/b&gt;&lt;/p&gt;&lt;p&gt;&lt;b&gt;Bibliothèque&#xa0;:&lt;/b&gt; %3, version %4 dans la bibliothèque Communauté de MitCad Cloud&lt;br&gt;&lt;b&gt;Groupe&#xa0;:&lt;/b&gt; %5&lt;/p&gt;&lt;p&gt;&lt;b&gt;Norme&#xa0;:&lt;/b&gt; %6&lt;/p&gt;&lt;p&gt;&lt;b&gt;Licence&#xa0;:&lt;/b&gt; %7 %8&lt;/p&gt;%9&lt;p&gt;&lt;b&gt;Insérer&lt;/b&gt; récupère la version de la bibliothèque depuis MitCad Cloud et place le composant&#xa0;; la conception garde cette version.&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>the library&apos;s</source>
+        <translation>celle de la bibliothèque</translation>
     </message>
     <message>
         <source>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;&lt;b&gt;Library:&lt;/b&gt; %2 (%3), not fetched yet&lt;br&gt;%4&lt;/p&gt;&lt;p&gt;&lt;b&gt;License:&lt;/b&gt; %5 %6&lt;/p&gt;%7&lt;p&gt;Press &lt;b&gt;Get Library&lt;/b&gt; to fetch the library; then &lt;b&gt;Insert&lt;/b&gt; places the component.&lt;/p&gt;</source>
@@ -35252,6 +38342,18 @@ Clic&#xa0;: %2</translation>
         <translation>&lt;b&gt;Désignation&#xa0;:&lt;/b&gt; %1</translation>
     </message>
     <message>
+        <source>All parts</source>
+        <translation>Toutes les pièces</translation>
+    </message>
+    <message>
+        <source>Insert every part of the design, or one part alone</source>
+        <translation>Insérer toutes les pièces de la conception, ou une seule pièce</translation>
+    </message>
+    <message>
+        <source>A copy takes the whole design; choose Linked to insert one part</source>
+        <translation>Une copie reprend toute la conception&#xa0;; choisissez Lié pour insérer une seule pièce</translation>
+    </message>
+    <message>
         <source>Get Library</source>
         <translation>Obtenir la bibliothèque</translation>
     </message>
@@ -35279,14 +38381,253 @@ Ses conceptions sont des données de ce dépôt&#xa0;; rien n&apos;y est exécut
     </message>
 </context>
 <context>
+    <name>mitcad::LibraryManagerDialog</name>
+    <message>
+        <source>Library Manager</source>
+        <translation>Gestionnaire de bibliothèques</translation>
+    </message>
+    <message>
+        <source>&amp;Library:</source>
+        <translation>&amp;Bibliothèque&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Library</source>
+        <translation>Bibliothèque</translation>
+    </message>
+    <message>
+        <source>&amp;Add Library Folder…</source>
+        <translation>&amp;Ajouter un dossier de bibliothèque…</translation>
+    </message>
+    <message>
+        <source>Adds a folder with a library of your own to this list</source>
+        <translation>Ajoute à cette liste un dossier contenant une bibliothèque à vous</translation>
+    </message>
+    <message>
+        <source>Components</source>
+        <translation>Composants</translation>
+    </message>
+    <message>
+        <source>Tags, separated by commas</source>
+        <translation>Étiquettes, séparées par des virgules</translation>
+    </message>
+    <message>
+        <source>The library&apos;s license</source>
+        <translation>La licence de la bibliothèque</translation>
+    </message>
+    <message>
+        <source>Places in the tree of groups</source>
+        <translation>Emplacements dans l&apos;arborescence des groupes</translation>
+    </message>
+    <message>
+        <source>Add &amp;Place…</source>
+        <translation>Ajouter un em&amp;placement…</translation>
+    </message>
+    <message>
+        <source>Lists the component in another group of the tree</source>
+        <translation>Liste le composant dans un autre groupe de l&apos;arborescence</translation>
+    </message>
+    <message>
+        <source>Make &amp;Home</source>
+        <translation>Définir comme &amp;principal</translation>
+    </message>
+    <message>
+        <source>The chosen place becomes the component&apos;s home group</source>
+        <translation>L&apos;emplacement choisi devient le groupe principal du composant</translation>
+    </message>
+    <message>
+        <source>&amp;Remove Place</source>
+        <translation>&amp;Retirer l&apos;emplacement</translation>
+    </message>
+    <message>
+        <source>Lists the component no longer in the chosen group</source>
+        <translation>Ne liste plus le composant dans le groupe choisi</translation>
+    </message>
+    <message>
+        <source>&amp;Name:</source>
+        <translation>&amp;Nom&#xa0;:</translation>
+    </message>
+    <message>
+        <source>&amp;Description:</source>
+        <translation>&amp;Description&#xa0;:</translation>
+    </message>
+    <message>
+        <source>&amp;Standard:</source>
+        <translation>&amp;Norme&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Sizes:</source>
+        <translation>Tailles&#xa0;:</translation>
+    </message>
+    <message>
+        <source>&amp;Tags:</source>
+        <translation>É&amp;tiquettes&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Li&amp;cense:</source>
+        <translation>Li&amp;cence&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Places:</source>
+        <translation>Emplacements&#xa0;:</translation>
+    </message>
+    <message>
+        <source>https://… (optional)</source>
+        <translation>https://… (facultatif)</translation>
+    </message>
+    <message>
+        <source>1.0.0</source>
+        <translation>1.0.0</translation>
+    </message>
+    <message>
+        <source>Names, separated by commas</source>
+        <translation>Noms, séparés par des virgules</translation>
+    </message>
+    <message>
+        <source>Where the data came from, one source per line</source>
+        <translation>La provenance des données, une source par ligne</translation>
+    </message>
+    <message>
+        <source>Na&amp;me:</source>
+        <translation>No&amp;m&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Descr&amp;iption:</source>
+        <translation>Descr&amp;iption&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Lic&amp;ense:</source>
+        <translation>Lic&amp;ence&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Home&amp;page:</source>
+        <translation>&amp;Page d&apos;accueil&#xa0;:</translation>
+    </message>
+    <message>
+        <source>&amp;Version:</source>
+        <translation>&amp;Version&#xa0;:</translation>
+    </message>
+    <message>
+        <source>A&amp;uthors:</source>
+        <translation>A&amp;uteurs&#xa0;:</translation>
+    </message>
+    <message>
+        <source>S&amp;ources:</source>
+        <translation>S&amp;ources&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <translation>Vérification</translation>
+    </message>
+    <message>
+        <source>What the library still needs</source>
+        <translation>Ce qui manque encore à la bibliothèque</translation>
+    </message>
+    <message>
+        <source>Community library</source>
+        <translation>Bibliothèque Communauté</translation>
+    </message>
+    <message>
+        <source>&amp;Submit to Community Library…</source>
+        <translation>&amp;Soumettre à la bibliothèque Communauté…</translation>
+    </message>
+    <message>
+        <source>Sends the library&apos;s new version to the MitCad Cloud Community library for review</source>
+        <translation>Envoie la nouvelle version de la bibliothèque à la bibliothèque Communauté de MitCad Cloud pour relecture</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Fermer</translation>
+    </message>
+    <message>
+        <source>You have no library of your own yet. Publish to Library adds the open design to a new library; Add Library Folder… lists one you have.</source>
+        <translation>Vous n&apos;avez pas encore de bibliothèque à vous. Publier dans la bibliothèque ajoute la conception ouverte à une nouvelle bibliothèque&#xa0;; Ajouter un dossier de bibliothèque… en liste une que vous avez.</translation>
+    </message>
+    <message>
+        <source>The libraries of this design: the ones it was published to and those of its components that are your own.</source>
+        <translation>Les bibliothèques de cette conception&#xa0;: celles où elle a été publiée et celles de ses composants qui sont à vous.</translation>
+    </message>
+    <message>
+        <source>This design is in none of your libraries yet; Publish to Library adds it. Your libraries:</source>
+        <translation>Cette conception n&apos;est encore dans aucune de vos bibliothèques&#xa0;; Publier dans la bibliothèque l&apos;y ajoute. Vos bibliothèques&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Your own libraries.</source>
+        <translation>Vos propres bibliothèques.</translation>
+    </message>
+    <message>
+        <source>Its other components come from installed libraries: %1.</source>
+        <translation>Ses autres composants proviennent de bibliothèques installées&#xa0;: %1.</translation>
+    </message>
+    <message>
+        <source>Library Folder</source>
+        <translation>Dossier de bibliothèque</translation>
+    </message>
+    <message>
+        <source>Could not add the folder: it has no library. Publish to Library makes one.</source>
+        <translation>Impossible d&apos;ajouter le dossier&#xa0;: il ne contient aucune bibliothèque. Publier dans la bibliothèque en crée une.</translation>
+    </message>
+    <message>
+        <source>Could not read the library: %1</source>
+        <translation>Impossible de lire la bibliothèque&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>(no name)</source>
+        <translation>(sans nom)</translation>
+    </message>
+    <message>
+        <source>One size (no configuration table)</source>
+        <translation>Une seule taille (pas de tableau de configuration)</translation>
+    </message>
+    <message>
+        <source>home</source>
+        <translation>principal</translation>
+    </message>
+    <message>
+        <source>proposed</source>
+        <translation>proposé</translation>
+    </message>
+    <message>
+        <source>Needed for the Community library: %1</source>
+        <translation>Requis pour la bibliothèque Communauté&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Error: %1</source>
+        <translation>Erreur&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Warning: %1</source>
+        <translation>Avertissement&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Nothing is missing: the library can be sent to the Community library.</source>
+        <translation>Rien ne manque&#xa0;: la bibliothèque peut être envoyée à la bibliothèque Communauté.</translation>
+    </message>
+    <message>
+        <source>Could not change the library: %1</source>
+        <translation>Impossible de modifier la bibliothèque&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Turn on MitCad Cloud in Tools › Preferences to send the library to the Community library.</source>
+        <translation>Activez MitCad Cloud dans Outils › Préférences pour envoyer la bibliothèque à la bibliothèque Communauté.</translation>
+    </message>
+    <message>
+        <source>Asking MitCad Cloud for the library&apos;s versions…</source>
+        <translation>Demande des versions de la bibliothèque à MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Not sent to the Community library yet. Submit to Community Library… sends it for review.</source>
+        <translation>Pas encore envoyée à la bibliothèque Communauté. Soumettre à la bibliothèque Communauté… l&apos;envoie pour relecture.</translation>
+    </message>
+    <message>
+        <source>Components the curator named:</source>
+        <translation>Composants signalés par le curateur&#xa0;:</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::LibraryPartsDialog</name>
     <message>
         <source>Components in This Design</source>
         <translation>Composants de cette conception</translation>
-    </message>
-    <message>
-        <source>Each component keeps the library version chosen for it, also when the library has moved on. Choose another version or size and Update; nothing changes on its own.</source>
-        <translation>Chaque composant garde la version de bibliothèque choisie pour lui, même quand la bibliothèque a évolué. Choisissez une autre version ou taille, puis Mettre à jour&#xa0;; rien ne change de lui-même.</translation>
     </message>
     <message>
         <source>Component</source>
@@ -35301,8 +38642,8 @@ Ses conceptions sont des données de ce dépôt&#xa0;; rien n&apos;y est exécut
         <translation>Version</translation>
     </message>
     <message>
-        <source>Size</source>
-        <translation>Taille</translation>
+        <source>Each component keeps the library version chosen for it, also when the library has moved on. Choose another version or configuration row and Update; nothing changes on its own.</source>
+        <translation>Chaque composant garde la version de bibliothèque choisie pour lui, même quand la bibliothèque a évolué. Choisissez une autre version ou ligne de configuration puis Mettre à jour&#xa0;; rien ne change de soi-même.</translation>
     </message>
     <message>
         <source>License</source>
@@ -35311,6 +38652,10 @@ Ses conceptions sont des données de ce dépôt&#xa0;; rien n&apos;y est exécut
     <message>
         <source>Status</source>
         <translation>État</translation>
+    </message>
+    <message>
+        <source>Configuration Row</source>
+        <translation>Ligne de configuration</translation>
     </message>
     <message>
         <source>&amp;Version:</source>
@@ -35393,8 +38738,8 @@ Ses conceptions sont des données de ce dépôt&#xa0;; rien n&apos;y est exécut
         <translation>%1 (version enregistrée)</translation>
     </message>
     <message>
-        <source>%1: size %2 -&gt; %3</source>
-        <translation>%1&#xa0;: taille %2 -&gt; %3</translation>
+        <source>%1: configuration row %2 -&gt; %3</source>
+        <translation>%1&#xa0;: ligne de configuration %2 -&gt; %3</translation>
     </message>
     <message>
         <source>%1: %2</source>
@@ -35428,6 +38773,41 @@ Les récupérer&#xa0;?</translation>
     <message>
         <source>Search</source>
         <translation>Rechercher</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::LinkPreferencesBox</name>
+    <message>
+        <source>Links</source>
+        <translation>Liens</translation>
+    </message>
+    <message>
+        <source>&amp;Open MitCad Cloud links</source>
+        <translation>&amp;Ouvrir les liens MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Opens the projects and designs that Open in MitCad links on MitCad Cloud name</source>
+        <translation>Ouvre les projets et conceptions désignés par les liens Ouvrir dans MitCad de MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>&amp;Ask before opening a MitCad Cloud link</source>
+        <translation>&amp;Demander avant d&apos;ouvrir un lien MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Asks before anything a link names is fetched</source>
+        <translation>Demande avant de récupérer quoi que ce soit que désigne un lien</translation>
+    </message>
+    <message>
+        <source>A link opens only while MitCad Cloud is on, and only from the MitCad Cloud service set in Preferences › MitCad Cloud. It never changes a setting or runs a command.</source>
+        <translation>Un lien ne s&apos;ouvre que lorsque MitCad Cloud est activé, et seulement depuis le service MitCad Cloud défini dans Préférences › MitCad Cloud. Il ne modifie jamais un réglage et n&apos;exécute jamais de commande.</translation>
+    </message>
+    <message>
+        <source>&amp;Make This MitCad Open Links</source>
+        <translation>&amp;Faire ouvrir les liens par ce MitCad</translation>
+    </message>
+    <message>
+        <source>Makes this MitCad open MitCad Cloud links, for your user account only</source>
+        <translation>Fait ouvrir les liens MitCad Cloud par ce MitCad, pour votre compte utilisateur seulement</translation>
     </message>
 </context>
 <context>
@@ -36534,16 +39914,8 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>&amp;Projet</translation>
     </message>
     <message>
-        <source>&amp;New Project…</source>
-        <translation>&amp;Nouveau projet…</translation>
-    </message>
-    <message>
         <source>&amp;Open Project…</source>
         <translation>&amp;Ouvrir un projet…</translation>
-    </message>
-    <message>
-        <source>Open from C&amp;loud…</source>
-        <translation>Ouvrir depuis le c&amp;loud…</translation>
     </message>
     <message>
         <source>&amp;Sync</source>
@@ -36694,6 +40066,22 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>Ajoute une règle plastique&#xa0;: la paroi, la dépouille et le jeu qu&apos;utilisent les fonctions plastiques</translation>
     </message>
     <message>
+        <source>New Pro&amp;ject…</source>
+        <translation>Nouveau pro&amp;jet…</translation>
+    </message>
+    <message>
+        <source>Open from &amp;Git…</source>
+        <translation>Ouvrir depuis &amp;Git…</translation>
+    </message>
+    <message>
+        <source>&amp;Close Project</source>
+        <translation>&amp;Fermer le projet</translation>
+    </message>
+    <message>
+        <source>&amp;Publish Design to MitCad Cloud…</source>
+        <translation>&amp;Publier la conception dans MitCad Cloud…</translation>
+    </message>
+    <message>
         <source>Export Ti&amp;meline as Script…</source>
         <translation>Exporter la chro&amp;nologie en script…</translation>
     </message>
@@ -36770,6 +40158,22 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
 %2</source>
         <translation>Impossible d&apos;insérer %1&#xa0;:
 %2</translation>
+    </message>
+    <message>
+        <source>Save the design first: a linked board is read again from the design&apos;s folder.</source>
+        <translation>Enregistrez d&apos;abord la conception&#xa0;: une carte liée est relue depuis le dossier de la conception.</translation>
+    </message>
+    <message>
+        <source>Could not read the options of %1: %2</source>
+        <translation>Impossible de lire les options de %1&#xa0;: %2</translation>
+    </message>
+    <message>
+        <source>Read %1 again with the new options.</source>
+        <translation>Nouvelle lecture de %1 avec les nouvelles options effectuée.</translation>
+    </message>
+    <message>
+        <source>%1 is read with these options already.</source>
+        <translation>Ces options sont déjà celles de %1.</translation>
     </message>
     <message>
         <source>Inserted %1: %2</source>
@@ -37086,6 +40490,14 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>P&amp;ublier dans la bibliothèque…</translation>
     </message>
     <message>
+        <source>Library Ma&amp;nager…</source>
+        <translation>Gestio&amp;nnaire de bibliothèques…</translation>
+    </message>
+    <message>
+        <source>Submit to &amp;Community Library…</source>
+        <translation>Soumettre à la bibliothèque &amp;Communauté…</translation>
+    </message>
+    <message>
         <source>&amp;Material Library…</source>
         <translation>Bibliothèque de &amp;matériaux…</translation>
     </message>
@@ -37104,6 +40516,10 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
     <message>
         <source>Library &amp;Sources…</source>
         <translation>&amp;Sources de bibliothèque…</translation>
+    </message>
+    <message>
+        <source>Inserted another occurrence of %1, which has these options already, at the origin; join it with Joint.</source>
+        <translation>Une autre occurrence de %1, qui a déjà ces options, a été insérée à l&apos;origine&#xa0;; liez-la avec Liaison.</translation>
     </message>
     <message>
         <source>Inserted %1 at the origin: no mount frame; join it with Joint.</source>
@@ -37173,8 +40589,64 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>%1 Modification sur place impossible.</translation>
     </message>
     <message>
+        <source>Reading the link from MitCad Cloud…</source>
+        <translation>Lecture du lien depuis MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Could not open the link: %1</source>
+        <translation>Impossible d&apos;ouvrir le lien&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>&amp;Don&apos;t ask again for MitCad Cloud links</source>
+        <translation>&amp;Ne plus demander pour les liens MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>The link was not opened.</source>
+        <translation>Le lien n&apos;a pas été ouvert.</translation>
+    </message>
+    <message>
+        <source>Choose the design to open as a copy.</source>
+        <translation>Choisissez la conception à ouvrir comme copie.</translation>
+    </message>
+    <message>
+        <source>Getting %1 from MitCad Cloud…</source>
+        <translation>Récupération de %1 depuis MitCad Cloud…</translation>
+    </message>
+    <message>
         <source>Could not open %1: %2</source>
         <translation>Impossible d&apos;ouvrir %1&#xa0;: %2</translation>
+    </message>
+    <message>
+        <source>%1 is open, but the link&apos;s design is not in it on this computer: you may not be able to read it.</source>
+        <translation>%1 est ouvert, mais la conception du lien n&apos;y figure pas sur cet ordinateur&#xa0;: vous n&apos;avez peut-être pas le droit de la lire.</translation>
+    </message>
+    <message>
+        <source>Opened %1 from MitCad Cloud.</source>
+        <translation>Ouvert depuis MitCad Cloud&#xa0;: %1.</translation>
+    </message>
+    <message>
+        <source>Could not open version %1: this computer gives no folder for it.</source>
+        <translation>Impossible d&apos;ouvrir la version %1&#xa0;: cet ordinateur ne fournit aucun dossier pour elle.</translation>
+    </message>
+    <message>
+        <source>Could not open version %1: %2</source>
+        <translation>Impossible d&apos;ouvrir la version %1&#xa0;: %2</translation>
+    </message>
+    <message>
+        <source>Getting %1 from the Community…</source>
+        <translation>Récupération de %1 depuis la Communauté…</translation>
+    </message>
+    <message>
+        <source>Could not open %1: it has no MitCad design.</source>
+        <translation>Impossible d&apos;ouvrir %1&#xa0;: aucune conception MitCad.</translation>
+    </message>
+    <message>
+        <source>No window could be made for it.</source>
+        <translation>Aucune fenêtre n&apos;a pu être créée pour cela.</translation>
+    </message>
+    <message>
+        <source>its license could not be kept with it</source>
+        <translation>sa licence n&apos;a pas pu être conservée avec lui</translation>
     </message>
     <message>
         <source>Showing the assembly around %1</source>
@@ -37315,6 +40787,10 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
     <message>
         <source>Reading %1</source>
         <translation>Lecture de %1</translation>
+    </message>
+    <message>
+        <source>%1 is a Community publication, open read-only: Copy to My Projects makes a copy you can change.</source>
+        <translation>%1 est une publication de la Communauté, ouverte en lecture seule&#xa0;: Copier dans mes projets crée une copie modifiable.</translation>
     </message>
     <message>
         <source>Saved %1 as a new version; someone else holds its edit lock, so Sync asks which version to keep.</source>
@@ -37956,6 +41432,38 @@ Insère la conception enregistrée.</translation>
         <translation>Rayon d&apos;entrée</translation>
     </message>
     <message>
+        <source>Tangential Extension</source>
+        <translation>Prolongement tangentiel</translation>
+    </message>
+    <message>
+        <source>Number of Finishing Passes</source>
+        <translation>Nombre de passes de finition</translation>
+    </message>
+    <message>
+        <source>Finish Feedrate</source>
+        <translation>Avance de finition</translation>
+    </message>
+    <message>
+        <source>Finishing Overlap</source>
+        <translation>Recouvrement de finition</translation>
+    </message>
+    <message>
+        <source>Ramping Angle</source>
+        <translation>Angle de rampe du contournage</translation>
+    </message>
+    <message>
+        <source>Ramping Angle must be more than 0° and less than 90°.</source>
+        <translation>L&apos;angle de rampe du contournage doit être supérieur à 0° et inférieur à 90°.</translation>
+    </message>
+    <message>
+        <source>Maximum Ramp Stepdown</source>
+        <translation>Passe maximale de la rampe</translation>
+    </message>
+    <message>
+        <source>Ramp Feedrate</source>
+        <translation>Avance de la rampe</translation>
+    </message>
+    <message>
         <source>C Angle</source>
         <translation>Angle C</translation>
     </message>
@@ -38154,6 +41662,14 @@ Insère la conception enregistrée.</translation>
     <message>
         <source>Manual tool change</source>
         <translation>Changement d&apos;outil manuel</translation>
+    </message>
+    <message>
+        <source>The next tool selected after a change by the changer: {tool}; empty: none</source>
+        <translation>L&apos;outil suivant présélectionné après un changement par le changeur&#xa0;: {tool}&#xa0;; vide&#xa0;: aucun</translation>
+    </message>
+    <message>
+        <source>Next tool</source>
+        <translation>Outil suivant</translation>
     </message>
     <message>
         <source>G28</source>
@@ -38602,6 +42118,62 @@ Insère la conception enregistrée.</translation>
         <translation>Cette opération enregistrée utilise le dessous du brut tant que Bas est vide.</translation>
     </message>
     <message>
+        <source>Goes down all the way along each outline, then once round level at the bottom</source>
+        <translation>Descend jusqu&apos;en bas le long de chaque contour, puis fait un tour à plat au fond</translation>
+    </message>
+    <message>
+        <source>How steeply the tool goes down along the outline</source>
+        <translation>La pente avec laquelle l&apos;outil descend le long du contour</translation>
+    </message>
+    <message>
+        <source>The most it goes down in one lap; empty: the Step Down</source>
+        <translation>La plus grande descente en un tour&#xa0;; vide&#xa0;: la Profondeur de passe</translation>
+    </message>
+    <message>
+        <source>The feed of the laps going down; empty: the cutting feed</source>
+        <translation>L&apos;avance des tours en descente&#xa0;; vide&#xa0;: l&apos;avance de coupe</translation>
+    </message>
+    <message>
+        <source>How far the tool runs on past each end of an open outline, to start and end clear of the part</source>
+        <translation>Distance sur laquelle l&apos;outil continue au-delà de chaque extrémité d&apos;un contour ouvert, pour commencer et finir hors de la pièce</translation>
+    </message>
+    <message>
+        <source>Multiple Finishing Passes</source>
+        <translation>Plusieurs passes de finition</translation>
+    </message>
+    <message>
+        <source>Passes</source>
+        <translation>Passes</translation>
+    </message>
+    <message>
+        <source>Steps in to the wall in several passes, the last at the wall</source>
+        <translation>Approche la paroi en plusieurs passes, la dernière à la paroi</translation>
+    </message>
+    <message>
+        <source>The passes in all, the last at the wall</source>
+        <translation>Le nombre total de passes, la dernière à la paroi</translation>
+    </message>
+    <message>
+        <source>The distance between the finishing passes</source>
+        <translation>La distance entre les passes de finition</translation>
+    </message>
+    <message>
+        <source>The last pass&apos;s feed per minute; empty: the cutting feed</source>
+        <translation>L&apos;avance par minute de la dernière passe&#xa0;; vide&#xa0;: l&apos;avance de coupe</translation>
+    </message>
+    <message>
+        <source>Repeat Finishing Pass</source>
+        <translation>Répéter la passe de finition</translation>
+    </message>
+    <message>
+        <source>Runs the last pass round a closed outline twice (a spring pass)</source>
+        <translation>Fait la dernière passe deux fois autour d&apos;un contour fermé (une passe à vide)</translation>
+    </message>
+    <message>
+        <source>How far the last pass runs on past its start round a closed outline; empty: none</source>
+        <translation>Distance dont la dernière passe dépasse son départ autour d&apos;un contour fermé&#xa0;; vide&#xa0;: aucune</translation>
+    </message>
+    <message>
         <source>Could not generate every toolpath.</source>
         <translation>Impossible de générer tous les parcours d&apos;outil.</translation>
     </message>
@@ -38618,6 +42190,10 @@ Insère la conception enregistrée.</translation>
             <numerusform>%n montage n&apos;a pas pu être calculé.</numerusform>
             <numerusform>%n montages n&apos;ont pas pu être calculés.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Operations</source>
+        <translation>Opérations</translation>
     </message>
     <message>
         <source>Save as My Post…</source>
@@ -38658,6 +42234,10 @@ Insère la conception enregistrée.</translation>
     <message>
         <source>The diameter of the stock&apos;s hole: a tube or a drilled hole</source>
         <translation>Le diamètre du trou du brut&#xa0;: un tube ou un trou percé</translation>
+    </message>
+    <message>
+        <source>Work zero</source>
+        <translation>Origine pièce</translation>
     </message>
     <message>
         <source>The number the lathe&apos;s control keeps the program under</source>
@@ -38884,12 +42464,56 @@ Insère la conception enregistrée.</translation>
         <translation>Le Z de l&apos;emplacement de l&apos;origine pièce&#xa0;: 0 en fait Z 0&#xa0;; -50 place Z 0 à 50 mm devant lui</translation>
     </message>
     <message>
+        <source>Orientation</source>
+        <translation>Orientation</translation>
+    </message>
+    <message>
+        <source>Work Axes</source>
+        <translation>Axes pièce</translation>
+    </message>
+    <message>
+        <source>Which two axes you give, picked or the design&apos;s own; the third follows from them</source>
+        <translation>Les deux axes que vous donnez, désignés ou ceux de la conception&#xa0;; le troisième en découle</translation>
+    </message>
+    <message>
+        <source>Flip Z</source>
+        <translation>Inverser Z</translation>
+    </message>
+    <message>
+        <source>Z the other way; the axis that follows turns with it</source>
+        <translation>Z dans l&apos;autre sens&#xa0;; l&apos;axe qui en découle tourne avec lui</translation>
+    </message>
+    <message>
         <source>Reverse Z</source>
         <translation>Inverser Z</translation>
     </message>
     <message>
         <source>Turns the part from its other end, as after turning it round in the chuck</source>
         <translation>Tourne la pièce par son autre extrémité, comme après l&apos;avoir retournée dans le mandrin</translation>
+    </message>
+    <message>
+        <source>Flip X</source>
+        <translation>Inverser X</translation>
+    </message>
+    <message>
+        <source>X the other way; the axis that follows turns with it</source>
+        <translation>X dans l&apos;autre sens&#xa0;; l&apos;axe qui en découle tourne avec lui</translation>
+    </message>
+    <message>
+        <source>Y Axis</source>
+        <translation>Axe Y</translation>
+    </message>
+    <message>
+        <source>A straight edge or an axis along Y; none: the design&apos;s own</source>
+        <translation>Une arête droite ou un axe selon Y&#xa0;; aucun&#xa0;: celui de la conception</translation>
+    </message>
+    <message>
+        <source>Flip Y</source>
+        <translation>Inverser Y</translation>
+    </message>
+    <message>
+        <source>Y the other way; the axis that follows turns with it</source>
+        <translation>Y dans l&apos;autre sens&#xa0;; l&apos;axe qui en découle tourne avec lui</translation>
     </message>
     <message>
         <source>Set the work zero&apos;s machine position</source>
@@ -38960,6 +42584,14 @@ Insère la conception enregistrée.</translation>
         <translation>Le texte d&apos;esquisse sélectionné a été exclu. %1</translation>
     </message>
     <message>
+        <source>Flipped Outlines</source>
+        <translation>Contours retournés</translation>
+    </message>
+    <message>
+        <source>The outlines cut on the other side, by number: click their arrows in the view</source>
+        <translation>Les contours usinés de l&apos;autre côté, par numéro&#xa0;: cliquez sur leurs flèches dans la vue</translation>
+    </message>
+    <message>
         <source>A tool of the setup&apos;s machine that this operation cuts with</source>
         <translation>Un outil de la machine du montage avec lequel cette opération usine</translation>
     </message>
@@ -39004,7 +42636,7 @@ Insère la conception enregistrée.</translation>
         <translation>Où les avances rapides s&apos;arrêtent avant un usinage&#xa0;; vide&#xa0;: un peu au-dessus du haut</translation>
     </message>
     <message>
-        <source>Feeds and Speeds</source>
+        <source>Feeds and speeds</source>
         <translation>Conditions de coupe</translation>
     </message>
     <message>
@@ -39050,6 +42682,10 @@ Insère la conception enregistrée.</translation>
     <message>
         <source>Coolant</source>
         <translation>Arrosage</translation>
+    </message>
+    <message>
+        <source>Ramp down the contour</source>
+        <translation>Descendre en rampe le long du contour</translation>
     </message>
     <message>
         <source>Entry</source>
@@ -39184,6 +42820,17 @@ Insère la conception enregistrée.</translation>
         <source>MitCad CAM is highly experimental: treat the machine code with caution. Check every toolpath in a simulator, then run it first without stock, at a low feed, with a hand on the emergency stop, before cutting.</source>
         <translation>La FAO de MitCad est hautement expérimentale&#xa0;: traitez le code machine avec prudence. Vérifiez chaque parcours d&apos;outil dans un simulateur, puis exécutez-le d&apos;abord sans brut, à faible avance, une main sur l&apos;arrêt d&apos;urgence, avant d&apos;usiner.</translation>
     </message>
+    <message numerus="yes">
+        <source>Only these operations, after %n earlier operation(s) of the setup left out: their toolpaths follow what the earlier operations cut. Run those first, or post the whole setup.</source>
+        <translation>
+            <numerusform>Seulement ces opérations, sans %n opération antérieure du montage&#xa0;: leurs parcours suivent ce que l&apos;opération antérieure a usiné. Exécutez-la d&apos;abord, ou post-traitez le montage entier.</numerusform>
+            <numerusform>Seulement ces opérations, sans %n opérations antérieures du montage&#xa0;: leurs parcours suivent ce que les opérations antérieures ont usiné. Exécutez-les d&apos;abord, ou post-traitez le montage entier.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 de %2</translation>
+    </message>
     <message>
         <source>Could not write the program of %1:
 %2</source>
@@ -39193,6 +42840,13 @@ Insère la conception enregistrée.</translation>
     <message>
         <source>Did not write the program of %1.</source>
         <translation>Le programme de %1 n&apos;a pas été écrit.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n operation(s)</source>
+        <translation>
+            <numerusform>%n opération</numerusform>
+            <numerusform>%n opérations</numerusform>
+        </translation>
     </message>
     <message>
         <source>G-code for %1 (*.%2)</source>
@@ -39376,10 +43030,6 @@ Insère la conception enregistrée.</translation>
         <translation>Nouveau projet…</translation>
     </message>
     <message>
-        <source>A folder whose designs keep their versions, on this computer or shared</source>
-        <translation>Un dossier dont les conceptions gardent leurs versions, sur cet ordinateur ou partagé</translation>
-    </message>
-    <message>
         <source>Open Project…</source>
         <translation>Ouvrir un projet…</translation>
     </message>
@@ -39404,20 +43054,8 @@ Insère la conception enregistrée.</translation>
         <translation>Ouvre une conception d&apos;un projet&#xa0;: en parcourant ses dossiers ou en recherchant son nom</translation>
     </message>
     <message>
-        <source>Open from Cloud…</source>
-        <translation>Ouvrir depuis le cloud…</translation>
-    </message>
-    <message>
-        <source>Opens a Cloud project from its git repository into a new folder</source>
-        <translation>Ouvre un projet cloud depuis son dépôt git dans un nouveau dossier</translation>
-    </message>
-    <message>
         <source>Project Settings…</source>
         <translation>Paramètres du projet…</translation>
-    </message>
-    <message>
-        <source>The current project&apos;s storage, sharing, edit locks and syncing</source>
-        <translation>Le stockage, le partage, les verrous de modification et la synchronisation du projet en cours</translation>
     </message>
     <message>
         <source>Save to Project…</source>
@@ -39434,14 +43072,6 @@ Insère la conception enregistrée.</translation>
     <message>
         <source>The project %1 is made, but its versions could not be sent: %2 They are sent when the repository can be reached.</source>
         <translation>Le projet %1 est créé, mais ses versions n&apos;ont pas pu être envoyées&#xa0;: %2 Elles seront envoyées quand le dépôt sera joignable.</translation>
-    </message>
-    <message>
-        <source>Cloud project %1 is in %2: New Design adds a design; every save records a version and sends it.</source>
-        <translation>Le projet cloud %1 se trouve dans %2&#xa0;: Nouvelle conception ajoute une conception&#xa0;; chaque enregistrement crée une version et l&apos;envoie.</translation>
-    </message>
-    <message>
-        <source>Cloud project %1 is in %2: New Design adds a design; Sync Now sends recorded versions.</source>
-        <translation>Le projet cloud %1 se trouve dans %2&#xa0;: Nouvelle conception ajoute une conception&#xa0;; Synchroniser maintenant envoie les versions enregistrées.</translation>
     </message>
     <message>
         <source>Local project %1 is in %2: New Design adds a design; every save records a version.</source>
@@ -39466,6 +43096,50 @@ Insère la conception enregistrée.</translation>
     <message>
         <source>Open Project</source>
         <translation>Ouvrir un projet</translation>
+    </message>
+    <message>
+        <source>The folder %1 does not exist.</source>
+        <translation>Le dossier %1 n&apos;existe pas.</translation>
+    </message>
+    <message>
+        <source>%1 already exists. Replace it?</source>
+        <translation>%1 existe déjà. Le remplacer&#xa0;?</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off: turn it on in Preferences › MitCad Cloud.</source>
+        <translation>MitCad Cloud est désactivé&#xa0;: activez-le dans Préférences › MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>Save As to MitCad Cloud needs the Start page, which this window does not have.</source>
+        <translation>Enregistrer sous vers MitCad Cloud nécessite la page d&apos;accueil, que cette fenêtre n&apos;a pas.</translation>
+    </message>
+    <message>
+        <source>A folder whose designs keep their versions: Local, Git or MitCad Cloud</source>
+        <translation>Un dossier dont les conceptions conservent leurs versions&#xa0;: Local, Git ou MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Open from Git…</source>
+        <translation>Ouvrir depuis Git…</translation>
+    </message>
+    <message>
+        <source>Opens a Git project from its git repository into a new folder</source>
+        <translation>Ouvre un projet Git depuis son dépôt git dans un nouveau dossier</translation>
+    </message>
+    <message>
+        <source>The project&apos;s storage (Local, Git, MitCad Cloud), sharing, locks and syncing</source>
+        <translation>Le stockage du projet (Local, Git, MitCad Cloud), le partage, les verrous et la synchronisation</translation>
+    </message>
+    <message>
+        <source>Git project %1 is in %2: New Design adds a design; every save records a version and sends it.</source>
+        <translation>Le projet Git %1 est dans %2&#xa0;: Nouvelle conception ajoute une conception&#xa0;; chaque enregistrement crée une version et l&apos;envoie.</translation>
+    </message>
+    <message>
+        <source>Git project %1 is in %2: New Design adds a design; Sync Now sends recorded versions.</source>
+        <translation>Le projet Git %1 est dans %2&#xa0;: Nouvelle conception ajoute une conception&#xa0;; Synchroniser maintenant envoie les versions enregistrées.</translation>
+    </message>
+    <message>
+        <source>Browse &amp;Community…</source>
+        <translation>Parcourir la &amp;Communauté…</translation>
     </message>
     <message>
         <source>%1 does not exist.</source>
@@ -39648,6 +43322,10 @@ Insère la conception enregistrée.</translation>
         <translation>Enregistre la conception et en crée une version avec une description que vous écrivez</translation>
     </message>
     <message>
+        <source>Save with Description records a version, which a project keeps</source>
+        <translation>Enregistrer avec une description crée une version, qu&apos;un projet conserve</translation>
+    </message>
+    <message>
         <source>Version History…</source>
         <translation>Historique des versions…</translation>
     </message>
@@ -39734,6 +43412,10 @@ Insère la conception enregistrée.</translation>
     <message>
         <source>%1, but: %2</source>
         <translation>%1, mais&#xa0;: %2</translation>
+    </message>
+    <message>
+        <source>the project has no web page: its versions are on this computer</source>
+        <translation>le projet n&apos;a pas de page web&#xa0;: ses versions sont sur cet ordinateur</translation>
     </message>
     <message>
         <source>Version History</source>
@@ -40244,6 +43926,10 @@ Insère la conception enregistrée.</translation>
         <translation>Choisir les éléments liés…</translation>
     </message>
     <message>
+        <source>Board Options…</source>
+        <translation>Options de carte…</translation>
+    </message>
+    <message>
         <source>Edit Options…</source>
         <translation>Modifier les options…</translation>
     </message>
@@ -40548,6 +44234,10 @@ Insère la conception enregistrée.</translation>
         <translation>&amp;Macro</translation>
     </message>
     <message>
+        <source>S&amp;hare</source>
+        <translation>&amp;Partager</translation>
+    </message>
+    <message>
         <source>Minimize</source>
         <translation>Réduire</translation>
     </message>
@@ -40776,6 +44466,10 @@ Insère la conception enregistrée.</translation>
     <message>
         <source>&lt;br&gt;&lt;br&gt;Showing the first 8 items.</source>
         <translation>&lt;br&gt;&lt;br&gt;Affichage des 8 premiers éléments.</translation>
+    </message>
+    <message>
+        <source>Select Chain</source>
+        <translation>Sélectionner la chaîne</translation>
     </message>
     <message>
         <source>Fill Hole</source>
@@ -42027,8 +45721,8 @@ Insère la conception enregistrée.</translation>
         <translation>Crée une conception hybride, assemblage ou composant</translation>
     </message>
     <message>
-        <source>%1 is no longer in the Projects panel; its folder stays as it is. Open Project or Add Existing Project Folder brings it back.</source>
-        <translation>%1 n&apos;est plus dans le panneau Projets&#xa0;; son dossier reste tel quel. Ouvrir un projet ou Ajouter un dossier de projet existant le ramène.</translation>
+        <source>%1 is deleted from MitCad Cloud; its folder stays on this computer.</source>
+        <translation>%1 est supprimé de MitCad Cloud&#xa0;; son dossier reste sur cet ordinateur.</translation>
     </message>
     <message>
         <source>Choose a design preset.</source>
@@ -42134,8 +45828,8 @@ Supprimer malgré tout&#xa0;? Ces modifications seront perdues.</translation>
         <translation>Impossible d&apos;ouvrir %1&#xa0;: le système n&apos;a pas d&apos;application pour les fichiers de ce type, ou l&apos;application n&apos;a pas démarré.</translation>
     </message>
     <message>
-        <source>Hosting services such as GitHub refuse files over 100 MiB, so a Cloud project may not be able to send this version, and the project&apos;s history keeps every copy of a file for good. Record it anyway?</source>
-        <translation>Les services d&apos;hébergement comme GitHub refusent les fichiers de plus de 100 Mio&#xa0;: un projet cloud risque de ne pas pouvoir envoyer cette version, et l&apos;historique du projet garde chaque copie d&apos;un fichier pour toujours. L&apos;enregistrer quand même&#xa0;?</translation>
+        <source>Hosting services such as GitHub refuse files over 100 MiB, so a Git project may not be able to send this version, and the project&apos;s history keeps every copy of a file for good. Record it anyway?</source>
+        <translation>Les services d&apos;hébergement comme GitHub refusent les fichiers de plus de 100 Mio&#xa0;: un projet Git risque de ne pas pouvoir envoyer cette version, et l&apos;historique du projet garde définitivement chaque copie d&apos;un fichier. L&apos;enregistrer quand même&#xa0;?</translation>
     </message>
     <message>
         <source>Record Anyway</source>
@@ -42208,8 +45902,8 @@ Supprimer malgré tout&#xa0;? Ces modifications seront perdues.</translation>
         <translation>La visionneuse web appartient à un projet&#xa0;: ouvrez une conception d&apos;un projet qui conserve des versions.</translation>
     </message>
     <message>
-        <source>The web viewer of %1 is not turned on: File › Project › Web Viewer turns it on.</source>
-        <translation>La visionneuse web de %1 n&apos;est pas activée&#xa0;: Fichier › Projet › Visionneuse web l&apos;active.</translation>
+        <source>The web viewer of %1 is not turned on: File › Share › Web Viewer turns it on.</source>
+        <translation>La visionneuse web de %1 n&apos;est pas activée&#xa0;: Fichier › Partager › Visionneuse web l&apos;active.</translation>
     </message>
     <message>
         <source>Could not make the folder %1.</source>
@@ -42435,6 +46129,34 @@ Supprimer malgré tout&#xa0;? Ces modifications seront perdues.</translation>
         <translation>Tutoriels</translation>
     </message>
     <message>
+        <source>Getting the course %1 from MitCad Cloud…</source>
+        <translation>Récupération du cours %1 depuis MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>The course could not be installed: %1</source>
+        <translation>Le cours n&apos;a pas pu être installé&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>The lesson is not in its course as MitCad Cloud gave it.</source>
+        <translation>La leçon ne figure pas dans son cours tel que MitCad Cloud l&apos;a fourni.</translation>
+    </message>
+    <message>
+        <source>The courses from MitCad Cloud could not be updated: %1</source>
+        <translation>Les cours de MitCad Cloud n&apos;ont pas pu être mis à jour&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>No longer in MitCad Cloud, so removed: %1</source>
+        <translation>Plus dans MitCad Cloud, donc retiré&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Sign in to MitCad Cloud to update: %1</source>
+        <translation>Connectez-vous à MitCad Cloud pour mettre à jour&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Could not be updated from MitCad Cloud: %1</source>
+        <translation>Mise à jour depuis MitCad Cloud impossible&#xa0;: %1</translation>
+    </message>
+    <message>
         <source>%1 needs MitCad %2 or newer.</source>
         <translation>%1 nécessite MitCad %2 ou plus récent.</translation>
     </message>
@@ -42473,6 +46195,18 @@ Supprimer malgré tout&#xa0;? Ces modifications seront perdues.</translation>
     <message>
         <source>The web browser could not be started.</source>
         <translation>Le navigateur web n&apos;a pas pu être démarré.</translation>
+    </message>
+    <message>
+        <source>From MitCad Cloud</source>
+        <translation>Depuis MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>From MitCad Cloud at %1</source>
+        <translation>Depuis MitCad Cloud le %1</translation>
+    </message>
+    <message>
+        <source>By %1, from MitCad Cloud at %2</source>
+        <translation>Par %1, depuis MitCad Cloud le %2</translation>
     </message>
     <message>
         <source>From %1</source>
@@ -42859,14 +46593,6 @@ Supprimer malgré tout&#xa0;? Ces modifications seront perdues.</translation>
         <translation>Surépaisseur selon Z</translation>
     </message>
     <message>
-        <source>Limit from Z</source>
-        <translation>Limite de début Z</translation>
-    </message>
-    <message>
-        <source>Limit to Z</source>
-        <translation>Limite de fin Z</translation>
-    </message>
-    <message>
         <source>Limit X</source>
         <translation>Limite X</translation>
     </message>
@@ -43035,6 +46761,14 @@ Supprimer malgré tout&#xa0;? Ces modifications seront perdues.</translation>
         <translation>La face filetée&#xa0;: elle remplit Z de début, Z de fin et X1</translation>
     </message>
     <message>
+        <source>The end of the cut towards the face (the Z+ side), in the work&apos;s Z</source>
+        <translation>L&apos;extrémité de l&apos;usinage côté face avant (le côté Z+), en Z pièce</translation>
+    </message>
+    <message>
+        <source>The end of the cut towards the chuck (the Z- side), in the work&apos;s Z</source>
+        <translation>L&apos;extrémité de l&apos;usinage côté mandrin (le côté Z-), en Z pièce</translation>
+    </message>
+    <message>
         <source>How deep the thread is cut on its radius; empty: from its standard or the pitch</source>
         <translation>La profondeur de coupe du filetage sur son rayon&#xa0;; vide&#xa0;: d&apos;après sa norme ou le pas</translation>
     </message>
@@ -43051,16 +46785,8 @@ Supprimer malgré tout&#xa0;? Ces modifications seront perdues.</translation>
         <translation>La face avant</translation>
     </message>
     <message>
-        <source>Where the cut starts towards the face, in the work&apos;s Z</source>
-        <translation>Où la coupe commence du côté de la face avant, dans le Z de la pièce</translation>
-    </message>
-    <message>
         <source>The part&apos;s end</source>
         <translation>L&apos;extrémité de la pièce</translation>
-    </message>
-    <message>
-        <source>Where the cut ends towards the chuck, in the work&apos;s Z</source>
-        <translation>Où la coupe se termine du côté du mandrin, dans le Z de la pièce</translation>
     </message>
     <message>
         <source>No limit</source>
@@ -43133,6 +46859,14 @@ Supprimer malgré tout&#xa0;? Ces modifications seront perdues.</translation>
     <message>
         <source>Where the thread starts, towards the face; empty: from the face</source>
         <translation>L&apos;endroit où commence le filetage, côté face&#xa0;; vide&#xa0;: selon la face</translation>
+    </message>
+    <message>
+        <source>Limit Z+</source>
+        <translation>Limite Z+</translation>
+    </message>
+    <message>
+        <source>Limit Z-</source>
+        <translation>Limite Z-</translation>
     </message>
     <message>
         <source>Where the thread ends, towards the chuck; empty: from the face</source>
@@ -43471,12 +47205,12 @@ Supprimer malgré tout&#xa0;? Ces modifications seront perdues.</translation>
         <translation>Esquisse annulée&#xa0;: les modifications de %1 sont défaites&#xa0;; Rétablir les ramène.</translation>
     </message>
     <message>
-        <source>Favorite Parameters</source>
-        <translation>Paramètres favoris</translation>
+        <source>Published Parameters</source>
+        <translation>Paramètres publiés</translation>
     </message>
     <message>
-        <source>Shows or hides a card that edits the starred parameters&apos; values</source>
-        <translation>Affiche ou masque une carte qui modifie les valeurs des paramètres marqués d&apos;une étoile</translation>
+        <source>Shows or hides a card that edits the published parameters&apos; values</source>
+        <translation>Affiche ou masque une carte qui modifie les valeurs des paramètres publiés</translation>
     </message>
     <message>
         <source>Open the Parameters window</source>
@@ -43485,6 +47219,10 @@ Supprimer malgré tout&#xa0;? Ces modifications seront perdues.</translation>
     <message>
         <source>Hide the card</source>
         <translation>Masquer la carte</translation>
+    </message>
+    <message>
+        <source>The published parameters are in the Configuration panel</source>
+        <translation>Les paramètres publiés sont dans le panneau Configuration</translation>
     </message>
     <message>
         <source>Explode…</source>
@@ -43634,6 +47372,325 @@ Supprimer malgré tout&#xa0;? Ces modifications seront perdues.</translation>
     <message>
         <source>Measures the design as it is, without the preview of %1.</source>
         <translation>Mesure la conception telle qu&apos;elle est, sans l&apos;aperçu de %1.</translation>
+    </message>
+    <message>
+        <source>Edit Options opens once the open panel is closed.</source>
+        <translation>Modifier les options s&apos;ouvre une fois le panneau ouvert fermé.</translation>
+    </message>
+    <message>
+        <source>%1 is no longer listed; its folder stays as it is. Open Project brings it back.</source>
+        <translation>%1 n&apos;est plus listé&#xa0;; son dossier reste tel quel. Ouvrir un projet le fait revenir.</translation>
+    </message>
+    <message>
+        <source>%1 is open in this window: open another project first, then remove its working copy.</source>
+        <translation>%1 est ouvert dans cette fenêtre&#xa0;: ouvrez d&apos;abord un autre projet, puis retirez sa copie de travail.</translation>
+    </message>
+    <message>
+        <source>Remove the working copy of %1 from this computer? It stays in MitCad Cloud; opening it there downloads it again.</source>
+        <translation>Retirer de cet ordinateur la copie de travail de %1&#xa0;? Elle reste dans MitCad Cloud&#xa0;; l&apos;ouvrir depuis MitCad Cloud la télécharge à nouveau.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n saves were not uploaded yet: they are lost.</source>
+        <translation>
+            <numerusform>%n enregistrement n&apos;a pas encore été envoyé&#xa0;: il est perdu.</numerusform>
+            <numerusform>%n enregistrements n&apos;ont pas encore été envoyés&#xa0;: ils sont perdus.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Remove from This Computer</source>
+        <translation>Retirer de cet ordinateur</translation>
+    </message>
+    <message>
+        <source>Could not remove %1: the folder is not a MitCad Cloud working copy.</source>
+        <translation>Impossible de retirer %1&#xa0;: le dossier n&apos;est pas une copie de travail MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>Could not remove all of %1 from this computer: a file in it may be open elsewhere.</source>
+        <translation>Impossible de retirer entièrement %1 de cet ordinateur&#xa0;: un de ses fichiers est peut-être ouvert ailleurs.</translation>
+    </message>
+    <message>
+        <source>Could not read %1 again: %2</source>
+        <translation>Impossible de relire %1&#xa0;: %2</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off: the account indicator&apos;s Turn on MitCad Cloud… connects it</source>
+        <translation>MitCad Cloud est désactivé&#xa0;: Activer MitCad Cloud… de l&apos;indicateur de compte le connecte</translation>
+    </message>
+    <message>
+        <source>Sign In to MitCad Cloud…</source>
+        <translation>Se connecter à MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Signs in to MitCad Cloud in your browser; kept in the system keychain</source>
+        <translation>Se connecte à MitCad Cloud dans votre navigateur&#xa0;; conservé dans le trousseau du système</translation>
+    </message>
+    <message>
+        <source>Signed in to MitCad Cloud as %1.</source>
+        <translation>Connecté à MitCad Cloud en tant que %1.</translation>
+    </message>
+    <message>
+        <source>Sign Out of MitCad Cloud</source>
+        <translation>Se déconnecter de MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Signs out of MitCad Cloud and turns it off; saves stay on this computer</source>
+        <translation>Se déconnecte de MitCad Cloud et le désactive&#xa0;; les enregistrements restent sur cet ordinateur</translation>
+    </message>
+    <message>
+        <source>Open from MitCad Cloud…</source>
+        <translation>Ouvrir depuis MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Opens a project or a file shared with you from MitCad Cloud</source>
+        <translation>Ouvre un projet ou un fichier partagé avec vous depuis MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>New Project in MitCad Cloud…</source>
+        <translation>Nouveau projet dans MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Makes a project in MitCad Cloud: in your own space or an organization&apos;s</source>
+        <translation>Crée un projet dans MitCad Cloud&#xa0;: dans votre propre espace ou dans celui d&apos;une organisation</translation>
+    </message>
+    <message>
+        <source>Move Project to MitCad Cloud…</source>
+        <translation>Déplacer le projet vers MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Uploads the project&apos;s designs as a new MitCad Cloud project</source>
+        <translation>Envoie les conceptions du projet comme nouveau projet MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Move Project to MitCad Cloud is for a project on this computer: open one first.</source>
+        <translation>Déplacer le projet vers MitCad Cloud concerne un projet sur cet ordinateur&#xa0;: ouvrez-en un d&apos;abord.</translation>
+    </message>
+    <message>
+        <source>Publish Design to MitCad Cloud…</source>
+        <translation>Publier la conception dans MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Publishes the open design as a MitCad Cloud project of its own</source>
+        <translation>Publie la conception ouverte comme projet MitCad Cloud à part entière</translation>
+    </message>
+    <message>
+        <source>Rights…</source>
+        <translation>Droits…</translation>
+    </message>
+    <message>
+        <source>Who has access to the design or the MitCad Cloud project, and why</source>
+        <translation>Qui a accès à la conception ou au projet MitCad Cloud, et pourquoi</translation>
+    </message>
+    <message>
+        <source>Retry Uploads Now</source>
+        <translation>Réessayer les envois maintenant</translation>
+    </message>
+    <message>
+        <source>Uploads the saves that wait for MitCad Cloud now</source>
+        <translation>Envoie maintenant les enregistrements en attente pour MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Get Newer Versions</source>
+        <translation>Récupérer les nouvelles versions</translation>
+    </message>
+    <message>
+        <source>Takes the newer versions others saved in MitCad Cloud</source>
+        <translation>Récupère les versions plus récentes enregistrées par d&apos;autres dans MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Turn on MitCad Cloud…</source>
+        <translation>Activer MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Signs in to MitCad Cloud in your browser and accepts its Terms of Service</source>
+        <translation>Se connecte à MitCad Cloud dans votre navigateur et accepte ses Conditions d&apos;utilisation</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is on</source>
+        <translation>MitCad Cloud est activé</translation>
+    </message>
+    <message>
+        <source>Insert from Community…</source>
+        <translation>Insérer depuis la Communauté…</translation>
+    </message>
+    <message>
+        <source>Places a component from the MitCad Cloud Community in the design, linked</source>
+        <translation>Place dans la conception un composant de la Communauté MitCad Cloud, lié</translation>
+    </message>
+    <message>
+        <source>Move Project to MitCad Cloud needs the Start page, which this window does not have.</source>
+        <translation>Déplacer le projet vers MitCad Cloud nécessite la page d&apos;accueil, que cette fenêtre n&apos;a pas.</translation>
+    </message>
+    <message>
+        <source>Publish Design to MitCad Cloud is for a saved design: save it first.</source>
+        <translation>Publier la conception dans MitCad Cloud concerne une conception enregistrée&#xa0;: enregistrez-la d&apos;abord.</translation>
+    </message>
+    <message>
+        <source>Publish Design to MitCad Cloud needs the Start page, which this window does not have.</source>
+        <translation>Publier la conception dans MitCad Cloud nécessite la page d&apos;accueil, que cette fenêtre n&apos;a pas.</translation>
+    </message>
+    <message>
+        <source>the folder %1 could not be made</source>
+        <translation>le dossier %1 n&apos;a pas pu être créé</translation>
+    </message>
+    <message>
+        <source>Could not prepare %1 for MitCad Cloud: %2</source>
+        <translation>Impossible de préparer %1 pour MitCad Cloud&#xa0;: %2</translation>
+    </message>
+    <message>
+        <source>Could not insert %1 from the Community: %2</source>
+        <translation>Impossible d&apos;insérer %1 depuis la Communauté&#xa0;: %2</translation>
+    </message>
+    <message>
+        <source>%1 is ready on this computer; the design changed meanwhile, so insert it again.</source>
+        <translation>%1 est prêt sur cet ordinateur&#xa0;; la conception a changé entre-temps, insérez-le donc à nouveau.</translation>
+    </message>
+    <message>
+        <source>Could not keep the license of %1 with it, so it is not inserted: %2</source>
+        <translation>Impossible de conserver la licence de %1 avec lui, il n&apos;est donc pas inséré&#xa0;: %2</translation>
+    </message>
+    <message>
+        <source>Inserted %1 from the Community, linked; its license and attribution are in the component&apos;s properties.</source>
+        <translation>Composant %1 inséré depuis la Communauté, lié&#xa0;; sa licence et son attribution sont dans les propriétés du composant.</translation>
+    </message>
+    <message>
+        <source>It has no design to open.</source>
+        <translation>Aucune conception à ouvrir.</translation>
+    </message>
+    <message>
+        <source>It was not opened.</source>
+        <translation>Rien n&apos;a été ouvert.</translation>
+    </message>
+    <message>
+        <source>%1 is open read-only. Copy to My Projects makes a copy you can change.</source>
+        <translation>%1 est ouvert en lecture seule. Copier dans mes projets crée une copie modifiable.</translation>
+    </message>
+    <message>
+        <source>%1 (Community, read-only)</source>
+        <translation>%1 (Communauté, lecture seule)</translation>
+    </message>
+    <message>
+        <source>Copy to My Projects</source>
+        <translation>Copier dans mes projets</translation>
+    </message>
+    <message>
+        <source>Makes a copy of it in your MitCad Cloud projects and opens it</source>
+        <translation>En crée une copie dans vos projets MitCad Cloud et l&apos;ouvre</translation>
+    </message>
+    <message>
+        <source>Copying needs a MitCad Cloud account: sign in, then Copy to My Projects again.</source>
+        <translation>La copie nécessite un compte MitCad Cloud&#xa0;: connectez-vous, puis relancez Copier dans mes projets.</translation>
+    </message>
+    <message>
+        <source>Copying %1 into your projects…</source>
+        <translation>Copie de %1 dans vos projets…</translation>
+    </message>
+    <message>
+        <source>Could not copy %1 into your projects: %2</source>
+        <translation>Impossible de copier %1 dans vos projets&#xa0;: %2</translation>
+    </message>
+    <message>
+        <source>&amp;Register</source>
+        <translation>&amp;Enregistrer</translation>
+    </message>
+    <message>
+        <source>&amp;Not Now</source>
+        <translation>&amp;Pas maintenant</translation>
+    </message>
+    <message>
+        <source>&amp;Don&apos;t ask again</source>
+        <translation>&amp;Ne plus demander</translation>
+    </message>
+    <message>
+        <source>Library Manager…</source>
+        <translation>Gestionnaire de bibliothèques…</translation>
+    </message>
+    <message>
+        <source>Puts your own libraries together: components, their groups and details</source>
+        <translation>Organise vos propres bibliothèques&#xa0;: composants, groupes et détails</translation>
+    </message>
+    <message>
+        <source>Submit to Community Library…</source>
+        <translation>Soumettre à la bibliothèque Communauté…</translation>
+    </message>
+    <message>
+        <source>Sends a library of your own to the MitCad Cloud Community library for review</source>
+        <translation>Envoie une bibliothèque à vous à la bibliothèque Communauté de MitCad Cloud pour relecture</translation>
+    </message>
+    <message>
+        <source>Could not insert %1: MitCad Cloud is off.</source>
+        <translation>Impossible d&apos;insérer %1&#xa0;: MitCad Cloud est désactivé.</translation>
+    </message>
+    <message>
+        <source>Getting %1 from the Community library…</source>
+        <translation>Récupération de %1 depuis la bibliothèque Communauté…</translation>
+    </message>
+    <message>
+        <source>Could not get %1 from the Community library: %2</source>
+        <translation>Impossible de récupérer %1 depuis la bibliothèque Communauté&#xa0;: %2</translation>
+    </message>
+    <message>
+        <source>Close Project</source>
+        <translation>Fermer le projet</translation>
+    </message>
+    <message>
+        <source>Closes the project&apos;s designs; the Projects panel no longer lists it</source>
+        <translation>Ferme les conceptions du projet&#xa0;; le panneau Projets ne le liste plus</translation>
+    </message>
+    <message>
+        <source>no project is open</source>
+        <translation>aucun projet n&apos;est ouvert</translation>
+    </message>
+    <message>
+        <source>Nothing to sync: %1.</source>
+        <translation>Rien à synchroniser&#xa0;: %1.</translation>
+    </message>
+    <message>
+        <source>A Local project has no web page: its versions are on this computer.</source>
+        <translation>Un projet local n&apos;a pas de page web&#xa0;: ses versions sont sur cet ordinateur.</translation>
+    </message>
+    <message>
+        <source>Close Project is for an open project.</source>
+        <translation>Fermer le projet concerne un projet ouvert.</translation>
+    </message>
+    <message>
+        <source>The project %1 is closed.</source>
+        <translation>Le projet %1 est fermé.</translation>
+    </message>
+    <message>
+        <source>Drawing as PDF (*.pdf)</source>
+        <translation>Mise en plan en PDF (*.pdf)</translation>
+    </message>
+    <message>
+        <source>Drawing as SVG (*.svg)</source>
+        <translation>Mise en plan en SVG (*.svg)</translation>
+    </message>
+    <message>
+        <source>Drawing as DXF (*.dxf)</source>
+        <translation>Mise en plan en DXF (*.dxf)</translation>
+    </message>
+    <message>
+        <source>Drawing as DWG (*.dwg)</source>
+        <translation>Mise en plan en DWG (*.dwg)</translation>
+    </message>
+    <message>
+        <source>Snapshot of the view (*.png)</source>
+        <translation>Instantané de la vue (*.png)</translation>
+    </message>
+    <message>
+        <source>Turntable of the view (*.mp4 *.webm *.png)</source>
+        <translation>Plateau tournant de la vue (*.mp4 *.webm *.png)</translation>
+    </message>
+    <message>
+        <source>Timeline as a script (*.json)</source>
+        <translation>Chronologie en script (*.json)</translation>
+    </message>
+    <message>
+        <source>Full Screen</source>
+        <translation>Plein écran</translation>
+    </message>
+    <message>
+        <source>Shows the window over the whole screen without its frame, or back as it was</source>
+        <translation>Affiche la fenêtre sur tout l&apos;écran sans son cadre, ou de nouveau comme elle était</translation>
     </message>
 </context>
 <context>
@@ -44800,12 +48857,12 @@ Cliquez pour voir les messages de cette session.</translation>
         <translation>Un défilement à deux doigts sur le pavé tactile avec la touche d&apos;orbite fait tourner la vue dans l&apos;autre sens</translation>
     </message>
     <message>
-        <source>Keep zoom on face views</source>
-        <translation>Conserver le zoom sur les vues standard</translation>
+        <source>Keep zoom on cube turns and face views</source>
+        <translation>Conserver le zoom lors des rotations du cube et sur les vues standard</translation>
     </message>
     <message>
-        <source>The cube&apos;s faces, the standard face views and Look At turn the view without fitting it</source>
-        <translation>Les faces du cube, les vues standard et Vue normale tournent la vue sans l&apos;ajuster</translation>
+        <source>The cube&apos;s faces, edges and corners, the face views and Look At turn the view without fitting it</source>
+        <translation>Les faces, arêtes et coins du cube, les vues standard et Vue normale tournent la vue sans l&apos;ajuster</translation>
     </message>
     <message>
         <source>Constrained orbit keeps Z upright. Zoom follows the cursor when enabled. The wheel zooms; pinch zooms, rotation rolls, and a two-finger double tap fits.</source>
@@ -45597,6 +49654,69 @@ Cliquez pour voir les messages de cette session.</translation>
     </message>
 </context>
 <context>
+    <name>mitcad::ParameterForm</name>
+    <message>
+        <source>Reset %1 to its formula</source>
+        <translation>Rétablir la formule de %1</translation>
+    </message>
+    <message>
+        <source>Bind %1 to a formula</source>
+        <translation>Lier %1 à une formule</translation>
+    </message>
+    <message>
+        <source>Help on %1</source>
+        <translation>Aide sur %1</translation>
+    </message>
+    <message>
+        <source>Bind to a formula</source>
+        <translation>Lier à une formule</translation>
+    </message>
+    <message>
+        <source>Bound to %1</source>
+        <translation>Lié à %1</translation>
+    </message>
+    <message>
+        <source>Back to the formula: %1</source>
+        <translation>Retour à la formule&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Bound to a formula</source>
+        <translation>Lié à une formule</translation>
+    </message>
+    <message>
+        <source>By formula: %1</source>
+        <translation>Par formule&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>%1 to %2</source>
+        <translation>%1 à %2</translation>
+    </message>
+    <message>
+        <source>Collapse</source>
+        <translation>Réduire</translation>
+    </message>
+    <message>
+        <source>Expand</source>
+        <translation>Développer</translation>
+    </message>
+    <message>
+        <source>No published parameters yet.</source>
+        <translation>Aucun paramètre publié pour l&apos;instant.</translation>
+    </message>
+    <message>
+        <source>on</source>
+        <translation>activé</translation>
+    </message>
+    <message>
+        <source>off</source>
+        <translation>désactivé</translation>
+    </message>
+    <message>
+        <source>%1 is refused: %2</source>
+        <translation>%1 est refusé&#xa0;: %2</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::ParameterUnits</name>
     <message>
         <source>Number</source>
@@ -45698,8 +49818,8 @@ Cliquez pour voir les messages de cette session.</translation>
         <translation>Nombre pour un nombre sans unité&#xa0;; Texte pour un texte</translation>
     </message>
     <message>
-        <source>Favorites: listed first</source>
-        <translation>Favoris&#xa0;: listés en premier</translation>
+        <source>Edit Parameter Group %1</source>
+        <translation>Modifier le groupe de paramètres %1</translation>
     </message>
     <message>
         <source>The smallest value: an expression, may use other parameters</source>
@@ -45734,12 +49854,32 @@ Cliquez pour voir les messages de cette session.</translation>
         <translation>&amp;Paramètres</translation>
     </message>
     <message>
+        <source>Published: on the design&apos;s form and listed first</source>
+        <translation>Publié&#xa0;: dans le formulaire de la conception et listé en premier</translation>
+    </message>
+    <message>
+        <source>Published</source>
+        <translation>Publié</translation>
+    </message>
+    <message>
+        <source>No published parameters yet. Click a parameter&apos;s ★ in the Parameters tab to put it on the form.</source>
+        <translation>Aucun paramètre publié pour l&apos;instant. Cliquez sur la ★ d&apos;un paramètre dans l&apos;onglet Paramètres pour le mettre dans le formulaire.</translation>
+    </message>
+    <message>
+        <source>For&amp;m</source>
+        <translation>For&amp;mulaire</translation>
+    </message>
+    <message>
         <source>&amp;Tables</source>
         <translation>&amp;Tableaux</translation>
     </message>
     <message>
         <source>OK</source>
         <translation>OK</translation>
+    </message>
+    <message>
+        <source>Published: on the design&apos;s form</source>
+        <translation>Publié&#xa0;: dans le formulaire de la conception</translation>
     </message>
     <message>
         <source>Group %1: double-click or F2 renames it</source>
@@ -45769,6 +49909,10 @@ Cliquez pour voir les messages de cette session.</translation>
         <translation>Renommer</translation>
     </message>
     <message>
+        <source>Form Properties…</source>
+        <translation>Propriétés du formulaire…</translation>
+    </message>
+    <message>
         <source>Add Comment…</source>
         <translation>Ajouter un commentaire…</translation>
     </message>
@@ -45787,10 +49931,6 @@ Cliquez pour voir les messages de cette session.</translation>
     <message>
         <source>Delete a user parameter (when nothing uses it)</source>
         <translation>Supprimer un paramètre utilisateur (lorsque rien ne l&apos;utilise)</translation>
-    </message>
-    <message>
-        <source>Favorite</source>
-        <translation>Favori</translation>
     </message>
     <message>
         <source>Uses %1</source>
@@ -45843,10 +49983,6 @@ Cliquez pour voir les messages de cette session.</translation>
     <message>
         <source>Restricted to %1 by %2</source>
         <translation>Restreint à %1 par %2</translation>
-    </message>
-    <message>
-        <source>Favorites</source>
-        <translation>Favoris</translation>
     </message>
     <message>
         <source>User Parameters</source>
@@ -46470,20 +50606,12 @@ Cliquez pour voir les messages de cette session.</translation>
         <translation>La conception n&apos;est dans aucun projet&#xa0;: ses versions ne sont pas conservées. Cliquez pour Enregistrer dans un projet.</translation>
     </message>
     <message>
-        <source>No versions</source>
-        <translation>Aucune version</translation>
-    </message>
-    <message>
         <source>No versions: inside the git repository %1</source>
         <translation>Aucune version&#xa0;: dans le dépôt git %1</translation>
     </message>
     <message>
         <source>The project %1 keeps no versions: it has no repository of its own</source>
         <translation>Le projet %1 ne conserve aucune version&#xa0;: il n&apos;a pas de dépôt propre</translation>
-    </message>
-    <message>
-        <source>Cloud</source>
-        <translation>Cloud</translation>
     </message>
     <message>
         <source>No remote chosen</source>
@@ -46494,10 +50622,6 @@ Cliquez pour voir les messages de cette session.</translation>
         <translation>Le dépôt de %1 a les dépôts distants %2 et n&apos;en suit aucun&#xa0;: choisissez-en un dans Paramètres du projet</translation>
     </message>
     <message>
-        <source>Local</source>
-        <translation>Local</translation>
-    </message>
-    <message>
         <source>v%1</source>
         <translation>v%1</translation>
     </message>
@@ -46506,8 +50630,12 @@ Cliquez pour voir les messages de cette session.</translation>
         <translation>Projet local %1&#xa0;: versions sur cet ordinateur</translation>
     </message>
     <message>
-        <source>Cloud project %1, shared through %2</source>
-        <translation>Projet cloud %1, partagé via %2</translation>
+        <source>MitCad Cloud project %1 in %2</source>
+        <translation>Projet MitCad Cloud %1 dans %2</translation>
+    </message>
+    <message>
+        <source>Git project %1, shared through %2</source>
+        <translation>Projet Git %1, partagé via %2</translation>
     </message>
     <message>
         <source>Syncing</source>
@@ -46596,10 +50724,6 @@ Cliquez pour voir les messages de cette session.</translation>
         <translation>S&amp;ynchroniser maintenant</translation>
     </message>
     <message>
-        <source>&amp;Check for Newer Versions</source>
-        <translation>&amp;Rechercher des versions plus récentes</translation>
-    </message>
-    <message>
         <source>Version &amp;History…</source>
         <translation>&amp;Historique des versions…</translation>
     </message>
@@ -46616,12 +50740,44 @@ Cliquez pour voir les messages de cette session.</translation>
         <translation>Nouvelle &amp;conception…</translation>
     </message>
     <message>
+        <source>&amp;Turn on MitCad Cloud…</source>
+        <translation>&amp;Activer MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>&amp;Retry Uploads Now</source>
+        <translation>&amp;Réessayer les envois maintenant</translation>
+    </message>
+    <message>
         <source>&amp;Save to Project…</source>
         <translation>&amp;Enregistrer dans un projet…</translation>
     </message>
     <message>
         <source>Waiting</source>
         <translation>En attente</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::ProjectMenu</name>
+    <message>
+        <source>no project is open</source>
+        <translation>aucun projet n&apos;est ouvert</translation>
+    </message>
+    <message>
+        <source>a Local project&apos;s versions are on this computer only: Project Settings shares it</source>
+        <translation>les versions d&apos;un projet local sont sur cet ordinateur seulement&#xa0;: Paramètres du projet permet de le partager</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off: the project&apos;s saves stay on this computer</source>
+        <translation>MitCad Cloud est désactivé&#xa0;: les enregistrements du projet restent sur cet ordinateur</translation>
+    </message>
+    <message>
+        <source>&amp;Project</source>
+        <translation>&amp;Projet</translation>
+    </message>
+    <message>
+        <source>&amp;Project: %1 (%2)</source>
+        <extracomment>The File menu&apos;s Project submenu: %1 the project&apos;s name, %2 its kind (Local, Git, MitCad Cloud, No versions).</extracomment>
+        <translation>&amp;Projet&#xa0;: %1 (%2)</translation>
     </message>
 </context>
 <context>
@@ -46671,8 +50827,8 @@ Cliquez pour voir les messages de cette session.</translation>
         <translation>Nouveau projet</translation>
     </message>
     <message>
-        <source>New Project: create a Local or Cloud project</source>
-        <translation>Nouveau projet&#xa0;: créer un projet local ou cloud</translation>
+        <source>New Project: Local, Git or MitCad Cloud</source>
+        <translation>Nouveau projet&#xa0;: local, Git ou MitCad Cloud</translation>
     </message>
     <message>
         <source>New Design</source>
@@ -46727,8 +50883,28 @@ Cliquez pour voir les messages de cette session.</translation>
         <translation>Nouveau projet…</translation>
     </message>
     <message>
-        <source>Open from Cloud…</source>
-        <translation>Ouvrir depuis le cloud…</translation>
+        <source>Open from Git…</source>
+        <translation>Ouvrir depuis Git…</translation>
+    </message>
+    <message>
+        <source>New, open or add a project; Add Files, Record Changes, Show in Folder, Remove Project</source>
+        <translation>Créer, ouvrir ou ajouter un projet&#xa0;; Ajouter des fichiers, Enregistrer les modifications, Afficher dans le dossier, Retirer le projet</translation>
+    </message>
+    <message>
+        <source>No project is open. Open a project&apos;s design, or a project with Open Project or from the Start page, and it is listed here.</source>
+        <translation>Aucun projet n&apos;est ouvert. Ouvrez une conception d&apos;un projet, ou un projet avec Ouvrir un projet ou depuis la page d&apos;accueil, et il est listé ici.</translation>
+    </message>
+    <message>
+        <source>Git: its versions are also in a git repository</source>
+        <translation>Git&#xa0;: ses versions sont aussi dans un dépôt git</translation>
+    </message>
+    <message>
+        <source>Git: no remote chosen</source>
+        <translation>Git&#xa0;: aucun dépôt distant choisi</translation>
+    </message>
+    <message>
+        <source>The folder is not there any more</source>
+        <translation>Le dossier n&apos;existe plus</translation>
     </message>
     <message>
         <source>Add Existing Project Folder…</source>
@@ -46743,12 +50919,12 @@ Cliquez pour voir les messages de cette session.</translation>
         <translation>Enregistrer les modifications</translation>
     </message>
     <message>
-        <source>New, open or add a project; Add Files, Record Changes, Show in Folder, Remove from List or Project</source>
-        <translation>Créer, ouvrir ou ajouter un projet&#xa0;; Ajouter des fichiers, Enregistrer les modifications, Afficher dans le dossier, Retirer de la liste ou Retirer le projet</translation>
-    </message>
-    <message>
         <source>Collapse All</source>
         <translation>Tout réduire</translation>
+    </message>
+    <message>
+        <source>Delete from MitCad Cloud…</source>
+        <translation>Supprimer de MitCad Cloud…</translation>
     </message>
     <message>
         <source>Designs, files and folders move only within their project.</source>
@@ -46759,24 +50935,12 @@ Cliquez pour voir les messages de cette session.</translation>
         <translation>Afficher dans le dossier</translation>
     </message>
     <message>
-        <source>Remove from List</source>
-        <translation>Retirer de la liste</translation>
-    </message>
-    <message>
         <source>Remove Project…</source>
         <translation>Retirer le projet…</translation>
     </message>
     <message>
         <source>Projects</source>
         <translation>Projets</translation>
-    </message>
-    <message>
-        <source>Cloud project: its versions are also in a remote repository</source>
-        <translation>Projet cloud&#xa0;: ses versions sont aussi dans un dépôt distant</translation>
-    </message>
-    <message>
-        <source>Cloud project: no remote chosen</source>
-        <translation>Projet cloud&#xa0;: aucun dépôt distant choisi</translation>
     </message>
     <message>
         <source>Local project: its versions are on this computer</source>
@@ -46797,10 +50961,6 @@ Cliquez pour voir les messages de cette session.</translation>
     <message>
         <source>The project keeps no versions: it is inside the git repository %1</source>
         <translation>Le projet ne conserve aucune version&#xa0;: il se trouve dans le dépôt git %1</translation>
-    </message>
-    <message>
-        <source>The folder is not there any more: Remove from List takes it out of the list</source>
-        <translation>Le dossier n&apos;existe plus&#xa0;: Retirer de la liste le retire de la liste</translation>
     </message>
     <message>
         <source>Only the first designs and folders are listed</source>
@@ -46829,6 +50989,10 @@ Cliquez pour voir les messages de cette session.</translation>
     <message>
         <source>Version History…</source>
         <translation>Historique des versions…</translation>
+    </message>
+    <message>
+        <source>Publish Design to MitCad Cloud…</source>
+        <translation>Publier la conception dans MitCad Cloud…</translation>
     </message>
     <message>
         <source>Open Project</source>
@@ -47036,28 +51200,12 @@ Cliquez pour voir les messages de cette session.</translation>
         <translation>Publier dans une bibliothèque</translation>
     </message>
     <message>
-        <source>Adds this design to a library of your own: a folder that is a MitCad project with version history. Push it to a git host, then others add its URL in Libraries; a community index lists it when its maintainers take the entry.</source>
-        <translation>Ajoute cette conception à une bibliothèque personnelle&#xa0;: un dossier qui est un projet MitCad avec un historique des versions. Envoyez-le sur un hébergeur git, puis d&apos;autres ajoutent son URL dans Bibliothèques&#xa0;; un index communautaire le répertorie lorsque ses mainteneurs acceptent l&apos;entrée.</translation>
-    </message>
-    <message>
         <source>Bro&amp;wse…</source>
         <translation>&amp;Parcourir…</translation>
     </message>
     <message>
         <source>Library &amp;folder:</source>
         <translation>&amp;Dossier de la bibliothèque&#xa0;:</translation>
-    </message>
-    <message>
-        <source>New library</source>
-        <translation>Nouvelle bibliothèque</translation>
-    </message>
-    <message>
-        <source>my-parts (a-z, 0-9, -)</source>
-        <translation>mes-composants (a-z, 0-9, -)</translation>
-    </message>
-    <message>
-        <source>Library &amp;id:</source>
-        <translation>&amp;Identifiant de la bibliothèque&#xa0;:</translation>
     </message>
     <message>
         <source>Library &amp;name:</source>
@@ -47068,22 +51216,6 @@ Cliquez pour voir les messages de cette session.</translation>
         <translation>&amp;Licence&#xa0;:</translation>
     </message>
     <message>
-        <source>&amp;Author:</source>
-        <translation>&amp;Auteur&#xa0;:</translation>
-    </message>
-    <message>
-        <source>Library component</source>
-        <translation>Composant de bibliothèque</translation>
-    </message>
-    <message>
-        <source>bracket-20 (a-z, 0-9, -)</source>
-        <translation>equerre-20 (a-z, 0-9, -)</translation>
-    </message>
-    <message>
-        <source>brackets</source>
-        <translation>équerres</translation>
-    </message>
-    <message>
         <source>tags, separated by commas</source>
         <translation>étiquettes, séparées par des virgules</translation>
     </message>
@@ -47092,16 +51224,8 @@ Cliquez pour voir les messages de cette session.</translation>
         <translation>Avec une image de la &amp;vue comme aperçu</translation>
     </message>
     <message>
-        <source>Component i&amp;d:</source>
-        <translation>I&amp;dentifiant du composant&#xa0;:</translation>
-    </message>
-    <message>
         <source>Na&amp;me:</source>
         <translation>No&amp;m&#xa0;:</translation>
-    </message>
-    <message>
-        <source>Cate&amp;gory:</source>
-        <translation>Caté&amp;gorie&#xa0;:</translation>
     </message>
     <message>
         <source>&amp;Standard:</source>
@@ -47118,14 +51242,6 @@ Cliquez pour voir les messages de cette session.</translation>
     <message>
         <source>&amp;Remote:</source>
         <translation>Dépôt &amp;distant&#xa0;:</translation>
-    </message>
-    <message>
-        <source>Add to &amp;Library</source>
-        <translation>Ajouter à la &amp;bibliothèque</translation>
-    </message>
-    <message>
-        <source>&amp;Push</source>
-        <translation>&amp;Envoyer</translation>
     </message>
     <message>
         <source>Inde&amp;x Entry</source>
@@ -47146,14 +51262,6 @@ Cliquez pour voir les messages de cette session.</translation>
     <message>
         <source>Library %1 with %2 components</source>
         <translation>Bibliothèque %1 avec %2 composants</translation>
-    </message>
-    <message>
-        <source>A new library is made there.</source>
-        <translation>Une nouvelle bibliothèque y est créée.</translation>
-    </message>
-    <message>
-        <source>Give the library folder and the component&apos;s id.</source>
-        <translation>Indiquez le dossier de la bibliothèque et l&apos;identifiant du composant.</translation>
     </message>
     <message>
         <source>The library could not be made: %1</source>
@@ -47180,12 +51288,193 @@ Cliquez pour voir les messages de cette session.</translation>
         <translation>Ajouter %1</translation>
     </message>
     <message>
+        <source>Adds this design to a library of your own and sends the library to the Community library of MitCad Cloud, where a curator reviews it before it is public.</source>
+        <translation>Ajoute cette conception à une bibliothèque à vous et envoie la bibliothèque à la bibliothèque Communauté de MitCad Cloud, où un curateur la relit avant qu&apos;elle soit publique.</translation>
+    </message>
+    <message>
+        <source>Library</source>
+        <translation>Bibliothèque</translation>
+    </message>
+    <message>
+        <source>&amp;Library:</source>
+        <translation>&amp;Bibliothèque&#xa0;:</translation>
+    </message>
+    <message>
+        <source>My parts</source>
+        <translation>Mes composants</translation>
+    </message>
+    <message>
+        <source>Component</source>
+        <translation>Composant</translation>
+    </message>
+    <message>
+        <source>Fasteners/Screws</source>
+        <translation>Fixations/Vis</translation>
+    </message>
+    <message>
+        <source>C&amp;hoose…</source>
+        <translation>C&amp;hoisir…</translation>
+    </message>
+    <message>
+        <source>Chooses the group in the tree of groups, or proposes a new one</source>
+        <translation>Choisit le groupe dans l&apos;arborescence des groupes, ou en propose un nouveau</translation>
+    </message>
+    <message>
+        <source>&amp;Group:</source>
+        <translation>&amp;Groupe&#xa0;:</translation>
+    </message>
+    <message>
+        <source>N&amp;otes for the reviewers (optional):</source>
+        <translation>N&amp;otes pour les relecteurs (facultatif)&#xa0;:</translation>
+    </message>
+    <message>
+        <source>What the component is for, where its data came from</source>
+        <translation>À quoi sert le composant, d&apos;où viennent ses données</translation>
+    </message>
+    <message>
+        <source>Save to Li&amp;brary Only</source>
+        <translation>Enregistrer dans la bi&amp;bliothèque seulement</translation>
+    </message>
+    <message>
+        <source>Adds the design to the library on this computer and sends nothing; Publish sends it later</source>
+        <translation>Ajoute la conception à la bibliothèque sur cet ordinateur sans rien envoyer&#xa0;; Publier l&apos;envoie plus tard</translation>
+    </message>
+    <message>
+        <source>Git library (a&amp;dvanced)</source>
+        <translation>Bibliothèque Git (a&amp;vancé)</translation>
+    </message>
+    <message>
+        <source>A library folder of your own choosing, pushed to a git host, with an entry for a community index</source>
+        <translation>Un dossier de bibliothèque de votre choix, poussé vers un hébergeur git, avec une entrée pour un index communautaire</translation>
+    </message>
+    <message>
+        <source>Adds the design to a library folder you choose: a MitCad project with version history. Push it to a git host; others add its address in Library Sources, and a community index lists it when its maintainers take the entry. A new library there takes the name and license given for New library.</source>
+        <translation>Ajoute la conception à un dossier de bibliothèque de votre choix&#xa0;: un projet MitCad avec historique des versions. Poussez-le vers un hébergeur git&#xa0;; d&apos;autres ajoutent son adresse dans Sources de bibliothèques, et un index communautaire le liste quand ses mainteneurs acceptent l&apos;entrée. Une nouvelle bibliothèque y prend le nom et la licence indiqués pour Nouvelle bibliothèque.</translation>
+    </message>
+    <message>
+        <source>Add to Fold&amp;er</source>
+        <translation>Ajouter au dossi&amp;er</translation>
+    </message>
+    <message>
+        <source>P&amp;ush</source>
+        <translation>P&amp;ousser</translation>
+    </message>
+    <message>
+        <source>&amp;Publish</source>
+        <translation>&amp;Publier</translation>
+    </message>
+    <message>
+        <source>Adds the design to the library and sends the library to MitCad Cloud for review</source>
+        <translation>Ajoute la conception à la bibliothèque et envoie la bibliothèque à MitCad Cloud pour relecture</translation>
+    </message>
+    <message>
+        <source>Librar&amp;y Manager</source>
+        <translation>Gestionnaire de bibliothè&amp;ques</translation>
+    </message>
+    <message>
+        <source>Opens the Library Manager on this library: its components, groups and details</source>
+        <translation>Ouvre le Gestionnaire de bibliothèques sur cette bibliothèque&#xa0;: ses composants, groupes et détails</translation>
+    </message>
+    <message>
+        <source>%1 (in MitCad Cloud, not on this computer)</source>
+        <translation>%1 (dans MitCad Cloud, pas sur cet ordinateur)</translation>
+    </message>
+    <message>
+        <source>New library…</source>
+        <translation>Nouvelle bibliothèque…</translation>
+    </message>
+    <message>
+        <source>MitCad makes the library&apos;s folder in your MitCad documents folder.</source>
+        <translation>MitCad crée le dossier de la bibliothèque dans votre dossier de documents MitCad.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n component(s); its id is %1.</source>
+        <translation>
+            <numerusform>%n composant&#xa0;; son identifiant est %1.</numerusform>
+            <numerusform>%n composants&#xa0;; son identifiant est %1.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Id: %1</source>
+        <translation>Identifiant&#xa0;: %1</translation>
+    </message>
+    <message>
         <source>Added %1 to the library, recorded as version %2</source>
         <translation>%1 ajouté à la bibliothèque, enregistré comme version %2</translation>
     </message>
     <message>
         <source>Added %1 to the library; not recorded as a version: %2</source>
         <translation>%1 ajouté à la bibliothèque&#xa0;; non enregistré comme version&#xa0;: %2</translation>
+    </message>
+    <message>
+        <source>Give the component a name.</source>
+        <translation>Donnez un nom au composant.</translation>
+    </message>
+    <message>
+        <source>Give the new library a name.</source>
+        <translation>Donnez un nom à la nouvelle bibliothèque.</translation>
+    </message>
+    <message>
+        <source>This computer has no documents folder for MitCad&apos;s libraries.</source>
+        <translation>Cet ordinateur n&apos;a pas de dossier de documents pour les bibliothèques de MitCad.</translation>
+    </message>
+    <message>
+        <source>The library&apos;s folder could not be made in your MitCad documents folder.</source>
+        <translation>Le dossier de la bibliothèque n&apos;a pas pu être créé dans votre dossier de documents MitCad.</translation>
+    </message>
+    <message>
+        <source>Choose one of your libraries on this computer, or New library….</source>
+        <translation>Choisissez une de vos bibliothèques sur cet ordinateur, ou Nouvelle bibliothèque….</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not available in this window. Save to Library Only keeps the component in your library on this computer.</source>
+        <translation>MitCad Cloud n&apos;est pas disponible dans cette fenêtre. Enregistrer dans la bibliothèque seulement garde le composant dans votre bibliothèque sur cet ordinateur.</translation>
+    </message>
+    <message>
+        <source>Nothing was sent: publishing needs you signed in to MitCad Cloud. Save to Library Only keeps the component in your library on this computer.</source>
+        <translation>Rien n&apos;a été envoyé&#xa0;: la publication nécessite d&apos;être connecté à MitCad Cloud. Enregistrer dans la bibliothèque seulement garde le composant dans votre bibliothèque sur cet ordinateur.</translation>
+    </message>
+    <message>
+        <source>Choose the component&apos;s group: the Community library lists every component in one.</source>
+        <translation>Choisissez le groupe du composant&#xa0;: la bibliothèque Communauté liste chaque composant dans un groupe.</translation>
+    </message>
+    <message>
+        <source>Added %1 to %2 on this computer. Publish sends the library to MitCad Cloud when you are ready.</source>
+        <translation>Composant %1 ajouté à %2 sur cet ordinateur. Publier envoie la bibliothèque à MitCad Cloud quand vous êtes prêt.</translation>
+    </message>
+    <message>
+        <source>Sending %1 to MitCad Cloud…</source>
+        <translation>Envoi de %1 à MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>%1 is in your library on this computer but was not sent: %2</source>
+        <translation>%1 est dans votre bibliothèque sur cet ordinateur mais n&apos;a pas été envoyé&#xa0;: %2</translation>
+    </message>
+    <message>
+        <source>The library&apos;s version could not be raised: %1</source>
+        <translation>La version de la bibliothèque n&apos;a pas pu être augmentée&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>%1 is in your library on this computer. Before it can be sent, the Community library needs this (the Library Manager fills it in):
+%2</source>
+        <translation>%1 est dans votre bibliothèque sur cet ordinateur. Avant de pouvoir l&apos;envoyer, la bibliothèque Communauté a besoin de ceci (le Gestionnaire de bibliothèques le renseigne)&#xa0;:
+%2</translation>
+    </message>
+    <message>
+        <source>A new library is made there, with the name and license given for New library.</source>
+        <translation>Une nouvelle bibliothèque y est créée, avec le nom et la licence indiqués pour Nouvelle bibliothèque.</translation>
+    </message>
+    <message>
+        <source>Give the library folder and the component&apos;s name.</source>
+        <translation>Indiquez le dossier de bibliothèque et le nom du composant.</translation>
+    </message>
+    <message>
+        <source>Choose New library… under Library and give its name: the new library in the folder takes it.</source>
+        <translation>Choisissez Nouvelle bibliothèque… sous Bibliothèque et indiquez son nom&#xa0;: la nouvelle bibliothèque du dossier le prend.</translation>
+    </message>
+    <message>
+        <source>%1 is a new group: it is proposed to the curators when the library goes to the Community library.</source>
+        <translation>Le groupe %1 est nouveau&#xa0;: il est proposé aux curateurs quand la bibliothèque est envoyée à la bibliothèque Communauté.</translation>
     </message>
     <message>
         <source>Pushing %1…</source>
@@ -47295,10 +51584,6 @@ Cliquez pour voir les messages de cette session.</translation>
         <translation>Synchroniser</translation>
     </message>
     <message>
-        <source>Takes the remote&apos;s newer versions and sends yours</source>
-        <translation>Récupère les versions plus récentes du dépôt distant et envoie les vôtres</translation>
-    </message>
-    <message>
         <source>Check for Newer Versions</source>
         <translation>Rechercher des versions plus récentes</translation>
     </message>
@@ -47309,10 +51594,6 @@ Cliquez pour voir les messages de cette session.</translation>
     <message>
         <source>Open in Browser</source>
         <translation>Ouvrir dans le navigateur</translation>
-    </message>
-    <message>
-        <source>The Cloud project&apos;s repository on its service&apos;s web page</source>
-        <translation>Le dépôt du projet cloud sur la page web de son service</translation>
     </message>
     <message>
         <source>Remote</source>
@@ -47377,10 +51658,6 @@ Cliquez pour voir les messages de cette session.</translation>
         <translation>Arrêter la synchronisation</translation>
     </message>
     <message>
-        <source>The project is not a Cloud project: its versions are on this computer only.</source>
-        <translation>Le projet n&apos;est pas un projet cloud&#xa0;: ses versions sont uniquement sur cet ordinateur.</translation>
-    </message>
-    <message>
         <source>Project Settings shares it through a git repository.</source>
         <translation>Les paramètres du projet le partagent via un dépôt git.</translation>
     </message>
@@ -47418,10 +51695,6 @@ Cliquez pour voir les messages de cette session.</translation>
     <message>
         <source>Sync takes it.</source>
         <translation>Synchroniser la récupère.</translation>
-    </message>
-    <message>
-        <source>Sync shares the versions of a Cloud project&apos;s designs: make one with File › Project › New Project, or share a Local project in its Project Settings.</source>
-        <translation>Synchroniser partage les versions des conceptions d&apos;un projet cloud&#xa0;: créez-en un avec Fichier › Projet › Nouveau projet, ou partagez un projet local dans ses paramètres de projet.</translation>
     </message>
     <message>
         <source>%1 is a Local project: its versions are on this computer only.</source>
@@ -47529,12 +51802,32 @@ Cliquez pour voir les messages de cette session.</translation>
             <numerusform>%n versions envoyées vers %1.</numerusform>
         </translation>
     </message>
+    <message>
+        <source>The project is not a Git project: it has no repository to show.</source>
+        <translation>Le projet n&apos;est pas un projet Git&#xa0;: il n&apos;a aucun dépôt à afficher.</translation>
+    </message>
     <message numerus="yes">
         <source>Took %n newer version(s) from %1.</source>
         <translation>
             <numerusform>%n version plus récente récupérée depuis %1.</numerusform>
             <numerusform>%n versions plus récentes récupérées depuis %1.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Gets the project&apos;s newer versions and sends yours</source>
+        <translation>Récupère les nouvelles versions du projet et envoie les vôtres</translation>
+    </message>
+    <message>
+        <source>The project&apos;s page: its Git repository&apos;s or its MitCad Cloud page</source>
+        <translation>La page du projet&#xa0;: celle de son dépôt Git ou sa page MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>The project is not a Git project: its versions are on this computer only.</source>
+        <translation>Le projet n&apos;est pas un projet Git&#xa0;: ses versions sont sur cet ordinateur seulement.</translation>
+    </message>
+    <message>
+        <source>Sync shares the versions of a Git project&apos;s designs: make one with New Project, or share a Local project in its Project Settings.</source>
+        <translation>Synchroniser partage les versions des conceptions d&apos;un projet Git&#xa0;: créez-en un avec Nouveau projet, ou partagez un projet local dans ses Paramètres du projet.</translation>
     </message>
     <message numerus="yes">
         <source>Took %n newer version(s) from %1</source>
@@ -47589,10 +51882,6 @@ Cliquez pour voir les messages de cette session.</translation>
         <translation>Impossible de les comparer&#xa0;: %1</translation>
     </message>
     <message>
-        <source>The project is not a Cloud project: it has no repository to show.</source>
-        <translation>Le projet n&apos;est pas un projet cloud&#xa0;: il n&apos;a aucun dépôt à afficher.</translation>
-    </message>
-    <message>
         <source>%1 has no web page MitCad knows of.</source>
         <translation>%1 n&apos;a aucune page web connue de MitCad.</translation>
     </message>
@@ -47614,16 +51903,16 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
 <context>
     <name>mitcad::RemotePreferencesBox</name>
     <message>
-        <source>Cloud</source>
-        <translation>Cloud</translation>
-    </message>
-    <message>
         <source>Found automatically</source>
         <translation>Trouvé automatiquement</translation>
     </message>
     <message>
-        <source>The git program that sends and gets the versions of Cloud projects</source>
-        <translation>Le programme git qui envoie et récupère les versions des projets cloud</translation>
+        <source>Git</source>
+        <translation>Git</translation>
+    </message>
+    <message>
+        <source>The git program that sends and gets the versions of git projects</source>
+        <translation>Le programme git qui envoie et récupère les versions des projets git</translation>
     </message>
     <message>
         <source>Bro&amp;wse…</source>
@@ -47658,6 +51947,14 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>Désactivé&#xa0;: seul Synchroniser envoie les versions</translation>
     </message>
     <message>
+        <source>Get &amp;newer versions automatically (default for projects)</source>
+        <translation>Récupérer automatiquement les &amp;nouvelles versions (par défaut pour les projets)</translation>
+    </message>
+    <message>
+        <source>Projects take them while they, or the files they change, are not open. Off: only Sync takes them</source>
+        <translation>Les projets les récupèrent tant qu&apos;eux-mêmes, ou les fichiers qu&apos;elles modifient, ne sont pas ouverts. Désactivé&#xa0;: seul Synchroniser les récupère</translation>
+    </message>
+    <message>
         <source> min</source>
         <translation> min</translation>
     </message>
@@ -47686,8 +51983,8 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>Les verrous de modification et les nouvelles versions parviennent immédiatement aux autres via un serveur relais</translation>
     </message>
     <message>
-        <source>Default b&amp;roker for new Cloud projects:</source>
-        <translation>Serveur &amp;relais par défaut des nouveaux projets cloud&#xa0;:</translation>
+        <source>Default b&amp;roker for new git projects:</source>
+        <translation>Serveur &amp;relais par défaut des nouveaux projets git&#xa0;:</translation>
     </message>
     <message>
         <source>Broker</source>
@@ -49276,6 +53573,14 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>Signaler un problème ou suggérer une amélioration</translation>
     </message>
     <message>
+        <source>My Reports…</source>
+        <translation>Mes rapports…</translation>
+    </message>
+    <message>
+        <source>The reports you sent to MitCad Cloud, their status and the replies</source>
+        <translation>Les rapports que vous avez envoyés à MitCad Cloud, leur statut et les réponses</translation>
+    </message>
+    <message>
         <source>Send Feedback on a Region…</source>
         <translation>Envoyer des commentaires sur une zone…</translation>
     </message>
@@ -49353,6 +53658,14 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>Rapport d&apos;erreur</translation>
     </message>
     <message>
+        <source>You will see everything the report contains, choose who sees each part, and can change it before anything is sent.</source>
+        <translation>Vous verrez tout ce que contient le rapport, choisirez qui voit chaque partie, et pourrez le modifier avant tout envoi.</translation>
+    </message>
+    <message>
+        <source>You can send a report to MitCad Cloud, where reports of the same fault are counted together. You will see everything it contains, choose who sees each part, and can change it before anything is sent.</source>
+        <translation>Vous pouvez envoyer un rapport à MitCad Cloud, où les rapports d&apos;un même défaut sont comptés ensemble. Vous verrez tout ce qu&apos;il contient, choisirez qui voit chaque partie, et pourrez le modifier avant tout envoi.</translation>
+    </message>
+    <message>
         <source>You can send a report to MitCad&apos;s developers. You will see everything it contains, and can change it, before anything is sent.</source>
         <translation>Vous pouvez envoyer un rapport aux développeurs de MitCad. Vous verrez tout ce qu&apos;il contient, et pourrez le modifier, avant tout envoi.</translation>
     </message>
@@ -49363,6 +53676,10 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
     <message>
         <source>&amp;Don&apos;t Send</source>
         <translation>&amp;Ne pas envoyer</translation>
+    </message>
+    <message>
+        <source>Look &amp;at Report…</source>
+        <translation>&amp;Voir le rapport…</translation>
     </message>
     <message>
         <source>Do &amp;not offer error reports again</source>
@@ -49399,6 +53716,189 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
     <message>
         <source>The session logs are copied to %1, open in your file manager: drag them into the form to attach them.</source>
         <translation>Les journaux de session sont copiés dans %1, ouvert dans votre gestionnaire de fichiers&#xa0;: faites-les glisser dans le formulaire pour les joindre.</translation>
+    </message>
+    <message>
+        <source>Sending the report to MitCad Cloud…</source>
+        <translation>Envoi du rapport à MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Send Feedback</source>
+        <translation>Envoyer des commentaires</translation>
+    </message>
+    <message>
+        <source>Sending %1 to MitCad Cloud…</source>
+        <translation>Envoi de %1 à MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>the send did not start</source>
+        <translation>l&apos;envoi n&apos;a pas démarré</translation>
+    </message>
+    <message>
+        <source>The report was not sent.</source>
+        <translation>Le rapport n&apos;a pas été envoyé.</translation>
+    </message>
+    <message>
+        <source>Could not send the report: this kind of report is not open to you yet.</source>
+        <translation>Impossible d&apos;envoyer le rapport&#xa0;: ce type de rapport ne vous est pas encore ouvert.</translation>
+    </message>
+    <message>
+        <source>Your report waits on this computer and is sent when you are signed in to MitCad Cloud again.</source>
+        <translation>Votre rapport attend sur cet ordinateur et sera envoyé quand vous serez de nouveau connecté à MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>Your report waits and is sent when MitCad Cloud is reachable.</source>
+        <translation>Votre rapport attend et sera envoyé quand MitCad Cloud sera joignable.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud keeps a design private, always. The report was not sent: send it again.</source>
+        <translation>MitCad Cloud garde toujours une conception privée. Le rapport n&apos;a pas été envoyé&#xa0;: envoyez-le de nouveau.</translation>
+    </message>
+    <message>
+        <source>Your organization keeps reports private. Send it again with every part private.</source>
+        <translation>Votre organisation garde les rapports privés. Envoyez-le de nouveau avec toutes les parties privées.</translation>
+    </message>
+    <message>
+        <source>%1 keeps reports private. Send it again with every part private.</source>
+        <translation>%1 garde les rapports privés. Envoyez-le de nouveau avec toutes les parties privées.</translation>
+    </message>
+    <message>
+        <source>Could not send the report: %1</source>
+        <translation>Impossible d&apos;envoyer le rapport&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Report Sent</source>
+        <translation>Rapport envoyé</translation>
+    </message>
+    <message>
+        <source>Your report is in MitCad Cloud as issue %1.</source>
+        <translation>Votre rapport est dans MitCad Cloud sous le signalement %1.</translation>
+    </message>
+    <message numerus="yes">
+        <source>It joined a known issue, reported %n time(s) so far.</source>
+        <translation>
+            <numerusform>Il a rejoint un problème connu, signalé %n fois jusqu&apos;ici.</numerusform>
+            <numerusform>Il a rejoint un problème connu, signalé %n fois jusqu&apos;ici.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Its text and the parts you made public show on MitCad&apos;s feedback board; private parts only you and MitCad&apos;s developers see.</source>
+        <translation>Son texte et les parties que vous avez rendues publiques apparaissent sur le tableau des commentaires de MitCad&#xa0;; seuls vous et les développeurs de MitCad voient les parties privées.</translation>
+    </message>
+    <message>
+        <source>It is private: only you and MitCad&apos;s developers see it.</source>
+        <translation>Il est privé&#xa0;: seuls vous et les développeurs de MitCad le voient.</translation>
+    </message>
+    <message>
+        <source>It is private to %1: only you, its admins and support contacts and MitCad&apos;s developers see it.</source>
+        <translation>Il est réservé à %1&#xa0;: seuls vous, ses administrateurs et contacts d&apos;assistance et les développeurs de MitCad le voient.</translation>
+    </message>
+    <message>
+        <source>Help › My Reports shows its status and MitCad&apos;s replies.</source>
+        <translation>Aide › Mes rapports affiche son statut et les réponses de MitCad.</translation>
+    </message>
+    <message>
+        <source>Sent without an account: the replies come there, not by e-mail.</source>
+        <translation>Envoyé sans compte&#xa0;: les réponses arrivent là-bas, pas par e-mail.</translation>
+    </message>
+    <message>
+        <source>&amp;Open in MitCad Cloud</source>
+        <translation>&amp;Ouvrir dans MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>&amp;Open Report</source>
+        <translation>&amp;Ouvrir le rapport</translation>
+    </message>
+    <message>
+        <source>Could not open MitCad Cloud: %1</source>
+        <translation>Impossible d&apos;ouvrir MitCad Cloud&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Send Without an Account</source>
+        <translation>Envoyer sans compte</translation>
+    </message>
+    <message>
+        <source>MitCad makes a key on this computer and registers its public half with MitCad Cloud, which then keeps this report with the parts you chose under the name “MitCad app user”, without an e-mail address.</source>
+        <translation>MitCad crée une clé sur cet ordinateur et enregistre sa moitié publique auprès de MitCad Cloud, qui conserve alors ce rapport avec les parties que vous avez choisies sous le nom «&#xa0;MitCad app user&#xa0;», sans adresse e-mail.</translation>
+    </message>
+    <message>
+        <source>&amp;Send</source>
+        <translation>&amp;Envoyer</translation>
+    </message>
+    <message>
+        <source>Registering this computer with MitCad Cloud…</source>
+        <translation>Enregistrement de cet ordinateur auprès de MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Could not send without an account: %1</source>
+        <translation>Impossible d&apos;envoyer sans compte&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>the registration did not start</source>
+        <translation>l&apos;enregistrement n&apos;a pas démarré</translation>
+    </message>
+    <message numerus="yes">
+        <source>Help › My Reports shows %n new notice(s).</source>
+        <translation>
+            <numerusform>Aide › Mes rapports affiche %n nouvel avis.</numerusform>
+            <numerusform>Aide › Mes rapports affiche %n nouveaux avis.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Help › My Reports shows it.</source>
+        <translation>Aide › Mes rapports l&apos;affiche.</translation>
+    </message>
+    <message>
+        <source>It is fixed.</source>
+        <translation>C&apos;est corrigé.</translation>
+    </message>
+    <message>
+        <source>It is fixed in MitCad %1.</source>
+        <translation>C&apos;est corrigé dans MitCad %1.</translation>
+    </message>
+    <message>
+        <source>It is being fixed.</source>
+        <translation>La correction est en cours.</translation>
+    </message>
+    <message>
+        <source>MitCad&apos;s developers look at it.</source>
+        <translation>Les développeurs de MitCad l&apos;examinent.</translation>
+    </message>
+    <message numerus="yes">
+        <source>This error is known: %n report(s) so far.</source>
+        <translation>
+            <numerusform>Cette erreur est connue&#xa0;: %n rapport jusqu&apos;ici.</numerusform>
+            <numerusform>Cette erreur est connue&#xa0;: %n rapports jusqu&apos;ici.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Sending adds yours with this computer&apos;s version and platform; the design and logs stay private.</source>
+        <translation>L&apos;envoi ajoute le vôtre avec la version et la plateforme de cet ordinateur&#xa0;; la conception et les journaux restent privés.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n report(s) that waited sent to MitCad Cloud.</source>
+        <translation>
+            <numerusform>%n rapport en attente envoyé à MitCad Cloud.</numerusform>
+            <numerusform>%n rapports en attente envoyés à MitCad Cloud.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>MitCad Cloud did not take %n report(s) that waited.</source>
+        <translation>
+            <numerusform>MitCad Cloud n&apos;a pas accepté %n rapport en attente.</numerusform>
+            <numerusform>MitCad Cloud n&apos;a pas accepté %n rapports en attente.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not reachable; the reports wait.</source>
+        <translation>MitCad Cloud est injoignable&#xa0;; les rapports attendent.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off. Turn it on in Preferences › MitCad Cloud to see your reports.</source>
+        <translation>MitCad Cloud est désactivé. Activez-le dans Préférences › MitCad Cloud pour voir vos rapports.</translation>
     </message>
 </context>
 <context>
@@ -50117,6 +54617,688 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
     </message>
 </context>
 <context>
+    <name>mitcad::StartActivity</name>
+    <message>
+        <source>Activity</source>
+        <translation>Activité</translation>
+    </message>
+    <message>
+        <source>Show All</source>
+        <translation>Tout afficher</translation>
+    </message>
+    <message>
+        <source>Opens all your activity in MitCad Cloud in your browser, signed in</source>
+        <translation>Ouvre toute votre activité MitCad Cloud dans votre navigateur, connecté</translation>
+    </message>
+    <message>
+        <source>Nothing yet: votes, comments, remixes and replies on your things show here.</source>
+        <translation>Rien pour l&apos;instant&#xa0;: les votes, commentaires, remix et réponses sur vos contenus apparaissent ici.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n unread</source>
+        <translation>
+            <numerusform>%n non lu</numerusform>
+            <numerusform>%n non lus</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::StartAddCard</name>
+    <message>
+        <source>New</source>
+        <translation>Nouveau</translation>
+    </message>
+    <message>
+        <source>An empty project in a new folder</source>
+        <translation>Un projet vide dans un nouveau dossier</translation>
+    </message>
+    <message>
+        <source>Open a Folder</source>
+        <translation>Ouvrir un dossier</translation>
+    </message>
+    <message>
+        <source>A project folder on this computer</source>
+        <translation>Un dossier de projet sur cet ordinateur</translation>
+    </message>
+    <message>
+        <source>Clone from a Git Remote</source>
+        <translation>Cloner depuis un dépôt Git distant</translation>
+    </message>
+    <message>
+        <source>A copy of a remote, with its versions</source>
+        <translation>Une copie d&apos;un dépôt distant, avec ses versions</translation>
+    </message>
+    <message>
+        <source>Designs that go to MitCad Cloud</source>
+        <translation>Des conceptions qui vont dans MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Browse…</source>
+        <translation>Parcourir…</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Nom</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>Adresse</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>Dossier</translation>
+    </message>
+    <message>
+        <source>Location</source>
+        <translation>Emplacement</translation>
+    </message>
+    <message>
+        <source>Group</source>
+        <translation>Groupe</translation>
+    </message>
+    <message>
+        <source>License</source>
+        <translation>Licence</translation>
+    </message>
+    <message>
+        <source>Tags</source>
+        <translation>Étiquettes</translation>
+    </message>
+    <message>
+        <source>e.g. cabinet, storage, 3d-print</source>
+        <translation>p. ex. meuble, rangement, impression-3d</translation>
+    </message>
+    <message>
+        <source>Words others find it by, separated by commas</source>
+        <translation>Mots grâce auxquels d&apos;autres le trouvent, séparés par des virgules</translation>
+    </message>
+    <message>
+        <source>Kept as: %1</source>
+        <translation>Conservé sous&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>Description</translation>
+    </message>
+    <message>
+        <source>What it is, what it is for, how to make it</source>
+        <translation>Ce que c&apos;est, à quoi ça sert, comment le fabriquer</translation>
+    </message>
+    <message>
+        <source>Suggest with AI</source>
+        <translation>Suggérer avec l&apos;IA</translation>
+    </message>
+    <message>
+        <source>The chat&apos;s AI fills in the fields from a look at the design; you publish</source>
+        <translation>L&apos;IA de la conversation remplit les champs en examinant la conception&#xa0;; c&apos;est vous qui publiez</translation>
+    </message>
+    <message>
+        <source>Category</source>
+        <translation>Catégorie</translation>
+    </message>
+    <message>
+        <source>Public from the first save: everyone can see every version you save.</source>
+        <translation>Public dès le premier enregistrement&#xa0;: tout le monde peut voir chaque version que vous enregistrez.</translation>
+    </message>
+    <message>
+        <source>Projects in an organization&apos;s space are private to the organization.</source>
+        <translation>Les projets de l&apos;espace d&apos;une organisation sont réservés à cette organisation.</translation>
+    </message>
+    <message>
+        <source>What to upload</source>
+        <translation>Quoi envoyer</translation>
+    </message>
+    <message>
+        <source>Projects</source>
+        <translation>Projets</translation>
+    </message>
+    <message>
+        <source>One project</source>
+        <translation>Un projet</translation>
+    </message>
+    <message>
+        <source>A project per folder</source>
+        <translation>Un projet par dossier</translation>
+    </message>
+    <message>
+        <source>Each project takes the versions of its own designs with it.</source>
+        <translation>Chaque projet emporte les versions de ses propres conceptions.</translation>
+    </message>
+    <message>
+        <source>Author&apos;s name</source>
+        <translation>Nom de l&apos;auteur</translation>
+    </message>
+    <message>
+        <source>Author&apos;s email</source>
+        <translation>E-mail de l&apos;auteur</translation>
+    </message>
+    <message>
+        <source>Goes into every version, with its name and email</source>
+        <translation>Figure dans chaque version, avec son nom et son e-mail</translation>
+    </message>
+    <message>
+        <source>Author</source>
+        <translation>Auteur</translation>
+    </message>
+    <message>
+        <source>Filled in by the AI: check it before you publish.</source>
+        <translation>Rempli par l&apos;IA&#xa0;: vérifiez avant de publier.</translation>
+    </message>
+    <message>
+        <source>More Options…</source>
+        <translation>Plus d&apos;options…</translation>
+    </message>
+    <message>
+        <source>The New Project dialog: Git or MitCad Cloud storage, a shared folder</source>
+        <translation>La boîte de dialogue Nouveau projet&#xa0;: stockage Git ou MitCad Cloud, dossier partagé</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Create</source>
+        <translation>Créer</translation>
+    </message>
+    <message>
+        <source>Publish</source>
+        <translation>Publier</translation>
+    </message>
+    <message>
+        <source>and %1 more</source>
+        <translation>et %1 de plus</translation>
+    </message>
+    <message>
+        <source>Move</source>
+        <translation>Déplacer</translation>
+    </message>
+    <message>
+        <source>Add Project</source>
+        <translation>Ajouter un projet</translation>
+    </message>
+    <message>
+        <source>On this computer, Local or Git</source>
+        <translation>Sur cet ordinateur, local ou Git</translation>
+    </message>
+    <message>
+        <source>In MitCad Cloud, %1</source>
+        <translation>Dans MitCad Cloud, %1</translation>
+    </message>
+    <message>
+        <source>Name of the project</source>
+        <translation>Nom du projet</translation>
+    </message>
+    <message>
+        <source>Warning: %1</source>
+        <translation>Avertissement&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Clone</source>
+        <translation>Cloner</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Ouvrir</translation>
+    </message>
+    <message>
+        <source>The project&apos;s folder: %1</source>
+        <translation>Le dossier du projet&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Turn on MitCad Cloud and sign in first.</source>
+        <translation>Activez d&apos;abord MitCad Cloud et connectez-vous.</translation>
+    </message>
+    <message>
+        <source>Choose a folder on this computer.</source>
+        <translation>Choisissez un dossier sur cet ordinateur.</translation>
+    </message>
+    <message>
+        <source>Type the address of the git remote.</source>
+        <translation>Saisissez l&apos;adresse du dépôt git distant.</translation>
+    </message>
+    <message>
+        <source>Choose where its folder goes.</source>
+        <translation>Choisissez l&apos;emplacement de son dossier.</translation>
+    </message>
+    <message>
+        <source>%1 already holds files: choose another name.</source>
+        <translation>%1 contient déjà des fichiers&#xa0;: choisissez un autre nom.</translation>
+    </message>
+    <message>
+        <source>Versions need an author: a name and an email address.</source>
+        <translation>Les versions ont besoin d&apos;un auteur&#xa0;: un nom et une adresse e-mail.</translation>
+    </message>
+    <message>
+        <source>Could not clone it: %1</source>
+        <translation>Clonage impossible&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Could not make the project: %1</source>
+        <translation>Impossible de créer le projet&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>The design is no longer on this computer: save it again first.</source>
+        <translation>La conception n&apos;est plus sur cet ordinateur&#xa0;: enregistrez-la d&apos;abord de nouveau.</translation>
+    </message>
+    <message>
+        <source>The gallery&apos;s categories could not be read: try Publish again in a moment.</source>
+        <translation>Les catégories de la galerie n&apos;ont pas pu être lues&#xa0;: réessayez Publier dans un instant.</translation>
+    </message>
+    <message>
+        <source>Choose a category.</source>
+        <translation>Choisissez une catégorie.</translation>
+    </message>
+    <message>
+        <source>The design could not be prepared for MitCad Cloud: try Publish again.</source>
+        <translation>La conception n&apos;a pas pu être préparée pour MitCad Cloud&#xa0;: réessayez Publier.</translation>
+    </message>
+    <message>
+        <source>Making the project…</source>
+        <translation>Création du projet…</translation>
+    </message>
+    <message>
+        <source>Publishing…</source>
+        <translation>Publication…</translation>
+    </message>
+    <message>
+        <source>Making the 3D view…</source>
+        <translation>Création de la vue 3D…</translation>
+    </message>
+    <message>
+        <source>The project&apos;s folder is no longer on this computer.</source>
+        <translation>Le dossier du projet n&apos;est plus sur cet ordinateur.</translation>
+    </message>
+    <message>
+        <source>Checking the address…</source>
+        <translation>Vérification de l&apos;adresse…</translation>
+    </message>
+    <message>
+        <source>Could not check it: %1</source>
+        <translation>Vérification impossible&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>The remote cannot be reached.</source>
+        <translation>Le dépôt distant est injoignable.</translation>
+    </message>
+    <message>
+        <source>, latest %1 by %2</source>
+        <translation>, dernière&#xa0;: %1 par %2</translation>
+    </message>
+    <message>
+        <source>The remote is empty: Clone makes a project folder of it.</source>
+        <translation>Le dépôt distant est vide&#xa0;: Cloner en fait un dossier de projet.</translation>
+    </message>
+    <message>
+        <source>The remote has files but no MitCad project: Clone makes it one.</source>
+        <translation>Le dépôt distant contient des fichiers mais aucun projet MitCad&#xa0;: Cloner en fait un.</translation>
+    </message>
+    <message>
+        <source>There is no such folder.</source>
+        <translation>Ce dossier n&apos;existe pas.</translation>
+    </message>
+    <message>
+        <source>%1 is not a MitCad project yet: Open makes it one.</source>
+        <translation>%1 n&apos;est pas encore un projet MitCad&#xa0;: Ouvrir en fait un.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::StartCommunity</name>
+    <message>
+        <source>Community</source>
+        <translation>Communauté</translation>
+    </message>
+    <message>
+        <source>Reading more publications…</source>
+        <translation>Lecture d&apos;autres publications…</translation>
+    </message>
+    <message>
+        <source>Back to the community&apos;s publications</source>
+        <translation>Retour aux publications de la communauté</translation>
+    </message>
+    <message>
+        <source>Tags</source>
+        <translation>Étiquettes</translation>
+    </message>
+    <message>
+        <source>Design</source>
+        <translation>Conception</translation>
+    </message>
+    <message>
+        <source>The design Open shows</source>
+        <translation>La conception qu&apos;ouvre Ouvrir</translation>
+    </message>
+    <message>
+        <source>Copy to My Projects</source>
+        <translation>Copier dans mes projets</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Ouvrir</translation>
+    </message>
+    <message>
+        <source>Opens it read-only in a tab of its own, without copying it into your projects</source>
+        <translation>L&apos;ouvre en lecture seule dans un onglet à part, sans la copier dans vos projets</translation>
+    </message>
+    <message>
+        <source>View on the Web</source>
+        <translation>Voir sur le Web</translation>
+    </message>
+    <message>
+        <source>Opens the publication&apos;s page in the web browser</source>
+        <translation>Ouvre la page de la publication dans le navigateur web</translation>
+    </message>
+    <message>
+        <source>Retry</source>
+        <translation>Réessayer</translation>
+    </message>
+    <message>
+        <source>Asks MitCad Cloud again</source>
+        <translation>Interroge de nouveau MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>Tout</translation>
+    </message>
+    <message>
+        <source>Tag %1</source>
+        <translation>Étiquette %1</translation>
+    </message>
+    <message>
+        <source>Shows the publications without the tag %1 again</source>
+        <translation>Affiche de nouveau les publications sans l&apos;étiquette %1</translation>
+    </message>
+    <message>
+        <source>Reading the community&apos;s publications…</source>
+        <translation>Lecture des publications de la communauté…</translation>
+    </message>
+    <message>
+        <source>Nothing is published in the community yet.</source>
+        <translation>Rien n&apos;est encore publié dans la communauté.</translation>
+    </message>
+    <message>
+        <source>No publications match.</source>
+        <translation>Aucune publication ne correspond.</translation>
+    </message>
+    <message>
+        <source>By %1</source>
+        <translation>Par %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n designs</source>
+        <translation>
+            <numerusform>%n conception</numerusform>
+            <numerusform>%n conceptions</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>License: %1</source>
+        <translation>Licence&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Opening…</source>
+        <translation>Ouverture…</translation>
+    </message>
+    <message>
+        <source>Sign In…</source>
+        <translation>Se connecter…</translation>
+    </message>
+    <message>
+        <source>Signs in to MitCad Cloud with an account in your browser</source>
+        <translation>Se connecte à MitCad Cloud avec un compte dans votre navigateur</translation>
+    </message>
+    <message>
+        <source>Copying…</source>
+        <translation>Copie…</translation>
+    </message>
+    <message>
+        <source>Makes a copy of it in your MitCad Cloud projects and opens it</source>
+        <translation>En fait une copie dans vos projets MitCad Cloud et l&apos;ouvre</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::StartGroups</name>
+    <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Your projects in MitCad Cloud and the community&apos;s publications</source>
+        <translation>Vos projets dans MitCad Cloud et les publications de la communauté</translation>
+    </message>
+    <message>
+        <source>Tags</source>
+        <translation>Étiquettes</translation>
+    </message>
+    <message>
+        <source>Name of the new folder</source>
+        <translation>Nom du nouveau dossier</translation>
+    </message>
+    <message>
+        <source>New name</source>
+        <translation>Nouveau nom</translation>
+    </message>
+    <message>
+        <source>Tags, separated by commas</source>
+        <translation>Étiquettes, séparées par des virgules</translation>
+    </message>
+    <message>
+        <source>Words others find the project by, separated by commas: lower case, spaces become hyphens, at most 12</source>
+        <translation>Mots par lesquels les autres trouvent le projet, séparés par des virgules&#xa0;: en minuscules, les espaces deviennent des tirets, 12 au plus</translation>
+    </message>
+    <message>
+        <source>The project folders on this computer, Local or Git</source>
+        <translation>Les dossiers de projet sur cet ordinateur, locaux ou Git</translation>
+    </message>
+    <message>
+        <source>Click %1 to sync: takes the newer versions and sends yours</source>
+        <translation>Cliquez sur %1 pour synchroniser&#xa0;: récupère les versions plus récentes et envoie les vôtres</translation>
+    </message>
+    <message>
+        <source>Reading the projects…</source>
+        <translation>Lecture des projets…</translation>
+    </message>
+    <message>
+        <source>No projects yet. Add Project… makes one.</source>
+        <translation>Aucun projet pour l&apos;instant. Ajouter un projet… en crée un.</translation>
+    </message>
+    <message>
+        <source>A new project, a project folder on this computer, or a copy of a git remote</source>
+        <translation>Un nouveau projet, un dossier de projet sur cet ordinateur ou une copie d&apos;un dépôt git distant</translation>
+    </message>
+    <message>
+        <source>Your projects in MitCad Cloud that everyone can see</source>
+        <translation>Vos projets dans MitCad Cloud que tout le monde peut voir</translation>
+    </message>
+    <message>
+        <source>Your private projects in MitCad Cloud</source>
+        <translation>Vos projets privés dans MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>The projects of %1 in MitCad Cloud</source>
+        <translation>Les projets de %1 dans MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Reading MitCad Cloud…</source>
+        <translation>Lecture de MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>No projects yet.</source>
+        <translation>Aucun projet pour l&apos;instant.</translation>
+    </message>
+    <message>
+        <source>No projects yet. %1 makes one.</source>
+        <translation>Aucun projet pour l&apos;instant. %1 en crée un.</translation>
+    </message>
+    <message>
+        <source>A new project in MitCad Cloud that everyone can see</source>
+        <translation>Un nouveau projet dans MitCad Cloud que tout le monde peut voir</translation>
+    </message>
+    <message>
+        <source>A new private project in MitCad Cloud</source>
+        <translation>Un nouveau projet privé dans MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>A new project of %1</source>
+        <translation>Un nouveau projet de %1</translation>
+    </message>
+    <message>
+        <source>A folder in MitCad Cloud</source>
+        <translation>Un dossier dans MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Tags: %1</source>
+        <translation>Étiquettes&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud, working copy here</source>
+        <translation>MitCad Cloud, copie de travail ici</translation>
+    </message>
+    <message>
+        <source>In MitCad Cloud only: opened, it is downloaded</source>
+        <translation>Dans MitCad Cloud seulement&#xa0;: à l&apos;ouverture, il est téléchargé</translation>
+    </message>
+    <message>
+        <source>Reading…</source>
+        <translation>Lecture…</translation>
+    </message>
+    <message>
+        <source>A new project in %1</source>
+        <translation>Un nouveau projet dans %1</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Ouvrir</translation>
+    </message>
+    <message>
+        <source>Move Project to MitCad Cloud…</source>
+        <translation>Déplacer le projet vers MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Turn on MitCad Cloud and sign in with an account first</source>
+        <translation>Activez d&apos;abord MitCad Cloud et connectez-vous avec un compte</translation>
+    </message>
+    <message>
+        <source>Sync Now</source>
+        <translation>Synchroniser maintenant</translation>
+    </message>
+    <message>
+        <source>Takes the project&apos;s newer versions and sends yours</source>
+        <translation>Récupère les versions plus récentes du projet et envoie les vôtres</translation>
+    </message>
+    <message>
+        <source>Remove from List</source>
+        <translation>Retirer de la liste</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>Renommer…</translation>
+    </message>
+    <message>
+        <source>Move to Folder…</source>
+        <translation>Déplacer vers un dossier…</translation>
+    </message>
+    <message>
+        <source>New Folder</source>
+        <translation>Nouveau dossier</translation>
+    </message>
+    <message>
+        <source>Make Private…</source>
+        <translation>Rendre privé…</translation>
+    </message>
+    <message>
+        <source>Make Public…</source>
+        <translation>Rendre public…</translation>
+    </message>
+    <message>
+        <source>Rights…</source>
+        <translation>Droits…</translation>
+    </message>
+    <message>
+        <source>View on the Web</source>
+        <translation>Voir sur le Web</translation>
+    </message>
+    <message>
+        <source>Download a Copy…</source>
+        <translation>Télécharger une copie…</translation>
+    </message>
+    <message>
+        <source>Remove from This Computer</source>
+        <translation>Retirer de cet ordinateur</translation>
+    </message>
+    <message>
+        <source>Delete from MitCad Cloud…</source>
+        <translation>Supprimer de MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Move to Folder</source>
+        <translation>Déplacer vers un dossier</translation>
+    </message>
+    <message>
+        <source>Move %1 to:</source>
+        <translation>Déplacer %1 vers&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Move</source>
+        <translation>Déplacer</translation>
+    </message>
+    <message>
+        <source>My private projects</source>
+        <translation>Mes projets privés</translation>
+    </message>
+    <message>
+        <source>My public projects</source>
+        <translation>Mes projets publics</translation>
+    </message>
+    <message>
+        <source>%1 (the top)</source>
+        <translation>%1 (racine)</translation>
+    </message>
+    <message>
+        <source>Reading %1 first: choose Delete from MitCad Cloud… again in a moment.</source>
+        <translation>Lecture de %1 d&apos;abord&#xa0;: choisissez de nouveau Supprimer de MitCad Cloud… dans un instant.</translation>
+    </message>
+    <message>
+        <source>Delete from MitCad Cloud</source>
+        <translation>Supprimer de MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>%1 and everything in it are deleted from MitCad Cloud: %2.</source>
+        <translation>%1 et tout son contenu sont supprimés de MitCad Cloud&#xa0;: %2.</translation>
+    </message>
+    <message>
+        <source>Their working copies on this computer stay as local folders.</source>
+        <translation>Leurs copies de travail sur cet ordinateur restent des dossiers locaux.</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Supprimer</translation>
+    </message>
+    <message>
+        <source>Delete %1 from MitCad Cloud?</source>
+        <translation>Supprimer %1 de MitCad Cloud&#xa0;?</translation>
+    </message>
+    <message>
+        <source>%1 and its versions are deleted from MitCad Cloud: no one can open it there and its links stop working.</source>
+        <translation>%1 et ses versions sont supprimés de MitCad Cloud&#xa0;: personne ne peut plus l&apos;y ouvrir et ses liens cessent de fonctionner.</translation>
+    </message>
+    <message>
+        <source>Its working copy stays on this computer as a local folder, %1, in Projects.</source>
+        <translation>Sa copie de travail reste sur cet ordinateur comme dossier local, %1, dans Projets.</translation>
+    </message>
+    <message>
+        <source>Make Private</source>
+        <translation>Rendre privé</translation>
+    </message>
+    <message>
+        <source>Make %1 a private project?</source>
+        <translation>Rendre le projet %1 privé&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Only you and those you give rights see it from now on. It moves to My private projects, in the same folder. Copies already made stay with their makers.</source>
+        <translation>Désormais, seuls vous et ceux à qui vous donnez des droits le voient. Il passe dans Mes projets privés, dans le même dossier. Les copies déjà faites restent à leurs auteurs.</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::StartPage</name>
     <message>
         <source>Welcome to MitCad</source>
@@ -50163,14 +55345,6 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>STEP, IGES, DXF et plus</translation>
     </message>
     <message>
-        <source>Search designs in all projects</source>
-        <translation>Rechercher des conceptions dans tous les projets</translation>
-    </message>
-    <message>
-        <source>Finds the designs whose name holds the text, in every project and in the recent designs</source>
-        <translation>Trouve les conceptions dont le nom contient le texte, dans chaque projet et dans les conceptions récentes</translation>
-    </message>
-    <message>
         <source>Show the designs as cards</source>
         <translation>Afficher les conceptions sous forme de cartes</translation>
     </message>
@@ -50195,6 +55369,10 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>Uniquement les conceptions épinglées par leur étoile</translation>
     </message>
     <message>
+        <source>No designs match; the projects and folders above do.</source>
+        <translation>Aucune conception ne correspond&#xa0;; les projets et dossiers ci-dessus, si.</translation>
+    </message>
+    <message>
         <source>Projects</source>
         <translation>Projets</translation>
     </message>
@@ -50203,12 +55381,12 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>Lecture des projets…</translation>
     </message>
     <message>
-        <source>Add project</source>
-        <translation>Ajouter un projet</translation>
+        <source>Search designs, projects and folders</source>
+        <translation>Rechercher des conceptions, projets et dossiers</translation>
     </message>
     <message>
-        <source>New Project: create a Local or Cloud project</source>
-        <translation>Nouveau projet&#xa0;: créer un projet local ou cloud</translation>
+        <source>Finds the designs, projects and cloud folders whose name holds the text</source>
+        <translation>Trouve les conceptions, projets et dossiers cloud dont le nom contient le texte</translation>
     </message>
     <message>
         <source>Recent designs</source>
@@ -50271,20 +55449,179 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>Configurer votre agent préféré</translation>
     </message>
     <message>
-        <source>Show start page at launch</source>
-        <translation>Afficher la page d&apos;accueil au démarrage</translation>
+        <source>Tags…</source>
+        <translation>Étiquettes…</translation>
     </message>
     <message>
-        <source>Preferences…</source>
-        <translation>Préférences…</translation>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
     </message>
     <message>
-        <source>Report an Issue</source>
-        <translation>Signaler un problème</translation>
+        <source>On</source>
+        <translation>Activé</translation>
     </message>
     <message>
-        <source>Opens MitCad&apos;s issue list in the web browser</source>
-        <translation>Ouvre la liste des problèmes de MitCad dans le navigateur web</translation>
+        <source>Feedback with files, no browser</source>
+        <translation>Commentaires avec fichiers, sans navigateur</translation>
+    </message>
+    <message>
+        <source>Shared projects and libraries</source>
+        <translation>Projets et bibliothèques partagés</translation>
+    </message>
+    <message>
+        <source>Settings on every computer</source>
+        <translation>Réglages sur chaque ordinateur</translation>
+    </message>
+    <message>
+        <source>MitCad does not connect to MitCad Cloud until you turn it on. You can turn it off again in Preferences.</source>
+        <translation>MitCad ne se connecte pas à MitCad Cloud tant que vous ne l&apos;activez pas. Vous pouvez le désactiver de nouveau dans les Préférences.</translation>
+    </message>
+    <message>
+        <source>Turn on MitCad Cloud</source>
+        <translation>Activer MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Connects MitCad to MitCad Cloud: you sign in once in your browser</source>
+        <translation>Connecte MitCad à MitCad Cloud&#xa0;: vous vous connectez une fois dans votre navigateur</translation>
+    </message>
+    <message>
+        <source>Browse Community</source>
+        <translation>Parcourir la communauté</translation>
+    </message>
+    <message>
+        <source>Publications shared in the MitCad Cloud community</source>
+        <translation>Publications partagées dans la communauté MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud storage</source>
+        <translation>Stockage MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>My Reports</source>
+        <translation>Mes rapports</translation>
+    </message>
+    <message>
+        <source>The reports you sent to MitCad Cloud, their status and the replies</source>
+        <translation>Les rapports que vous avez envoyés à MitCad Cloud, leur état et les réponses</translation>
+    </message>
+    <message>
+        <source>Sign In…</source>
+        <translation>Se connecter…</translation>
+    </message>
+    <message>
+        <source>Signs in to MitCad Cloud with an account in your browser</source>
+        <translation>Se connecte à MitCad Cloud avec un compte dans votre navigateur</translation>
+    </message>
+    <message>
+        <source>Opens MitCad Cloud in your browser, signed in</source>
+        <translation>Ouvre MitCad Cloud dans votre navigateur, connecté</translation>
+    </message>
+    <message>
+        <source>Signed in as %1</source>
+        <translation>Connecté en tant que %1</translation>
+    </message>
+    <message>
+        <source>Connected without an account</source>
+        <translation>Connecté sans compte</translation>
+    </message>
+    <message numerus="yes">
+        <source>My Reports · %n new reply(s)</source>
+        <translation>
+            <numerusform>Mes rapports · %n nouvelle réponse</numerusform>
+            <numerusform>Mes rapports · %n nouvelles réponses</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Storage: %1</source>
+        <translation>Stockage&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Turning it on signs you in and accepts the %1; see the %2.</source>
+        <translation>L&apos;activer vous connecte et vaut acceptation des %1&#xa0;; consultez la %2.</translation>
+    </message>
+    <message>
+        <source>Terms of Service</source>
+        <translation>Conditions d&apos;utilisation</translation>
+    </message>
+    <message>
+        <source>Privacy Notice</source>
+        <translation>Politique de confidentialité</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Undoes the last move, rename or delete</source>
+        <translation>Annule le dernier déplacement, renommage ou suppression</translation>
+    </message>
+    <message>
+        <source>Closes the notice</source>
+        <translation>Ferme l&apos;avis</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Fermer</translation>
+    </message>
+    <message>
+        <source>Downloads the project to this computer and opens it</source>
+        <translation>Télécharge le projet sur cet ordinateur et l&apos;ouvre</translation>
+    </message>
+    <message>
+        <source>Reading MitCad Cloud…</source>
+        <translation>Lecture de MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>This project is no longer in MitCad Cloud, or not shared with you.</source>
+        <translation>Ce projet n&apos;est plus dans MitCad Cloud, ou n&apos;est pas partagé avec vous.</translation>
+    </message>
+    <message>
+        <source>In MitCad Cloud only: opened, it is downloaded to this computer.</source>
+        <translation>Dans MitCad Cloud seulement&#xa0;: à l&apos;ouverture, il est téléchargé sur cet ordinateur.</translation>
+    </message>
+    <message>
+        <source>Projects and folders</source>
+        <translation>Projets et dossiers</translation>
+    </message>
+    <message>
+        <source>Designs</source>
+        <translation>Conceptions</translation>
+    </message>
+    <message>
+        <source>Could not make the project: MitCad Cloud shows no group to make projects in.</source>
+        <translation>Impossible de créer le projet&#xa0;: MitCad Cloud n&apos;indique aucun groupe où créer des projets.</translation>
+    </message>
+    <message>
+        <source>Could not publish the design: MitCad Cloud shows no group to make projects in.</source>
+        <translation>Impossible de publier la conception&#xa0;: MitCad Cloud n&apos;indique aucun groupe où créer des projets.</translation>
+    </message>
+    <message>
+        <source>Could not move the project: MitCad Cloud shows no group to make projects in.</source>
+        <translation>Impossible de déplacer le projet&#xa0;: MitCad Cloud n&apos;indique aucun groupe où créer des projets.</translation>
+    </message>
+    <message>
+        <source>Download a Copy of %1</source>
+        <translation>Télécharger une copie de %1</translation>
+    </message>
+    <message>
+        <source>Downloading a copy of %1…</source>
+        <translation>Téléchargement d&apos;une copie de %1…</translation>
+    </message>
+    <message>
+        <source>A copy of %1 is in %2, a local project.</source>
+        <translation>Une copie de %1 se trouve dans %2, un projet local.</translation>
+    </message>
+    <message>
+        <source>Community</source>
+        <translation>Communauté</translation>
+    </message>
+    <message>
+        <source>Search the community</source>
+        <translation>Rechercher dans la communauté</translation>
+    </message>
+    <message>
+        <source>Finds the publications whose title, tags, category or description hold the text</source>
+        <translation>Trouve les publications dont le titre, les étiquettes, la catégorie ou la description contiennent le texte</translation>
     </message>
     <message>
         <source>Default units: %1</source>
@@ -50315,18 +55652,6 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>Aucune conception épinglée. L&apos;étoile d&apos;une conception l&apos;épingle.</translation>
     </message>
     <message>
-        <source>Cloud project</source>
-        <translation>Projet cloud</translation>
-    </message>
-    <message>
-        <source>Local project</source>
-        <translation>Projet local</translation>
-    </message>
-    <message>
-        <source>No projects yet. Add project makes one.</source>
-        <translation>Pas encore de projets. Ajouter un projet en crée un.</translation>
-    </message>
-    <message>
         <source>Open</source>
         <translation>Ouvrir</translation>
     </message>
@@ -50341,6 +55666,271 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
     <message>
         <source>Remove from List</source>
         <translation>Retirer de la liste</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::StartProjectCard</name>
+    <message>
+        <source>Publish…</source>
+        <translation>Publier…</translation>
+    </message>
+    <message>
+        <source>Publishes the project&apos;s designs with their pictures to the Community gallery</source>
+        <translation>Publie les conceptions du projet avec leurs images dans la galerie de la Communauté</translation>
+    </message>
+    <message>
+        <source>Tags</source>
+        <translation>Étiquettes</translation>
+    </message>
+    <message>
+        <source>Tags, separated by commas</source>
+        <translation>Étiquettes, séparées par des virgules</translation>
+    </message>
+    <message>
+        <source>Words others find the project by, separated by commas: lower case, spaces become hyphens, at most 12</source>
+        <translation>Mots par lesquels les autres trouvent le projet, séparés par des virgules&#xa0;: en minuscules, les espaces deviennent des tirets, 12 au plus</translation>
+    </message>
+    <message>
+        <source>Edit the tags others find the project by</source>
+        <translation>Modifier les étiquettes par lesquelles les autres trouvent le projet</translation>
+    </message>
+    <message>
+        <source>Edit tags</source>
+        <translation>Modifier les étiquettes</translation>
+    </message>
+    <message>
+        <source>Edit the description shown on the project&apos;s page in the Community</source>
+        <translation>Modifier la description affichée sur la page du projet dans la Communauté</translation>
+    </message>
+    <message>
+        <source>Edit description</source>
+        <translation>Modifier la description</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>Description</translation>
+    </message>
+    <message>
+        <source>What it is, what it is for, how to make it</source>
+        <translation>Ce que c&apos;est, à quoi cela sert, comment le fabriquer</translation>
+    </message>
+    <message>
+        <source>Shown on the project&apos;s page in the Community; Ctrl+Enter saves it</source>
+        <translation>Affichée sur la page du projet dans la Communauté&#xa0;; Ctrl+Enter l&apos;enregistre</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Enregistrer</translation>
+    </message>
+    <message>
+        <source>View in Community</source>
+        <translation>Voir dans la Communauté</translation>
+    </message>
+    <message>
+        <source>Title</source>
+        <translation>Titre</translation>
+    </message>
+    <message>
+        <source>Suggest with AI</source>
+        <translation>Suggérer avec l&apos;IA</translation>
+    </message>
+    <message>
+        <source>The chat&apos;s AI fills in the fields from a look at the design; you publish</source>
+        <translation>L&apos;IA de la conversation remplit les champs d&apos;après un aperçu de la conception&#xa0;; c&apos;est vous qui publiez</translation>
+    </message>
+    <message>
+        <source>Category</source>
+        <translation>Catégorie</translation>
+    </message>
+    <message>
+        <source>Filled in by the AI: check it before you publish.</source>
+        <translation>Rempli par l&apos;IA&#xa0;: vérifiez-le avant de publier.</translation>
+    </message>
+    <message>
+        <source>Publish</source>
+        <translation>Publier</translation>
+    </message>
+    <message>
+        <source>Reading its publications…</source>
+        <translation>Lecture de ses publications…</translation>
+    </message>
+    <message>
+        <source>Private</source>
+        <translation>Privé</translation>
+    </message>
+    <message>
+        <source>Public</source>
+        <translation>Public</translation>
+    </message>
+    <message>
+        <source>A private project is not published</source>
+        <translation>Un projet privé n&apos;est pas publié</translation>
+    </message>
+    <message>
+        <source>Only a Manager of the project publishes it</source>
+        <translation>Seul un gestionnaire du projet le publie</translation>
+    </message>
+    <message>
+        <source>No description yet</source>
+        <translation>Pas encore de description</translation>
+    </message>
+    <message>
+        <source>None yet</source>
+        <translation>Aucune pour l&apos;instant</translation>
+    </message>
+    <message>
+        <source>Draft</source>
+        <translation>Brouillon</translation>
+    </message>
+    <message>
+        <source>Public in the Community as a draft: Publish… makes it published</source>
+        <translation>Public dans la Communauté en tant que brouillon&#xa0;: Publier… le publie</translation>
+    </message>
+    <message>
+        <source>Published %1</source>
+        <translation>Publié %1</translation>
+    </message>
+    <message>
+        <source>Publish Again…</source>
+        <translation>Publier de nouveau…</translation>
+    </message>
+    <message>
+        <source>No pictures: save the designs on this computer to make their previews</source>
+        <translation>Aucune image&#xa0;: enregistrez les conceptions sur cet ordinateur pour créer leurs aperçus</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n picture(s) from the designs&apos; previews</source>
+        <translation>
+            <numerusform>%n image tirée des aperçus des conceptions</numerusform>
+            <numerusform>%n images tirées des aperçus des conceptions</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No 3D view: open the project on this computer to include one</source>
+        <translation>Pas de vue 3D&#xa0;: ouvrez le projet sur cet ordinateur pour en inclure une</translation>
+    </message>
+    <message numerus="yes">
+        <source>A 3D view of %n design(s) for the web, made as it is published</source>
+        <translation>
+            <numerusform>Une vue 3D de %n conception pour le web, créée lors de la publication</numerusform>
+            <numerusform>Une vue 3D de %n conceptions pour le web, créée lors de la publication</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Give it a title.</source>
+        <translation>Donnez-lui un titre.</translation>
+    </message>
+    <message>
+        <source>Choose a category.</source>
+        <translation>Choisissez une catégorie.</translation>
+    </message>
+    <message>
+        <source>The project has no license: a publication needs one.</source>
+        <translation>Le projet n&apos;a pas de licence&#xa0;: une publication en exige une.</translation>
+    </message>
+    <message>
+        <source>Publishing…</source>
+        <translation>Publication…</translation>
+    </message>
+    <message>
+        <source>Making the 3D view…</source>
+        <translation>Création de la vue 3D…</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::SubmitLibraryDialog</name>
+    <message>
+        <source>Submit to Community Library</source>
+        <translation>Soumettre à la bibliothèque de la Communauté</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;Sends &lt;b&gt;%1&lt;/b&gt; version %2 to the MitCad Cloud Community library: the whole library, with every component and its place in the tree of groups.&lt;/p&gt;&lt;p&gt;The version goes to &lt;b&gt;review&lt;/b&gt; before it is public: a curator checks its components, their groups and licenses. Until it is approved only you see it, and the notices bring the curator&apos;s answer.&lt;/p&gt;&lt;p&gt;This is not Publish Design to MitCad Cloud, which makes one design a project of its own, public at once.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;Envoie la version %2 de &lt;b&gt;%1&lt;/b&gt; à la bibliothèque de la Communauté MitCad Cloud&#xa0;: la bibliothèque entière, avec chaque composant et sa place dans l&apos;arborescence des groupes.&lt;/p&gt;&lt;p&gt;La version passe en &lt;b&gt;relecture&lt;/b&gt; avant d&apos;être publique&#xa0;: un modérateur vérifie ses composants, leurs groupes et leurs licences. Tant qu&apos;elle n&apos;est pas approuvée, vous seul la voyez, et les notifications apportent la réponse du modérateur.&lt;/p&gt;&lt;p&gt;Ce n&apos;est pas Publier la conception dans MitCad Cloud, qui fait d&apos;une conception un projet à part entière, public aussitôt.&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>Comparing with the last approved version…</source>
+        <translation>Comparaison avec la dernière version approuvée…</translation>
+    </message>
+    <message>
+        <source>&amp;What changed, for people:</source>
+        <translation>&amp;Ce qui a changé, pour les utilisateurs&#xa0;:</translation>
+    </message>
+    <message>
+        <source>&amp;Send for Review</source>
+        <translation>&amp;Envoyer en relecture</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+    <message>
+        <source>Could not compare with the Community library: %1</source>
+        <translation>Impossible de comparer avec la bibliothèque de la Communauté&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>%1 to %2</source>
+        <translation>%1 → %2</translation>
+    </message>
+    <message>
+        <source>Use the curators&apos; groups of the last approved version: %1</source>
+        <translation>Utiliser les groupes des modérateurs de la dernière version approuvée&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>A new library in the Community library: every component is new.</source>
+        <translation>Une nouvelle bibliothèque dans la bibliothèque de la Communauté&#xa0;: chaque composant est nouveau.</translation>
+    </message>
+    <message>
+        <source>Against the last approved version %1:</source>
+        <translation>Par rapport à la dernière version approuvée %1&#xa0;:</translation>
+    </message>
+    <message>
+        <source>New: %1</source>
+        <translation>Nouveaux&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Changed: %1</source>
+        <translation>Modifiés&#xa0;: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>Removed: %n component(s)</source>
+        <translation>
+            <numerusform>Retiré&#xa0;: %n composant</numerusform>
+            <numerusform>Retirés&#xa0;: %n composants</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The library&apos;s details changed: %1</source>
+        <translation>Les détails de la bibliothèque ont changé&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Nothing changed but the version.</source>
+        <translation>Rien n&apos;a changé, sauf la version.</translation>
+    </message>
+    <message>
+        <source>Needed before it can be sent (fill it in the Library Manager):
+%1</source>
+        <translation>Requis avant l&apos;envoi (à remplir dans le Gestionnaire de bibliothèques)&#xa0;:
+%1</translation>
+    </message>
+    <message>
+        <source>Sending a library needs a MitCad Cloud account: sign in in the browser, then press Send for Review again.</source>
+        <translation>L&apos;envoi d&apos;une bibliothèque nécessite un compte MitCad Cloud&#xa0;: connectez-vous dans le navigateur, puis appuyez de nouveau sur Envoyer en relecture.</translation>
+    </message>
+    <message>
+        <source>Could not take the curators&apos; groups: %1</source>
+        <translation>Impossible de reprendre les groupes des modérateurs&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Sending the library to MitCad Cloud…</source>
+        <translation>Envoi de la bibliothèque à MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Could not send the library: %1</source>
+        <translation>Impossible d&apos;envoyer la bibliothèque&#xa0;: %1</translation>
     </message>
 </context>
 <context>
@@ -51192,12 +56782,28 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>Mettre à jour</translation>
     </message>
     <message>
+        <source>Fetches the sources&apos; newest tutorials and the courses&apos; from MitCad Cloud</source>
+        <translation>Récupère depuis MitCad Cloud les tutoriels les plus récents des sources et ceux des cours</translation>
+    </message>
+    <message>
         <source>Fetches the sources&apos; newest tutorials</source>
         <translation>Récupère les tutoriels les plus récents des sources</translation>
     </message>
     <message>
         <source>Could not fetch these sources: %1</source>
         <translation>Impossible de récupérer ces sources&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud: %1</source>
+        <translation>MitCad Cloud&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>From MitCad Cloud at %1</source>
+        <translation>Depuis MitCad Cloud à %1</translation>
+    </message>
+    <message>
+        <source>By %1, from MitCad Cloud at %2</source>
+        <translation>Par %1, depuis MitCad Cloud à %2</translation>
     </message>
     <message>
         <source>All languages</source>
@@ -52246,10 +57852,6 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>&amp;Profondeur stéréo</translation>
     </message>
     <message>
-        <source>Co&amp;nvergence</source>
-        <translation>Co&amp;nvergence</translation>
-    </message>
-    <message>
         <source>Anaglyph 3D:</source>
         <translation>Anaglyphe 3D&#xa0;:</translation>
     </message>
@@ -52434,16 +58036,8 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>Libellés de la barre d&apos;outils&#xa0;:</translation>
     </message>
     <message>
-        <source>Show the &amp;menu bar in the window</source>
-        <translation>Afficher la barre de &amp;menus dans la fenêtre</translation>
-    </message>
-    <message>
         <source>File, Edit, View, Tools, Window and Help under the title bar too</source>
         <translation>Fichier, Édition, Affichage, Outils, Fenêtre et Aide aussi sous la barre de titre</translation>
-    </message>
-    <message>
-        <source>Show the m&amp;enu bar</source>
-        <translation>Afficher la barre de m&amp;enus</translation>
     </message>
     <message>
         <source>Where a joint goes when its picks lie outside the active component</source>
@@ -52547,7 +58141,9 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
     </message>
     <message>
         <source>%1 %</source>
-        <extracomment>The orientation cube&apos;s size in percent, e.g. &quot;125 %&quot;.</extracomment>
+        <extracomment>The orientation cube&apos;s size in percent, e.g. &quot;125 %&quot;.
+----------
+The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 %&quot;.</extracomment>
         <translation>%1&#xa0;%</translation>
     </message>
     <message>
@@ -52627,8 +58223,32 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>Dossiers où rechercher les fichiers manquants&#xa0;:</translation>
     </message>
     <message>
+        <source>Circuit boards&apos; 3D model folders:</source>
+        <translation>Dossiers de modèles 3D des cartes électroniques&#xa0;:</translation>
+    </message>
+    <message>
         <source>The orientation cube&apos;s size, with its arrows and Home button</source>
         <translation>La taille du cube d&apos;orientation, avec ses flèches et son bouton Accueil</translation>
+    </message>
+    <message>
+        <source>The height of the names on the orientation cube&apos;s faces; their width stays</source>
+        <translation>La hauteur des noms sur les faces du cube d&apos;orientation ; leur largeur reste la même</translation>
+    </message>
+    <message>
+        <source>Label height:</source>
+        <translation>Hauteur des noms :</translation>
+    </message>
+    <message>
+        <source>Compact view</source>
+        <translation>Vue compacte</translation>
+    </message>
+    <message>
+        <source>Moves the command search left and the orientation cube up beside the tabs</source>
+        <translation>Déplace la recherche de commandes à gauche et le cube d&apos;orientation vers le haut, à côté des onglets</translation>
+    </message>
+    <message>
+        <source>Conv&amp;ergence</source>
+        <translation>Co&amp;nvergence</translation>
     </message>
     <message>
         <source>Strip</source>
@@ -52687,6 +58307,14 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>Le bouton à côté de Soutenir le développement qui ouvre le serveur Discord de MitCad</translation>
     </message>
     <message>
+        <source>Show the men&amp;u bar</source>
+        <translation>Afficher la barre de m&amp;enus</translation>
+    </message>
+    <message>
+        <source>Show the men&amp;u bar in the window</source>
+        <translation>Afficher la barre de &amp;menus dans la fenêtre</translation>
+    </message>
+    <message>
         <source>Classic</source>
         <translation>Classique</translation>
     </message>
@@ -52711,20 +58339,12 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>Œil Afficher du Navigateur&#xa0;:</translation>
     </message>
     <message>
-        <source>R&amp;ows at most:</source>
-        <translation>&amp;Lignes au maximum&#xa0;:</translation>
-    </message>
-    <message>
         <source>&amp;Ghost inactive components</source>
         <translation>&amp;Estomper les composants inactifs</translation>
     </message>
     <message>
         <source>Draws everything outside the active component faded</source>
         <translation>Dessine estompé tout ce qui est hors du composant actif</translation>
-    </message>
-    <message>
-        <source>&amp;Pick the active component first</source>
-        <translation>&amp;Désigner d&apos;abord le composant actif</translation>
     </message>
     <message>
         <source>A click takes the active component&apos;s items before nearer ones of other components</source>
@@ -52847,10 +58467,6 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>&amp;Style&#xa0;:</translation>
     </message>
     <message>
-        <source>O&amp;rigin planes:</source>
-        <translation>Plans d&apos;o&amp;rigine&#xa0;:</translation>
-    </message>
-    <message>
         <source>Puts the settings of this page, or of all pages, back to their defaults</source>
         <translation>Rétablit les valeurs par défaut des réglages de cette page, ou de toutes les pages</translation>
     </message>
@@ -52879,8 +58495,48 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>Enregistre les réglages dans un fichier à emporter sur un autre ordinateur</translation>
     </message>
     <message>
+        <source>Restart Now</source>
+        <translation>Redémarrer maintenant</translation>
+    </message>
+    <message>
+        <source>Restarts MitCad so that the changed settings take effect</source>
+        <translation>Redémarre MitCad pour que les réglages modifiés prennent effet</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation>Réglages</translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation>Langue</translation>
+    </message>
+    <message>
+        <source>Interface size</source>
+        <translation>Taille de l&apos;interface</translation>
+    </message>
+    <message>
+        <source>Text size</source>
+        <translation>Taille du texte</translation>
+    </message>
+    <message>
+        <source>Icon size</source>
+        <translation>Taille des icônes</translation>
+    </message>
+    <message>
+        <source>Font</source>
+        <translation>Police</translation>
+    </message>
+    <message>
+        <source>Layout</source>
+        <translation>Disposition</translation>
+    </message>
+    <message>
+        <source>%1 takes effect when MitCad starts again. Restart now?</source>
+        <translation>%1 prend effet au prochain démarrage de MitCad. Redémarrer maintenant ?</translation>
+    </message>
+    <message>
+        <source>These changes take effect when MitCad starts again: %1. Restart now?</source>
+        <translation>Ces modifications prennent effet au prochain démarrage de MitCad : %1. Redémarrer maintenant ?</translation>
     </message>
     <message>
         <source>Restart MitCad</source>
@@ -52889,6 +58545,18 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
     <message>
         <source>The %1 layout takes effect when MitCad starts again. Restart now?</source>
         <translation>La disposition %1 prend effet au prochain démarrage de MitCad. Redémarrer maintenant&#xa0;?</translation>
+    </message>
+    <message>
+        <source>&amp;Rows at most:</source>
+        <translation>&amp;Lignes au maximum&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Pic&amp;k the active component first</source>
+        <translation>&amp;Désigner d&apos;abord le composant actif</translation>
+    </message>
+    <message>
+        <source>Origin &amp;planes:</source>
+        <translation>Plans d&apos;o&amp;rigine&#xa0;:</translation>
     </message>
     <message>
         <source>A design with unsaved changes is saved or asked about first, as when MitCad quits.</source>
@@ -53260,6 +58928,41 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
     <message>
         <source>Minimize</source>
         <translation>Réduire</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::activity</name>
+    <message>
+        <source>Someone</source>
+        <translation>Quelqu&apos;un</translation>
+    </message>
+    <message>
+        <source>%1 starred %2</source>
+        <translation>%1 a ajouté %2 à ses favoris</translation>
+    </message>
+    <message>
+        <source>%1 remixed %2</source>
+        <translation>%1 a remixé %2</translation>
+    </message>
+    <message>
+        <source>%1 replied to your report %2</source>
+        <translation>%1 a répondu à votre rapport %2</translation>
+    </message>
+    <message>
+        <source>%1 follows you</source>
+        <translation>%1 vous suit</translation>
+    </message>
+    <message>
+        <source>%1 commented on your report %2</source>
+        <translation>%1 a commenté votre rapport %2</translation>
+    </message>
+    <message>
+        <source>%1 commented on %2</source>
+        <translation>%1 a commenté %2</translation>
+    </message>
+    <message>
+        <source>Opens its page in your browser, signed in</source>
+        <translation>Ouvre sa page dans votre navigateur, connecté</translation>
     </message>
 </context>
 <context>
@@ -54489,6 +60192,172 @@ La déconnexion déconnecte aussi les autres programmes Codex de cet ordinateur 
     <message>
         <source>Save as Text</source>
         <translation>Enregistrer en texte</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::cloudlibrary</name>
+    <message>
+        <source>Version %1 is in review: nobody else sees it until a curator approves it.</source>
+        <translation>La version %1 est en relecture&#xa0;: personne d&apos;autre ne la voit tant qu&apos;un modérateur ne l&apos;a pas approuvée.</translation>
+    </message>
+    <message>
+        <source>Version %1 is approved and listed in the Community library.</source>
+        <translation>La version %1 est approuvée et listée dans la bibliothèque de la Communauté.</translation>
+    </message>
+    <message>
+        <source>Version %1 was not approved.</source>
+        <translation>La version %1 n&apos;a pas été approuvée.</translation>
+    </message>
+    <message>
+        <source>Version %1 was not approved: %2</source>
+        <translation>La version %1 n&apos;a pas été approuvée&#xa0;: %2</translation>
+    </message>
+    <message>
+        <source>A component no longer in the library</source>
+        <translation>Un composant qui n&apos;est plus dans la bibliothèque</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off.</source>
+        <translation>MitCad Cloud est désactivé.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not reachable just now.</source>
+        <translation>MitCad Cloud est injoignable pour le moment.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud has had many requests from this computer. Try again in a while.</source>
+        <translation>MitCad Cloud a reçu de nombreuses requêtes de cet ordinateur. Réessayez dans un moment.</translation>
+    </message>
+    <message>
+        <source>Sending a library needs a MitCad Cloud account: sign in first.</source>
+        <translation>L&apos;envoi d&apos;une bibliothèque nécessite un compte MitCad Cloud&#xa0;: connectez-vous d&apos;abord.</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud sign-in has ended. Sign in again.</source>
+        <translation>Votre connexion à MitCad Cloud a expiré. Reconnectez-vous.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud does not have it, or you cannot see it.</source>
+        <translation>MitCad Cloud ne l&apos;a pas, ou vous ne pouvez pas le voir.</translation>
+    </message>
+    <message>
+        <source>You do not have the right for this.</source>
+        <translation>Vous n&apos;avez pas le droit de le faire.</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud storage is full.</source>
+        <translation>Votre stockage MitCad Cloud est plein.</translation>
+    </message>
+    <message>
+        <source>Stopped.</source>
+        <translation>Arrêté.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud could not answer this just now.</source>
+        <translation>MitCad Cloud n&apos;a pas pu répondre pour le moment.</translation>
+    </message>
+    <message>
+        <source>Sent %1 %2 to MitCad Cloud: in review; it is public once a curator approves it.</source>
+        <translation>%1 %2 envoyé à MitCad Cloud&#xa0;: en relecture&#xa0;; public dès qu&apos;un modérateur l&apos;approuve.</translation>
+    </message>
+    <message>
+        <source>Sent %1 %2 to MitCad Cloud: approved and listed in the Community library.</source>
+        <translation>%1 %2 envoyé à MitCad Cloud&#xa0;: approuvé et listé dans la bibliothèque de la Communauté.</translation>
+    </message>
+    <message>
+        <source>Sent %1 %2 to MitCad Cloud.</source>
+        <translation>%1 %2 envoyé à MitCad Cloud.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::community</name>
+    <message>
+        <source>Its license is not one MitCad Cloud offers for copies, so it cannot be copied into your projects.</source>
+        <translation>Sa licence ne fait pas partie de celles que MitCad Cloud propose pour les copies&#xa0;; il ne peut donc pas être copié dans vos projets.</translation>
+    </message>
+    <message>
+        <source>Its license does not allow changed copies, so it cannot be copied into your projects.</source>
+        <translation>Sa licence n&apos;autorise pas les copies modifiées&#xa0;; il ne peut donc pas être copié dans vos projets.</translation>
+    </message>
+    <message>
+        <source>Copying it into your projects needs a MitCad Cloud account.</source>
+        <translation>Le copier dans vos projets nécessite un compte MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>Your copy will carry %1, as the original&apos;s license asks.</source>
+        <translation>Votre copie portera %1, comme le demande la licence de l&apos;original.</translation>
+    </message>
+    <message>
+        <source>No license</source>
+        <translation>Aucune licence</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off.</source>
+        <translation>MitCad Cloud est désactivé.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not reachable just now.</source>
+        <translation>MitCad Cloud est injoignable pour le moment.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud has had many requests from this computer. Try again in a while.</source>
+        <translation>MitCad Cloud a reçu de nombreuses requêtes de cet ordinateur. Réessayez dans un moment.</translation>
+    </message>
+    <message>
+        <source>It is no longer in the community.</source>
+        <translation>Il n&apos;est plus dans la communauté.</translation>
+    </message>
+    <message>
+        <source>Copying needs a MitCad Cloud account: sign in first.</source>
+        <translation>La copie nécessite un compte MitCad Cloud&#xa0;: connectez-vous d&apos;abord.</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud sign-in has ended. Sign in again.</source>
+        <translation>Votre connexion à MitCad Cloud a expiré. Reconnectez-vous.</translation>
+    </message>
+    <message>
+        <source>You do not have the right for this.</source>
+        <translation>Vous n&apos;avez pas le droit de le faire.</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud storage is full.</source>
+        <translation>Votre stockage MitCad Cloud est plein.</translation>
+    </message>
+    <message>
+        <source>The original&apos;s license does not allow that license for a copy.</source>
+        <translation>La licence de l&apos;original n&apos;autorise pas cette licence pour une copie.</translation>
+    </message>
+    <message>
+        <source>The picture is larger than MitCad takes.</source>
+        <translation>L&apos;image dépasse la taille qu&apos;accepte MitCad.</translation>
+    </message>
+    <message>
+        <source>Stopped.</source>
+        <translation>Arrêté.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud could not answer this just now.</source>
+        <translation>MitCad Cloud n&apos;a pas pu répondre pour le moment.</translation>
+    </message>
+    <message>
+        <source>Opening it the first time needs a MitCad Cloud account: sign in first.</source>
+        <translation>La première ouverture nécessite un compte MitCad Cloud&#xa0;: connectez-vous d&apos;abord.</translation>
+    </message>
+    <message>
+        <source>Its license does not allow a copy, so MitCad Cloud cannot give its files to open.</source>
+        <translation>Sa licence n&apos;autorise pas de copie&#xa0;; MitCad Cloud ne peut donc pas fournir ses fichiers pour l&apos;ouvrir.</translation>
+    </message>
+    <message>
+        <source>Draft</source>
+        <translation>Brouillon</translation>
+    </message>
+    <message>
+        <source>Published</source>
+        <translation>Publié</translation>
+    </message>
+    <message>
+        <source>Insert %1 from the Community</source>
+        <translation>Insérer %1 depuis la Communauté</translation>
     </message>
 </context>
 <context>
@@ -56029,6 +61898,17 @@ La déconnexion déconnecte aussi les autres programmes Codex de cet ordinateur 
     </message>
 </context>
 <context>
+    <name>mitcad::feedback_refine</name>
+    <message>
+        <source>Help me make my wish clear before I send it.</source>
+        <translation>Aidez-moi à formuler clairement mon souhait avant de l&apos;envoyer.</translation>
+    </message>
+    <message>
+        <source>Help me make my wish “%1” clear before I send it.</source>
+        <translation>Aidez-moi à formuler clairement mon souhait «&#xa0;%1&#xa0;» avant de l&apos;envoyer.</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::flex::FlexEditController</name>
     <message>
         <source>Drag a node to move the item (Shift: the route follows the pointer; Alt: free in space), click + to make it longer, or click the item between two nodes to add a node.</source>
@@ -56184,6 +62064,121 @@ La déconnexion déconnecte aussi les autres programmes Codex de cet ordinateur 
     <message>
         <source>The node is let go: it hangs free.</source>
         <translation>Le nœud est relâché&#xa0;: il pend librement.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::links</name>
+    <message>
+        <source>This link cannot be opened: it is not a MitCad Cloud link MitCad knows, so nothing was fetched.</source>
+        <translation>Ce lien ne peut pas être ouvert&#xa0;: ce n&apos;est pas un lien MitCad Cloud connu de MitCad, rien n&apos;a donc été récupéré.</translation>
+    </message>
+    <message>
+        <source>This link opens a project from MitCad Cloud, which is off. Turn it on in Preferences › MitCad Cloud (Connect to MitCad Cloud), then open the link again.</source>
+        <translation>Ce lien ouvre un projet de MitCad Cloud, qui est désactivé. Activez-le dans Préférences › MitCad Cloud (Se connecter à MitCad Cloud), puis ouvrez de nouveau le lien.</translation>
+    </message>
+    <message>
+        <source>This version of MitCad does not open MitCad Cloud links.</source>
+        <translation>Cette version de MitCad n&apos;ouvre pas les liens MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>MitCad does not open MitCad Cloud links now. Preferences › Links › Open MitCad Cloud links turns them on.</source>
+        <translation>MitCad n&apos;ouvre pas les liens MitCad Cloud pour le moment. Préférences › Liens › Ouvrir les liens MitCad Cloud les active.</translation>
+    </message>
+    <message>
+        <source>From MitCad Cloud at %1.</source>
+        <translation>Depuis MitCad Cloud à %1.</translation>
+    </message>
+    <message>
+        <source>By %1, from MitCad Cloud at %2.</source>
+        <translation>Par %1, depuis MitCad Cloud à %2.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud Link</source>
+        <translation>Lien MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>By %1</source>
+        <translation>Par %1</translation>
+    </message>
+    <message>
+        <source>No license given</source>
+        <translation>Aucune licence indiquée</translation>
+    </message>
+    <message>
+        <source>License: %1</source>
+        <translation>Licence&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>This link opens a lesson from MitCad Cloud, which is off. Turn it on in Preferences › MitCad Cloud (Connect to MitCad Cloud), then open the link again.</source>
+        <translation>Ce lien ouvre une leçon de MitCad Cloud, qui est désactivé. Activez-le dans Préférences › MitCad Cloud (Se connecter à MitCad Cloud), puis ouvrez de nouveau le lien.</translation>
+    </message>
+    <message>
+        <source>Open the lesson “%1” from MitCad Cloud?</source>
+        <translation>Ouvrir la leçon «&#xa0;%1&#xa0;» depuis MitCad Cloud&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Its course “%1” is installed in Help › Tutorials or brought up to date, and the lesson starts in a design of its own.</source>
+        <translation>Son cours «&#xa0;%1&#xa0;» est installé dans Aide › Tutoriels ou mis à jour, et la leçon démarre dans sa propre conception.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud Links</source>
+        <translation>Liens MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud links open another MitCad. Open them in this one?</source>
+        <translation>Les liens MitCad Cloud ouvrent une autre instance de MitCad. Les ouvrir dans celle-ci&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Let MitCad open MitCad Cloud links from web pages?</source>
+        <translation>Autoriser MitCad à ouvrir les liens MitCad Cloud des pages web&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Open in MitCad on a MitCad Cloud page then opens its project in this MitCad. Preferences › Links shows where the links open.</source>
+        <translation>Ouvrir dans MitCad, sur une page MitCad Cloud, ouvre alors son projet dans cette instance de MitCad. Préférences › Liens indique où s&apos;ouvrent les liens.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud links open in this MitCad.</source>
+        <translation>Les liens MitCad Cloud s&apos;ouvrent dans cette instance de MitCad.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud links open in another MitCad.</source>
+        <translation>Les liens MitCad Cloud s&apos;ouvrent dans une autre instance de MitCad.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud links open nothing on this computer.</source>
+        <translation>Les liens MitCad Cloud n&apos;ouvrent rien sur cet ordinateur.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud links now open in this MitCad.</source>
+        <translation>Les liens MitCad Cloud s&apos;ouvrent désormais dans cette instance de MitCad.</translation>
+    </message>
+    <message>
+        <source>the system refused the change</source>
+        <translation>le système a refusé la modification</translation>
+    </message>
+    <message>
+        <source>the system kept another program for them</source>
+        <translation>le système a conservé un autre programme pour eux</translation>
+    </message>
+    <message>
+        <source>the desktop file could not be written</source>
+        <translation>le fichier desktop n&apos;a pas pu être écrit</translation>
+    </message>
+    <message>
+        <source>the list of default programs could not be written</source>
+        <translation>la liste des programmes par défaut n&apos;a pas pu être écrite</translation>
+    </message>
+    <message>
+        <source>macOS 12 or newer is needed</source>
+        <translation>macOS 12 ou plus récent est requis</translation>
+    </message>
+    <message>
+        <source>the system did not answer in time</source>
+        <translation>le système n&apos;a pas répondu à temps</translation>
+    </message>
+    <message>
+        <source>MitCad could not register its links: %1.</source>
+        <translation>MitCad n&apos;a pas pu enregistrer ses liens&#xa0;: %1.</translation>
     </message>
 </context>
 <context>
@@ -56667,6 +62662,153 @@ La déconnexion déconnecte aussi les autres programmes Codex de cet ordinateur 
     </message>
 </context>
 <context>
+    <name>mitcad::moving</name>
+    <message>
+        <source>1 design</source>
+        <translation>1 conception</translation>
+    </message>
+    <message>
+        <source>%1 designs</source>
+        <translation>%1 conceptions</translation>
+    </message>
+    <message>
+        <source>1 folder</source>
+        <translation>1 dossier</translation>
+    </message>
+    <message>
+        <source>%1 folders</source>
+        <translation>%1 dossiers</translation>
+    </message>
+    <message>
+        <source>Move the project “%1” to MitCad Cloud</source>
+        <translation>Déplacer le projet «&#xa0;%1&#xa0;» vers MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>%1 in %2</source>
+        <translation>%1 dans %2</translation>
+    </message>
+    <message>
+        <source>%1 — in %2</source>
+        <translation>%1 — dans %2</translation>
+    </message>
+    <message>
+        <source>1 other file stays on this computer: only designs are uploaded.</source>
+        <translation>1 autre fichier reste sur cet ordinateur&#xa0;: seules les conceptions sont envoyées.</translation>
+    </message>
+    <message>
+        <source>%1 other files stay on this computer: only designs are uploaded.</source>
+        <translation>%1 autres fichiers restent sur cet ordinateur&#xa0;: seules les conceptions sont envoyées.</translation>
+    </message>
+    <message>
+        <source>“%1” has no designs to move: only designs go to MitCad Cloud.</source>
+        <translation>«&#xa0;%1&#xa0;» n&apos;a aucune conception à déplacer&#xa0;: seules les conceptions vont dans MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>Its versions are also in a git remote: the copy in MitCad Cloud is public.</source>
+        <translation>Ses versions sont aussi dans un dépôt git distant&#xa0;: la copie dans MitCad Cloud est publique.</translation>
+    </message>
+    <message>
+        <source>Its versions are also in a git remote: the copy in MitCad Cloud is private to the organization.</source>
+        <translation>Ses versions sont aussi dans un dépôt git distant&#xa0;: la copie dans MitCad Cloud est privée à l&apos;organisation.</translation>
+    </message>
+    <message>
+        <source>Its versions are also on %1: the copy in MitCad Cloud is public.</source>
+        <translation>Ses versions sont aussi sur %1&#xa0;: la copie dans MitCad Cloud est publique.</translation>
+    </message>
+    <message>
+        <source>Its versions are also on %1: the copy in MitCad Cloud is private to the organization.</source>
+        <translation>Ses versions sont aussi sur %1&#xa0;: la copie dans MitCad Cloud est privée à l&apos;organisation.</translation>
+    </message>
+    <message>
+        <source>In %1: private to the organization.</source>
+        <translation>Dans %1&#xa0;: privé à l&apos;organisation.</translation>
+    </message>
+    <message>
+        <source>In %1 as drafts: public from their first save; Publish lists each in the gallery.</source>
+        <translation>Dans %1 en tant que brouillons&#xa0;: publics dès leur premier enregistrement&#xa0;; Publier liste chacun dans la galerie.</translation>
+    </message>
+    <message>
+        <source>In %1 as a draft: public from its first save; Publish lists it in the gallery.</source>
+        <translation>Dans %1 en tant que brouillon&#xa0;: public dès son premier enregistrement&#xa0;; Publier le liste dans la galerie.</translation>
+    </message>
+    <message>
+        <source>“%1” moved to MitCad Cloud.</source>
+        <translation>«&#xa0;%1&#xa0;» a été déplacé vers MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>The newest version of each design</source>
+        <translation>La version la plus récente de chaque conception</translation>
+    </message>
+    <message>
+        <source>All saved history (every saved version, oldest first)</source>
+        <translation>Tout l&apos;historique enregistré (chaque version enregistrée, de la plus ancienne à la plus récente)</translation>
+    </message>
+    <message>
+        <source>This project keeps no versions on this computer.</source>
+        <translation>Ce projet ne conserve aucune version sur cet ordinateur.</translation>
+    </message>
+    <message>
+        <source>The local folder stays as it is; MitCad works in the MitCad Cloud copy from now on.</source>
+        <translation>Le dossier local reste tel quel&#xa0;; MitCad travaille désormais dans la copie MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>%1 with its %n folders is one project: one license, one history, one card in the gallery</source>
+        <translation>%1 avec ses %n dossiers forme un seul projet&#xa0;: une licence, un historique, une carte dans la galerie</translation>
+    </message>
+    <message>
+        <source>A folder %1 with one project for each of its %n top-level folders</source>
+        <translation>Un dossier %1 avec un projet pour chacun de ses %n dossiers de premier niveau</translation>
+    </message>
+    <message>
+        <source>%1: %n designs</source>
+        <translation>%1&#xa0;: %n conceptions</translation>
+    </message>
+    <message>
+        <source>and %n more projects</source>
+        <translation>et %n autres projets</translation>
+    </message>
+    <message>
+        <source>“%1” is in MitCad Cloud as a folder with %n projects.</source>
+        <translation>«&#xa0;%1&#xa0;» est dans MitCad Cloud sous forme d&apos;un dossier de %n projets.</translation>
+    </message>
+    <message>
+        <source>Publish “%1” to MitCad Cloud</source>
+        <translation>Publier «&#xa0;%1&#xa0;» dans MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>A copy of this design becomes a project of its own; the design here stays as it is.</source>
+        <translation>Une copie de cette conception devient un projet à part entière&#xa0;; la conception ici reste telle quelle.</translation>
+    </message>
+    <message>
+        <source>The project is made at once, with no review; Submit to Community Library sends a library to review first.</source>
+        <translation>Le projet est créé aussitôt, sans relecture&#xa0;; Soumettre à la bibliothèque de la Communauté envoie d&apos;abord une bibliothèque en relecture.</translation>
+    </message>
+    <message>
+        <source>A copy of “%1” is in MitCad Cloud as a project of its own.</source>
+        <translation>Une copie de «&#xa0;%1&#xa0;» est dans MitCad Cloud en tant que projet à part entière.</translation>
+    </message>
+    <message>
+        <source>A copy of “%1” is published in the Community gallery as a project of its own, kept in %2.</source>
+        <translation>Une copie de «&#xa0;%1&#xa0;» est publiée dans la galerie de la Communauté en tant que projet à part entière, conservé dans %2.</translation>
+    </message>
+    <message>
+        <source>“%1” is in MitCad Cloud as a draft but could not be published: %2. Publish… on its card on the Start page tries again.</source>
+        <translation>«&#xa0;%1&#xa0;» est dans MitCad Cloud en tant que brouillon mais n&apos;a pas pu être publié&#xa0;: %2. Publier… sur sa carte de la page d&apos;accueil réessaie.</translation>
+    </message>
+    <message>
+        <source>This design is saved in MitCad Cloud as a project of its own; every save of it goes there.</source>
+        <translation>Cette conception est enregistrée dans MitCad Cloud en tant que projet à part entière&#xa0;; chacun de ses enregistrements y va.</translation>
+    </message>
+    <message>
+        <source>“%1” is saved in MitCad Cloud as a project of its own; every save goes there.</source>
+        <translation>«&#xa0;%1&#xa0;» est enregistré dans MitCad Cloud en tant que projet à part entière&#xa0;; chaque enregistrement y va.</translation>
+    </message>
+    <message>
+        <source>“%1” is published in the Community gallery and saved in %2; every save goes there.</source>
+        <translation>«&#xa0;%1&#xa0;» est publié dans la galerie de la Communauté et enregistré dans %2&#xa0;; chaque enregistrement y va.</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::printing::PrintPanel</name>
     <message>
         <source>1:&amp;1, tiled over pages</source>
@@ -56746,6 +62888,13 @@ La déconnexion déconnecte aussi les autres programmes Codex de cet ordinateur 
     </message>
 </context>
 <context>
+    <name>mitcad::publish_suggest</name>
+    <message>
+        <source>Suggest a title, a description, tags and a category for publishing “%1” in the MitCad Cloud Community gallery.</source>
+        <translation>Suggère un titre, une description, des étiquettes et une catégorie pour publier «&#xa0;%1&#xa0;» dans la galerie de la Communauté MitCad Cloud.</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::render::FinalRender</name>
     <message>
         <source>there is no %1 next to MitCad</source>
@@ -56798,52 +62947,20 @@ La déconnexion déconnecte aussi les autres programmes Codex de cet ordinateur 
         <translation>Envoyer des commentaires</translation>
     </message>
     <message>
-        <source>Report a problem or suggest an improvement. You will see everything the report contains before anything is sent.</source>
-        <translation>Signalez un problème ou suggérez une amélioration. Vous verrez tout ce que contient le rapport avant tout envoi.</translation>
-    </message>
-    <message>
-        <source>Bug</source>
-        <translation>Bogue</translation>
-    </message>
-    <message>
         <source>Something is broken</source>
         <translation>Quelque chose ne fonctionne pas</translation>
-    </message>
-    <message>
-        <source>Tweak</source>
-        <translation>Ajustement</translation>
     </message>
     <message>
         <source>Changes how an existing tool works</source>
         <translation>Change le fonctionnement d&apos;un outil existant</translation>
     </message>
     <message>
-        <source>Feature</source>
-        <translation>Fonctionnalité</translation>
-    </message>
-    <message>
         <source>Makes a wholly new tool in MitCad</source>
         <translation>Ajoute un outil entièrement nouveau à MitCad</translation>
     </message>
     <message>
-        <source>&amp;Kind:</source>
-        <translation>&amp;Type&#xa0;:</translation>
-    </message>
-    <message>
         <source>A short title</source>
         <translation>Un titre court</translation>
-    </message>
-    <message>
-        <source>&amp;Summary:</source>
-        <translation>&amp;Résumé&#xa0;:</translation>
-    </message>
-    <message>
-        <source>What happened, what you expected, or what you would like</source>
-        <translation>Ce qui s&apos;est passé, ce que vous attendiez, ou ce que vous souhaiteriez</translation>
-    </message>
-    <message>
-        <source>&amp;Description:</source>
-        <translation>&amp;Description&#xa0;:</translation>
     </message>
     <message>
         <source>Optional; the report is public</source>
@@ -56858,24 +62975,96 @@ La déconnexion déconnecte aussi les autres programmes Codex de cet ordinateur 
         <translation>C&amp;ontact&#xa0;:</translation>
     </message>
     <message>
-        <source>Include &amp;diagnostics (MitCad&apos;s version, the system, the graphics)</source>
-        <translation>Inclure les &amp;diagnostics (version de MitCad, système, carte graphique)</translation>
-    </message>
-    <message>
-        <source>Include a &amp;screenshot of the window</source>
-        <translation>Inclure une &amp;capture d&apos;écran de la fenêtre</translation>
-    </message>
-    <message>
-        <source>&amp;Whole Window</source>
-        <translation>&amp;Fenêtre entière</translation>
-    </message>
-    <message>
         <source>Undo the crop</source>
         <translation>Annuler le recadrage</translation>
     </message>
     <message>
-        <source>Include the desi&amp;gn (a zip to attach to the issue)</source>
-        <translation>Inclure la conce&amp;ption (un zip à joindre au signalement)</translation>
+        <source>You see everything the report holds before anything is sent.</source>
+        <translation>Vous voyez tout ce que contient le rapport avant tout envoi.</translation>
+    </message>
+    <message>
+        <source>&amp;Bug</source>
+        <translation>&amp;Bogue</translation>
+    </message>
+    <message>
+        <source>&amp;Tweak</source>
+        <translation>&amp;Ajustement</translation>
+    </message>
+    <message>
+        <source>Feat&amp;ure</source>
+        <translation>&amp;Fonctionnalité</translation>
+    </message>
+    <message>
+        <source>&amp;Question</source>
+        <translation>&amp;Question</translation>
+    </message>
+    <message>
+        <source>Ask how something works; the answer comes as a reply</source>
+        <translation>Demandez comment quelque chose fonctionne&#xa0;; la réponse arrive dans les réponses au rapport</translation>
+    </message>
+    <message>
+        <source>&amp;Summary</source>
+        <translation>&amp;Résumé</translation>
+    </message>
+    <message>
+        <source>Already reported</source>
+        <translation>Déjà signalé</translation>
+    </message>
+    <message>
+        <source>Refine with AI</source>
+        <translation>Affiner avec l&apos;IA</translation>
+    </message>
+    <message>
+        <source>The chat&apos;s AI asks what is missing and fills in the request; you send it</source>
+        <translation>L&apos;IA de la conversation demande ce qui manque et complète la demande&#xa0;; c&apos;est vous qui l&apos;envoyez</translation>
+    </message>
+    <message>
+        <source>Refined with the AI: check it before you send.</source>
+        <translation>Affiné avec l&apos;IA&#xa0;: vérifiez-le avant d&apos;envoyer.</translation>
+    </message>
+    <message>
+        <source>Attach</source>
+        <translation>Joindre</translation>
+    </message>
+    <message>
+        <source>&amp;Diagnostics</source>
+        <translation>&amp;Diagnostics</translation>
+    </message>
+    <message>
+        <source>Version, system, graphics</source>
+        <translation>Version, système, graphismes</translation>
+    </message>
+    <message>
+        <source>MitCad&apos;s version, the system and the graphics</source>
+        <translation>La version de MitCad, le système et les graphismes</translation>
+    </message>
+    <message>
+        <source>S&amp;creenshot</source>
+        <translation>&amp;Capture d&apos;écran</translation>
+    </message>
+    <message>
+        <source>The region; drag on it to crop</source>
+        <translation>La zone&#xa0;; faites glisser dessus pour recadrer</translation>
+    </message>
+    <message>
+        <source>Drag on it to crop</source>
+        <translation>Faites glisser dessus pour recadrer</translation>
+    </message>
+    <message>
+        <source>A screenshot of the region you dragged over; drag over the part to keep</source>
+        <translation>Une capture d&apos;écran de la zone que vous avez parcourue&#xa0;; faites glisser sur la partie à garder</translation>
+    </message>
+    <message>
+        <source>A screenshot of the window; drag over the part to keep</source>
+        <translation>Une capture d&apos;écran de la fenêtre&#xa0;; faites glisser sur la partie à garder</translation>
+    </message>
+    <message>
+        <source>The desi&amp;gn</source>
+        <translation>La &amp;conception</translation>
+    </message>
+    <message>
+        <source>A zip with its linked files</source>
+        <translation>Un zip avec ses fichiers liés</translation>
     </message>
     <message>
         <source>A zip of the design, the files it refers to, the report and the screenshot, to attach or e-mail</source>
@@ -56886,6 +63075,30 @@ La déconnexion déconnecte aussi les autres programmes Codex de cet ordinateur 
         <translation>Ouvrez une conception pour l&apos;inclure</translation>
     </message>
     <message>
+        <source>&amp;Logs</source>
+        <translation>&amp;Journaux</translation>
+    </message>
+    <message>
+        <source>This session and the last</source>
+        <translation>Cette session et la précédente</translation>
+    </message>
+    <message>
+        <source>Whol&amp;e Region</source>
+        <translation>Zone &amp;entière</translation>
+    </message>
+    <message>
+        <source>Whol&amp;e Window</source>
+        <translation>Fenêtre &amp;entière</translation>
+    </message>
+    <message>
+        <source>Add &amp;Files…</source>
+        <translation>Ajouter des &amp;fichiers…</translation>
+    </message>
+    <message>
+        <source>Attach other files that show the problem: an exported model, a picture</source>
+        <translation>Joignez d&apos;autres fichiers qui montrent le problème&#xa0;: un modèle exporté, une image</translation>
+    </message>
+    <message>
         <source>&amp;Preview…</source>
         <translation>&amp;Aperçu…</translation>
     </message>
@@ -56894,20 +63107,334 @@ La déconnexion déconnecte aussi les autres programmes Codex de cet ordinateur 
         <translation>Voir et modifier tout ce que contient le rapport avant de l&apos;envoyer</translation>
     </message>
     <message>
-        <source>Include the &amp;logs of this session and the last one</source>
-        <translation>Inclure les &amp;journaux de cette session et de la précédente</translation>
+        <source>What would &amp;help</source>
+        <translation>Ce qui vous &amp;aiderait</translation>
+    </message>
+    <message>
+        <source>What you would like, and what you would use it for</source>
+        <translation>Ce que vous aimeriez, et à quoi cela vous servirait</translation>
+    </message>
+    <message>
+        <source>What should &amp;work differently</source>
+        <translation>Ce qui devrait &amp;fonctionner autrement</translation>
+    </message>
+    <message>
+        <source>The tool, what it does now, and what it should do instead</source>
+        <translation>L&apos;outil, ce qu&apos;il fait maintenant, et ce qu&apos;il devrait faire à la place</translation>
+    </message>
+    <message>
+        <source>What you want to &amp;know</source>
+        <translation>Ce que vous voulez &amp;savoir</translation>
+    </message>
+    <message>
+        <source>What you want to do in MitCad, and what you tried</source>
+        <translation>Ce que vous voulez faire dans MitCad, et ce que vous avez essayé</translation>
+    </message>
+    <message>
+        <source>What &amp;happened</source>
+        <translation>Ce qui s&apos;est &amp;passé</translation>
+    </message>
+    <message>
+        <source>What you did, what you expected, and what happened instead</source>
+        <translation>Ce que vous avez fait, ce que vous attendiez, et ce qui s&apos;est passé à la place</translation>
+    </message>
+    <message>
+        <source>Send Feedback to MitCad Cloud</source>
+        <translation>Envoyer des commentaires à MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>You choose who sees each part, and see everything before it is sent.</source>
+        <translation>Vous choisissez qui voit chaque partie, et vous voyez tout avant l&apos;envoi.</translation>
+    </message>
+    <message>
+        <source>Optional; only MitCad&apos;s team sees it</source>
+        <translation>Facultatif&#xa0;; seule l&apos;équipe de MitCad le voit</translation>
+    </message>
+    <message>
+        <source>An e-mail address or name for questions about the report; only MitCad&apos;s team sees it</source>
+        <translation>Une adresse e-mail ou un nom pour les questions sur le rapport&#xa0;; seule l&apos;équipe de MitCad le voit</translation>
+    </message>
+    <message>
+        <source>Private: only MitCad&apos;s team</source>
+        <translation>Privé&#xa0;: seule l&apos;équipe de MitCad</translation>
+    </message>
+    <message>
+        <source>A zip of the design and the files it refers to, private unless you choose otherwise</source>
+        <translation>Un zip de la conception et des fichiers auxquels elle fait référence, privé sauf si vous en décidez autrement</translation>
+    </message>
+    <message>
+        <source>MitCad&apos;s log files; they may name files and designs, so they are private unless you choose otherwise</source>
+        <translation>Les fichiers journaux de MitCad&#xa0;; ils peuvent nommer des fichiers et des conceptions, ils sont donc privés sauf si vous en décidez autrement</translation>
+    </message>
+    <message>
+        <source>To MitCad Cloud without an account</source>
+        <translation>À MitCad Cloud sans compte</translation>
+    </message>
+    <message>
+        <source>To MitCad Cloud as &lt;b&gt;%1&lt;/b&gt;</source>
+        <translation>À MitCad Cloud en tant que &lt;b&gt;%1&lt;/b&gt;</translation>
+    </message>
+    <message>
+        <source>My &amp;Reports</source>
+        <translation>Mes &amp;rapports</translation>
+    </message>
+    <message>
+        <source>The reports you sent to MitCad Cloud, their status and the replies</source>
+        <translation>Les rapports que vous avez envoyés à MitCad Cloud, leur état et les réponses</translation>
+    </message>
+    <message>
+        <source>Goes to the public issue list in your browser.</source>
+        <translation>Va à la liste publique des signalements dans votre navigateur.</translation>
+    </message>
+    <message>
+        <source>Goes to the public issue list in your browser. With MitCad Cloud it goes directly, files included.</source>
+        <translation>Va à la liste publique des signalements dans votre navigateur. Avec MitCad Cloud, il part directement, fichiers compris.</translation>
+    </message>
+    <message>
+        <source>Either one turns on MitCad Cloud and accepts its Terms of Service.</source>
+        <translation>L&apos;un comme l&apos;autre active MitCad Cloud et vaut acceptation de ses Conditions d&apos;utilisation.</translation>
+    </message>
+    <message>
+        <source>Either one turns on MitCad Cloud and accepts its &lt;a href=&quot;%1&quot;&gt;Terms of Service&lt;/a&gt;.</source>
+        <translation>L&apos;un comme l&apos;autre active MitCad Cloud et vaut acceptation de ses &lt;a href=&quot;%1&quot;&gt;Conditions d&apos;utilisation&lt;/a&gt;.</translation>
+    </message>
+    <message>
+        <source>Sign &amp;In…</source>
+        <translation>Se &amp;connecter…</translation>
+    </message>
+    <message>
+        <source>Sign in to MitCad Cloud in your browser</source>
+        <translation>Connectez-vous à MitCad Cloud dans votre navigateur</translation>
+    </message>
+    <message>
+        <source>Once you are signed in, open Send Feedback again to send through MitCad Cloud.</source>
+        <translation>Une fois connecté, ouvrez de nouveau Envoyer des commentaires pour envoyer via MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>Send Without an &amp;Account</source>
+        <translation>Envoyer sans &amp;compte</translation>
+    </message>
+    <message>
+        <source>Send this report to MitCad Cloud from this computer, without signing in or giving an e-mail address</source>
+        <translation>Envoyer ce rapport à MitCad Cloud depuis cet ordinateur, sans vous connecter ni donner d&apos;adresse e-mail</translation>
+    </message>
+    <message>
+        <source>Add Files to the Report</source>
+        <translation>Ajouter des fichiers au rapport</translation>
+    </message>
+    <message>
+        <source>Remove %1 from the report</source>
+        <translation>Retirer %1 du rapport</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>Retirer %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 · %n vote(s)</source>
+        <translation>
+            <numerusform>%1 · %n vote</numerusform>
+            <numerusform>%1 · %n votes</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Needs %n more vote(s) before review</source>
+        <translation>
+            <numerusform>Il manque %n vote avant la relecture</numerusform>
+            <numerusform>Il manque %n votes avant la relecture</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Me Too</source>
+        <translation>Moi aussi</translation>
+    </message>
+    <message>
+        <source>Adds your vote and masked diagnostics to that report privately; tells you when it changes</source>
+        <translation>Ajoute en privé votre vote et des diagnostics masqués à ce rapport&#xa0;; vous prévient quand il change</translation>
+    </message>
+    <message>
+        <source>Adds your masked diagnostics privately and tells you when it changes; voting needs more karma</source>
+        <translation>Ajoute en privé vos diagnostics masqués et vous prévient quand il change&#xa0;; voter demande plus de karma</translation>
+    </message>
+    <message>
+        <source>Added</source>
+        <translation>Ajouté</translation>
+    </message>
+    <message>
+        <source>Not open to you yet: it needs more karma from your earlier reports</source>
+        <translation>Pas encore accessible pour vous&#xa0;: il faut plus de karma issu de vos rapports précédents</translation>
     </message>
     <message>
         <source>MitCad&apos;s log files, to attach to the issue; they may contain file and design names</source>
         <translation>Les fichiers journaux de MitCad, à joindre au signalement&#xa0;; ils peuvent contenir des noms de fichiers et de conceptions</translation>
     </message>
+</context>
+<context>
+    <name>mitcad::report::MyReportsDialog</name>
     <message>
-        <source>Include the &amp;screenshot of the region</source>
-        <translation>Inclure la &amp;capture d&apos;écran de la zone</translation>
+        <source>My Reports</source>
+        <translation>Mes rapports</translation>
     </message>
     <message>
-        <source>&amp;Whole Region</source>
-        <translation>&amp;Toute la zone</translation>
+        <source>Send &amp;Now</source>
+        <translation>Envoyer &amp;maintenant</translation>
+    </message>
+    <message>
+        <source>Sends the reports that wait on this computer</source>
+        <translation>Envoie les rapports en attente sur cet ordinateur</translation>
+    </message>
+    <message>
+        <source>Report</source>
+        <translation>Rapport</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>État</translation>
+    </message>
+    <message>
+        <source>Who sees it</source>
+        <translation>Qui le voit</translation>
+    </message>
+    <message>
+        <source>Replies</source>
+        <translation>Réponses</translation>
+    </message>
+    <message>
+        <source>Changed</source>
+        <translation>Modifié</translation>
+    </message>
+    <message>
+        <source>Answer MitCad&apos;s team</source>
+        <translation>Répondre à l&apos;équipe de MitCad</translation>
+    </message>
+    <message>
+        <source>Send &amp;Answer</source>
+        <translation>Envoyer la &amp;réponse</translation>
+    </message>
+    <message>
+        <source>Sends your answer to MitCad&apos;s team; it is seen as the report is</source>
+        <translation>Envoie votre réponse à l&apos;équipe de MitCad&#xa0;; elle est visible comme le rapport</translation>
+    </message>
+    <message>
+        <source>&amp;Open in Browser</source>
+        <translation>&amp;Ouvrir dans le navigateur</translation>
+    </message>
+    <message>
+        <source>The report&apos;s page in MitCad Cloud</source>
+        <translation>La page du rapport dans MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>&amp;Refresh</source>
+        <translation>&amp;Actualiser</translation>
+    </message>
+    <message>
+        <source>&amp;Open in MitCad Cloud</source>
+        <translation>&amp;Ouvrir dans MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Opens the report (or your account) in MitCad Cloud in your browser, signed in</source>
+        <translation>Ouvre le rapport (ou votre compte) dans MitCad Cloud dans votre navigateur, connecté</translation>
+    </message>
+    <message>
+        <source>Sign in to MitCad Cloud, or send a report without an account (Help › Send Feedback…), to see the reports you sent, their status and MitCad&apos;s replies here.</source>
+        <translation>Connectez-vous à MitCad Cloud, ou envoyez un rapport sans compte (Aide › Envoyer des commentaires…), pour voir ici les rapports que vous avez envoyés, leur état et les réponses de MitCad.</translation>
+    </message>
+    <message>
+        <source>Sign &amp;In…</source>
+        <translation>Se &amp;connecter…</translation>
+    </message>
+    <message>
+        <source>This computer&apos;s identity has an e-mail address or GitHub now: notices come by e-mail too. Sign in to MitCad Cloud for projects.</source>
+        <translation>L&apos;identité de cet ordinateur a désormais une adresse e-mail ou GitHub&#xa0;: les notifications arrivent aussi par e-mail. Connectez-vous à MitCad Cloud pour les projets.</translation>
+    </message>
+    <message>
+        <source>Sent from this computer without an account: replies come here, not by e-mail. Open in MitCad Cloud to add an e-mail address or link GitHub, so that notices also come by e-mail and other computers can use the account.</source>
+        <translation>Envoyé depuis cet ordinateur sans compte&#xa0;: les réponses arrivent ici, pas par e-mail. Ouvrez dans MitCad Cloud pour ajouter une adresse e-mail ou lier GitHub, afin que les notifications arrivent aussi par e-mail et que d&apos;autres ordinateurs puissent utiliser le compte.</translation>
+    </message>
+    <message>
+        <source>Could not open MitCad Cloud: %1</source>
+        <translation>Impossible d&apos;ouvrir MitCad Cloud&#xa0;: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>and %n more.</source>
+        <translation>
+            <numerusform>et %n autre.</numerusform>
+            <numerusform>et %n autres.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>New since you last looked:</source>
+        <translation>Nouveau depuis votre dernière visite&#xa0;:</translation>
+    </message>
+    <message>
+        <source>New replies or a new status</source>
+        <translation>Nouvelles réponses ou nouvel état</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n report(s) wait on this computer and are sent when MitCad Cloud is reachable.</source>
+        <translation>
+            <numerusform>%n rapport attend sur cet ordinateur et sera envoyé dès que MitCad Cloud sera joignable.</numerusform>
+            <numerusform>%n rapports attendent sur cet ordinateur et seront envoyés dès que MitCad Cloud sera joignable.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Reading your reports from MitCad Cloud…</source>
+        <translation>Lecture de vos rapports depuis MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not reachable just now. Try Refresh in a moment.</source>
+        <translation>MitCad Cloud est injoignable pour le moment. Essayez Actualiser dans un instant.</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud sign-in has ended. Sign in again to see your reports.</source>
+        <translation>Votre connexion à MitCad Cloud a expiré. Reconnectez-vous pour voir vos rapports.</translation>
+    </message>
+    <message>
+        <source>Could not read your reports: %1</source>
+        <translation>Impossible de lire vos rapports&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>You have not sent reports. Help › Send Feedback… sends one with the files that show the problem.</source>
+        <translation>Vous n&apos;avez envoyé aucun rapport. Aide › Envoyer des commentaires… en envoie un avec les fichiers qui montrent le problème.</translation>
+    </message>
+    <message>
+        <source>Your reports in MitCad Cloud, newest first. Select one for its replies.</source>
+        <translation>Vos rapports dans MitCad Cloud, du plus récent au plus ancien. Sélectionnez-en un pour voir ses réponses.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Reported %n time(s) in all.</source>
+        <translation>
+            <numerusform>Signalé %n fois en tout.</numerusform>
+            <numerusform>Signalé %n fois en tout.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Files: %1</source>
+        <translation>Fichiers&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Reading the replies…</source>
+        <translation>Lecture des réponses…</translation>
+    </message>
+    <message>
+        <source>No replies yet.</source>
+        <translation>Pas encore de réponse.</translation>
+    </message>
+    <message>
+        <source>%1, MitCad&apos;s team</source>
+        <translation>%1, équipe de MitCad</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not reachable just now; your answer is kept here. Send it again in a moment.</source>
+        <translation>MitCad Cloud est injoignable pour le moment&#xa0;; votre réponse est conservée ici. Renvoyez-la dans un instant.</translation>
+    </message>
+    <message>
+        <source>Could not send your answer: %1</source>
+        <translation>Impossible d&apos;envoyer votre réponse&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Your answer is sent to MitCad&apos;s team.</source>
+        <translation>Votre réponse est envoyée à l&apos;équipe de MitCad.</translation>
     </message>
 </context>
 <context>
@@ -56940,6 +63467,10 @@ La déconnexion déconnecte aussi les autres programmes Codex de cet ordinateur 
         <translation>Capture d&apos;écran (que vous joignez dans le formulaire de signalement)</translation>
     </message>
     <message>
+        <source>Screenshot</source>
+        <translation>Capture d&apos;écran</translation>
+    </message>
+    <message>
         <source>An issue form opened from a link cannot take files: Send saves the screenshot and tells you where, to drag it into the form.</source>
         <translation>Un formulaire de signalement ouvert depuis un lien ne peut pas recevoir de fichiers&#xa0;: Envoyer enregistre la capture d&apos;écran et vous indique où, pour que vous la fassiez glisser dans le formulaire.</translation>
     </message>
@@ -56948,8 +63479,20 @@ La déconnexion déconnecte aussi les autres programmes Codex de cet ordinateur 
         <translation>Journal de débogage (que vous joignez dans le formulaire de signalement)</translation>
     </message>
     <message>
+        <source>Debug log</source>
+        <translation>Journal de débogage</translation>
+    </message>
+    <message>
+        <source>The latest debug log, %1. It stays on this computer unless you check this. A log may contain file paths, design names and entity names.</source>
+        <translation>Le dernier journal de débogage, %1. Il reste sur cet ordinateur sauf si vous cochez ceci. Un journal peut contenir des chemins de fichiers, des noms de conceptions et des noms d&apos;entités.</translation>
+    </message>
+    <message>
         <source>The latest debug log, %1. It stays on this computer unless you check this: Send then tells you where it is, to drag it into the form. A log may contain file paths, design names and entity names.</source>
         <translation>Le journal de débogage le plus récent, %1. Il reste sur cet ordinateur sauf si vous cochez ceci&#xa0;: Envoyer vous indique alors où il se trouve, pour que vous le fassiez glisser dans le formulaire. Un journal peut contenir des chemins de fichiers, des noms de conceptions et des noms d&apos;entités.</translation>
+    </message>
+    <message>
+        <source>Design (a zip of it and the files it refers to)</source>
+        <translation>Conception (un zip de celle-ci et des fichiers auxquels elle fait référence)</translation>
     </message>
     <message>
         <source>Design (a zip you attach to the issue or e-mail)</source>
@@ -56960,6 +63503,14 @@ La déconnexion déconnecte aussi les autres programmes Codex de cet ordinateur 
         <translation>Impossible de créer le zip de la conception&#xa0;: %1</translation>
     </message>
     <message>
+        <source>%1, %2. It holds the open design as it is now and the designs and files it refers to. Names in it are not masked.</source>
+        <translation>%1, %2. Il contient la conception ouverte dans son état actuel ainsi que les conceptions et fichiers auxquels elle fait référence. Les noms qu&apos;il contient ne sont pas masqués.</translation>
+    </message>
+    <message>
+        <source>It is larger than the %1 a report takes: leave it out.</source>
+        <translation>Il dépasse les %1 qu&apos;accepte un rapport&#xa0;: laissez-le de côté.</translation>
+    </message>
+    <message>
         <source>%1, %2. It holds the open design as it is now, the designs and files it refers to, this report, the screenshot and the log of this run. Names in it are not masked.</source>
         <translation>%1, %2. Il contient la conception ouverte telle qu&apos;elle est, les conceptions et fichiers auxquels elle fait référence, ce rapport, la capture d&apos;écran et le journal de cette exécution. Les noms qu&apos;il contient ne sont pas masqués.</translation>
     </message>
@@ -56968,8 +63519,44 @@ La déconnexion déconnecte aussi les autres programmes Codex de cet ordinateur 
         <translation>Il dépasse les 25 Mo qu&apos;accepte un signalement&#xa0;: envoyez-le par e-mail à %1 et indiquez son nom dans le signalement.</translation>
     </message>
     <message>
+        <source>Session logs</source>
+        <translation>Journaux de session</translation>
+    </message>
+    <message>
+        <source>%1.</source>
+        <translation>%1.</translation>
+    </message>
+    <message>
+        <source>Added files</source>
+        <translation>Fichiers ajoutés</translation>
+    </message>
+    <message>
+        <source>%1. Sent as they are, not masked.</source>
+        <translation>%1. Envoyés tels quels, non masqués.</translation>
+    </message>
+    <message>
         <source>Duplicate key: mitcad-%1 (the same error gives the same key, so that reports of it can be found together)</source>
         <translation>Clé de doublon&#xa0;: mitcad-%1 (la même erreur donne la même clé, afin que ses rapports puissent être retrouvés ensemble)</translation>
+    </message>
+    <message>
+        <source>Private parts only you and MitCad&apos;s developers see.</source>
+        <translation>Parties privées que seuls vous et les développeurs de MitCad voyez.</translation>
+    </message>
+    <message>
+        <source>Private parts only you, MitCad&apos;s developers and %1&apos;s admins and support contacts see.</source>
+        <translation>Parties privées que seuls vous, les développeurs de MitCad et les administrateurs et contacts d&apos;assistance de %1 voyez.</translation>
+    </message>
+    <message>
+        <source>Send uploads this report and the parts you keep checked to MitCad Cloud without an account. Public parts show on MitCad&apos;s feedback board.</source>
+        <translation>Envoyer transmet ce rapport et les parties que vous laissez cochées à MitCad Cloud sans compte. Les parties publiques apparaissent sur le tableau des commentaires de MitCad.</translation>
+    </message>
+    <message>
+        <source>Send uploads this report and the parts you keep checked to MitCad Cloud as %1. Public parts show on MitCad&apos;s feedback board.</source>
+        <translation>Envoyer transmet ce rapport et les parties que vous laissez cochées à MitCad Cloud en tant que %1. Les parties publiques apparaissent sur le tableau des commentaires de MitCad.</translation>
+    </message>
+    <message>
+        <source>%1 keeps reports private.</source>
+        <translation>%1 garde les rapports privés.</translation>
     </message>
     <message>
         <source>Send opens the issue form of %1 in your web browser with this report filled in. Nothing is sent until you submit the form there. Issues are public. Your design and its files are never attached.</source>
@@ -56982,6 +63569,42 @@ La déconnexion déconnecte aussi les autres programmes Codex de cet ordinateur 
     <message>
         <source>&amp;Send</source>
         <translation>&amp;Envoyer</translation>
+    </message>
+    <message>
+        <source>Only MitCad&apos;s team sees it.</source>
+        <translation>Seule l&apos;équipe de MitCad le voit.</translation>
+    </message>
+    <message>
+        <source>Who sees it: Private (always)</source>
+        <translation>Qui le voit&#xa0;: privé (toujours)</translation>
+    </message>
+    <message>
+        <source>A design is always private: only you and MitCad&apos;s developers see it</source>
+        <translation>Une conception est toujours privée&#xa0;: seuls vous et les développeurs de MitCad la voyez</translation>
+    </message>
+    <message>
+        <source>A design is always private: only you, MitCad&apos;s developers and %1&apos;s admins and support see it</source>
+        <translation>Une conception est toujours privée&#xa0;: seuls vous, les développeurs de MitCad et les administrateurs et l&apos;assistance de %1 la voyez</translation>
+    </message>
+    <message>
+        <source>Who sees it:</source>
+        <translation>Qui le voit&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Public: everyone on the feedback board</source>
+        <translation>Public&#xa0;: tout le monde sur le tableau des commentaires</translation>
+    </message>
+    <message>
+        <source>Private: you and MitCad&apos;s developers</source>
+        <translation>Privé&#xa0;: vous et les développeurs de MitCad</translation>
+    </message>
+    <message>
+        <source>Private to %1 and MitCad&apos;s developers</source>
+        <translation>Privé pour %1 et les développeurs de MitCad</translation>
+    </message>
+    <message>
+        <source>The report&apos;s text: private makes the whole report private</source>
+        <translation>Le texte du rapport&#xa0;: privé rend tout le rapport privé</translation>
     </message>
     <message>
         <source>Session logs (files you attach to the issue)</source>
@@ -58864,6 +65487,270 @@ Accepter conserve l&apos;élément %1 sans elles&#xa0;; Annuler le retire.</tran
     <message>
         <source>Turns this sketch into a 3D sketch in place, keeping all its geometry</source>
         <translation>Convertit cette esquisse en esquisse 3D sur place, en conservant toute sa géométrie</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::spaces</name>
+    <message>
+        <source>nothing was moved</source>
+        <translation>rien n&apos;a été déplacé</translation>
+    </message>
+    <message>
+        <source>nothing was renamed</source>
+        <translation>rien n&apos;a été renommé</translation>
+    </message>
+    <message>
+        <source>nothing was deleted</source>
+        <translation>rien n&apos;a été supprimé</translation>
+    </message>
+    <message>
+        <source>it is still in the trash</source>
+        <translation>il est encore dans la corbeille</translation>
+    </message>
+    <message>
+        <source>nothing was made</source>
+        <translation>rien n&apos;a été créé</translation>
+    </message>
+    <message>
+        <source>nothing changed</source>
+        <translation>rien n&apos;a changé</translation>
+    </message>
+    <message>
+        <source>Could not read the projects in MitCad Cloud</source>
+        <translation>Impossible de lire les projets dans MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Could not open %1</source>
+        <translation>Impossible d&apos;ouvrir %1</translation>
+    </message>
+    <message>
+        <source>Could not move %1</source>
+        <translation>Impossible de déplacer %1</translation>
+    </message>
+    <message>
+        <source>Could not rename %1</source>
+        <translation>Impossible de renommer %1</translation>
+    </message>
+    <message>
+        <source>Could not make the folder %1</source>
+        <translation>Impossible de créer le dossier %1</translation>
+    </message>
+    <message>
+        <source>Could not delete %1</source>
+        <translation>Impossible de supprimer %1</translation>
+    </message>
+    <message>
+        <source>Could not make %1 private</source>
+        <translation>Impossible de rendre %1 privé</translation>
+    </message>
+    <message>
+        <source>Could not make %1 public</source>
+        <translation>Impossible de rendre %1 public</translation>
+    </message>
+    <message>
+        <source>Could not make %1</source>
+        <translation>Impossible de créer %1</translation>
+    </message>
+    <message>
+        <source>Could not download a copy of %1</source>
+        <translation>Impossible de télécharger une copie de %1</translation>
+    </message>
+    <message>
+        <source>Could not publish %1</source>
+        <translation>Impossible de publier %1</translation>
+    </message>
+    <message>
+        <source>Could not change the tags of %1</source>
+        <translation>Impossible de modifier les étiquettes de %1</translation>
+    </message>
+    <message>
+        <source>Could not change the description of %1</source>
+        <translation>Impossible de modifier la description de %1</translation>
+    </message>
+    <message>
+        <source>Could not restore %1</source>
+        <translation>Impossible de restaurer %1</translation>
+    </message>
+    <message>
+        <source>Could not do it</source>
+        <translation>Impossible de le faire</translation>
+    </message>
+    <message>
+        <source>Projects</source>
+        <translation>Projets</translation>
+    </message>
+    <message>
+        <source>Add Project…</source>
+        <translation>Ajouter un projet…</translation>
+    </message>
+    <message>
+        <source>My public projects</source>
+        <translation>Mes projets publics</translation>
+    </message>
+    <message>
+        <source>New Public Project…</source>
+        <translation>Nouveau projet public…</translation>
+    </message>
+    <message>
+        <source>My private projects</source>
+        <translation>Mes projets privés</translation>
+    </message>
+    <message>
+        <source>New Private Project…</source>
+        <translation>Nouveau projet privé…</translation>
+    </message>
+    <message>
+        <source>New Project…</source>
+        <translation>Nouveau projet…</translation>
+    </message>
+    <message>
+        <source>%1 used</source>
+        <translation>%1 utilisés</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 sur %2</translation>
+    </message>
+    <message>
+        <source>%1 uses %2</source>
+        <translation>%1 utilise %2</translation>
+    </message>
+    <message>
+        <source>%1 is full: %2 of %3 used. Saving stops until there is room</source>
+        <translation>%1 est plein&#xa0;: %2 sur %3 utilisés. L&apos;enregistrement s&apos;arrête jusqu&apos;à ce qu&apos;il y ait de la place</translation>
+    </message>
+    <message>
+        <source>%1 is nearly full: %2 of %3 used. Saving stops when it is full</source>
+        <translation>%1 est presque plein&#xa0;: %2 sur %3 utilisés. L&apos;enregistrement s&apos;arrêtera une fois plein</translation>
+    </message>
+    <message>
+        <source>%1 uses %2 of %3</source>
+        <translation>%1 utilise %2 sur %3</translation>
+    </message>
+    <message>
+        <source>Could not reach MitCad Cloud: %1. Try again when you are online.</source>
+        <translation>Impossible de joindre MitCad Cloud&#xa0;: %1. Réessayez une fois en ligne.</translation>
+    </message>
+    <message>
+        <source>%1: private projects need MitCad Cloud Pro.</source>
+        <translation>%1&#xa0;: les projets privés nécessitent MitCad Cloud Pro.</translation>
+    </message>
+    <message>
+        <source>%1: every project in My public projects is public, from its first save.</source>
+        <translation>%1&#xa0;: chaque projet de Mes projets publics est public dès son premier enregistrement.</translation>
+    </message>
+    <message>
+        <source>%1: in %2 you may open projects but not move, rename or delete them. An admin of the organization can.</source>
+        <translation>%1&#xa0;: dans %2, vous pouvez ouvrir les projets, mais pas les déplacer, les renommer ni les supprimer. Un administrateur de l&apos;organisation le peut.</translation>
+    </message>
+    <message>
+        <source>%1: you do not have the right for this.</source>
+        <translation>%1&#xa0;: vous n&apos;avez pas le droit de le faire.</translation>
+    </message>
+    <message>
+        <source>%1: that name is taken there. Choose another one.</source>
+        <translation>%1&#xa0;: ce nom y est déjà pris. Choisissez-en un autre.</translation>
+    </message>
+    <message>
+        <source>%1: it is no longer in MitCad Cloud, or you no longer have access to it.</source>
+        <translation>%1&#xa0;: il n&apos;est plus dans MitCad Cloud, ou vous n&apos;y avez plus accès.</translation>
+    </message>
+    <message>
+        <source>%1: sign in to MitCad Cloud first.</source>
+        <translation>%1&#xa0;: connectez-vous d&apos;abord à MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>%1: someone is editing a design in it.</source>
+        <translation>%1&#xa0;: quelqu&apos;un y modifie une conception.</translation>
+    </message>
+    <message>
+        <source>%1: the storage is full.</source>
+        <translation>%1&#xa0;: le stockage est plein.</translation>
+    </message>
+    <message>
+        <source>%1: too many attempts. Try again in a moment.</source>
+        <translation>%1&#xa0;: trop de tentatives. Réessayez dans un instant.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud refused it</source>
+        <translation>MitCad Cloud l&apos;a refusé</translation>
+    </message>
+    <message>
+        <source>%1 is in %2 already: choose another name.</source>
+        <translation>%1 est déjà dans %2&#xa0;: choisissez un autre nom.</translation>
+    </message>
+    <message>
+        <source>Type a name.</source>
+        <translation>Saisissez un nom.</translation>
+    </message>
+    <message>
+        <source>A name cannot hold a slash.</source>
+        <translation>Un nom ne peut pas contenir de barre oblique.</translation>
+    </message>
+    <message>
+        <source>A name has at most 200 characters.</source>
+        <translation>Un nom comporte au plus 200 caractères.</translation>
+    </message>
+    <message>
+        <source>Renamed %1 to %2.</source>
+        <translation>%1 renommé en %2.</translation>
+    </message>
+    <message>
+        <source>Deleted %1 from MitCad Cloud.</source>
+        <translation>%1 supprimé de MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>Moved %1 to %2.</source>
+        <translation>%1 déplacé vers %2.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Moved %n projects to %1.</source>
+        <translation>
+            <numerusform>%n projet déplacé vers %1.</numerusform>
+            <numerusform>%n projets déplacés vers %1.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Moved %n items to %1.</source>
+        <translation>
+            <numerusform>%n élément déplacé vers %1.</numerusform>
+            <numerusform>%n éléments déplacés vers %1.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Renamed %1 back to %2.</source>
+        <translation>%1 renommé de nouveau en %2.</translation>
+    </message>
+    <message>
+        <source>Restored %1.</source>
+        <translation>%1 restauré.</translation>
+    </message>
+    <message>
+        <source>Moved %1 back.</source>
+        <translation>%1 remis en place.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Moved %n back.</source>
+        <translation>
+            <numerusform>%n élément remis en place.</numerusform>
+            <numerusform>%n éléments remis en place.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Versions also in a git remote</source>
+        <translation>Versions aussi dans un dépôt git distant</translation>
+    </message>
+    <message>
+        <source>Versions also on %1</source>
+        <translation>Versions aussi sur %1</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Only on this computer</source>
+        <translation>Uniquement sur cet ordinateur</translation>
     </message>
 </context>
 </TS>

@@ -1,0 +1,28 @@
+[
+  {"comment": "Gears (mitcad#472): lantern gears and their drivers (mitcad#2607), one of the gear scripts by kind (mitcad#2845; gears.json the spur gears). Gear1 F1: a lantern gear of 10 pins of module 2 on XY at (0, 1200): pins pi mm across (half the pitch) on its pitch circle of 20, 10 long between two discs pi thick (the first below the plane) and 12 + pi / 2 in radius; its volume is the discs' and the pins' between them."},
+  {"cmd": "add_feature", "def": {"type": "gear", "kind": "lantern", "plane": "xy", "center": [0, 1200], "module": 2, "teeth": 10,
+    "face_width": 10, "operation": "new_body"}},
+  {"expect": {"feature": "Gear1", "status": "ok", "body": "F1.b0", "has_face": "F1:pin(3)"}},
+  {"expect": {"body": "F1.b0", "volume": 4410.458170365428, "tolerance": 1e-5}},
+  {"expect": {"query": {"query": "gear_values", "uid": "F1"},
+    "result": {"pins": 10, "pitch_diameter": 20, "length": 16.283185307179586}, "tolerance": 1e-9}},
+
+  {"comment": "Gear2 F2: its driver, a spur gear of 30 teeth with lantern teeth for those pins and 0.1 backlash, 10 wide, meshing it at the centre distance 30 + 10: no interference."},
+  {"cmd": "add_feature", "def": {"type": "gear", "kind": "spur", "tooth_form": "lantern", "module": 2, "teeth": 30, "mate_teeth": 10,
+    "face_width": 10, "backlash": 0.1, "mesh_with": {"gear": "F1"}, "operation": "new_body"}},
+  {"expect": {"feature": "Gear2", "status": "ok", "body": "F2.b0", "has_face": "F2:flank_a(1)"}},
+  {"expect": {"query": {"query": "gear_values", "uid": "F2"},
+    "result": {"pitch_diameter": 60, "mate_teeth": 10, "centre_distance": 40}, "tolerance": 1e-9}},
+  {"expect": {"query": {"query": "interference", "bodies": ["F1.b0", "F2.b0"]}, "result": {"bodies": 2, "pairs": []}}},
+
+  {"comment": "Gear3 F3: a lantern gear of 12 pins of module 1.5 on XY at (200, 1200), discs 2 thick, a bore of 8 with a keyway and a hub on its second disc; Gear4 F4: its driver of 40 teeth with 0.1 backlash meshing it at 60 degrees, 8 wide between the discs' 12: no interference."},
+  {"cmd": "add_feature", "def": {"type": "gear", "kind": "lantern", "plane": "xy", "center": [200, 1200], "module": 1.5, "teeth": 12,
+    "face_width": 12, "rim": 2, "bore": {"type": "plain", "diameter": 8}, "keyway": true, "hub": {"length": 5},
+    "operation": "new_body"}},
+  {"expect": {"feature": "Gear3", "status": "ok", "body": "F3.b0", "has_face": "F3:hub"}},
+  {"cmd": "add_feature", "def": {"type": "gear", "kind": "spur", "tooth_form": "lantern", "module": 1.5, "teeth": 40, "mate_teeth": 12,
+    "face_width": 8, "backlash": 0.1, "mesh_with": {"gear": "F3", "angle": "60 deg"}, "operation": "new_body"}},
+  {"expect": {"feature": "Gear4", "status": "ok", "body": "F4.b0", "has_face": "F4:root(5)"}},
+  {"expect": {"query": {"query": "gear_values", "uid": "F4"}, "result": {"centre_distance": 39}, "tolerance": 1e-9}},
+  {"expect": {"query": {"query": "interference", "bodies": ["F3.b0", "F4.b0"]}, "result": {"bodies": 2, "pairs": []}}}
+]

@@ -12,6 +12,9 @@
 #      system's dialog).
 #   4. E, X for the overview: OK says that E (Extrude) is the start of
 #      E, X and selects the overview's row; nothing is saved.
+#   5. G, R for 2-Point Rectangle and G, R, R for 2-Point Rounded
+#      Rectangle, both sketch commands (mitcad#2900): no clash, OK saves
+#      them; shortcut-sequences-wait.mitcad-ui uses them after a restart.
 # Run by tools/ui-shortcut-sequences-test.sh (Linux),
 # tools/ui-windows-shortcut-sequences-test.ps1 (Windows) and
 # tools/ui-macos-shortcut-sequences-test.sh (macOS), which give the folder
@@ -136,4 +139,39 @@ key Escape
 expect-dialog-gone '^Keyboard Shortcuts$'
 focus-main
 expect-no-log '^Keyboard Shortcuts saved$'
+
+# 5. G, R and G, R, R for the two rectangle commands of a sketch: the
+#    two-key one starts the three-key one, which is allowed (mitcad#2900).
+mark
+command tools.shortcuts
+focus-dialog '^Keyboard Shortcuts$'
+focus-widget shortcutSearch
+type "2-Point Rectangle"
+key Down
+wait-log '^Keyboard Shortcuts row: 2-Point Rectangle \| [^|]+ \| R$'
+key Return
+wait-log '^Keyboard Shortcuts recording: 2-Point Rectangle \| '
+key g
+key r
+key Return
+wait-log '^Keyboard Shortcuts key: 2-Point Rectangle \| [^|]+ = G, R$'
+focus-widget shortcutSearch
+key Ctrl+a
+type "2-Point Rounded"
+key Down
+wait-log '^Keyboard Shortcuts row: 2-Point Rounded Rectangle \| [^|]+ \| \(none\)$'
+key Return
+wait-log '^Keyboard Shortcuts recording: 2-Point Rounded Rectangle \| '
+key g
+key r
+key r
+# The third key ends the recording.
+wait-log '^Keyboard Shortcuts key: 2-Point Rounded Rectangle \| [^|]+ = G, R, R$'
+mark
+focus-widget shortcutSearch
+key Return
+wait-log '^Keyboard Shortcuts saved$'
+expect-dialog-gone '^Keyboard Shortcuts$'
+focus-main
+expect-no-log '^Keyboard Shortcuts conflict'
 expect-never 'TestDriver: FAIL|Shortcut overview PDF not written|Shortcut overview not printed'

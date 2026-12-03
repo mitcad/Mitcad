@@ -24,6 +24,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include <NCollection_IndexedMap.hxx>
@@ -295,6 +296,26 @@ public:
   double display_section() const { return m_displaySection.get().value_or(0.0); }
   void set_display_section(double size) const { m_displaySection.set(size); }
 
+  // Section Analysis' copy of the shape (mitcad#3086): an independent_copy
+  // with copies of the shape's meshes, made once on the thread that owns
+  // the shape (the bridge's prepare of the section worker's rounds) and
+  // kept with it, so that a new distance does not copy every body it cuts
+  // on the UI thread again. Nothing writes into it after it is made: each
+  // round clips a copy of its own of it (section_source()), whose new
+  // faces it meshes. Null until the first section, and for a Shape copied
+  // and given another B-rep since (the copy is kept with the B-rep it was
+  // made of); independent_copy and keep_measures_of do not take it.
+  std::shared_ptr<Shape> kept_section_copy() const {
+    const std::optional<std::pair<TopoDS_Shape, std::shared_ptr<Shape>>> kept = m_sectionCopy.get();
+    return kept && kept->first.IsEqual(m_shape) ? kept->second : nullptr;
+  }
+  void keep_section_copy(std::shared_ptr<Shape> copy) const {
+    m_sectionCopy.set(std::make_pair(m_shape, std::move(copy)));
+  }
+  // On such a copy: that it is one, read only.
+  bool section_source() const { return m_sectionSource.get().value_or(false); }
+  void set_section_source() const { m_sectionSource.set(true); }
+
   // Takes what was worked out of `other`, a Shape of the same B-rep (the
   // same TopoDS_Shape, with other face names), that does not depend on
   // face names: the measures, the box, the face measures and boxes, the
@@ -415,6 +436,8 @@ private:
   LazyValue<std::weak_ptr<Shape>> m_displayStandIn;
   LazyValue<std::weak_ptr<Shape>> m_standInFor;
   LazyValue<double> m_displaySection;
+  LazyValue<std::pair<TopoDS_Shape, std::shared_ptr<Shape>>> m_sectionCopy;
+  LazyValue<bool> m_sectionSource;
   // A large shape's faces by each reference that matches one of their
   // names (naming.hpp: the name, or the name before a "#k"), made the
   // first time a face is looked for (mitcad#181: finding faces one by one

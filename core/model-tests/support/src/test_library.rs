@@ -1529,6 +1529,7 @@ impl LinkResolver for TestLibrary {
             build: part.build,
             rows: Default::default(),
             non_printable: false,
+            parts: Vec::new(),
         })
     }
 }

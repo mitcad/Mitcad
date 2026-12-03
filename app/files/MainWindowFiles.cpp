@@ -61,6 +61,7 @@
 #include "../framework/Dialogs.hpp"
 #include "../framework/GlassCard.hpp"
 #include "../framework/CommandRegistry.hpp"
+#include "../framework/Icons.hpp"
 #include "../framework/IdleCall.hpp"
 #include "../framework/Json.hpp"
 #include "../framework/ModelShapes.hpp"
@@ -78,6 +79,7 @@
 #include "ImportDeviations.hpp"
 #include "Print3d.hpp"
 #include "RecentDesigns.hpp"
+#include "RecentEntries.hpp"
 #include "StartPage.hpp"
 #include "mitcad/io/mesh.hpp"
 
@@ -303,7 +305,8 @@ void MainWindow::registerFileCommands() {
       save();
     }
   };
-  runs.saveAs = [this] { saveAs(); };
+  // Save As…'s places (mitcad#2628): a folder, a project or MitCad Cloud.
+  runs.saveAs = [this] { saveAsPlace(); };
   runs.exit = [this] { if (m_windowManager != nullptr) m_windowManager->quit(); else close(); };
   // A change since it was saved (the title's mark, which updateWindowTitle
   // keeps; it refreshes Save's state too), an untitled design, or a
@@ -531,8 +534,13 @@ void MainWindow::prepareFileMenuActions() {
   // submenu, import and export, Print (mitcad#1089), recovery, Exit; where
   // each is, is the command layout's File menu (mitcad#1951). Their texts
   // with the menu's underlined letters, set here on the shared actions.
+  // The File menu of mitcad#2628: New Project… beside New Design (J now
+  // that Save to Project left the menu), the Project and Share submenus'
+  // entries (Close Project, Publish Design…); the commands that left the
+  // menu keep their texts for the command search and the other menus.
   const std::pair<const char*, QString> texts[] = {
       {"file.new_with_preset", tr("&New Design…")},
+      {"file.new_project", tr("New Pro&ject…")},
       {"file.open", tr("&Open…")},
       {"file.open_from_project", tr("Open &from Project…")},
       {"file.open_read_only", tr("Open Rea&d-Only…")},
@@ -543,13 +551,14 @@ void MainWindow::prepareFileMenuActions() {
       {"file.save_version", tr("Save &with Description…")},
       {"file.version_history", tr("Version &History…")},
       {"file.design_properties", tr("Design Proper&ties…")},
-      {"file.new_project", tr("&New Project…")},
       {"file.open_project", tr("&Open Project…")},
-      {"file.open_remote", tr("Open from C&loud…")},
+      {"file.open_remote", tr("Open from &Git…")},
       {"file.sync", tr("&Sync")},
       {"file.check_remote", tr("&Check for Newer Versions")},
       {"file.remote_browser", tr("Open in &Browser")},
       {"file.project_settings", tr("Project Se&ttings…")},
+      {"file.close_project", tr("&Close Project")},
+      {"cloud.publish_design", tr("&Publish Design to MitCad Cloud…")},
       {"file.web_viewer", tr("&Web Viewer…")},
       {"file.update_web_viewer", tr("&Update Web Viewer")},
       {"file.import", tr("&Import…")},
@@ -573,8 +582,10 @@ void MainWindow::prepareFileMenuActions() {
 }
 
 void MainWindow::addRecentMenu(QMenu* file) {
-  // Open Recent (the layout's extra "recent"): the recent designs.
+  // Open Recent (the layout's extra "recent"): the recent designs and
+  // projects, Recover Designs… last (mitcad#2628).
   m_recentMenu = file->addMenu(tr("Open &Recent"));
+  m_recentMenu->setObjectName(QStringLiteral("fileOpenRecentMenu"));
   connect(m_recentMenu, &QMenu::aboutToShow, this, &MainWindow::updateRecentMenu);
   updateRecentMenu();
 }
@@ -587,6 +598,11 @@ void MainWindow::logFileMenu(QMenu* file) {
 }
 
 void MainWindow::addRecentFile(const QString& path) {
+  // A Community publication's design in the cache is not one of the user's
+  // (mitcad#2978): the Start page's Community opens it again.
+  if (communityReadOnly() && QFileInfo(path) == QFileInfo(m_communityOpen.path)) {
+    return;
+  }
   // First in the list, with when it was opened or saved (the Start tab's
   // cards, mitcad#1258).
   recent::noteOpened(path);
@@ -597,29 +613,63 @@ void MainWindow::updateRecentMenu() {
     return;
   }
   m_recentMenu->clear();
+  // The designs (newest first), each with the project it is in, then the
+  // projects MitCad knows (newest first), each with its kind's icon and its
+  // place in the tooltip (mitcad#2628, files/RecentEntries.hpp).
   const QStringList files = QSettings().value(kRecentKey).toStringList();
+  QList<RecentEntry> designs;
   QStringList names;
-  int previews = 0;
-  for (int i = 0; i < files.size(); ++i) {
-    const QString path = files[i];
-    // A design of a project with the project's name (mitcad#89).
+  for (const QString& path : files) {
     const QString label = recentLabel(path);
-    QAction* action = m_recentMenu->addAction(QStringLiteral("&%1 %2").arg(i + 1).arg(label), this,
-                                              [this, path] { openPath(path); });
-    action->setMenuRole(QAction::NoRole); // a file name is no About or Settings
-    action->setToolTip(QDir::toNativeSeparators(path));
-    action->setStatusTip(QDir::toNativeSeparators(path));
-    // Its preview, as on the Start tab's card (mitcad#1258).
-    const QString preview = recent::designPreviewPath(path);
-    if (!preview.isEmpty() && QFileInfo(preview).isFile()) {
-      action->setIcon(QIcon(preview));
-      ++previews;
-    }
+    designs << recent::designEntry(path, label);
     names << QString(label).replace(QChar(0x2014), QLatin1Char('-'));
   }
-  if (files.isEmpty()) {
+  QList<RecentProject> projects;
+  for (const QString& root : ProjectsSettings::load().known) {
+    if (projects.size() >= recent::kRecentProjectCount) {
+      break;
+    }
+    if (!QFileInfo(root).isDir()) {
+      continue;
+    }
+    const ProjectState state = projectOfInspection(inspectFolder(root));
+    if (!state.isProject() || !sameFolderPath(state.root, root)) {
+      continue;
+    }
+    RecentProject project;
+    project.root = state.root;
+    project.name = QFileInfo(state.root).fileName();
+    project.kind = state.kind == ProjectState::Kind::Cloud         ? RecentKind::Git
+                   : state.kind == ProjectState::Kind::MitCadCloud ? RecentKind::MitCadCloud
+                                                                   : RecentKind::Local;
+    projects << project;
+  }
+  const QList<RecentEntry> entries = recent::entries(designs, projects);
+  int number = 0;
+  bool projectsStarted = false;
+  for (const RecentEntry& entry : entries) {
+    const bool design = entry.kind == RecentKind::Design;
+    if (!design && !projectsStarted) {
+      projectsStarted = true;
+      if (number > 0) {
+        m_recentMenu->addSeparator();
+      }
+    }
+    const QString path = entry.path;
+    QAction* action =
+        design ? m_recentMenu->addAction(QStringLiteral("&%1 %2").arg(++number).arg(entry.label), this,
+                                         [this, path] { openPath(path); })
+               : m_recentMenu->addAction(entry.label, this, [this, path] { openProjectFolder(path, true); });
+    action->setMenuRole(QAction::NoRole); // a file name is no About or Settings
+    action->setIcon(themeIcon(recent::kindIcon(entry.kind)));
+    action->setToolTip(entry.tooltip);
+    action->setStatusTip(entry.tooltip);
+  }
+  if (entries.isEmpty()) {
     m_recentMenu->addAction(tr("No recent files"))->setEnabled(false);
-  } else {
+  }
+  m_recentMenu->setToolTipsVisible(true);
+  if (!files.isEmpty()) {
     m_recentMenu->addSeparator();
     m_recentMenu->addAction(tr("Clear Recent Files"), this, [this] {
       recent::clearRecent(); // the pinned designs stay on the Start tab
@@ -628,11 +678,16 @@ void MainWindow::updateRecentMenu() {
       }
     });
   }
-  if (!files.isEmpty()) {
-    qDebug().noquote() << QStringLiteral("Recent files previews: %1 of %2").arg(previews).arg(files.size());
+  // Recover Designs… last.
+  if (QAction* recover = m_registry->action(QStringLiteral("file.recover"))) {
+    m_recentMenu->addSeparator();
+    m_recentMenu->addAction(recover);
   }
   if (m_recentMenu->isVisible() || !names.isEmpty()) {
     qDebug().noquote() << QStringLiteral("Recent files: %1").arg(names.join(QStringLiteral(" | ")));
+  }
+  if (m_recentMenu->isVisible() || !entries.isEmpty()) {
+    qDebug().noquote() << QStringLiteral("Open Recent: %1 | Recover Designs").arg(recent::logLine(entries));
   }
 }
 
@@ -839,10 +894,7 @@ bool MainWindow::startImportedDocument(const QString& path, QString& error) {
                              .arg(result.value(QStringLiteral("warnings")).toArray().size());
     showHint(tr("Inserted %1. Extrude (E) a profile of it.").arg(name));
   } else if (kind == FileKind::Board) {
-    qInfo().noquote() << boardInsertedLine(name, result);
-    for (const QJsonValue& message : result.value(QStringLiteral("messages")).toArray()) {
-      qInfo().noquote() << QStringLiteral("Board: %1").arg(message.toString());
-    }
+    logBoardInserted(name, result);
     showHint(boardInsertedHint(name, result));
   } else {
     qInfo().noquote() << importedLine(name, result);
@@ -1880,6 +1932,7 @@ void MainWindow::insertComponent(const QString& given, const QJsonValue& at) {
     // with components and rows is linked whole in one of them.
     QStringList rows;
     QString defaultRow;
+    bool presets = false; // an open table's rows (mitcad#2691)
     try {
       tree = linkParts();
       if (!tree.value(QStringLiteral("occurrences")).toArray().isEmpty()) {
@@ -1887,12 +1940,13 @@ void MainWindow::insertComponent(const QString& given, const QJsonValue& at) {
           rows << value.toString();
         }
         defaultRow = tree.value(QStringLiteral("default_row")).toString();
+        presets = !tree.value(QStringLiteral("closed")).toBool();
       }
     } catch (const std::exception& e) {
       // Asked without rows; Choose parts… says why it cannot list the parts.
       qWarning().noquote() << QStringLiteral("Insert Component: the rows not read: %1").arg(errorText(e));
     }
-    const std::optional<InsertLinkChoice> how = askLinked(this, path, rows, defaultRow);
+    const std::optional<InsertLinkChoice> how = askLinked(this, path, rows, defaultRow, presets);
     if (!how) {
       return;
     }
@@ -2525,10 +2579,22 @@ void MainWindow::exportFileOf(const QString& given, const Selection& items) {
       frames.append({feature.uid, feature.name});
     }
   }
+  // The other kinds of file (mitcad#2628): a snapshot, the timeline as a
+  // script, the open drawing's formats (its PDF first while it is open).
+  const QVector<QPair<QString, QString>> others = otherExports();
+  const QString startOther =
+      drawingOpen() && !others.isEmpty() && others.first().first.startsWith(QLatin1String("drawing."))
+          ? others.first().first
+          : QString();
   const std::optional<ExportChoice> choice =
       askExport(this, suggested, static_cast<int>(selected.size()), sketches, sketch,
-                !m_snapshot.occurrences.isEmpty(), lengthUnit(), plates, frames);
+                !m_snapshot.occurrences.isEmpty(), lengthUnit(), plates, frames, others, startOther);
   if (!choice) {
+    return;
+  }
+  if (!choice->other.isEmpty()) {
+    qInfo().noquote() << QStringLiteral("Export: handed to %1").arg(choice->other);
+    trigger(choice->other);
     return;
   }
   rememberDialogFolder(DialogGroup::Export, choice->path);

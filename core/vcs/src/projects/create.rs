@@ -452,7 +452,7 @@ fn has_project(shown: &str) -> VcsError {
     failure(
         ErrorClass::HasProject,
         format!(
-            "{shown} holds a MitCad project: open it (Open from Cloud, mitcad-cli clone) instead \
+            "{shown} holds a MitCad project: open it (Open from Git, mitcad-cli clone) instead \
              of making a new one"
         ),
     )

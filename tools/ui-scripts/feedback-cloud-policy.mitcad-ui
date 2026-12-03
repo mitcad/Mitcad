@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: MIT
+# Feedback without an account and under an organisation's policy
+# (mitcad#1961), for tools/ui-feedback-cloud-test.sh (Linux), against the
+# stand-in whose policy for "Example Machines" (Ada Example a member)
+# forces private reports (set by the wrapper before the start):
+#   1. Not signed in: Send Feedback is the tracker's form as before, with
+#      Sign In… beside it; Send opens the tracker (MITCAD_TEST_LOG_URLS).
+#   2. Signed in: the policy read; the preview's Who Sees It says Private
+#      only; Send uploads the design's zip privately; Help › My Reports
+#      opens the web, Send Feedback's My Reports says "Private to Example
+#      Machines".
+wait-idle
+mark
+open-file ${MITCAD_FEEDBACK_DESIGN}
+wait-idle 120
+
+# 1. Not signed in: the tracker's path.
+mark
+command help.send_feedback
+focus-dialog '^Send Feedback$'
+wait-log '^Feedback Sign In at '
+screenshot-dialog ${MITCAD_FEEDBACK_SHOTS}/a15-signed-out.png
+type Tracker path
+button '^Preview$'
+focus-dialog '^Review Report$' 30
+wait-log '^Report section diagnostics: '
+mark
+button '^Send$'
+wait-log "^Report sent: 'Bug: Tracker path'" 30
+focus-main
+
+# 2. Signed in, an organisation that keeps reports private.
+mark
+command cloud.sign_in
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as Ada Example$' 60
+focus-main
+wait-log '^Cloud: signed in as Ada Example$'
+mark
+command help.send_feedback
+focus-dialog '^Send Feedback to MitCad Cloud$'
+wait-log '^Cloud feedback policy: Example Machines, forced private$' 30
+type Gearbox report for the organization
+button '^The design$' feedbackDesign
+wait-log '^Feedback design on$'
+mark
+button '^Preview$'
+focus-dialog '^Review Report$' 30
+wait-log '^Report to MitCad Cloud as Ada Example, private by policy: text private, diagnostics private, screenshot private, logs private, design private, files private$' 60
+screenshot-dialog ${MITCAD_FEEDBACK_SHOTS}/a15-enterprise-preview.png
+mark
+button '^Send$'
+wait-log '^Cloud report sent: issue 1, private, 1 attachments, new issue; 1 occurrences$' 120
+focus-dialog '^Report Sent$' 30
+screenshot-dialog ${MITCAD_FEEDBACK_SHOTS}/a15-enterprise-sent.png
+button '^Close$'
+focus-main
+wait-idle
+# Signed in, Help › My Reports is the account's page on the web
+# (mitcad#2344); the list in MitCad is behind Send Feedback's My Reports.
+mark
+command help.my_reports
+wait-log '^My reports: opened in MitCad Cloud$'
+mark
+command help.send_feedback
+focus-dialog '^Send Feedback to MitCad Cloud$'
+button '^My Reports$' feedbackMyReports
+focus-dialog '^My Reports$'
+wait-log '^My reports row: Bug: Gearbox report for the organization; New; Private to Example Machines; 0 replies$' 30
+screenshot-dialog ${MITCAD_FEEDBACK_SHOTS}/w37-my-reports-private.png
+button '^Close$'
+focus-dialog '^Send Feedback to MitCad Cloud$'
+button '^Cancel$'
+wait-log '^Send Feedback cancelled$'
+focus-main

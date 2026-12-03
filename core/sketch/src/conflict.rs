@@ -180,19 +180,7 @@ impl Context<'_> {
     /// A dimension in words, with its value: "the 2.00 mm distance", "the
     /// 45.00° angle".
     fn dimension(&self, d: &DimensionInput<'_>) -> String {
-        let what = match d.kind.type_name() {
-            "horizontal_distance" => "horizontal distance",
-            "vertical_distance" => "vertical distance",
-            "length" => "length",
-            "angle" => "angle",
-            "radius" => "radius",
-            "diameter" | "linear_diameter" => "diameter",
-            "arc_length" => "arc length",
-            "major_radius" => "major radius",
-            "minor_radius" => "minor radius",
-            "spacing" => "spacing",
-            _ => "distance",
-        };
+        let what = dimension_word(d);
         match d.value {
             Some(v) if what == "angle" => format!("the {:.2}° {what}", v.to_degrees()),
             Some(v) => format!("the {v:.2} mm {what}"),
@@ -255,6 +243,23 @@ impl Context<'_> {
             .collect();
         found.sort();
         found.into_iter().map(|(_, _, words)| words).collect()
+    }
+}
+
+/// A dimension's kind in a word or two: "distance", "arc length".
+fn dimension_word(d: &DimensionInput<'_>) -> &'static str {
+    match d.kind.type_name() {
+        "horizontal_distance" => "horizontal distance",
+        "vertical_distance" => "vertical distance",
+        "length" => "length",
+        "angle" => "angle",
+        "radius" => "radius",
+        "diameter" | "linear_diameter" => "diameter",
+        "arc_length" => "arc length",
+        "major_radius" => "major radius",
+        "minor_radius" => "minor radius",
+        "spacing" => "spacing",
+        _ => "distance",
     }
 }
 
@@ -346,6 +351,51 @@ pub fn follows(ctx: &Context<'_>, item: ConstraintUid, set: &[SolverItem]) -> Op
         format!("{what} follows from the others")
     } else {
         format!("{what} follows from {}", listed(&phrases))
+    })
+}
+
+/// A redundant constraint or dimension as a person reads it (mitcad#3148):
+/// one whole message for each kind of constraint and dimension, so that
+/// it is translated as one ("Redundant: the Coincident follows from the
+/// others"); the entities it is on say which one (the caller paints them),
+/// and [`follows`] says from what, for agents. None for an id the sketch
+/// does not have (a pattern's or an offset's own).
+pub fn redundant(ctx: &Context<'_>, item: ConstraintUid) -> Option<&'static str> {
+    use ConstraintKind as K;
+    if let Some(c) = ctx.constraints.iter().find(|c| c.id == item) {
+        return Some(match &c.kind {
+            K::Coincident { .. } => "Redundant: the Coincident follows from the others",
+            K::Horizontal { .. } | K::HorizontalPoints { .. } => {
+                "Redundant: the Horizontal follows from the others"
+            }
+            K::Vertical { .. } | K::VerticalPoints { .. } => {
+                "Redundant: the Vertical follows from the others"
+            }
+            K::Parallel { .. } => "Redundant: the Parallel follows from the others",
+            K::Perpendicular { .. } => "Redundant: the Perpendicular follows from the others",
+            K::Collinear { .. } => "Redundant: the Collinear follows from the others",
+            K::Tangent { .. } => "Redundant: the Tangent follows from the others",
+            K::Smooth { .. } => "Redundant: the Curvature follows from the others",
+            K::Equal { .. } => "Redundant: the Equal follows from the others",
+            K::Concentric { .. } => "Redundant: the Concentric follows from the others",
+            K::Midpoint { .. } => "Redundant: the Midpoint follows from the others",
+            K::Symmetric { .. } => "Redundant: the Symmetry follows from the others",
+            K::EqualSpacing { .. } => "Redundant: the Equal Spacing follows from the others",
+        });
+    }
+    let d = ctx.dimensions.iter().find(|d| d.id == item)?;
+    Some(match dimension_word(d) {
+        "horizontal distance" => "Redundant: the horizontal distance follows from the others",
+        "vertical distance" => "Redundant: the vertical distance follows from the others",
+        "length" => "Redundant: the length follows from the others",
+        "angle" => "Redundant: the angle follows from the others",
+        "radius" => "Redundant: the radius follows from the others",
+        "diameter" => "Redundant: the diameter follows from the others",
+        "arc length" => "Redundant: the arc length follows from the others",
+        "major radius" => "Redundant: the major radius follows from the others",
+        "minor radius" => "Redundant: the minor radius follows from the others",
+        "spacing" => "Redundant: the spacing follows from the others",
+        _ => "Redundant: the distance follows from the others",
     })
 }
 

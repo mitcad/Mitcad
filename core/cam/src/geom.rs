@@ -222,6 +222,79 @@ impl Contour {
             .map(|i| segment(self.vertices[i], self.vertices[(i + 1) % n]))
             .collect()
     }
+
+    /// The point halfway along the outline and the unit direction it runs
+    /// in there (an arc's own, not its chord's); none for an outline of no
+    /// length.
+    pub fn halfway(&self) -> Option<([f64; 2], [f64; 2])> {
+        let n = self.vertices.len();
+        let count = if self.closed { n } else { n.saturating_sub(1) };
+        // Each piece: its start, end, sweep (signed, 0 for a line) and length.
+        let pieces: Vec<(Vertex, Vertex, f64, f64)> = (0..count)
+            .map(|i| {
+                let a = self.vertices[i];
+                let b = self.vertices[(i + 1) % n];
+                let chord = (b.x - a.x).hypot(b.y - a.y);
+                if a.bulge.abs() < 1e-12 || chord <= POS_EPS {
+                    return (a, b, 0.0, chord);
+                }
+                let sweep = 4.0 * a.bulge.atan();
+                let radius = chord / (2.0 * (sweep / 2.0).sin().abs());
+                (a, b, sweep, radius * sweep.abs())
+            })
+            .collect();
+        let total: f64 = pieces.iter().map(|p| p.3).sum();
+        if total <= POS_EPS {
+            return None;
+        }
+        let mut left = total / 2.0;
+        for (k, &(a, b, sweep, len)) in pieces.iter().enumerate() {
+            if len <= POS_EPS || (left > len && k + 1 < pieces.len()) {
+                left -= len;
+                continue;
+            }
+            let t = (left / len).clamp(0.0, 1.0);
+            if sweep == 0.0 {
+                let way = [(b.x - a.x) / len, (b.y - a.y) / len];
+                return Some(([a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t], way));
+            }
+            let center = segment(a, b).arc.map(|(c, _)| c)?;
+            let radius = (a.x - center[0]).hypot(a.y - center[1]);
+            let angle = (a.y - center[1]).atan2(a.x - center[0]) + sweep * t;
+            let turn = sweep.signum();
+            return Some((
+                [
+                    center[0] + radius * angle.cos(),
+                    center[1] + radius * angle.sin(),
+                ],
+                [-angle.sin() * turn, angle.cos() * turn],
+            ));
+        }
+        None
+    }
+
+    /// The distance from `at` to the nearest point of the outline.
+    pub fn distance_to(&self, at: [f64; 2]) -> f64 {
+        self.to_pline()
+            .closest_point(Vector2::new(at[0], at[1]), POS_EPS)
+            .map_or(f64::INFINITY, |closest| closest.distance)
+    }
+
+    /// Whether `other` is the same outline within `tolerance` (mm): both
+    /// closed or both open, as long, and every vertex of each on the
+    /// other, whichever point a closed one starts at and whichever way
+    /// either runs.
+    pub fn same_outline(&self, other: &Contour, tolerance: f64) -> bool {
+        if self.closed != other.closed || (self.length() - other.length()).abs() > tolerance {
+            return false;
+        }
+        let on = |a: &Contour, b: &Contour| {
+            a.vertices
+                .iter()
+                .all(|v| b.distance_to(v.pos()) <= tolerance)
+        };
+        on(self, other) && on(other, self)
+    }
 }
 
 /// A segment of an outline: a line, or an arc about `center`.
@@ -339,5 +412,55 @@ mod tests {
         assert!(r.contains([5.0, 5.0]));
         assert!(r.reversed().contains([5.0, 5.0]));
         assert!(!r.contains([15.0, 5.0]));
+    }
+
+    #[test]
+    fn halfway_is_the_middle_of_the_whole_path_with_its_direction() {
+        let near = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).hypot(a[1] - b[1]) < 1e-9;
+        // A line of two pieces: in the middle of the longer one.
+        let line = Contour::open(vec![
+            Vertex::line(0.0, 0.0),
+            Vertex::line(10.0, 0.0),
+            Vertex::line(10.0, 30.0),
+        ]);
+        let (at, way) = line.halfway().unwrap();
+        assert!(
+            near(at, [10.0, 10.0]) && near(way, [0.0, 1.0]),
+            "{at:?} {way:?}"
+        );
+        // A circle from its right: on its left, running down.
+        let (at, way) = Contour::circle([5.0, 5.0], 2.0).halfway().unwrap();
+        assert!(
+            near(at, [3.0, 5.0]) && near(way, [0.0, -1.0]),
+            "{at:?} {way:?}"
+        );
+        // A quarter arc clockwise: at 45 degrees, its own tangent.
+        let bulge = -(std::f64::consts::FRAC_PI_2 / 4.0).tan();
+        let arc = Contour::open(vec![Vertex::new(0.0, 1.0, bulge), Vertex::line(1.0, 0.0)]);
+        let (at, way) = arc.halfway().unwrap();
+        let s = std::f64::consts::FRAC_1_SQRT_2;
+        assert!(near(at, [s, s]) && near(way, [s, -s]), "{at:?} {way:?}");
+        assert!(
+            Contour::open(vec![Vertex::line(1.0, 1.0)])
+                .halfway()
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn the_same_outline_is_found_whatever_its_start_and_way() {
+        let r = Contour::rectangle([0.0, 0.0], [10.0, 10.0]);
+        assert!((r.distance_to([15.0, 5.0]) - 5.0).abs() < 1e-9);
+        let other_start = r.started_near([10.0, 5.0]).reversed();
+        assert!(r.same_outline(&other_start, 1e-6));
+        assert!(other_start.same_outline(&r, 1e-6));
+        // Moved, grown or opened: another one.
+        let moved = Contour::rectangle([0.1, 0.0], [10.1, 10.0]);
+        assert!(!r.same_outline(&moved, 1e-3));
+        assert!(r.same_outline(&moved, 0.2));
+        assert!(!r.same_outline(&Contour::rectangle([0.0, 0.0], [10.0, 12.0]), 1e-3));
+        let mut open = r.clone();
+        open.closed = false;
+        assert!(!r.same_outline(&open, 1e-3));
     }
 }

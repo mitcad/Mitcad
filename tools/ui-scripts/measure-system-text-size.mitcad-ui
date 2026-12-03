@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: MIT
+# Measure's panel at a larger system text size (mitcad#2956, GitHub
+# mitcad/Mitcad#960), run by tools/ui-measure-system-text-size-test.sh in the
+# Floating and the Docked layout with MITCAD_TEST_SYSTEM_TEXT_SIZE=175: two
+# separated parallel planar faces of the shared stepped-shell CLI fixture
+# (tools/cli/tests/measure_planar.json) give Distance, Δx, Δy, Δz and
+# Minimum distance. The Selection Filter, both selections and every result
+# row are whole in height and width; a value too wide beside its name goes
+# under it, its row as high as both lines.
+wait-idle
+expect-ever '^System text size [(]MITCAD_TEST_SYSTEM_TEXT_SIZE[)]: 175%$'
+command view.fit
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-pick 'face F1.b0/F1:top'
+expect-log '^Measure Selection 1: 1 face'
+mark
+click-pick 'face F1.b0/F4:top'
+wait-log '^Panel Measure result values: Distance = 16 mm, Δx = 0 mm, Δy = 0 mm, Δz = 16 mm, Minimum distance = 21.932 mm'
+# The panel's layout once its rows are laid out: the filter, the selection
+# buttons and the fields' boxes whole in height ("… choice height",
+# "… selection height", "… field height" otherwise), every row's name and
+# value whole and each row as high as its lines (only a group's header may
+# be shortened at its end). The rows' cuts come before the headers'.
+wait-log '^Panel Measure result: [0-9]+ rows, (one line each|under their names: [^;]*)(; cut: group [0-9]+ [(][0-9]+ of [0-9]+[)](, group [0-9]+ [(][0-9]+ of [0-9]+[)])*)?$' 10
+wait-log '^Panel Measure inputs: none clipped$' 10
+expect-no-log '^Panel Measure inputs clipped: '
+expect-no-log '^Panel Measure result: .*; cut: (?!group )'
+screenshot '${MITCAD_TEST_WORK}/measure-system-text-size-${MITCAD_TEST_LAYOUT}.png'
+key Escape
+expect-log '^Command Measure cancelled$'

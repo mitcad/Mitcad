@@ -15,7 +15,9 @@
 #     Find in Timeline on the feature's member row and Find in Browser on
 #     the sketch's reveal the originals; Remove from Set; the Delete key on
 #     a member row removes the link and leaves the body (mitcad#2219);
-#     Delete the set; Undo of each step.
+#     Delete the set; Find All in Browser from a collapsed Browser, Clear
+#     Selection Set and Rename Selection Set (mitcad#3102); Undo of each
+#     step.
 #   - Saved: the design keeps the set (selection-sets-check.json).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).

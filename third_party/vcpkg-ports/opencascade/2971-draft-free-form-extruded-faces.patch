@@ -1,0 +1,386 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Draft: a face on a surface of linear extrusion along the pull direction (an
+extruded spline's side, a free-form face) is drafted, and Defeaturing grows
+such a face to close the gap of a removed neighbour (mitcad#2971).
+
+Draft_Modification::NewSurface drafts only planes, cylinders and cones:
+InternalAdd refused any other face ("Impossible face recomputation"), so a
+draft of an extruded spline's side failed. DraftedExtrusion (called by
+InternalAdd where NewSurface gives nothing for a Geom_SurfaceOfLinearExtrusion)
+makes the drafted surface as NewCurve turns a straight edge: each ruling
+of the surface turns about its point on the neutral plane, in the plane of
+the direction and the face's outer normal there, until it makes the draft
+angle with the direction. The surface is ruled, through the face's section
+by the neutral plane (the basis curve's poles projected along the
+direction, exact) along cos(a) D - sin(a) N: a B-spline surface, linear
+across, between two rails beyond the face's extent along the direction
+(the extent once more on each side), each the section's offset in its
+plane moved along the direction, approximated within Precision::Confusion()
+(C2, degree 9 at most) and made alike in degree and knots. Its u is the
+basis curve's (a periodic curve taken as not periodic, so the surface is
+closed), its v the distance along the rulings from the neutral plane, the
+way the extrusion runs, so the face keeps its orientation. NewCurve gives
+a ruling of such a face (its seam, an edge to a tangent face) the face's
+normal from the surface's derivatives (before, the normal was left as the
+default direction for any surface but a cylinder or cone); NewCurve2d puts
+the seam's two curves on the new surface at its first and last u, on the
+side each lay on the old surface, v the distance along the line
+(SeamOnDraftedExtrusion; projected, both could fall on one side).
+
+BRepLib::ExtendFace treats a surface of linear extrusion as it treats the
+analytic surfaces: the face's bounds are enlarged within the surface's
+(its basis curve's range across, without end along the direction, closed
+where the face goes all round). Before, it returned such a face as it was
+(the surface is not a bounded one, which the general case extends), so
+BRepAlgoAPI_Defeaturing could not grow an extruded spline's side to close
+the gap of a rounding removed beside it, and left the rounding.
+
+The case: a closed C2 cubic spline through eight points extruded 25 up,
+its side drafted 3 degrees outward and inward about the bottom plane: the
+volume is the outline offset swept up (25 A + or - L t 25^2 / 2 + pi t^2
+25^3 / 3, the outline convex), 189 499 and 179 149 mm3 in DRAW. With its
+top edge rounded with 3, the rounding removed with Defeaturing, the side
+drafted and the top edge rounded again: each step valid.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification.cxx b/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification.cxx
+index 031e6d04..599f0ea2 100644
+--- a/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification.cxx
++++ b/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification.cxx
+@@ -48,9 +48,68 @@
+ #include <TopoDS_Face.hxx>
+ #include <TopoDS_Shape.hxx>
+ #include <TopoDS_Vertex.hxx>
++#include <Geom2d_Line.hxx>
++#include <Geom_BSplineSurface.hxx>
++#include <Geom_Line.hxx>
++#include <gp_Dir2d.hxx>
++#include <gp_Lin.hxx>
+ 
+ IMPLEMENT_STANDARD_RTTIEXT(Draft_Modification, BRepTools_Modification)
+ 
++// mitcad#2971: the curve on a surface DraftedExtrusion
++// (Draft_Modification_1.cxx) made of the seam edge of the face it replaces
++// (a straight line along a ruling, NewCurve's turned line from the
++// ruling's point on the neutral plane): the line u = first or last
++// parameter (on the side the edge's curve on the old surface lies on), v
++// the distance along the line. Projected instead, the seam's two curves
++// could fall on one side of the closed surface. Null for any other edge or
++// surface.
++static occ::handle<Geom2d_Curve> SeamOnDraftedExtrusion(const TopoDS_Edge&               theE,
++                                                         const TopoDS_Face&               theF,
++                                                         const occ::handle<Geom_Curve>&   theNewC,
++                                                         const occ::handle<Geom_Surface>& theNewS)
++{
++  occ::handle<Geom2d_Curve>        aNull;
++  occ::handle<Geom_BSplineSurface> aNew  = occ::down_cast<Geom_BSplineSurface>(theNewS);
++  occ::handle<Geom_Line>           aLine = occ::down_cast<Geom_Line>(theNewC);
++  if (aNew.IsNull() || aLine.IsNull() || !BRep_Tool::IsClosed(theE, theF))
++  {
++    return aNull;
++  }
++  TopLoc_Location           aLoc;
++  occ::handle<Geom_Surface> anOld = BRep_Tool::Surface(theF, aLoc);
++  if (anOld->DynamicType() == STANDARD_TYPE(Geom_RectangularTrimmedSurface))
++  {
++    anOld = occ::down_cast<Geom_RectangularTrimmedSurface>(anOld)->BasisSurface();
++  }
++  if (anOld->DynamicType() != STANDARD_TYPE(Geom_SurfaceOfLinearExtrusion))
++  {
++    return aNull;
++  }
++  double                    aT1, aT2;
++  occ::handle<Geom2d_Curve> anOldPC = BRep_Tool::CurveOnSurface(theE, theF, aT1, aT2);
++  if (anOldPC.IsNull())
++  {
++    return aNull;
++  }
++  const double anOldU = anOldPC->Value(0.5 * (aT1 + aT2)).X();
++  double       aOU1, aOU2, aOV1, aOV2, aU1, aU2, aV1, aV2;
++  anOld->Bounds(aOU1, aOU2, aOV1, aOV2);
++  aNew->Bounds(aU1, aU2, aV1, aV2);
++  const double aU = std::abs(anOldU - aOU1) <= std::abs(anOldU - aOU2) ? aU1 : aU2;
++  gp_Pnt       aP;
++  gp_Vec       aDU, aDV;
++  aNew->D1(aU, 0., aP, aDU, aDV);
++  const gp_Lin aLin = aLine->Lin();
++  if (aP.Distance(aLin.Location()) > 100. * Precision::Confusion()
++      || std::abs(aDV.Magnitude() - 1.) > 100. * Precision::Confusion())
++  {
++    return aNull;
++  }
++  return new Geom2d_Line(gp_Pnt2d(aU, 0.),
++                         gp_Dir2d(0., aDV.Dot(gp_Vec(aLin.Direction())) >= 0. ? 1. : -1.));
++}
++
+ //=================================================================================================
+ 
+ Draft_Modification::Draft_Modification(const TopoDS_Shape& S)
+@@ -362,7 +421,11 @@ bool Draft_Modification::NewCurve2d(const TopoDS_Edge& E,
+     Lp = TC->LastParameter();
+     BRep_Builder B;
+     B.Range(NewE, Fp, Lp);
+-    C = GeomProjLib::Curve2d(TC, Fp, Lp, SB, Tol);
++    C = SeamOnDraftedExtrusion(E, F, myEMap.FindFromKey(E).Geometry(), SB);
++    if (C.IsNull())
++    {
++      C = GeomProjLib::Curve2d(TC, Fp, Lp, SB, Tol);
++    }
+   }
+ 
+   occ::handle<Standard_Type> typs = SB->DynamicType();
+diff --git a/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx b/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx
+index d9c8f502..9cd230b4 100644
+--- a/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx
++++ b/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx
+@@ -83,6 +83,13 @@
+ #include <TopoDS_Vertex.hxx>
+ #include <TopTools_ShapeMapHasher.hxx>
+ #include <NCollection_Map.hxx>
++#include <BRepBndLib.hxx>
++#include <Bnd_Box.hxx>
++#include <Geom_BSplineSurface.hxx>
++#include <Geom_OffsetCurve.hxx>
++#include <GeomConvert.hxx>
++#include <GeomConvert_ApproxCurve.hxx>
++#include <NCollection_Array2.hxx>
+ 
+ static bool Choose(
+   const NCollection_IndexedDataMap<TopoDS_Face, Draft_FaceInfo, TopTools_ShapeMapHasher>&,
+@@ -111,6 +118,166 @@ static bool FindRotation(const gp_Pln&,
+                          gp_Ax1&,
+                          double&);
+ 
++// mitcad#2971: Makes two B-spline curves on one parameter range alike in
++// degree and knots (their poles then pair up); false when they cannot be.
++static bool MakeCompatible(const occ::handle<Geom_BSplineCurve>& theA,
++                           const occ::handle<Geom_BSplineCurve>& theB)
++{
++  const int aDegree = std::max(theA->Degree(), theB->Degree());
++  theA->IncreaseDegree(aDegree);
++  theB->IncreaseDegree(aDegree);
++  const NCollection_Array1<double> aKnotsA = theA->Knots();
++  const NCollection_Array1<int>    aMultsA = theA->Multiplicities();
++  const NCollection_Array1<double> aKnotsB = theB->Knots();
++  const NCollection_Array1<int>    aMultsB = theB->Multiplicities();
++  theA->InsertKnots(aKnotsB, aMultsB, Precision::PConfusion(), false);
++  theB->InsertKnots(aKnotsA, aMultsA, Precision::PConfusion(), false);
++  if (theA->NbPoles() != theB->NbPoles() || theA->NbKnots() != theB->NbKnots())
++  {
++    return false;
++  }
++  for (int i = 1; i <= theA->NbKnots(); ++i)
++  {
++    if (std::abs(theA->Knot(i) - theB->Knot(i)) > Precision::PConfusion()
++        || theA->Multiplicity(i) != theB->Multiplicity(i))
++    {
++      return false;
++    }
++  }
++  return true;
++}
++
++// mitcad#2971: the drafted surface of a face on a surface of linear
++// extrusion along the draft direction (a free-form side: an extruded
++// spline), whose surface NewSurface does not draft. Each ruling of the
++// surface turns about its point on the neutral plane, in the plane of the
++// direction and the face's outer normal there, until it makes the draft
++// angle with the direction, as NewCurve turns a straight edge of such a
++// face: the new surface is ruled, through the face's section by the
++// neutral plane (the basis curve projected along the direction onto it,
++// exact) along cos(Angle) D - sin(Angle) N, D the direction and N the outer
++// normal across the ruling. It is a B-spline surface, linear across,
++// between two rails beyond the face's extent along the direction, each the
++// section's offset in its plane, moved along the direction and
++// approximated within Precision::Confusion(); its u is the basis curve's
++// and its v the distance along the rulings from the neutral plane (the way
++// the extrusion runs). Null when the extrusion does not run along the
++// direction, the neutral plane is not square to it, or the approximation
++// does not reach that tolerance.
++static occ::handle<Geom_Surface> DraftedExtrusion(const TopoDS_Face&                               theF,
++                                                  const occ::handle<Geom_SurfaceOfLinearExtrusion>& theS,
++                                                  const TopAbs_Orientation theOris,
++                                                  const gp_Dir&            theDirection,
++                                                  const double             theAngle,
++                                                  const gp_Pln&            theNeutral)
++{
++  occ::handle<Geom_Surface> aNull;
++  const double              anAlong = theS->Direction().Dot(theDirection);
++  if (std::abs(anAlong) <= 1. - Precision::Angular()
++      || std::abs(theDirection.Dot(theNeutral.Axis().Direction())) <= 1. - Precision::Angular()
++      || std::abs(theAngle) <= Precision::Angular() || std::abs(theAngle) >= 0.5 * M_PI)
++  {
++    return aNull;
++  }
++  occ::handle<Geom_BSplineCurve> aSection;
++  try
++  {
++    aSection = GeomConvert::CurveToBSplineCurve(theS->BasisCurve());
++  }
++  catch (const Standard_Failure&)
++  {
++    return aNull;
++  }
++  if (aSection.IsNull())
++  {
++    return aNull;
++  }
++  aSection = occ::down_cast<Geom_BSplineCurve>(aSection->Copy());
++  if (aSection->IsPeriodic())
++  {
++    aSection->SetNotPeriodic();
++  }
++  // The section: the poles projected along the direction (an affine map).
++  const gp_Vec aD(theDirection);
++  for (int i = 1; i <= aSection->NbPoles(); ++i)
++  {
++    const gp_Pnt aPole   = aSection->Pole(i);
++    const double aHeight = gp_Vec(theNeutral.Location(), aPole).Dot(aD);
++    aSection->SetPole(i, aPole.Translated(-aHeight * aD));
++  }
++  // The face's extent along the direction, from the neutral plane.
++  Bnd_Box aBox;
++  BRepBndLib::Add(theF, aBox, false);
++  if (aBox.IsVoid())
++  {
++    return aNull;
++  }
++  double aXmin, aYmin, aZmin, aXmax, aYmax, aZmax;
++  aBox.Get(aXmin, aYmin, aZmin, aXmax, aYmax, aZmax);
++  double aLow = RealLast(), aHigh = RealFirst();
++  for (int i = 0; i < 8; ++i)
++  {
++    const gp_Pnt aCorner((i & 1) ? aXmax : aXmin, (i & 2) ? aYmax : aYmin, (i & 4) ? aZmax : aZmin);
++    const double aHeight = gp_Vec(theNeutral.Location(), aCorner).Dot(aD);
++    aLow                 = std::min(aLow, aHeight);
++    aHigh                = std::max(aHigh, aHeight);
++  }
++  const double aMargin = std::max(aHigh - aLow, 1.);
++  const double aCos    = std::cos(theAngle);
++  const double aSin    = std::sin(theAngle);
++  // Distances along the rulings (whose height grows by aCos per unit).
++  const double aT[2] = {(aLow - aMargin) / aCos, (aHigh + aMargin) / aCos};
++  // The outer normal across a ruling: Sign * (section's tangent ^ D).
++  const double aSign = (anAlong > 0. ? 1. : -1.) * (theOris == TopAbs_REVERSED ? -1. : 1.);
++  occ::handle<Geom_BSplineCurve> aRails[2];
++  for (int k = 0; k < 2; ++k)
++  {
++    occ::handle<Geom_Curve> anOffset;
++    try
++    {
++      anOffset = new Geom_OffsetCurve(aSection, -aT[k] * aSin * aSign, theDirection);
++      anOffset->Translate(aT[k] * aCos * aD);
++      GeomConvert_ApproxCurve anApprox(anOffset, Precision::Confusion(), GeomAbs_C2, 1000, 9);
++      if (!anApprox.HasResult() || anApprox.MaxError() > Precision::Confusion())
++      {
++        return aNull;
++      }
++      aRails[k] = anApprox.Curve();
++    }
++    catch (const Standard_Failure&)
++    {
++      return aNull;
++    }
++  }
++  if (!MakeCompatible(aRails[0], aRails[1]))
++  {
++    return aNull;
++  }
++  // v runs the way the extrusion does: from the lower rail up when it runs
++  // along the direction, else from the upper one down.
++  const int    aFirst = anAlong > 0. ? 0 : 1;
++  const int    aNbU   = aRails[0]->NbPoles();
++  NCollection_Array2<gp_Pnt> aPoles(1, aNbU, 1, 2);
++  for (int i = 1; i <= aNbU; ++i)
++  {
++    aPoles.SetValue(i, 1, aRails[aFirst]->Pole(i));
++    aPoles.SetValue(i, 2, aRails[1 - aFirst]->Pole(i));
++  }
++  NCollection_Array1<double> aVKnots(1, 2);
++  aVKnots.SetValue(1, anAlong > 0. ? aT[0] : -aT[1]);
++  aVKnots.SetValue(2, anAlong > 0. ? aT[1] : -aT[0]);
++  NCollection_Array1<int> aVMults(1, 2);
++  aVMults.SetValue(1, 2);
++  aVMults.SetValue(2, 2);
++  return new Geom_BSplineSurface(aPoles,
++                                 aRails[0]->Knots(),
++                                 aVKnots,
++                                 aRails[0]->Multiplicities(),
++                                 aVMults,
++                                 aRails[0]->Degree(),
++                                 1);
++}
++
+ //=================================================================================================
+ 
+ bool Draft_Modification::InternalAdd(const TopoDS_Face& F,
+@@ -200,6 +367,16 @@ bool Draft_Modification::InternalAdd(const TopoDS_Face& F,
+   if (!postponed)
+   {
+     NewS = NewSurface(S, oris, Direction, Angle, NeutralPlane);
++    if (NewS.IsNull() && S->DynamicType() == STANDARD_TYPE(Geom_SurfaceOfLinearExtrusion))
++    {
++      // mitcad#2971: a free-form side.
++      NewS = DraftedExtrusion(F,
++                              occ::down_cast<Geom_SurfaceOfLinearExtrusion>(S),
++                              oris,
++                              Direction,
++                              Angle,
++                              NeutralPlane);
++    }
+     if (NewS.IsNull())
+     {
+       badShape = F;
+@@ -2023,6 +2200,32 @@ occ::handle<Geom_Curve> Draft_Modification::NewCurve(const occ::handle<Geom_Curv
+     ElSLib::D1(U, V, Co, pbid, d1u, d1v);
+     Norm = d1u.Crossed(d1v);
+   }
++  else if (TypeS == STANDARD_TYPE(Geom_SurfaceOfLinearExtrusion))
++  {
++    // mitcad#2971: a ruling of a free-form side (its seam, or an edge
++    // between it and a face tangent to it), turned as DraftedExtrusion
++    // turns the side's rulings.
++    GeomAPI_ProjectPointOnSurf aProj(lin.Location(), S);
++    if (!aProj.IsDone() || aProj.NbPoints() == 0)
++    {
++      return NewC;
++    }
++    double U, V;
++    aProj.LowerDistanceParameters(U, V);
++    gp_Vec d1u, d1v;
++    gp_Pnt pbid;
++    S->D1(U, V, pbid, d1u, d1v);
++    const gp_Vec aNormal = d1u.Crossed(d1v);
++    if (aNormal.Magnitude() <= gp::Resolution())
++    {
++      return NewC;
++    }
++    Norm = gp_Dir(aNormal);
++  }
++  else
++  {
++    return NewC;
++  }
+ 
+   IntAna_IntConicQuad ilipl(lin, NeutralPlane, Precision::Angular());
+   if (ilipl.IsDone() && ilipl.NbPoints() != 0)
+diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.cxx b/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.cxx
+index 771db68b..fa14cd2f 100644
+--- a/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.cxx
++++ b/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.cxx
+@@ -3143,9 +3143,12 @@ void BRepLib::ExtendFace(const TopoDS_Face& theF,
+   occ::handle<Geom_Surface> aS;
+ 
+   const GeomAbs_SurfaceType aType = aBAS.GetType();
+-  // treat analytical surfaces first
++  // treat analytical surfaces first; a surface of linear extrusion (an
++  // extruded spline's side, mitcad#2971) too: it is no bounded surface,
++  // which the general case below extends, and it runs on without end
++  // along its direction, within its basis curve's range across
+   if (aType == GeomAbs_Plane || aType == GeomAbs_Sphere || aType == GeomAbs_Cylinder
+-      || aType == GeomAbs_Torus || aType == GeomAbs_Cone)
++      || aType == GeomAbs_Torus || aType == GeomAbs_Cone || aType == GeomAbs_SurfaceOfExtrusion)
+   {
+     // Get basis transformed basis surface
+     occ::handle<Geom_Surface> aSurf = aBAS.GeomSurfaceTransformed();

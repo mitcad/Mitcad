@@ -1,0 +1,321 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Booleans: crossings near the vertex where a closed edge closes are found,
+kept apart from that vertex, and points next to it classified inside the
+face (mitcad#2979, mitcad#2980).
+
+The case: prisms of a closed outline that is one clamped cubic B-spline
+edge (a closed fitted spline as MitCad's sketch solver makes it: chord
+length parameters over [0, 1], its first and last pole the closing point,
+C2 there), so the prism's side is one face with a seam at the closing
+point and each cap is bounded by one closed edge with one vertex. A plate
+1 mm thick of an outline about 2100 mm long closing at (500, 0), and a
+prism 25 mm tall of an outline about 140 mm long closing at (30, 0).
+
+1. IntStart_SearchOnBoundaries finds an implicit/parametric
+   intersection's points on the parametric face's boundary arcs with
+   math_FunctionAllRoots, whose root search looks between samples for a
+   minimum with f(x) > 0 (a maximum with f(x) < 0) that may hide two
+   roots, but only at inner samples. A notch 0.48 across cut at the plate's
+   closing point, its
+   side 0.00002 from that point: on the outline arcs of the side face
+   (iso-lines of the face's u range [0, 1]) the cylinder's distance
+   function is smallest at the arc's first sample, 0.00002 outside, and
+   both crossings lie before the second sample (21 mm on). They were not
+   found, the implicit/parametric intersection (whose interior start
+   points keep away from the u range's ends) had no start point, and the
+   side x cylinder section was lost: the cut left no solid, the plate
+   hollowed first kept the void's walls alone. Notches up to a few mm from
+   the closing point lost it the same way. Now the boundary search looks
+   at each end of the arc too (EndPairRoots): the extremum between the end
+   and the next sample is the root of the derivative, and a change of sign
+   there gives the two roots, added to the arc's solutions. (Done inside
+   math_FunctionRoots, for every caller, it broke ten of OCCT's 2D wire
+   offsets, offset/wire_*, with extra vertices.)
+
+2. BOPAlgo_PaveFiller::PerformEE decides whether an edge/edge crossing
+   lies on a pave (an edge's end) by comparing parameters with
+   Precision::Confusion(), a length. On the plate's outline edge, a
+   parameter difference of 1e-7 is 0.0002 mm along it. A boss 0.48 across
+   standing on the plate, its side 0.000001 inside the outline at the
+   closing point (the outline's end tangents lean about 0.1, so its foot
+   crosses the outline 0.00001 from the closing vertex and again 0.048 on):
+   the first crossing was taken as the closing vertex, whose tolerance
+   grew to 1e-5 to cover it and took in the boss's own seam vertex
+   0.000001 away; the edges between them were too small to keep and the
+   plate's outer faces were lost. The tolerance is now each edge's
+   parameter resolution of that length, or of the fuzzy value where it is
+   larger (at least Precision::PConfusion()). (With the confusion length
+   alone in fuzzy runs too, the fuzzy union of 1e-5 that joins a reported
+   model's pad flush with two tangent walls of its body, mitcad#964, kept
+   two solids and lost the pad's overlap: geometry.suite.boolean.)
+
+3. BRepClass_Intersector gives the edge's domain fixed end tolerances of
+   1e-5. For an edge that closes on its own vertex, a point 1e-5 from that
+   vertex inside the face is met by the ray from it at the ray's start, and
+   the face classifier takes it as ON the boundary: a 3.8 mm square pad
+   turned 45 degrees on the small prism's top, its corner 0.00001 inside the
+   outline at the closing point, had that corner and its two edges there
+   not taken into the top face, and the fuse kept two solids. For such an
+   edge the end tolerances are now its vertex's (and its own) tolerance in
+   the face's parameters, at least Precision::PConfusion(); other edges
+   keep 1e-5.
+
+A boss 150 across whose side is 0.000001 inside a 2400 mm outline at its
+closing point (a prism 1000 tall) is joined since change 1 (the fuse kept
+two solids). OCCT's blend, chamfer, offset, draft and boolean test groups
+give the same results with and without this patch (4754 the same, 180
+failing in both, 2032 skipped).
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx
+index 43ce5daf..8d2bcab5 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx
+@@ -383,15 +383,32 @@ void BOPAlgo_PaveFiller::PerformEE(const Message_ProgressRange& theRange)
+           aCR1 = aCPart.Range1();
+           aCR2 = aCPart.Ranges2()(1);
+           //
++          // (mitcad#2979) The parameters are compared in each edge's own
++          // parameter: the confusion distance as that edge's parameter
++          // resolution, not as a parameter difference. On a closed spline
++          // edge 2100 mm long over a parameter range of 1, a difference of
++          // 1e-7 was 0.0002 mm along it: a crossing 0.00001 mm from the
++          // edge's vertex was taken as the vertex, whose tolerance then grew
++          // to cover the crossing and took in another edge's vertex 0.000001
++          // mm away, and the edges between them were lost. A fuzzy
++          // operation merges what lies within its fuzzy value, so that is
++          // the distance then (with the confusion distance alone, a fuzzy
++          // union of 1e-5 that joined a pad flush with two tangent walls of
++          // a body kept crossings beside the walls' vertices apart and lost
++          // the pad's overlap again).
++          const double aTol3D = std::max(aTol, myFuzzyValue);
++          const double aTolT1 = std::max(BRepAdaptor_Curve(aE1).Resolution(aTol3D), Precision::PConfusion());
++          const double aTolT2 = std::max(BRepAdaptor_Curve(aE2).Resolution(aTol3D), Precision::PConfusion());
++          //
+           // decide to keep the pave or not
+-          bIsOnPave[0] = IntTools_Tools::IsOnPave1(aT1, aR11, aTol)
+-                         || IntTools_Tools::IsOnPave1(aR11.First(), aCR1, aTol);
+-          bIsOnPave[1] = IntTools_Tools::IsOnPave1(aT1, aR12, aTol)
+-                         || IntTools_Tools::IsOnPave1(aR12.Last(), aCR1, aTol);
+-          bIsOnPave[2] = IntTools_Tools::IsOnPave1(aT2, aR21, aTol)
+-                         || IntTools_Tools::IsOnPave1(aR21.First(), aCR2, aTol);
+-          bIsOnPave[3] = IntTools_Tools::IsOnPave1(aT2, aR22, aTol)
+-                         || IntTools_Tools::IsOnPave1(aR22.Last(), aCR2, aTol);
++          bIsOnPave[0] = IntTools_Tools::IsOnPave1(aT1, aR11, aTolT1)
++                         || IntTools_Tools::IsOnPave1(aR11.First(), aCR1, aTolT1);
++          bIsOnPave[1] = IntTools_Tools::IsOnPave1(aT1, aR12, aTolT1)
++                         || IntTools_Tools::IsOnPave1(aR12.Last(), aCR1, aTolT1);
++          bIsOnPave[2] = IntTools_Tools::IsOnPave1(aT2, aR21, aTolT2)
++                         || IntTools_Tools::IsOnPave1(aR21.First(), aCR2, aTolT2);
++          bIsOnPave[3] = IntTools_Tools::IsOnPave1(aT2, aR22, aTolT2)
++                         || IntTools_Tools::IsOnPave1(aR22.Last(), aCR2, aTolT2);
+           //
+           aPB1->Indices(nV[0], nV[1]);
+           aPB2->Indices(nV[2], nV[3]);
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntStart/IntStart_SearchOnBoundaries.gxx b/src/ModelingAlgorithms/TKGeomAlgo/IntStart/IntStart_SearchOnBoundaries.gxx
+index 98fd09e6..0b115ea5 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntStart/IntStart_SearchOnBoundaries.gxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntStart/IntStart_SearchOnBoundaries.gxx
+@@ -50,6 +50,7 @@
+ 
+ #include <IntSurf_Quadric.hxx>
+ #include <math_Function.hxx>
++#include <math_BracketedRoot.hxx>
+ #include <math_BrentMinimum.hxx>
+ #include <math_Matrix.hxx>
+ #include <math_Vector.hxx>
+@@ -209,6 +210,13 @@ public:
+     myValue     = theSolution.Point(theIndex).W();
+   }
+ 
++  // A root found beside the math solution (EndPairRoots): no index in it.
++  void Init(const double theValue)
++  {
++    myMathIndex = -1;
++    myValue     = theValue;
++  }
++
+   double Value() const { return myValue; }
+ 
+   int Index() const { return myMathIndex; }
+@@ -226,6 +234,110 @@ private:
+   double myValue;
+ };
+ 
++// The derivative of an arc function, as a function (EndPairRoots).
++class IntStart_ArcDerivative : public math_Function
++{
++public:
++  IntStart_ArcDerivative(TheFunction& theF)
++      : myF(&theF)
++  {
++  }
++
++  bool Value(const double theX, double& theD) override { return myF->Derivative(theX, theD); }
++
++private:
++  TheFunction* myF;
++};
++
++// (mitcad#2979) Two roots of the arc function hidden next to an end of the
++// arc: math_FunctionAllRoots samples the arc and looks between samples for
++// two roots only around an inner sample where the samples' values are
++// smallest, never at the arc's first or last sample. At each end whose
++// value is the smaller of the end's and its neighbour's of the same sign,
++// the function going towards zero from the end and away from it at the
++// neighbour, the extremum between them is the root of the derivative; where
++// the function changes sign there, the root on each side of it is added to
++// theRoots (unless a root lies within theEpsX already). A plate's outline
++// closing 0.00002 mm outside a cylinder 0.48 mm across, which the outline
++// crosses just after: both crossings lay between the arc's first two
++// samples, 21 mm apart, and the side x cylinder section was lost.
++static void EndPairRoots(TheFunction&                  Func,
++                         const double                  Pdeb,
++                         const double                  Pfin,
++                         const int                     NbEchant,
++                         const double                  EpsX,
++                         const math_FunctionAllRoots&  theFound,
++                         NCollection_Sequence<double>& theRoots)
++{
++  if (NbEchant < 2 || Pfin - Pdeb <= EpsX)
++  {
++    return;
++  }
++  const double aStep   = (Pfin - Pdeb) / (NbEchant - 1);
++  const auto   isKnown = [&](const double theX) {
++    for (int i = 1; i <= theFound.NbPoints(); ++i)
++    {
++      if (std::abs(theFound.GetPoint(i) - theX) <= EpsX)
++      {
++        return true;
++      }
++    }
++    for (int i = 1; i <= theRoots.Length(); ++i)
++    {
++      if (std::abs(theRoots(i) - theX) <= EpsX)
++      {
++        return true;
++      }
++    }
++    return false;
++  };
++  for (int anEnd = 0; anEnd < 2; ++anEnd)
++  {
++    const double xE  = anEnd == 0 ? Pdeb : Pfin;
++    const double xNb = anEnd == 0 ? std::min(Pdeb + aStep, Pfin) : std::max(Pfin - aStep, Pdeb);
++    double       fE = 0.0, fNb = 0.0, dE = 0.0, dNb = 0.0;
++    if (!Func.Values(xE, fE, dE) || !Func.Values(xNb, fNb, dNb))
++    {
++      continue;
++    }
++    if (fE == 0.0 || fE * fNb <= 0.0 || std::abs(fNb) <= std::abs(fE))
++    {
++      continue; // a root or a change of sign (found already), or no extremum
++    }
++    // Along the way from the end into the arc: towards zero at the end, away
++    // from it at the neighbour.
++    const double aWay = anEnd == 0 ? 1.0 : -1.0;
++    if (fE * dE * aWay >= 0.0 || fE * dNb * aWay <= 0.0)
++    {
++      continue;
++    }
++    const double           aLow  = std::min(xE, xNb);
++    const double           aHigh = std::max(xE, xNb);
++    IntStart_ArcDerivative aDer(Func);
++    math_BracketedRoot     anExtremum(aDer, aLow, aHigh, EpsX);
++    if (!anExtremum.IsDone())
++    {
++      continue;
++    }
++    const double xS = anExtremum.Root();
++    double       fS = 0.0;
++    if (!Func.Value(xS, fS) || fS * fE >= 0.0)
++    {
++      continue;
++    }
++    for (int aSide = 0; aSide < 2; ++aSide)
++    {
++      const double       a = aSide == 0 ? aLow : xS;
++      const double       b = aSide == 0 ? xS : aHigh;
++      math_BracketedRoot aRoot(Func, a, b, EpsX);
++      if (aRoot.IsDone() && !isKnown(aRoot.Root()))
++      {
++        theRoots.Append(aRoot.Root());
++      }
++    }
++  }
++}
++
+ static void BoundedArc(const TheArc&                    A,
+                        const occ::handle<TheTopolTool>& Domain,
+                        const double                     Pdeb,
+@@ -345,6 +457,8 @@ static void BoundedArc(const TheArc&                    A,
+     NCollection_Sequence<double> Params;
+ 
+     std::unique_ptr<math_FunctionAllRoots> pSol;
++    // Roots found next to the arc's ends beside pSol's (EndPairRoots).
++    NCollection_Sequence<double> anEndRoots;
+ 
+     math_FunctionSample Echant(Pdeb, Pfin, NbEchant);
+ 
+@@ -486,6 +600,11 @@ static void BoundedArc(const TheArc&                    A,
+       }
+ 
+       Nbp = pSol->NbPoints();
++      if (pSol->NbIntervals() == 0)
++      {
++        EndPairRoots(Func, Pdeb, Pfin, NbEchant, EpsX, *pSol, anEndRoots);
++        Nbp += anEndRoots.Length();
++      }
+     }
+     //
+     // jgv: build solution on the whole boundary
+@@ -573,8 +692,10 @@ static void BoundedArc(const TheArc&                    A,
+       {
+         if (IsIntCSdone)
+           aSI(i).Init(IntCS, i);
+-        else
++        else if (i <= pSol->NbPoints())
+           aSI(i).Init(*pSol, i);
++        else
++          aSI(i).Init(anEndRoots(i - pSol->NbPoints()));
+       }
+ 
+       std::sort(aSI.begin(), aSI.end());
+@@ -697,7 +818,7 @@ static void BoundedArc(const TheArc&                    A,
+           const double aParam = aSI(i).Value();
+           if (dist < maxdist)
+           {
+-            if (!IsIntCSdone
++            if (!IsIntCSdone && aSI(i).Index() > 0
+                 && (std::abs(aParam - Pdeb) <= Precision::PConfusion()
+                     || std::abs(aParam - Pfin) <= Precision::PConfusion()))
+             {
+diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepClass/BRepClass_Intersector.cxx b/src/ModelingAlgorithms/TKTopAlgo/BRepClass/BRepClass_Intersector.cxx
+index ac891ef5..64874ec9 100644
+--- a/src/ModelingAlgorithms/TKTopAlgo/BRepClass/BRepClass_Intersector.cxx
++++ b/src/ModelingAlgorithms/TKTopAlgo/BRepClass/BRepClass_Intersector.cxx
+@@ -399,6 +399,22 @@ void BRepClass_Intersector::Perform(const gp_Lin2d&       L,
+   C.D0(deb, pdeb);
+   C.D0(fin, pfin);
+   double toldeb = 1.e-5, tolfin = 1.e-5;
++  // (mitcad#2980) The ends of an edge that closes on its own vertex are
++  // where that vertex is, within its tolerance (and the edge's), not within
++  // a fixed 1e-5: a point 1e-5 from the only vertex of a closed edge, inside
++  // the face (a pad's corner on the top of a prism whose outline is one
++  // closed spline, at the point where it closes), was met by the ray from it
++  // at the ray's start, and taken as lying on the boundary.
++  TopoDS_Vertex aVDeb, aVFin;
++  TopExp::Vertices(EE, aVDeb, aVFin);
++  if (!aVDeb.IsNull() && aVDeb.IsSame(aVFin))
++  {
++    BRepAdaptor_Surface aSurf(F, false);
++    const double        aTolE   = BRep_Tool::Tolerance(EE);
++    const double        aTolE2D = std::max(aSurf.UResolution(aTolE), aSurf.VResolution(aTolE));
++    toldeb = std::max(MaxTol2DCurEdge(aVDeb, aVFin, F, Precision::PConfusion()), aTolE2D);
++    tolfin = toldeb;
++  }
+ 
+   IntRes2d_Domain DL;
+   //

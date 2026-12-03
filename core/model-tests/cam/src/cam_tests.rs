@@ -30,6 +30,10 @@ mod auto_bottom_tests;
 // Machines and Tools…' libraries and tool tables (mitcad#2839).
 #[path = "tool_library_2839_tests.rs"]
 mod tool_library_2839_tests;
+// Open outlines cut beside the line, away from the part or on its side,
+// with their tangential extension.
+#[path = "open_contour_tests.rs"]
+mod open_contour_tests;
 
 /// The region of a sketch's first rectangle.
 const R: &str = "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}";
@@ -1028,7 +1032,13 @@ fn machines_go_to_and_come_from_the_libraries() {
         found,
         [
             ("user".to_owned(), "router".to_owned(), 2),
-            ("project".to_owned(), "shop-router".to_owned(), 1)
+            ("project".to_owned(), "shop-router".to_owned(), 1),
+            // MitCad's example machine after them (mitcad#2901).
+            (
+                "examples".to_owned(),
+                "haas-mini-mill-pre-ngc".to_owned(),
+                1
+            )
         ]
     );
     assert_eq!(library["machines"][1]["in_design"], json!("router"));

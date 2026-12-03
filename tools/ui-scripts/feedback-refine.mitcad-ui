@@ -1,0 +1,98 @@
+# SPDX-License-Identifier: MIT
+# Refine with AI in Help › Send Feedback (mitcad#2626), the shared steps.
+# The wrapper starts MitCad with a home of the test's own: no chat agent is
+# signed in and MitCad Cloud is off, so the form goes to the public issue
+# list, whose address is only logged (MITCAD_TEST_LOG_URLS=1).
+#   1. Send Feedback with the kind Feature: no chat agent takes a message, so
+#      there is no Refine with AI beside the description and no note. The
+#      form does not block the window: a second Send Feedback (a command of
+#      the window) brings the open form to the front.
+#   2. live MCP's feedback_refine while the form is open, as the chat's agent
+#      calls it after its questions (the step mcp-tool runs the window's
+#      handler): the summary, and the description as What, Why, How it would
+#      be used and Existing features with the user's own text kept below
+#      it; the note "Refined with the AI: check it before you send." under
+#      the description; nothing sent.
+#   3. With the kind Bug the call is refused; nothing changes.
+#   4. An edit of the description takes the note away.
+#   5. Preview holds the filled text and the diagnostics' line "Pre-triaged
+#      by an AI agent"; Cancel there and in the form: nothing was sent.
+# Run by tools/ui-feedback-refine-test.sh (Linux),
+# tools/ui-windows-feedback-refine-test.ps1 (Windows) and
+# tools/ui-macos-feedback-refine-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+
+# 1. The form for a feature; no chat agent, no Refine with AI.
+mark
+command help.send_feedback
+focus-dialog '^Send Feedback$'
+wait-log '^Send Feedback: the form shows$'
+wait-log '^Send Feedback: the window takes input beside the form: yes$'
+button '^Feature$' feedbackKindFeature
+wait-log "^Feedback kind: feature, description 'What would help'$"
+wait-idle
+expect-widget-property feedbackRefine visible false
+expect-widget-property feedbackRefineNote visible false
+expect-no-log '^Feedback: Refine with AI shown$'
+focus-widget feedbackSummary
+type Hole positions
+focus-widget feedbackDescription
+type I want holes from a spreadsheet.
+mark
+command help.send_feedback
+wait-log '^Send Feedback: the form is open already$'
+focus-dialog '^Send Feedback$'
+
+# 2. The agent's refined wish fills the form: only it, nothing sent.
+mark
+mcp-tool feedback_refine '{"summary": "Hole positions from a table", "what": "Holes placed from a table of X and Y coordinates.", "why": "My customers send drilling tables.", "how": "On a plate face, paste the table and pick the hole size.", "existing": [{"name": "Hole", "where": "Design workspace, Solid group", "tried": true, "enough": false, "missing": "each hole is placed by hand"}]}'
+wait-log '^Feedback: AI filled the summary and the description [(]1 existing feature; the user.s text kept[)]$' 10
+wait-log '^MCP tool run by the test: feedback_refine: .*"form":"send_feedback"' 10
+wait-log '^MCP tool run by the test: feedback_refine: .*"sent":false' 10
+wait-log '^MCP tool run by the test: feedback_refine: .*"user_text_kept":true' 10
+wait-idle
+expect-widget-property feedbackSummary text 'Hole positions from a table'
+expect-widget-property feedbackRefineNote visible true
+expect-widget-property feedbackRefineNote text 'Refined with the AI: check it before you send.'
+expect-no-log '^Open URL'
+expect-no-log '^Report sent'
+
+# 3. The kind Bug: refused, nothing changed.
+mark
+button '^Bug$' feedbackKindBug
+wait-log "^Feedback kind: bug, description 'What happened'$"
+mcp-tool feedback_refine '{"summary": "Other words", "what": "A", "why": "B", "how": "C"}' refused '^The Send Feedback form.s kind is Bug, not Tweak or Feature: only a tweak or a feature is refined[.]'
+wait-log '^Feedback: AI refinement refused: The Send Feedback form.s kind is Bug, not Tweak or Feature' 10
+wait-idle
+expect-widget-property feedbackSummary text 'Hole positions from a table'
+expect-widget-property feedbackRefineNote visible true
+button '^Feature$' feedbackKindFeature
+wait-log "^Feedback kind: feature, description 'What would help'$"
+
+# 4. The user's edit takes the note away (a character typed and taken
+#    back: the words stay the AI's).
+mark
+focus-widget feedbackDescription
+type x
+key Backspace
+wait-log '^Feedback: AI note gone after an edit$' 10
+wait-idle
+expect-widget-property feedbackRefineNote visible false
+
+# 5. Preview: the filled text and the diagnostics' line; nothing sent.
+mark
+button '^Preview$'
+focus-dialog '^Review Report$' 30
+wait-log "^Feedback form: kind feature, summary 'Hole positions from a table'"
+wait-log '^Report preview: Feature: Hole positions from a table$' 30
+wait-log '^Report section description: What: Holes placed from a table of X and Y coordinates[.] [|] Why: My customers send drilling tables[.] [|] How it would be used: On a plate face, paste the table and pick the hole size[.] [|] Existing features: Hole [(]Design workspace, Solid group[)] . tried: yes; enough: no, because each hole is placed by hand [|]  [|] In my own words: [|] I want holes from a spreadsheet[.]$' 30
+wait-log '^Report section diagnostics: MitCad .* [|] Pre-triaged by an AI agent$' 30
+button '^Cancel$'
+focus-dialog '^Send Feedback$'
+button '^Cancel$'
+wait-log '^Send Feedback cancelled$'
+focus-main
+expect-no-log '^Open URL'
+expect-no-log '^Report sent'
+expect-never 'TestDriver: FAIL'

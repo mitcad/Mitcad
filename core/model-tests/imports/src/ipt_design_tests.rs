@@ -101,6 +101,34 @@ fn a_placed_sketch_block_replays_parametric() {
     }
 }
 
+/// A block whose instance stores no placement (mitcad#3069), with two
+/// dimensions on its lines, and its extrusion replay parametric: the
+/// sketch whole, its dimensions read.
+#[test]
+fn an_unmoved_sketch_block_replays_parametric_with_its_dimensions() {
+    let records = mitcad_ipt::testdesign::unmoved_block_design(25);
+    let dc = Definitions::from_records(25, &records);
+    let design = mitcad_ipt::design::design(&dc, DisplayUnit::Mm, "block.ipt", None);
+    let mut doc = Document::new(MockKernel::default());
+    let report = import_design(&mut doc, &design.dump, &mut NoGeometry, &options());
+    let outcomes: Vec<Outcome> = report.items.iter().map(|i| i.outcome).collect();
+    assert_eq!(
+        outcomes,
+        [Outcome::Parametric, Outcome::Parametric],
+        "{}",
+        report.text()
+    );
+    assert_eq!(doc.bodies().len(), 1);
+    let params = doc.parameters();
+    for name in ["d2", "d3"] {
+        let id = params
+            .find(name)
+            .unwrap_or_else(|| panic!("{name}: {}", report.text()));
+        let value = params.get(id).unwrap().value();
+        assert!((value - 5.0).abs() < 1e-9, "{name} = {value}");
+    }
+}
+
 /// The cube from a square of lines flagged 0x40 whose profile the
 /// extrusion selected: the lines bound it, and both items are parametric.
 #[test]

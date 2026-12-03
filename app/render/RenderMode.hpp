@@ -19,12 +19,15 @@
 #include <TopoDS_Shape.hxx>
 
 class QJsonObject;
+#include "framework/EventFilterGuard.hpp"
 #include "framework/NoticeLevel.hpp"
 #include "render/RenderClient.hpp"
 #include "render/RenderImage.hpp"
 
+class QEvent;
 class QLabel;
 class QTimer;
+class QWidget;
 
 namespace mitcad {
 
@@ -87,6 +90,11 @@ signals:
   // a message for the status bar.
   void workerFallback(const QString& text);
 
+protected:
+  // The view's size and new children, and the view's banner coming, going
+  // or moving: the message keeps its place (placeMessage, mitcad#3054).
+  bool eventFilter(QObject* watched, QEvent* event) override;
+
 private:
   void workerReady(const QString& renderer);
   void workerFailed(const QString& reason);
@@ -115,6 +123,13 @@ private:
   // A message over the view at its level (mitcad#1051): the level's badge
   // and colour, shown for the level's time.
   void showMessage(const QString& text, NoticeLevel level);
+  // Places the message while it shows where a command's view hint goes
+  // (viewHintRect, mitcad#3054): below the cards floating over the view's
+  // top (the overlay insets; 16 px from the view's top in the Docked
+  // layout), centred between the side insets, and below the view's banner
+  // and a command's view hint when they show. Logs "View message at x,y
+  // WxH" (in the window) when its place changed.
+  void placeMessage();
 
   OcctViewer& m_viewer;
   std::function<void(QObject*, std::function<void()>)> m_whenIdle;
@@ -122,6 +137,13 @@ private:
   QTemporaryDir m_dir;
   QPointer<QLabel> m_message;
   QTimer* m_messageTimer;
+  QString m_messageLogged; // "View message at x,y WxH", last logged
+  // The view (its size, its new children: a command's overlay with a view
+  // hint) and its banner (ModeBanner, "modeBanner"), watched while a
+  // message shows.
+  EventFilterGuard m_viewerFilter{this};
+  EventFilterGuard m_bannerFilter{this};
+  QPointer<QWidget> m_banner;
   bool m_enabled = false;
   bool m_documentVisible = true;
   bool m_paused = false; // Pause live (mitcad#2013)

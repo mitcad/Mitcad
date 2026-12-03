@@ -1,0 +1,19 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A plunger on a slider whose slide returns to its rest value when a drag lets go (mitcad#2853, mitcad#2812, GitHub mitcad/Mitcad#828), tools/ui-joint-return-on-release-test.sh: Base:1 (O1, grounded) with a 300 x 40 x 10 box (F1.b0); Plunger:1 (O2) with a 10 x 10 x 20 box (F2.b0). Joint1 (F3), a slider, puts the plunger's bottom on the base's top (the plunger at x 145 to 155, y 15 to 25, z 10 to 30 at its rest value), its slide up along z limited to 0 to 40 mm with a rest value of 0 mm and Return on Release off. The base is long so that a fit view shows a few tenths of a millimetre per pixel. All geometry is synthetic."},
+  {"cmd": "create_component", "name": "Base"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 300, "width": 40, "height": 10, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "create_component", "name": "Plunger", "transform": {"translation": [140, 0, 60]}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 10, "width": 10, "height": 20, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "ground_occurrence", "occurrence": "Base:1"},
+  {"cmd": "add_joint", "kind": "slider", "flip": true,
+    "a": {"occurrence": "Plunger:1", "geometry": {"body": "F2.b0", "face": "F2:bottom"}},
+    "b": {"occurrence": "Base:1", "geometry": {"body": "F1.b0", "face": "F1:top"}},
+    "limits": {"tz": {"min": 0, "max": "40 mm", "rest": 0}}},
+  {"expect": {"feature": "F3", "status": "ok"}},
+  {"expect": {"occurrence": "Plunger:1", "body": "F2.b0", "center": [150, 20, 20], "tolerance": 1e-6}}
+]

@@ -112,6 +112,44 @@ pub struct FolderInfo {
     pub settings: Option<Value>,
     /// What of the settings was not used.
     pub problems: Vec<String>,
+    /// A MitCad Cloud project's working copy (mitcad#1957): its service,
+    /// space, project and account from `.mitcad/local/cloud.json`; None
+    /// for other folders.
+    pub mitcad_cloud: Option<Value>,
+}
+
+/// The state file of a MitCad Cloud working copy (`mitcad_cloud::workcopy`).
+pub(crate) const MITCAD_CLOUD_STATE: &str = ".mitcad/local/cloud.json";
+/// A working copy's state larger than this is not read here.
+const MAX_CLOUD_STATE: u64 = 32 << 20;
+
+/// What a MitCad Cloud working copy at `root` belongs to, read from its
+/// state without the network (the rest of the state is core/cloud's).
+fn mitcad_cloud_of(root: &Path) -> Option<Value> {
+    let file = root.join(MITCAD_CLOUD_STATE);
+    if fs::metadata(&file).ok()?.len() > MAX_CLOUD_STATE {
+        return None;
+    }
+    let state: Value = serde_json::from_slice(&fs::read(&file).ok()?).ok()?;
+    if state.get("format").and_then(Value::as_str) != Some("mitcad-cloud-working-copy") {
+        return None;
+    }
+    let field = |name: &str| state.get(name).cloned().unwrap_or(Value::Null);
+    let waiting = state
+        .get("queue")
+        .and_then(Value::as_array)
+        .map_or(0, Vec::len);
+    Some(serde_json::json!({
+        "service": field("service"),
+        "space_id": field("space_id"),
+        "space_name": field("space_name"),
+        "space_kind": field("space_kind"),
+        "project_id": field("project_id"),
+        "project_name": field("project_name"),
+        "account_id": field("account_id"),
+        "role": field("role"),
+        "waiting": waiting,
+    }))
 }
 
 /// The git repository whose work tree holds `dir` (or its nearest existing
@@ -214,6 +252,7 @@ pub fn inspect_folder(dir: &Path) -> Result<FolderInfo, VcsError> {
         last_design,
         settings,
         problems,
+        mitcad_cloud: root.as_deref().and_then(mitcad_cloud_of),
     })
 }
 
@@ -333,7 +372,8 @@ pub(crate) fn describe(out: &mut String, answer: &Value) {
     let field = |key: &str| answer[key].as_str().unwrap_or("");
     let kind = match field("kind") {
         "missing" => "does not exist",
-        "project" if answer["cloud"].as_bool() == Some(true) => "a Cloud project",
+        "project" if answer["mitcad_cloud"].is_object() => "a MitCad Cloud project",
+        "project" if answer["cloud"].as_bool() == Some(true) => "a Git project",
         "project" if answer["has_history"].as_bool() == Some(true) => "a Local project",
         "project" => "a project without version history",
         "inside_project" => "inside a project",
@@ -347,6 +387,16 @@ pub(crate) fn describe(out: &mut String, answer: &Value) {
         && field("kind") != "project"
     {
         let _ = writeln!(out, "Project: {root}");
+    }
+    if let Some(cloud) = answer["mitcad_cloud"].as_object() {
+        let text = |key: &str| cloud.get(key).and_then(Value::as_str).unwrap_or("");
+        let _ = writeln!(
+            out,
+            "MitCad Cloud: {} in {} at {}",
+            text("project_name"),
+            text("space_name"),
+            text("service")
+        );
     }
     if let Some(outer) = answer["outer_repository"].as_str() {
         let _ = writeln!(out, "Inside the git repository {outer}");

@@ -8,6 +8,8 @@
 #include <QSettings>
 #include <QtGlobal>
 
+#include "LengthUnits.hpp"
+
 namespace mitcad {
 
 bool panelValuesRemembered() { return qgetenv("MITCAD_REMEMBER_PANEL_VALUES").trimmed() != "0"; }
@@ -106,6 +108,18 @@ void keepPanelSettings(const QString& command, const PanelSettings& settings, bo
       store.setValue(QStringLiteral("checks/") + it.key(), it.value());
     }
   }
+  // A length's design unit and size beside its text (mitcad#3065).
+  for (auto it = settings.lengths.cbegin(); it != settings.lengths.cend(); ++it) {
+    if (it.key().isEmpty() || it.value().unit.trimmed().isEmpty() ||
+        settings.values.value(it.key()).trimmed().isEmpty()) {
+      continue;
+    }
+    const QString group = QStringLiteral("lengths/") + it.key();
+    store.setValue(group + QStringLiteral("/unit"), it.value().unit.trimmed());
+    if (std::isfinite(it.value().millimetres)) {
+      store.setValue(group + QStringLiteral("/mm"), it.value().millimetres);
+    }
+  }
   store.endGroup();
 }
 
@@ -134,6 +148,21 @@ std::optional<PanelSettings> keptPanelSettings(const QString& command) {
     settings.checks.insert(id, store.value(id).toBool());
   }
   store.endGroup();
+  store.beginGroup(QStringLiteral("lengths"));
+  for (const QString& id : store.childGroups()) {
+    RememberedLength length;
+    length.unit = store.value(id + QStringLiteral("/unit")).toString().trimmed();
+    if (length.unit.isEmpty()) {
+      continue;
+    }
+    bool size = false;
+    const double millimetres = store.value(id + QStringLiteral("/mm")).toDouble(&size);
+    if (size && std::isfinite(millimetres)) {
+      length.millimetres = millimetres;
+    }
+    settings.lengths.insert(id, length);
+  }
+  store.endGroup();
   return settings;
 }
 
@@ -157,6 +186,86 @@ QStringList changedSettings(const PanelSettings& from, const PanelSettings& to) 
   changed.sort();
   changed.removeDuplicates();
   return changed;
+}
+
+namespace {
+
+QString lengthGroup(const QString& command, const QString& input) {
+  return QStringLiteral("commands/%1/lengths/%2").arg(command, input);
+}
+
+// A unit of LengthUnits' table.
+bool tabledUnit(const QString& unit) {
+  return unit == QLatin1String("mm") || lengthUnitSize(unit) != 1.0;
+}
+
+} // namespace
+
+void rememberPanelLengths(const QString& command, const QVector<QPair<QString, RememberedLength>>& lengths,
+                          bool committed, bool editing) {
+  if (!committed || editing || command.isEmpty()) {
+    return;
+  }
+  QSettings settings;
+  for (const QPair<QString, RememberedLength>& field : lengths) {
+    if (field.first.isEmpty() || field.second.unit.trimmed().isEmpty()) {
+      continue;
+    }
+    const QString group = lengthGroup(command, field.first);
+    settings.setValue(group + QStringLiteral("/unit"), field.second.unit.trimmed());
+    if (std::isfinite(field.second.millimetres)) {
+      settings.setValue(group + QStringLiteral("/mm"), field.second.millimetres);
+    } else {
+      settings.remove(group + QStringLiteral("/mm"));
+    }
+  }
+}
+
+std::optional<RememberedLength> rememberedLength(const QString& command, const QString& input) {
+  const QSettings settings;
+  const QString group = lengthGroup(command, input);
+  RememberedLength kept;
+  kept.unit = settings.value(group + QStringLiteral("/unit")).toString().trimmed();
+  if (kept.unit.isEmpty()) {
+    return std::nullopt;
+  }
+  bool number = false;
+  const double millimetres = settings.value(group + QStringLiteral("/mm")).toDouble(&number);
+  if (number && std::isfinite(millimetres)) {
+    kept.millimetres = millimetres;
+  }
+  return kept;
+}
+
+QString rememberedLengthText(const QString& remembered, const std::optional<RememberedLength>& kept,
+                             const QString& unit, bool references) {
+  const QString text = remembered.trimmed();
+  if (text.isEmpty() || references || !tabledUnit(unit)) {
+    return remembered;
+  }
+  const QString given = kept ? kept->unit : QString();
+  QString written;
+  if (const std::optional<double> millimetres = plainLength(text, given, &written)) {
+    const QString from = written.isEmpty() ? given : written;
+    // The same unit, or a unit typed in place of the design's: as given.
+    if (from == unit || (!written.isEmpty() && !given.isEmpty() && written != given)) {
+      return remembered;
+    }
+    return exactLengthText(*millimetres, unit);
+  }
+  // An expression without parameters, read in the unit of its design.
+  if (kept && !given.isEmpty() && given != unit && std::isfinite(kept->millimetres)) {
+    return exactLengthText(kept->millimetres, unit);
+  }
+  return remembered;
+}
+
+QString keptLengthText(const PanelSettings& settings, const QString& input, const QString& unit, bool references) {
+  const auto kept = settings.lengths.constFind(input);
+  return rememberedLengthText(settings.values.value(input), kept == settings.lengths.cend()
+                                                                 ? std::nullopt
+                                                                 : std::optional<RememberedLength>(*kept),
+                              unit, references);
 }
 
 } // namespace mitcad

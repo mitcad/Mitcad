@@ -1,0 +1,113 @@
+# SPDX-License-Identifier: MIT
+# A project's Storage as one control (mitcad#2628): Local, Git and MitCad
+# Cloud in New Project and in Project Settings, MitCad Cloud only while it
+# is on, and Project Settings' storage change Local -> MitCad Cloud as Move
+# Project to MitCad Cloud did it. The shared steps against the stand-in
+# service (mitcad-cli cloud test-server; MITCAD_CLOUD_SERVICE,
+# MITCAD_TEST_CLOUD_BROWSER and MITCAD_TEST_KEYCHAIN=off set by the
+# wrapper, MitCad Cloud off at the start). The wrapper makes the Local
+# project ${MITCAD_TEST_WORK}/Lamp with its design parts/shade.mitcad and
+# starts MitCad with that design open:
+#   1. MitCad Cloud off: New Project's dialog (the add card's More Options…)
+#      and Project Settings offer Local and Git, no MitCad Cloud; the Local
+#      project's settings have Local chosen.
+#   2. Turn on MitCad Cloud: the sign-in as Ada Example turns it on.
+#   3. New Project's Storage offers MitCad Cloud; chosen, its folder and this
+#      computer's fields go, and Create opens New Project in MitCad Cloud's
+#      card (My public projects), whose Cancel makes nothing.
+#   4. Project Settings offers MitCad Cloud; chosen, the dialog closes and
+#      the Start page's card in its move form asks the rest; Move moves the
+#      project to MitCad Cloud.
+# Run by tools/ui-project-storage-test.sh (Linux),
+# tools/ui-windows-project-storage-test.ps1 (Windows) and
+# tools/ui-macos-project-storage-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+
+# 1. MitCad Cloud off: Local and Git only, in both places.
+mark
+command file.new_project
+wait-log '^Start page add card more at ' 30
+click-logged '^Start page add card more at '
+focus-dialog '^New Project$'
+wait-log '^New Project dialog: storage choices Local [|] Git$' 10
+wait-idle
+expect-widget-property projectStorageLocal visible true
+expect-widget-property projectStorageCloud visible true
+expect-widget-property projectStorageMitcadCloud visible false
+key Escape
+wait-log '^New Project cancelled$' 10
+focus-main
+mark
+command file.project_settings
+focus-dialog '^Project Settings - Lamp$'
+wait-log '^Project Settings: storage choices Local [|] Git$' 10
+wait-idle
+expect-widget-property projectStorageLocal checked true
+expect-widget-property projectStorageCloud visible true
+expect-widget-property projectStorageMitcadCloud visible false
+key Escape
+wait-log '^Project Settings closed$' 10
+focus-main
+
+# 2. Turn on MitCad Cloud.
+mark
+command cloud.turn_on
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as Ada Example$' 60
+focus-main
+wait-log '^Cloud: turned on$' 30
+wait-idle
+
+# 3. New Project with MitCad Cloud: its card asks the rest.
+mark
+command file.new_project
+wait-log '^Start page add card more at ' 30
+click-logged '^Start page add card more at '
+focus-dialog '^New Project$'
+wait-log '^New Project dialog: storage choices Local [|] Git [|] MitCad Cloud$' 10
+wait-idle
+expect-widget-property projectStorageMitcadCloud visible true
+mark
+button '^MitCad Cloud' projectStorageMitcadCloud
+wait-log '^New Project dialog: storage mitcad cloud$' 10
+wait-idle
+expect-widget-property projectFolder visible false
+expect-widget-property projectStorageMitcadNote visible true
+mark
+button '^Create$'
+wait-log '^New Project: in MitCad Cloud$' 10
+focus-main
+wait-log '^Start page add card: New ' 60
+wait-idle
+expect-widget-property startAddCreate text 'Create'
+mark
+button '^Cancel$' startAddCancel
+wait-idle
+expect-no-log '^Start page add card: made '
+
+# 4. Project Settings: Local -> MitCad Cloud moves the project.
+mark
+command file.project_settings
+focus-dialog '^Project Settings - Lamp$'
+wait-log '^Project Settings: storage choices Local [|] Git [|] MitCad Cloud$' 10
+wait-idle
+expect-widget-property projectStorageLocal checked true
+mark
+button '^MitCad Cloud$' projectStorageMitcadCloud
+wait-log '^Project Settings: storage mitcad cloud [(]move[)]$' 10
+focus-main
+wait-log '^Cloud: move project Lamp$' 30
+wait-log '^Start page add card: Move Lamp to My public projects$' 60
+wait-log '^Start page add card create at ' 30
+wait-idle
+expect-widget-property startAddCreate text 'Move'
+mark
+button '^Move$' startAddCreate
+wait-log '^Start page add card: moving Lamp as Lamp ' 10
+wait-log '^Cloud spaces: moved the local project Lamp to MitCad Cloud$' 120
+wait-log '^Cloud: moved Lamp, ' 60
+expect-no-log '^Project Settings: stopped syncing'
+expect-never 'TestDriver: FAIL'

@@ -1,0 +1,111 @@
+# SPDX-License-Identifier: MIT
+# Move Project to MitCad Cloud… (mitcad#2467, mitcad#2486), the shared
+# steps against the stand-in service (mitcad-cli cloud test-server;
+# MITCAD_CLOUD_SERVICE, MITCAD_TEST_CLOUD_BROWSER and
+# MITCAD_TEST_KEYCHAIN=off set by the wrapper). The wrapper makes the
+# project ${MITCAD_TEST_WORK}/Lamp with mitcad-cli: its design
+# parts/shade.mitcad in a folder, beside the .gitattributes and .gitignore
+# its project creation writes, and starts MitCad with that design open:
+#   1. Sign In to MitCad Cloud.
+#   2. Move Project to MitCad Cloud…: the Start page shows My public
+#      projects' add card in its move form (mitcad#2486), titled after the
+#      project; the list shows the design with its folder, the count says 1
+#      design in 1 folder, the other files are said to stay on this
+#      computer; Name the project's, License the first one, the newest
+#      versions and one project chosen, its button Move; its Group lists
+#      Example Machines too, whose choice reads its folders, hides License
+#      and shows its private note (then back to My public projects).
+#   3. Tags typed (Enter in them moves nothing), Move: the project is moved
+#      with its tags, its working copy opened, and the band says where it
+#      went (My public projects, a draft) with View on the Web; Dismiss
+#      clears it.
+# The wrapper then checks that the stand-in received the design and none of
+# the other files, and that the project keeps the tags.
+# Run by tools/ui-cloud-move-project-test.sh (Linux),
+# tools/ui-windows-cloud-move-project-test.ps1 (Windows) and
+# tools/ui-macos-cloud-move-project-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+
+# 1. Sign in.
+mark
+command cloud.sign_in
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as ' 60
+focus-main
+wait-log '^Cloud: signed in as '
+
+# 2. Move Project to MitCad Cloud…: the Start page's add card in its move
+#    form, the whole project, its design listed.
+mark
+command cloud.move_project
+wait-log '^Cloud: move project Lamp$' 30
+wait-log '^Start page add card: Move Lamp to My public projects$' 60
+wait-log '^Start page add card move: 1 designs in 1 folders, [1-9][0-9]* other files stay: parts/shade[.]mitcad$' 30
+wait-log '^Start page add card move: 1 parts, one project by default$' 30
+wait-log '^Start page add card move row parts/shade[.]mitcad at ' 30
+wait-log '^Start page add card tags at ' 30
+wait-log '^Start page add card create at ' 30
+wait-idle
+expect-widget-property startAddCardTitle text 'Move the project “Lamp” to MitCad Cloud'
+expect-widget-property startAddMoveCount text '1 design in 1 folder'
+expect-widget-property startAddName text 'Lamp'
+expect-widget-property startAddCreate text 'Move'
+expect-widget-property startAddLicense currentData 'CC-BY-4.0'
+expect-widget-property startAddMoveNewest checked true
+expect-widget-property startAddMoveOne checked true
+expect-widget-property startAddMovePerFolder checked false
+screenshot ${MITCAD_CLOUD_SHOTS}/move-project.png
+
+# The Group (as the old dialog's): the organization Example Machines reads
+# its folders, hides License and shows its private note; then back to My
+# public projects, where the project goes.
+wait-log '^Start page add card groups: My public projects [|] Example Machines$' 30
+mark
+qt-choice startAddGroup 'Example Machines'
+wait-log '^Start page add card group: Example Machines [(]folders: Drivetrain[)]$' 30
+wait-idle
+expect-widget-property startAddFolder currentText 'Example Machines'
+expect-widget-property startAddLicense visible false
+expect-widget-property startAddPrivateNote visible true
+mark
+qt-choice startAddGroup 'My public projects'
+wait-log '^Start page add card group: My public projects [(]folders: [^)]*[)]$' 30
+wait-idle
+expect-widget-property startAddFolder currentText 'My public projects'
+expect-widget-property startAddLicense visible true
+expect-widget-property startAddLicense currentData 'CC-BY-4.0'
+expect-widget-property startAddPrivateNote visible false
+
+# 3. Its tags; Enter in them keeps the card open; then Move. The card has
+#    the public note, so no second question.
+focus-widget startAddTags
+type 'desk lamp, lighting'
+wait-idle
+sleep 500
+mark
+key Return
+wait-log '^Start page add card: Enter in Tags kept the card open$' 10
+wait-idle
+expect-no-log '^Start page add card: moving '
+expect-widget-property startAddCreate text 'Move'
+mark
+# The button by its name: the grown card's lower part may be below the
+# page's view at the test window's size (the page scrolls for a person).
+button '^Move$' startAddCreate
+wait-log '^Start page add card: moving Lamp as Lamp [(]one project, the newest versions[)]$' 10
+wait-log '^Cloud spaces: moved the local project Lamp to MitCad Cloud$' 120
+wait-log '^Cloud spaces: tags of Lamp: desk-lamp [|] lighting$' 60
+wait-log '^Start page add card: moved Lamp$' 30
+wait-log '^Cloud: moved Lamp, 0 saved versions, licence CC-BY-4.0$' 30
+wait-log '^Cloud band: .Lamp. moved to MitCad Cloud[.] In My public projects( › [^:]+)? as a draft: public from its first save; Publish lists it in the gallery[.] \[View on the Web, Dismiss\]$' 60
+wait-log '^Cloud band Dismiss at ' 30
+screenshot ${MITCAD_CLOUD_SHOTS}/moved-project.png
+mark
+click-logged '^Cloud band Dismiss at '
+wait-log '^Cloud band: clicked Dismiss$'
+wait-log '^Cloud band: cleared$' 30
+expect-no-log '^Cloud public project: '
+expect-never 'TestDriver: FAIL'

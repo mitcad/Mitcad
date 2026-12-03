@@ -7,6 +7,7 @@
 // own at the end.
 #include "Commands.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <exception>
 #include <limits>
@@ -403,7 +404,8 @@ InputDef fieldInput(const FieldSpec& field, const CommandContext& context) {
         });
   case Field::Path:
     // A 3D sketch's curves too, or its route whole from the Browser or the
-    // timeline (mitcad#1550).
+    // timeline (mitcad#1550); a surface body's free edges, single ones
+    // (mitcad#2889).
     return selectionInput(key, name, kPathKinds | SelectKind::Sketch, 1, 0)
         .withTooltip(
             QObject::tr("A sketch line, arc or circle, connected edges, an intersection curve, or 3D sketch curves"))
@@ -418,7 +420,8 @@ InputDef fieldInput(const FieldSpec& field, const CommandContext& context) {
         })
         .withItemsWords([key](const Selection& items, const CommandState& state, const CommandContext& model) {
           return spatialRouteWords(items, false, keptPathReversed(state, key), model, key);
-        });
+        })
+        .withFreeEdges();
   case Field::Distance:
     // Offset Plane's: signed, so that the plane can lie on the other side
     // (mitcad#2048).
@@ -450,6 +453,10 @@ QString firstSelection(const Spec& spec) {
 }
 
 QJsonValue pathRef(const Selection& items, Built& error, const CommandContext& context, bool reversed) {
+  // Free edges of a surface body among edges of it (mitcad#2889).
+  if (std::any_of(items.begin(), items.end(), [](const SelectionItem& item) { return isOpeningEdge(item); })) {
+    return edgePathOf(items, false, error, QStringLiteral("path"), context, reversed);
+  }
   // Curves of a 3D sketch, or the sketch whole: its typed path
   // (mitcad#1550), one curve or a route of several.
   if (!spatialOwner(items, context).isEmpty() || (items.size() == 1 && wholeSketchPick(items.first()))) {
@@ -969,7 +976,8 @@ CommandDef construction(const Spec& spec, const CommandContext& context) {
         }
         break;
       case Field::Path:
-        if (const auto items = pathItems(slot, context)) {
+        // Free edges too (mitcad#2889).
+        if (const auto items = edgePathItems(slot, context)) {
           state.setItems(key, *items);
         }
         // A 3D sketch's path keeps its direction (mitcad#1550).
@@ -1034,7 +1042,7 @@ CommandDef construction(const Spec& spec, const CommandContext& context) {
       if (field.kind == Field::Path) {
         const QJsonObject path = slot.toObject();
         if (!path.contains(QStringLiteral("sketch")) && !path.contains(QStringLiteral("edges")) &&
-            !path.contains(QStringLiteral("feature"))) {
+            !path.contains(QStringLiteral("openings")) && !path.contains(QStringLiteral("feature"))) {
           return false; // a fixed line
         }
       } else if (isSelection(field.kind)) {

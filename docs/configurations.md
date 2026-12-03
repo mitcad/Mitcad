@@ -27,8 +27,12 @@ the words the owner approved on 2 November 2026 (mitcad#968,
 [ui-conventions.md](ui-conventions.md#configurations)): **possible
 values** for a domain, **allowed values** for what the rules leave of it,
 **By formula** for a driven option, **Value** for an option's current
-value, **row** (configuration row) rather than preset, **Only these
-rows** for a closed table, and **adjust** for a move.
+value, **row** (configuration row), **Only these rows** for a closed
+table, and **adjust** for a move. Where a row is chosen, an open table's
+row is a **preset** and a combination of none is **Custom**; a closed
+table's options choose its row, which is shown rather than chosen (the
+owner, 29 November 2026, partly reversing "not preset" of 2 November:
+[ui-conventions.md](ui-conventions.md#configurations)).
 
 ```text
 Options   Color  ∈ {'Black'; 'White'; 'Red'}
@@ -175,7 +179,10 @@ working without being republished.
    "then": [{"in_table": "Made", "columns": {"Color": "Color", "Length": "Length"}}]},
   {"name": "No red XL",
    "when": "and(Color = 'Red'; Size = 'XL')",
-   "then": [{"forbid": "Red is not made in XL"}]}
+   "then": [{"forbid": "Red is not made in XL"}]},
+  {"name": "Thin wall",
+   "when": "Thickness < 1 mm",
+   "then": [{"warn": "a wall this thin may break"}]}
 ]
 ```
 
@@ -193,12 +200,27 @@ working without being republished.
     expressions in the option's unit.
   - `require` (a condition that must hold) and `forbid` reject the
     combination. Both take a `message`.
+  - `warn` (its text is the message, mitcad#2691) allows the combination
+    but reports the message as a warning: a combination that is allowed
+    but worth a second look (a wall thinner than two perimeters, a
+    bracket without the screw holes its wall needs). It never narrows an
+    option and never refuses, and the cascade ignores it. Where it shows:
+    `configure` (the command and the query) answers `warnings`, each with
+    the rule's name, its message, a `text` (`the rule Thin wall: …`) and
+    the `parameters` its `when` names; the `form` query lists them at the
+    top and on the fields its `when` names
+    ([parameter-forms.md](parameter-forms.md)); the answers of
+    `set_component_parameters`, `library_parts` and `parts_list` give an
+    inserted component's warnings beside its options. Check Rules reports a
+    warning rule that never applies as any other rule. A warning is an
+    action of its own: an action with `warn` and another kind is a
+    problem of the rule.
   - `in_table` requires the combination to be a row of a table. It names
     the table (mitcad#667) and maps options to columns.
-- **Rules only narrow.** An option's allowed values are its domain
-  intersected with every active restriction. The order of the rules
-  therefore does not change the result, and two rules cannot fight over
-  a value. When the intersection is empty, the problem names the rules
+- **Rules only narrow** (a `warn` narrows nothing). An option's allowed
+  values are its domain intersected with every active restriction. The
+  order of the rules therefore does not change the result, and two rules
+  cannot fight over a value. When the intersection is empty, the problem names the rules
   (`Black is short and Long only leave Length no value when Color =
   'Black'`). Setting a value is the same as allowing only one value.
 - **Rules do not take part in evaluation.** Options are chosen
@@ -296,7 +318,14 @@ expression of the **parent** design's parameters:
 - Options belong to the inserted **component**, not to an occurrence.
   All occurrences of the component share the options. A second
   configuration is a second component, which the component picker makes, as
-  it does for a second row today.
+  it does for a second row today. Components are shared by their values
+  (mitcad#2691, [parameter-forms.md](parameter-forms.md#inserted-configurable-components)):
+  an insert in the values of a component the design has places that
+  component again, and `set_component_parameters` with `occurrence` moves
+  one occurrence to the component of its new values. A parameter of the
+  source marked `per_occurrence` is kept per occurrence by variant
+  components that are one component to the user
+  ([Per-occurrence options](parameter-forms.md#per-occurrence-options)).
 - The source's rules hold. The cascade moves constant values of the
   component's options and reports the moves. A value bound to the parent
   that breaks a rule is not moved. Instead, the component gets an error
@@ -306,7 +335,9 @@ expression of the **parent** design's parameters:
   the source itself (mitcad#873). A row of a library component can thus
   suppress a feature that another row uses.
 - The bill of materials and the designation take the combination's row, or
-  else the pattern with option values (see Rows).
+  else the pattern with option values (see Rows). The parts list counts
+  the occurrences of components of one source by their values and
+  designation (mitcad#2691): one row per product.
 - A linked design with components (mitcad#2695) takes options the same
   way and keeps its components, joints and motion links: the design is
   kept as a source, configured in the row and values, and read as a
@@ -401,6 +432,10 @@ decision 7):
     a table column.
   - **Actions**: allow only, exclude, min, max, step, require, forbid,
     combination in table.
+  - **Warnings**: warn (its text line `then warn: <message>`): an action
+    that allows the values, under a heading of its own so that it is told
+    apart from the actions that take values away (mitcad#2691); the rules
+    list's tooltip of a rule that warns gives its messages.
 - Blocks snap together by shape, as in Blockly. A value block only fits
   a value socket, and an action block only fits a then or else slot.
 - **Block colors** (mitcad#1041, the color roles of
@@ -416,7 +451,7 @@ decision 7):
   | Values: literals | a number, a text, a table column | `RuleLiteral` | #904a7c plum |
   | Values: formula | a formula | `RuleFormula` | #69707a gray |
   | Logic | compare, and, or, not, is one of | `RuleLogic` | #3d6bc2 blue |
-  | Actions | allow only, exclude, min, max, step, require, forbid, combination in table | `RuleAction` | #8b4f3a terracotta |
+  | Actions | allow only, exclude, min, max, step, require, forbid, combination in table, warn | `RuleAction` | #8b4f3a terracotta |
 
   A block's state never changes its fill. A rule that was refused
   (error) or is not complete yet (warning) gets a 2 px outline in the
@@ -451,7 +486,13 @@ decision 7):
 
 - A **Configuration** panel has a chooser per option: a combo for a
   list, and a field and a slider for a range, on one row with the
-  option's name. A combo labelled Row chooses a row. Since mitcad#1020 it is a
+  option's name. Above them a combo labelled Preset chooses an open
+  table's preset (Custom for a combination of none); a closed table's row
+  is chosen by its options and shown under them (its designation, else
+  its name), a combo labelled Row choosing it only where the options do
+  not (mitcad#2691, the `configure` query's `rows_by_options`); the Options tab
+  shows a closed table's option free of its own as *the rows' values
+  (7)*. Since mitcad#1020 it is a
   left panel of its own (it was the top of the browser): Projects,
   Configuration and Browser from the top, shown while the design has
   options or rows, collapsible (the state kept), and sharing the left
@@ -556,7 +597,12 @@ section.
 
 - Different configurations of a design's own component in two
   occurrences: each occurrence would need its own evaluation of the
-  component.
+  component. An inserted component has them (mitcad#2691): an occurrence
+  in other values, or with values kept per occurrence, is placed by
+  another component of the same source in those values, evaluated as its
+  own, and the components that differ only in per-occurrence values are
+  one component to the user
+  ([parameter-forms.md](parameter-forms.md#per-occurrence-options)).
 - Importing `.f3d` configuration tables and rules, until the corpus has
   a design with them.
 - Rules that set values outside options (setters of computed

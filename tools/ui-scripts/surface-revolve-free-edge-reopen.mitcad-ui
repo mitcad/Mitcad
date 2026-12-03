@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: MIT
+# Surface Revolve's and Surface Helix's Axis on a straight free edge
+# (mitcad#2889): the design surface-revolve-free-edge.mitcad-ui saved,
+# opened again. Both rebuild; each opens from the timeline in its panel
+# with the free edge as its axis and rebuilds after a change (the
+# revolve's Extent to Angle, the helix's Handedness to left), and the
+# design is saved again.
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+expect-ever '^Timeline Revolve1 at '
+expect-ever '^Timeline Helix1 at '
+
+# The revolve: by an angle.
+mark
+dblclick-logged '^Timeline Revolve1 at '
+wait-log '^Editing F6 with Surface Revolve$' 30
+wait-log '^Preview Surface Revolve: ok' 60
+wait-idle 60
+mark
+qt-choice input_type 'Angle'
+wait-log '^Preview Surface Revolve: ok' 60
+wait-idle 60
+expect-no-log '^Panel Surface Revolve error: '
+mark
+button '^OK$'
+wait-log '^Edited F6' 60
+wait-idle 60
+
+# The helix: left-handed.
+mark
+dblclick-logged '^Timeline Helix1 at '
+wait-log '^Editing F7 with Surface Helix$' 30
+wait-log '^Preview Surface Helix: ok' 60
+wait-idle 60
+mark
+qt-choice input_hand 'Left Hand'
+wait-log '^Preview Surface Helix: ok' 60
+wait-idle 60
+expect-no-log '^Panel Surface Helix error: '
+mark
+button '^OK$'
+wait-log '^Edited F7' 60
+wait-idle 60
+
+command file.save
+wait-log '^Saved '
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

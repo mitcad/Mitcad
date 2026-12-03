@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: MIT
+# MitCad Cloud tutorial links (mitcad#2401), a hidden course: after the
+# shared steps (tools/ui-scripts/cloud-tutorial-links.mitcad-ui) installed
+# "Sketch basics", the wrapper hides it on the same stand-in (moderation) and
+# starts MitCad again, with the same tutorial store:
+#   1. The lesson's link (${MITCAD_LINK_LESSON}) is refused: the service no
+#      longer serves the course, said in words; nothing asked.
+#   2. Help › Tutorials (the Start page's tutorials) still lists the
+#      installed copy; Sources › Update removes it, the note under the cards
+#      says so in words, and its lessons are no longer listed.
+# Run by tools/ui-cloud-tutorial-links-test.sh (Linux),
+# tools/ui-windows-cloud-tutorial-links-test.ps1 (Windows) and
+# tools/ui-macos-cloud-tutorial-links-test.sh (macOS).
+wait-idle
+set-setting tutorials/sources '[]'
+
+# 1. The link of a hidden course.
+mark
+open-link ${MITCAD_LINK_LESSON}
+wait-log '^Cloud link from test: cloud/tutorial publication [0-9a-f-]{36} lesson extrude-block; parser: ok; policy: ask$'
+wait-log '^Cloud link: not opened: not_found$' 60
+focus-dialog '^MitCad Cloud Link$'
+wait-log '^Cloud link message: Could not open the link: '
+key Return
+focus-main
+expect-no-log '^Cloud link question:'
+expect-no-log '^Cloud link: course '
+
+# 2. Sources › Update removes the installed copy.
+mark
+command help.tutorials
+wait-log '^Start page tutorials shown$' 30
+wait-log '^Tutorials: listed first-sketch [(]Your first sketch[)] from MitCad Cloud course [0-9a-f-]{36}: ' 30
+mark
+click-logged '^Start page tutorials sources at '
+popup 'Update'
+wait-log '^Tutorials: MitCad Cloud course [0-9a-f-]{36}: removed ' 60
+expect-widget-property tutorialsNote text 'No longer in MitCad Cloud, so removed: Sketch basics'
+expect-no-log '^Tutorials: listed (first-sketch|extrude-block) '
+screenshot ${MITCAD_CLOUD_SHOTS}/t5-removed.png
+expect-never 'TestDriver: FAIL'

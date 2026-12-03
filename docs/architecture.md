@@ -67,13 +67,14 @@ the probe cannot use the document's tools or replace its conversation.
 | `core/3mf` (`mitcad-3mf`) | Rust | 3MF writer (one object of parts), a checking reader, and the reader of the 3MF import (mitcad#2156: slicer projects whose meshes are in other model parts, open meshes kept with a warning). The model imports triangle colours as face appearances on a single mesh body per part. |
 | `core/gltf` (`mitcad-gltf`) | Rust | glTF 2.0 reader (mitcad#1826): the binary and JSON forms with their buffers and images embedded or beside them, the node tree, triangles with the texture coordinates of their images (mitcad#1862), metallic-roughness materials and their images, confined external resource paths, and in words what the import does not take; the model makes the mesh bodies and components (`exchange/gltf_import.rs`). MitCad's own glTF files come from the application's web page writer (`app/web/WebGlb`) ([README](../core/gltf/README.md)). No geometry. |
 | `core/serp` (`mitcad-serp`) | Rust | `.serp` files, format versions 1 to 9 (mitcad#1870): the bare JSON scene or its zip, units, layers with their paths and colours, objects with their B-rep data (OCCT's binary format, read by the kernel's `import_brep`) or meshes, blocks, and the kinds the import leaves out, counted; a newer version refused in words. The model makes the bodies, folders and block components (`exchange/serp_import.rs`) ([README](../core/serp/README.md)). No geometry. |
-| `core/pcb` (`mitcad-pcb`) | Rust | Printed circuit boards from `.kicad_pcb` files (mitcad#2648): the S-expressions, the board's outline joined into loops and areas, its thickness, the holes a choice drills, the footprints with their placements (the bottom side turned over), properties, 3D models and courtyards, each outer side's copper and silkscreen, and where a 3D model's path leads; the model builds the linked board's design from it (`document/board_design.rs`, `board_link.rs`) ([README](../core/pcb/README.md)). No geometry. |
+| `core/pcb` (`mitcad-pcb`) | Rust | Printed circuit boards from `.kicad_pcb` files (mitcad#2648): the S-expressions, the board's outline joined into loops and areas, its thickness, the holes a choice drills, the footprints with their placements (the bottom side turned over), properties, 3D models and courtyards, each outer side's copper and silkscreen with their texts laid out from a font's outlines (mitcad#2847), and where a 3D model's path leads; the model builds the linked board's design from it (`document/board_design.rs`, `board_link.rs`) ([README](../core/pcb/README.md)). No geometry. |
 | `core/usdz` (`mitcad-usdz`) | Rust | USDZ writer: the binary USD layer (crate format 0.8.0, LZ4 and USD's integer coding written here, no USD library) of a scene of meshes, `Xform`s and `UsdPreviewSurface` materials, packed with its textures 64-byte aligned; time-sampled transforms of an animated scene (mitcad#1597); a checking reader for tests (mitcad#123). |
-| `core/vcs` (`mitcad-vcs`) | Rust | Version history of projects in git (gitoxide, only here); remotes through the system's git; component libraries and community indexes in git repositories ([libraries.md](libraries.md)). |
+| `core/vcs` (`mitcad-vcs`) | Rust | Version history of projects in git (gitoxide, only here); remotes through the system's git; component libraries and community indexes in git repositories ([libraries.md](libraries.md)), a library of one's own edited for the Library Manager and a Community library's version kept as a clone (mitcad#2776). |
+| `core/cloud` (`mitcad-cloud`) | Rust | MitCad Cloud projects (mitcad#1957): the REST client of the MitCad Cloud service (blocking reqwest with rustls, as `core/vcs`), written against a copy of the service's OpenAPI document; OAuth sign-in with PKCE and a loopback redirect; working copies with their upload queue; edit locks, rights and the live events' WebSocket (tungstenite frames over rustls); feedback reports (mitcad#1961); the installed app as an identity (mitcad-cloud#36: an Ed25519 key of this computer signing the service's challenges, `ring`); the community's gallery and forks (mitcad#2335) and Insert from Community's cache of Community parts (mitcad#2360); the Community library's tree, catalogue, versions sent for review and fetched into the library cache (mitcad#2776); the spaces with their plan and storage, and moving, renaming, deleting and making projects private (mitcad#2336); the app's version and platform on every request (`X-MitCad-App`, mitcad#2354); JSON commands for the app; an in-process stand-in for the service for tests (`fake`). |
 | `core/update` (`mitcad-update`) | Rust | Release manifest, signatures, version selection; the `mitcad-release` tool. No network ([updates.md](updates.md)). |
 | `core/mcp` (`mitcad-mcp`) | Rust | MCP lifecycle, JSON-RPC envelopes, tool schemas, the command-reference resource and `model_reference`, the reference in sections (mitcad#714); the guides for agents (`core/mcp/guide/`, Agent Skills layout, behind `model_reference {"guide": …}` and `mitcad://guide/<id>`, mitcad#1508); headless stdio and live application profiles. No geometry dependency; its tests read the model API's permitted names ([mcp.md](mcp.md)). |
-| `core/preview` (`mitcad-preview`) | Rust | Preview images without a GPU or a display (mitcad#1486): `model_render`'s arguments, its camera (shared by every quality), a software rasterizer over the bodies' display meshes (with a section's caps and highlighted edges, mitcad#1487, and the overlay of an analysis' triangles over them, mitcad#1488) and a PNG writer, and the display normals of mesh bodies that keep their sharp edges, which the application's view takes through `core/ffi/src/mesh_shading.rs` (mitcad#2795, `shading.rs`); deterministic on one platform. The live server draws the same pictures through `Document::mcp_render`. The model builds the scene (`core/model/src/preview.rs`) ([mcp.md](mcp.md), Preview images); its line art as SVG (mitcad#1736, `format: "svg"`) is a drawing view's projection along the camera (`core/model/src/preview/lines.rs`). |
-| `core/cam` (`mitcad-cam`) | Rust | CAM for CNC milling (mitcad#1013, [cam.md](cam.md)): tools and the tool library, planar outlines of lines and arcs, toolpaths, the 2.5-axis operations (facing, contour with the tool radius compensation, offset pocketing with islands, drilling), the machine model with its keep-out zones and tool changers and the check of a program against it, including same-tool rapids between operations (mitcad#2701), and the post-processors (one `PostProcessor` trait; grbl, grblHAL, RepRapFirmware, MillenniumOS, Mach3, Mach4, LinuxCNC, Makera Carvera and Carvera Air, Estlcam); turning on a 2-axis lathe in `turning/` (mitcad#1869: the lathe, turning tools, the revolved profile, facing, roughing, finishing, grooving, parting off, threading, the Fanuc turning dialect with G71/G70/G76 and the LinuxCNC one longhand (mitcad#2425), the program check, the turned section's simulation; live tools on the C axis in `turning/live.rs`, mitcad#2067: milling and drilling on the face and the diameter, polar and cylindrical interpolation; mitcad#2319: planes with the Y axis and tilted by a B head, the sub-spindle's hand-over, the whole program cut in 3D in `turning/solid.rs`; mitcad#2375: live tools on the sub-spindle with its own C axis, its speeds, travel and chuck in the lathe check; mitcad#2392: its body and moving zones in the lathe check and the simulation, a control that mirrors only Z on it; mitcad#2405: its own revolved profile, the turret's body against it, its outline and place per operation for Simulate; mitcad#2412: the turret's body against the main chuck and the fixed zones in `turning/turret.rs`, a body per station, the zones' Y on a lathe with a Y axis, the zones and the turret per operation for Simulate in `turning/drawn.rs`); posts of the user's own in `my_post/` (mitcad#2838: a built-in dialect copied into data and written by the module's own code, so that later revisions of the dialect never change it, and the changed lines of a repeat post). No model, no OCCT; offsets by cavalier_contours. |
+| `core/preview` (`mitcad-preview`) | Rust | Preview images without a GPU or a display (mitcad#1486): `model_render`'s arguments, its camera (shared by every quality), a software rasterizer over the bodies' display meshes (with a section's caps and highlighted edges, mitcad#1487, and the overlay of an analysis' triangles over them, mitcad#1488) and a PNG writer, and the display normals of mesh bodies that keep their sharp edges, which the application's view takes through `core/ffi/src/mesh_shading.rs` (mitcad#2795, `shading.rs`) and its own pictures face by face (mitcad#2852); deterministic on one platform. The live server draws the same pictures through `Document::mcp_render`. The model builds the scene (`core/model/src/preview.rs`) ([mcp.md](mcp.md), Preview images); its line art as SVG (mitcad#1736, `format: "svg"`) is a drawing view's projection along the camera (`core/model/src/preview/lines.rs`). |
+| `core/cam` (`mitcad-cam`) | Rust | CAM for CNC milling (mitcad#1013, [cam.md](cam.md)): tools and the tool library, planar outlines of lines and arcs, toolpaths, the 2.5-axis operations (facing, contour with the tool radius compensation, offset pocketing with islands, drilling), the machine model with its keep-out zones and tool changers and the check of a program against it, including same-tool rapids between operations (mitcad#2701), and the post-processors (one `PostProcessor` trait; grbl, grblHAL, RepRapFirmware, MillenniumOS, Mach3, Mach4, LinuxCNC, Makera Carvera and Carvera Air, Estlcam, Haas pre-NGC); turning on a 2-axis lathe in `turning/` (mitcad#1869: the lathe, turning tools, the revolved profile, facing, roughing, finishing, grooving, parting off, threading, the Fanuc turning dialect with G71/G70/G76 and the LinuxCNC one longhand (mitcad#2425), the program check, the turned section's simulation; live tools on the C axis in `turning/live.rs`, mitcad#2067: milling and drilling on the face and the diameter, polar and cylindrical interpolation; mitcad#2319: planes with the Y axis and tilted by a B head, the sub-spindle's hand-over, the whole program cut in 3D in `turning/solid.rs`; mitcad#2375: live tools on the sub-spindle with its own C axis, its speeds, travel and chuck in the lathe check; mitcad#2392: its body and moving zones in the lathe check and the simulation, a control that mirrors only Z on it; mitcad#2405: its own revolved profile, the turret's body against it, its outline and place per operation for Simulate; mitcad#2412: the turret's body against the main chuck and the fixed zones in `turning/turret.rs`, a body per station, the zones' Y on a lathe with a Y axis, the zones and the turret per operation for Simulate in `turning/drawn.rs`); posts of the user's own in `my_post/` (mitcad#2838: a built-in dialect copied into data and written by the module's own code, so that later revisions of the dialect never change it, and the changed lines of a repeat post). No model, no OCCT; offsets by cavalier_contours. |
 | `core/subdiv` (`mitcad-subdiv`) | Rust | Forms (mitcad#1757): control cages, their edits, Catmull-Clark subdivision with creases and boundaries and the limit surface as bicubic patches, below the model (re-exported as `mitcad_model::subdiv`); no OCCT ([Forms](#forms-subdivision-surfaces)). |
 | `core/image-trace` (`mitcad-image-trace`) | Rust | Trace Image (mitcad#2674): image references' PNG, BMP and baseline JPEG files decoded to brightness by our own decoders, and traced into paths in the image's pixels: Canny edges, outlines at an Otsu level by marching squares, middle lines by Zhang-Suen thinning, the live wire (least-cost paths over the edge strength) and brushed corridors. Below the sketch and the model (re-exported as `mitcad_model::image_trace`); the fit of the paths into sketch curves is the sketch crate's `trace_fit`; no OCCT ([commands.md, "Trace Image"](../core/model-api/src/commands.md#trace-image-mitcad2674)). |
 | `core/ffi` (`mitcad-ffi-bridges`), `core/cpp` | Rust, C++ | CXX bridges: the `Kernel` on OCCT, the document API for C++. An rlib (mitcad#792), so that Cargo starts it on its dependencies' metadata. |
@@ -607,6 +608,18 @@ design in a project.
     are said once per plate, as the conflicts are. The app's Send to
     Slicer edits the schedule in its Filament changes section and draws
     the bands and rings over the view from `filament_change_preview`.
+- **Split for the print bed** (mitcad#2691,
+  `core/model/src/features/split_for_bed.rs`, `document/bed_split.rs`): a
+  feature that cuts a body larger than the printer's bed into pieces that
+  fit it, joined by pins (parts of their own) or dovetails, built from the
+  kernel's plane splits, primitives, extrusions and booleans; no kernel
+  operation of its own. The printer's bed reaches the feature as the
+  layer height reaches print-bridged holes: a value of the evaluation's
+  environment (`Env::print_volume`) recorded as a read
+  (`Read::PrintVolume`), so that a change of the printer splits again and
+  the cache keeps the rest. Alike pieces are found by `rigid_copies` when
+  plates are laid out, never stored: what no plate item names prints the
+  first of them as many times as there are.
 - **Appearances** (mitcad#46, `core/model-base/src/appearance.rs`): physically
   based parameter sets (base colour, metalness, roughness, specular,
   transmission, IOR, coat, emission, opacity, and a texture for the base
@@ -1001,10 +1014,19 @@ design in a project.
 - **Parameter groups** (mitcad#2180, `core/model/src/parameter_groups.rs`,
   `document/parameter_groups.rs`, `api/parameter_groups.rs`): user
   parameters are organized in groups nested by path (`Cabinet/Doors`),
-  kept in the definition state beside the favourites (the paths, also of
-  empty groups, and each grouped parameter's), saved with the design and
-  undone like it; no group command recomputes. Edit Parameters builds its
-  group rows from the `parameter_groups` query.
+  kept in the definition state beside the parameters' form properties
+  (the paths, also of empty groups, and each grouped parameter's), saved
+  with the design and undone like it; no group command recomputes. Edit
+  Parameters builds its group rows from the `parameter_groups` query.
+- **Typed parameters and parameter forms** (mitcad#2691,
+  `docs/parameter-forms.md`, `core/model/src/parameter_forms.rs`,
+  `document/parameter_forms.rs`, `api/parameter_forms.rs`): a parameter's
+  type is a limit of the expression table (`ParamType` in `core/expr`),
+  as it changes values; published flags, labels, help, widgets, value
+  labels and pictures, conditions and formulas are the definition state's
+  `parameter_forms` (replacing the favourites) and the parameter groups'
+  properties. The `form` query works the design's form out of a state
+  only, so that a component's form can be made from its source design.
 - **Components** (`core/model/src/assembly.rs`): structure is in the
   definition state, not on the timeline, though features can create
   components. Occurrences belong to a component, so sub-assemblies are
@@ -1104,9 +1126,9 @@ design in a project.
   edits the rows in one panel, the type inferred from the picks by the
   `constraint_row` query ([commands.md](../core/model-api/src/commands.md),
   "Assembly constraints"); its Constraint command (mitcad#2293) adds one
-  constraint at a time, each a set of one row, with Apply beside OK
-  (`CommandDef::applyNext`: each its own feature and undo step, the panel
-  kept open), and edits such a set; no new feature type.
+  constraint at a time, each a set of one row (Shift + click on OK for the
+  next one, `CommandDef::okAgain`, mitcad#3027: each its own feature and
+  undo step), and edits such a set; no new feature type.
 - **Motion studies and contact sets** (mitcad#454, `core/model/src/motion.rs`,
   `contact.rs`, `document/motion.rs`): definition state beside the
   timeline, saved in the design file. A study keys joints' free motions
@@ -1608,6 +1630,18 @@ design in a project.
   from a BUILD panel's end face into a BUILD part of another occurrence
   (`CommandDef::modelCommandWhen`: a
   feature command that is a model command for some inputs).
+  **Casework** (mitcad#2604, step 3, `core/model-api/src/casework.rs`,
+  `add_casework`, commands.md "Casework") is a command of the api, not a
+  feature: a cabinet, a box or a drawer made of ordinary features in one
+  undo step, as Standard Box makes a box of board. Its plan (pure Rust,
+  unit-tested) gives the casework's parameters, checks on their values,
+  the panels as Box features placed by expressions of the parameters (on
+  hidden construction planes offset from XY), the Wood Joints between a
+  panel's end face and the part it goes into, Box cuts for the grooves of
+  a panel held on all four edges (drawn at its size in them, so that no
+  joint's end face is one a joint before it touched), and a cabinet's
+  shelf-pin cylinders patterned up its sides. Parametric through the
+  parameters: a size changed recomputes every panel and joint.
 - **Shaft Spline** (mitcad#2646, `core/model/src/features/shaft_spline.rs`,
   `shaft_spline/profile.rs`): no kernel method of its own. The standards'
   sizes (ISO 4156, DIN 5480, ISO 14, ISO 286's deviations for the fit) and
@@ -1828,6 +1862,23 @@ the `Shape` type.
   thread, `MITCAD_THREAD_MERGE=0` applies them one by one; with
   `MITCAD_BOOLEAN_TRACE` each thread prints `thread-trace:` lines (per
   face its tools', booleans' and checks' time, per thread its phases).
+  Grooves of more than 128 turns over all their starts (mitcad#2973) are
+  built and cut in batches of whole turns, at least 16 of each start, each
+  batch built when the one before has been cut: a boolean keeps a
+  projection grid of about half a megabyte for each groove face it touches
+  on each core, and an M1x0.25 thread a metre long (16000 faces) ran out
+  of memory in one cut. Consecutive batches meet in the groove's section
+  where the one sweep's turns meet, so the faces and names are those of
+  the grooves in one piece and the volume agrees within the sweeps'
+  accuracy (each batch's sweep is an approximation of its own, within
+  1e-6 mm); only the first batch is built ahead,
+  the later ones follow its stage (the trace's `grooves-later-batches=`,
+  and a `thread-trace: batch` line per batch: its tool's and cut's time,
+  the body's faces and whether the cut stayed local). The batches before
+  the last give their results the faces' names only
+  (`FaceNamer::shape_with_face_names`): the next cut reads no more, and
+  the edges' and vertices' names, which measure each of them over the
+  whole body, are worked out once.
 - Booleans on perforated bodies (`geometry/src/far_features.hpp`,
   mitcad#72): OCCT's boolean, the face merge after it and its checker go
   through every wire of a face they touch, some once per wire or per pair
@@ -2052,22 +2103,30 @@ the `Shape` type.
   the faces of the other (`Kernel::face_points`,
   `Kernel::boundary_distances`); a kernel that cannot measure makes every
   copy as before.
-- A pattern's cut of several copies with free-form faces in one
-  operation (Adjust's copies at once, Identical's union of a feature's
-  copies, a run of cuts) is kept only when it took the copies' material
-  out of the bodies (mitcad#2756, `keeps_copy_material` in
-  `core/model/src/features/pattern.rs`): points spread over the copies'
-  faces (`Kernel::new_faces`, up to 144 a face) are classified against
-  the bodies it left (`Kernel::points_inside`), and one inside a body
-  farther than 0.05 mm from its faces (`Kernel::boundary_distances`) is
-  material the cut kept; the bodies are then as before it and the copies
-  are cut one after another. The copies of a knurl's coil cut at once,
+- A pattern's copies with free-form faces (a sweep's, a coil's, a
+  thread's) are cut out of the bodies one after another, each on its own
+  and none united, where one of them comes near (its box within 0.1 mm)
+  a free-form face of a body it cuts or another such copy, also of
+  another feature in a run of cuts (mitcad#2756, mitcad#2849,
+  `crosses_free_form` in `core/model/src/features/pattern.rs`, decided
+  from `Kernel::enclosing_box`, `Kernel::faces` and `Kernel::face_boxes`
+  before any operation). One operation for all of them (Adjust's copies at
+  once, Identical's union of a feature's copies, a run of cuts or
+  `Copying::together`'s run) can lose a section where free-form faces of
+  the tool and the body cross: the copies of a knurl's coil cut at once,
   crossing the other coil's grooves where the groove bottoms touch
   tangentially, kept a diagonal groove segment (1.5 mm³) that the copies
-  cut one by one take out. Where the kernel cannot unite a run of cuts'
-  tools (copies of different features crossing each other), the features
-  are cut one after another. Copies with only planes, cylinders, cones,
-  spheres and tori are not checked.
+  cut one by one take out, and the union of the two coils' copies was
+  refused after a long try. Checking points spread over the copies' faces
+  against the result after the cut, as mitcad#2756 first did (some 5 000
+  points a coil's copies, each classified against the knurled body), took
+  most of the pattern's minutes; deciding from the boxes beforehand costs
+  next to nothing, and the copies one by one are what the same cutters cut
+  one by one give. Copies with only planes, cylinders, cones, spheres and
+  tori, and free-form copies apart from every other free-form face
+  (threaded holes over a plate), are cut at once as before. Where the
+  kernel cannot unite a run of cuts' tools otherwise, the features are cut
+  one after another.
 - A pattern of several features (mitcad#855,
   `Copying::together` in `core/model/src/features/pattern.rs`) applies
   a run of consecutive features that all join, or all cut, the same one
@@ -2133,14 +2192,25 @@ the `Shape` type.
   valid, and checking each of a pattern's copies was four fifths of their
   time. A copy that only renames faces (a tool a pattern rebuilt in
   place) shares the input's B-rep.
-- A general affine map (a non-uniform scale) of a body with a sphere maps
-  it exactly where it can (mitcad#1504, `geometry/src/transform.cpp`): a
+- A general affine map (a non-uniform scale) of a body maps it exactly
+  where it can (mitcad#1504, `geometry/src/transform.cpp`): a
   sphere whose axes stay at right angles, the two about its axis equally
   long, becomes the ellipsoid of revolution with the sphere's parameters
   (a surface of revolution of half an ellipse), its circles circles or
-  ellipses, B-splines their moved poles; other bodies go through OCCT's
-  `BRepBuilderAPI_GTransform`, which converts every face to a B-spline
-  (a sphere flattened by 0.1 came out with an unorientable face). A
+  ellipses, B-splines their moved poles. Planes stay planes and lines
+  lines (mitcad#2963, extruded lettering scaled 0.9 along X): a plane's
+  parameters and the lines, B-splines and Beziers on it are mapped by a
+  linear map of the plane's (u, v), and a line's parameter is scaled by
+  its stretch, its edge's range, vertices and p-curves alike. A body whose
+  faces, edges and p-curves all map so is mapped exactly; other bodies go
+  through OCCT's `BRepBuilderAPI_GTransform`, which converts every face to a B-spline
+  (a sphere flattened by 0.1 came out with an unorientable face). It runs
+  on a copy of the body without the meshes of its B-rep faces
+  (mitcad#3047, `gtransform_input`): its conversion left a B-spline face
+  that carried a triangulation (any body the view had drawn) as that
+  triangulation alone, without its surface, its edges' p-curves stored
+  on no surface, and the view crashed on the result (a Scale preview,
+  GitHub #1038). A mesh face keeps its triangles. A
   face the checker calls unorientable names the problem of its edge or
   wire in it that made it so (`util.cpp`, `first_problem`), in the
   error's detail only: a person reads "… produced an invalid shape"
@@ -2155,7 +2225,13 @@ the `Shape` type.
   other curve's ruled to its offset curve and sewn) and a pyramid at
   each corner whose offsets part, its sides in the two leaned planes.
   The booleans resolve the topology events: no slicing at the event
-  heights, whose sections are degenerate (zero-width slits). Results
+  heights, whose sections are degenerate (zero-width slits). A
+  narrowing cut is tried with the wedges as many tools, then as their
+  union; each result must be valid and hold the wedges as it should,
+  checked with a point well inside each line's or arc's wedge (none
+  left inside a narrowed solid, none missing from a widened one,
+  mitcad#3000: a cut by many tools gave back the prism unchanged and
+  valid). Results
   without such an event are the draft's as before. Emboss's projected
   taper on a plane parallel to the sketch along its normal, and a taper
   alone along a straight sweep path, fall back to the same extrusion
@@ -2401,7 +2477,8 @@ the `Shape` type.
   component tree, each distinct component once as a part or an assembly
   instanced by its occurrences, as the import reads it back; a design of
   its own bodies only is the design alone, one top-level part holding its
-  solids (mitcad#2861). USDZ is written by
+  solids (mitcad#2861) and sheets (mitcad#2897), also those of bodies of
+  several pieces, grouped back by name on reading (mitcad#2958). USDZ is written by
   the model from `Kernel::face_meshes` (each face its own vertices with
   the surface's normals, in the order `Kernel::faces` lists them, so
   face appearances find their triangles; a mesh body's texture
@@ -2458,9 +2535,13 @@ the `Shape` type.
   `third_party/solidcraft/mesh_convert.rs`) and built by `Kernel::extrude`,
   so the faces are named as an extrusion's; no kernel function of its own.
   Its Faceted solid mode (mitcad#1082, `features/mesh_convert/faceted.rs`)
-  takes any closed mesh: welding, orientation and the merge into planar
+  takes any closed mesh: welding, the repair of duplicates, walls of no
+  thickness and slivers, orientation, cavities (shells inside others, the
+  boundary's `cavities`, mitcad#3085) and the merge into planar
   faces are Rust, the solid is `Kernel::boundary_body` (the IFC import's
-  builder) adopted under the feature's face names, a new body; adding the
+  builder) adopted under the feature's face names, a new body; an invalid
+  one is refused with `Kernel::validity_problems` said in words
+  (`features/mesh_convert/validity.rs`); adding the
   feature hides the mesh body in the same undo step
   (`document/mesh_convert.rs`), keeping a Show When condition of the body,
   which it holds back while the conversion is in the timeline
@@ -2473,8 +2554,11 @@ the `Shape` type.
   without area. The groups and normals are Rust
   (`core/preview/src/shading.rs`, through the bridge
   `core/ffi/src/mesh_shading.rs`); the body, its selection and its
-  picking stay the model's. The app's panel and Insert Mesh's Convert
-  to solid make it.
+  picking stay the model's. A mesh body with face colors
+  (`ColoredMeshBody`) or a texture (`TexturedBody`) is drawn from the
+  same copy, and `model_render`'s pictures shade its display mesh face by
+  face the same way (mitcad#2852, `crease_shading_by_face`). The app's
+  panel and Insert Mesh's Convert to solid make it.
 
 ## Topological naming
 
@@ -3389,6 +3473,18 @@ parser's byte offsets (`ParseError::message`, `EvalError::message`,
 in the agents' detail (mitcad#2181); Add User Parameter checks its expression
 with the same query before OK (`app/framework/ExpressionCheck.hpp`). Both the fx browser and Edit Parameters open the same editor.
 
+A design's parameter form ([parameter-forms.md](parameter-forms.md),
+mitcad#2691) is one widget, `app/forms/ParameterForm`, built from the
+model's `form` query and given a sink for the `configure` commands its
+edits make; it knows nothing of the main window, so that Edit Parameters'
+Form tab, an inserted component's options and Insert from Library can each
+show it with their own query and their own way of running the command.
+`app/forms/FormData` reads the query into plain structs (Qt Core, unit
+tested without a model), and a refresh keeps every control whose shape is
+unchanged, so the keyboard stays where it is. Form Properties…
+(`app/forms/FormPropertiesDialog`) writes `set_parameter`'s form fields,
+`set_parameter_group_properties` and `order_parameter_group`.
+
 The app uses the model only through JSON commands and queries
 ([commands.md](../core/model-api/src/commands.md)); geometry comes back as
 `SharedPtr<Shape>` handles, so new commands need no bridge changes.
@@ -3460,7 +3556,13 @@ it and compares the two.
   after every frame and composes the window under the view again, which
   capped sketch mode near 30 frames a second. A layer keeps one texture
   while it is shown and OCCT updates its pixels for each picture
-  (mitcad#2406; before, each picture was a texture of its own). OCCT lets
+  (mitcad#2406; before, each picture was a texture of its own); a paint
+  that changed only some rows (a tool's preview following the pointer)
+  converts and uploads only those rows into it, found by comparing the
+  canvas with the one painted before (`app/view/PictureRows.hpp`,
+  mitcad#2997: the whole view-sized picture at each pointer move let a
+  Line's preview trail fast moves), and the whole picture goes up where
+  most of it changed (a camera move). OCCT lets
   a texture go only at the second full frame after it, and a frame in
   which only the picture changed is an immediate one, so the view draws a
   full frame once a layer let two textures go since the last one
@@ -3713,7 +3815,25 @@ it and compares the two.
   until it ends; a process that quits meanwhile (the application once its
   window and session are gone, `mitcad-cli`, `mitcad-geomtool`) ends with
   `std::_Exit`, as for the imports' given-up tries (mitcad#936,
-  `app/framework/ProcessEnd`). A face whose triangulation throws, whatever
+  `app/framework/ProcessEnd`). Nor does such a face hold the job without
+  a Cancel (mitcad#3031, GitHub #1066: a fillet preview waited 78 s for
+  one): the view's meshes give each face `io::MeshOptions::face_seconds`
+  (`kPreviewFaceSeconds`, 5 s, in a preview's interactive tier,
+  `kViewFaceSeconds`, 60 s, in the final tier, `view/ViewTessellation.hpp`).
+  A face still under way after that is late: another thread takes the
+  faces not taken yet, and once only late faces are left they are given
+  up as after a stop, without one (`MeshReport::overdue`), and left without
+  a triangulation, as faces the mesher fails on. Such a face counts as
+  failed in the meshing's status flags without its own being read, which
+  its thread may still write (mitcad#3066: `BoundedMesh` does BRepMesh's
+  last step, the faces' flags gathered, itself). A preview with such a face
+  says so in its panel ("A face of the result could not be drawn in time
+  and is left out of the preview; …") and its body keeps the preview's
+  meshes, so that its refinement does not mesh it again (nor the commit,
+  when the model gives it the preview's body);
+  meshes with a face given up are not stored in the result store, and a
+  refinement of the meshes shown that gives one up keeps the old ones. A
+  face whose triangulation throws, whatever
   the exception, is left failed and the others are meshed; an allocation
   that failed in one makes the meshing throw "triangulation: out of
   memory" (mitcad#936). All the bodies of a job are meshed
@@ -3900,7 +4020,9 @@ it and compares the two.
   surface, by OCCT's surface or the faces' names without their `#k`
   wherever these stand, where the normals agree within 0.01 rad; pieces
   on provably different analytic surfaces, a sweep's cylinder and torus,
-  are not one surface, mitcad#2148) keep their copies but are left out of
+  are not one surface, mitcad#2148; an edge of a face without a surface is
+  never one, mitcad#3047, as OCCT's continuity test reads both surfaces
+  unchecked) keep their copies but are left out of
   the drawn lines in every style and out of the edge selection
   (`dropSmoothSeams`), so no line is hovered where none is drawn;
   `model_render`'s raster leaves them out by the same rule
@@ -3980,15 +4102,29 @@ it and compares the two.
   prepared (`Kernel::detach_all`: copies that share no face, edge or
   vertex with the bodies the plane may reach, and of the others only the
   box they keep), so the view's meshes, a clip the UI thread makes itself
-  (Hide Above Sketch, a body the kept clips lack) and a model job, which
-  write into the bodies' sub-shapes, may run beside a round. A model job
-  still tells the rounds to stop (`DocumentSession::setBeforeJob`, not
-  waiting), as their result may be stale after it, and they are done
-  again once the window is idle. The clips of the plane last clipped are kept (by
-  body, shape and placement), so the bodies shown again at that plane are
-  not clipped again. The panel's measurement is an inspection's
-  `laterQuery`, answered through `CommandHost::measureLater` (at once, as a
-  query, for other hosts).
+  (Hide Above Sketch only) and a model job, which write into the bodies'
+  sub-shapes, may run beside a round. The clips of the plane last clipped
+  are kept (by body, shape and placement), so the bodies shown again at
+  that plane are not clipped again. The panel's measurement is an
+  inspection's `laterQuery`, answered through `CommandHost::measureLater`
+  (at once, as a query, for other hosts).
+  Since mitcad#3086 the UI thread never clips or meshes for Section
+  Analysis: a body the kept clips lack (a new plane, a body changed or
+  shown) is drawn as the kept clips have it (an older plane's clip) or
+  whole, and `MainWindow::catchUpSection` starts the round that brings it
+  once the model is idle; a round that cannot be prepared leaves the
+  bodies whole with its error. A View round also works out each body's
+  caps, their area and their hatch at both angles with its clips
+  (`framework/SectionPreview.hpp`'s `sectionCapsOf`), so the view only
+  puts them together by component. A model job runs beside the rounds
+  instead of stopping them: a View round's clips are kept by the shapes
+  they cut, and a measurement whose design revision changed meanwhile is
+  made again. The detached copy of each body is made once and kept with
+  it (`geometry::Shape::kept_section_copy`, with copies of the body's
+  display meshes), and each round clips a copy of its own of it on the
+  worker, so the faces the plane leaves keep their meshes; the clip takes
+  the body's kept box (`analysis::clip_in_box`) instead of measuring the
+  optimal box of every face again.
 - **Insert an open design** (`app/files/MainWindowOpenDesign.cpp`, mitcad#1172):
   `insert.open_design` lists the other live `WindowManager` documents by stable
   window handle. The shared Qt combo and dialog also use the native macOS
@@ -4040,7 +4176,13 @@ it and compares the two.
   `model_command`, `model_export`, `model_reference`, `document_save`, `document_open`, `document_new` and the application's
   own `ui_state`, `ui_log`, `ui_screenshot`, `ui_select`, `ui_command` and
   `ui_camera` against the
-  target window's actual `DocumentSession`. One process listener routes
+  target window's actual `DocumentSession`; `cloud_publish_suggest`
+  (mitcad#2609) fills the Start page's open MitCad Cloud publish form, not
+  the document (`app/cloud/PublishSuggest.*`, `StartPage::fillPublishSuggestion`), and `feedback_refine`
+  (mitcad#2626) Help › Send Feedback's open form with a refined wish
+  (`app/report/FeedbackRefine.*`, `ReportCenter::refineFeedback`; the
+  form is not modal so that the chat takes input beside it, and the
+  agent's instruction is the guide `feature-request` of `core/mcp/guide`). One process listener routes
   optional document handles through `WindowManager`; omitted handles use
   its active window, while chat markers retain their owning document
   (mitcad#1172; mitcad#265, `app/MainWindowMcp.cpp`,
@@ -4344,7 +4486,9 @@ it and compares the two.
   shutdown when its window outlives CEF (mitcad#2394). Tutorials repositories are fetched
   as libraries are (`RepoKind::Tutorials`,
   `core/vcs/src/library/tutorials.rs`: `tutorial_list`,
-  `tutorial_install` into the user's data folder, `tutorial_picture`).
+  `tutorial_install` into the user's data folder, `tutorial_picture`);
+  courses from MitCad Cloud are installed beside them by the cloud crate
+  (mitcad#2401, see MitCad Cloud's links) and listed with them.
   They are chosen on the Start page (mitcad#2346): `TutorialChoice`, made
   by the page's host (`StartPage::Host::tutorials`) so that `app/files`
   needs nothing of `app/tutorials`, shows a card per tutorial in the
@@ -4372,7 +4516,10 @@ it and compares the two.
   The application records the tutorial's own document (its
   `m_mcpDocumentId`) and closes the pane when another design is installed
   in its window; `open_design` opens only the manifest's `designs`, into
-  that window. A module without these rules (no
+  that window; a step of a tutorial from another source than the public
+  repository (a course from MitCad Cloud too, told apart by its folder
+  under the store's `_cloud`) shows no outward command. A module without
+  these rules (no
   `mitcad_tutorial_page_guards`) shows no tutorials.
 - **Texture sources** (`app/materials/`, mitcad#315): where Edit
   Appearances finds sets of texture maps. Each source is one class behind
@@ -4427,10 +4574,29 @@ it and compares the two.
   writes a zip of the open design and the files it refers to inside its
   project, with the report, the screenshot and the log, into `reports`.
   Both preview and final packages redact local paths and recent file
-  labels from the automatically bundled run log (mitcad#2797).
+  labels from the automatically bundled run log (mitcad#2797), and the
+  names of the projects MitCad knows or the run opened become
+  `<project>` wherever a line lists them (Open Recent, the Open dialog's
+  projects, the Project and File menus; mitcad#3072).
   The separately selected session logs are copies of the files on disk.
   The user attaches the ZIP to the issue or e-mails it, and the body only
-  names it. Send Feedback on a Region (F9, mitcad#2616) only changes the
+  names it. A signed-in MitCad Cloud user's reports (mitcad#1961,
+  `app/report/ReportCloud.cpp`, `core/cloud/src/feedback.rs`) take the
+  same path up to the preview, which adds a visibility per part (the
+  text, which is the report's own, the diagnostics, the screenshot, the
+  logs, the design's zip — always private —, added files), preselected by the service's
+  feedback policy (an organisation can force private); the delivery is
+  then the service: the core writes the report into an outbox folder,
+  creates it, uploads the attachments resumably and submits it, so a
+  report that cannot go now waits and goes later. The duplicate key goes
+  with it, and the service groups reports by it. Without an account
+  (mitcad-cloud#36, `core/cloud/src/identity.rs`), Send Without an
+  Account takes the same path; at the first send the core makes an
+  Ed25519 key, solves the service's bot check and registers the public
+  key, and every later sign-in signs a challenge with it (the key in the
+  system keychain per service address, never sent). The replies come
+  back as the account's notices, read at the start and in My Reports.
+  Send Feedback on a Region (F9, mitcad#2616) only changes the
   screenshot and the form's start: an overlay of its own windows
   (`RegionPicker`, holding the mouse and the keyboard) picks the region,
   and its picture comes from the screens (`QScreen::grabWindow`) once the
@@ -4452,8 +4618,11 @@ it and compares the two.
   Where Qt's context is not an EGL one (Qt's GLX integration, set by the
   user or by the start-up's restart below), the view draws in an EGL
   context of its own (`ViewEglContext` in `framework/GraphicsStart.hpp`:
-  EGL's default display, else the first EGL device, else Mesa's
-  surfaceless platform; current without a surface, else on a 1x1 pbuffer), which
+  EGL's default display, every EGL device and Mesa's surfaceless platform
+  tried in that order, the first graphics card's renderer winning over a
+  software one such as llvmpipe, the first software one used where no
+  graphics card answers (`framework/ViewRendererChoice.hpp`, mitcad#3052);
+  current without a surface, else on a 1x1 pbuffer), which
   the driver names instead of Qt's. OCCT draws there into a framebuffer of
   the view's at the size of Qt's, wrapped as Qt's is; `paintGL()` reads
   it back (`glReadPixels`) and paints it into Qt's framebuffer, which Qt
@@ -4599,8 +4768,8 @@ it and compares the two.
   roles itself (`themePalette`), light or dark. The SVG icons are rendered on demand at the asked size and
   device pixel ratio. Their colours are roles (`IconRole`): each source
   `#rrggbb` stands for one role (outline, lit top, side and far faces, pale
-  surface, hollow, construction, action, sketch, pencil, muted, the sketch
-  features' violet accent of mitcad#2785, status), and
+  surface, hollow, construction, action, sketch, pencil, muted, the sketches'
+  violet pencil of mitcad#2785 and mitcad#2869, status), and
   each role has one colour and opacity per theme, written as
   `fill-opacity`/`stroke-opacity`/`stop-opacity`; the same on every
   platform. Amber is for construction and inspection only. A disabled icon
@@ -4865,8 +5034,9 @@ Floating is a full-window 3D view with the panels over it:
   cards, picks and logged click positions avoid them, and Fit, Home, the
   named views, the standard views, Look At and the orientation cube's
   turns (`setViewCubeFit`, mitcad#2684) fit the model into the free area
-  (`fitToFreeArea`, also with the top rows alone); with Keep zoom on face
-  views a turn straight onto a face keeps the zoom instead. Cards
+  (`fitToFreeArea`, also with the top rows alone); with Keep zoom on cube
+  turns and face views a cube turn (a face, an edge or a corner,
+  mitcad#3096) or a turn straight onto a face keeps the zoom instead. Cards
   take the mouse only inside their rounded rectangle. No card starts above
   the bottom of the header (the title bar row, the ribbon, the notices),
   whose size and place the layout follows too (mitcad#419), or above the
@@ -5221,10 +5391,28 @@ versions synced and its edit lock released as one task in its project's
 queue instead of a modal progress; only closing the window waits, at most
 10 s.
 
+Git projects follow their remote by themselves (mitcad#2348). One
+`BackgroundSync` for the application (`app/files/BackgroundSync`) takes
+the git projects the Start page lists, minus those a window has as its
+current project, and runs the version history's `background_sync`
+(`core/vcs/src/remote/follow.rs`: a fetch, then a fast-forward or a push
+only when the folder has no changes no version holds and the histories
+have not diverged) for each at the page's show and then at its check
+interval, one at a time, each a `RemoteTask` in its project's queue. Its
+answers go to the log and to the rows' marks (`backgroundMarks`), never
+to a dialog. The open project's `RemoteController` runs the same command
+after a check found newer versions, when `incoming`'s `changed_paths`
+touch no open design and no open design of the project has unsaved
+changes (`Host::takeBlocked`, asked of every window). Both follow the
+local setting `sync.take_newer` (Get newer versions automatically, on by
+default).
+
 ### Projects
 
-Local and Cloud projects (mitcad#89, `core/vcs/src/projects/`). A project
-is Local when its folder is the root of a git repository without a
+Local and Cloud projects (mitcad#89, `core/vcs/src/projects/`; the Cloud
+kind is **Git** in every text a person reads since mitcad#2628, the word
+cloud being MitCad Cloud's, while code, JSON and logs keep `cloud`). A
+project is Local when its folder is the root of a git repository without a
 remote and Cloud when the repository has one. The kind is never stored:
 `inspect_folder` reads it (and what else a folder is: missing, empty, a
 repository, designs, inside a project, inside another repository) without
@@ -5308,6 +5496,266 @@ commands ([commands.md](../core/model-api/src/commands.md), "Projects").
   too). Trusting appends to `~/.ssh/known_hosts` only a key a new scan
   still gives and, for those services, one they publish.
 
+### MitCad Cloud projects
+
+A third kind of project (mitcad#1957, `core/cloud`, `app/cloud`): kept
+by the MitCad Cloud service, a REST API with its own rights, versions and
+edit locks, not git. Its contract is the service's OpenAPI document; the
+public repository holds a copy (`core/cloud/api/openapi.yaml`) and the
+client, never the service's code; the service's address is a preference
+(`cloud/service`).
+
+- **Off until turned on** (mitcad#2322, `app/cloud/CloudConsent.hpp`):
+  the preference `cloud/enabled` is off by default, and while it is off
+  the app never contacts the service: `CloudController` resumes no
+  sign-in and sends no command (its tasks answer "MitCad Cloud is off"),
+  the cloud commands are hidden, a working copy opens as a local folder
+  with a note. Turning it on is the one step that connects: the sign-in
+  (or the app's own identity registered from Send Feedback), which
+  accepts the service's terms (their version and date kept in
+  `cloud/termsVersion` and `cloud/termsAccepted`); a sign-in that does
+  not finish leaves it off. Signing out is turning off; a sign-in the
+  service ends (`sign_in_ended`) turns it off. On the first start where
+  `cloud/enabled` was never written, the keychain is asked (read only)
+  whether a sign-in or the app's key is kept: one turns it on, so the
+  cloud's earlier test builds keep it. The app's key stays in the
+  keychain when it turns off, and resumes only once it is on again.
+  `CloudConsent::enabledChanged` tells the start page, Send Feedback,
+  Preferences › MitCad Cloud and every window.
+- **Available unless hidden on the computer** (mitcad#2988,
+  `cloudAvailable()` in `app/cloud/CloudConsent.hpp`): available by
+  default since mitcad#3094 (the preference `cloud/available`, default
+  true); `cloud/available=false` or, for one run,
+  `MITCAD_CLOUD_AVAILABLE=0` hides it (`=1` shows it over the
+  preference); a UI test that sets `MITCAD_TEST_CLOUD_ENABLED` has it
+  unless the variable says `0`. Available is not on: `cloud/enabled`
+  stays the person's consent, off until turned on. Read once per run. Not
+  available, `cloudEnabled()` is false whatever `cloud/enabled` says (so
+  nothing reaches the service), and nothing offers to turn it on: the
+  cloud's commands, Help › My Reports…, Library Manager… and Submit to
+  Community Library… are not there at all
+  (`MainWindow::hideUnavailableCloudCommands`, `setCommandUnavailable`:
+  hidden, no ribbon button, not in the command search), and there is no
+  start page card, Send Feedback strip offer, account indicator,
+  Preferences page (MitCad Cloud, Links) or Publish in Publish to
+  Library; a `mitcad://` link is refused without naming a setting.
+- **Working copy:** a project opened from the service is a folder in the
+  application's data folder laid out as any project, so the model, its
+  relative links and the B-rep store (`.mitcad/brep`) work unchanged. Its
+  state (`.mitcad/local/cloud.json`, per user, never uploaded) holds the
+  files' ids and versions, the files listed without access, the upload
+  queue and the service's hash of each B-rep file. `inspect_folder`
+  reports it (`mitcad_cloud`); `ProjectState::Kind::MitCadCloud` in the
+  app. It has no git history: the versions are the service's. The
+  Projects panel's row comes from the core's cloud `project_tree` (the
+  shape of a git project's). Move Project to MitCad Cloud copies a local
+  project's designs (`*.mitcad`, with its `.mitcad/` folder's own files
+  and its B-rep store; every other file stays, mitcad#2467,
+  `workcopy::is_moved_path`) and, when asked, uploads every saved version
+  of each design from its git history, oldest first, before its unsaved
+  changes; a project without a design is refused. Its details are asked by
+  the Start page's add card in its move form (mitcad#2486,
+  `StartAddCard::showMove`), which moves it through `CloudSpaces::moveLocal`
+  (one project, or a project per top-level folder) and then sets the tags
+  on each project made; `CloudController::projectMoved` opens the working
+  copy and says where it went. Publish Design to MitCad Cloud
+  (mitcad#2470) makes a project of its own from one design: `create_project`
+  with `design` copies that file as it is saved, with the B-rep files it
+  refers to from its project's store (`workcopy::read_design`), into the
+  new working copy and uploads it; the design and its project are only
+  read, and the app does not open the copy over the design. Its details
+  are asked by the Start page's add card in its publish form
+  (mitcad#2480, `StartAddCard::showPublish`), which sends that command
+  through `CloudSpaces::publishDesign` and then the tags (`resource_tags`)
+  as for a new project, then publishes the copy in the gallery at once
+  (mitcad#2487, `CloudSpaces::publish` with the design's preview and a 3D
+  view; `files/PublicationFiles.*` makes them for it and for the project
+  card's Publish…). A project's licence
+  (an SPDX id) is the service's field `licence`; a Restricted file the
+  user cannot read is not listed.
+- **A version is a whole file:** a design file is its content blob, the
+  B-rep files it refers to are its blob references (the service hashes
+  their stored bytes; a B-rep file is named by its decompressed data's
+  hash, so a download names it by decompressing). Save writes the file
+  and queues it; the upload sends missing blobs first, then the version
+  on the version it started from (compare-and-swap). A lost race, a file
+  deleted or no longer editable waits for the user's whole-file choice;
+  offline saves and a full storage wait and are retried.
+- **The project's picture** (mitcad#2357, `app/cloud/CloudPreview.hpp`):
+  the service has no CAD kernel, so each save of a design in a working
+  copy also writes `.mitcad/preview.png`, the picture the Community shows
+  on the project's card (mitcad-cloud#54). The 3D view is rendered
+  offscreen at 1200 × 900 on the UI thread (`OcctViewer::snapshot`, as
+  the Start page's previews come from the view: the OpenGL context is
+  the view's); the PNG (at most about 300 kB), its hash compared with the
+  file there and the write run on a thread. A changed picture is queued
+  and goes in the save's upload as an ordinary file version, before the
+  design (`workcopy::PREVIEW_FILE`); as the newest save's picture it never
+  waits for a choice (a lost race goes on the newest version, a held or
+  removed file is left to the other save, its lock is let go after each
+  version). Only for MitCad Cloud projects while MitCad Cloud is on.
+- **Sign-in:** OAuth 2.0 with PKCE and a loopback redirect (RFC 8252);
+  the access token lives in the core's memory, the rotating refresh token
+  in the system keychain through QtKeychain (the app already used it for
+  brokers' passwords and the chat's keys, on all three platforms, so the
+  core adds no keychain crate); each rotated token comes back to the app
+  with a generation, so the newest one is kept.
+- **Locks and live events:** the service's edit locks with today's
+  semantics (one editor, requests, stale locks taken over by a Manager);
+  the WebSocket's events are queued by a thread of the core and polled by
+  the app every 2 s.
+- **The community** (mitcad#2335, `core/cloud/src/community.rs`,
+  `app/cloud/CloudCommunity.*`, `app/files/StartCommunity.*`): the
+  gallery's categories and licenses, the search over the current
+  publications (text, category, and tags a card's pill chooses,
+  mitcad#2386), a publication's page and pictures, and the fork into the
+  user's own space, as JSON commands. The gallery's calls are public:
+  anonymous, or with the account's token when signed in with one (the
+  app's own identity browses as anonymous); the fork needs an account and
+  is refused in the core before anything is sent. In the app the Start
+  page's Community row shows only while the cloud is on; its calls go
+  through the window's `CloudController` (nothing while off), the
+  pictures are kept with the Start page's previews, and a copy is opened
+  as a working copy (`open`) and the window's project. The `community`
+  scenario of `cloud test-server` serves the stand-in's gallery. Every
+  project of a personal space is there from its first save, a draft or
+  published (mitcad-cloud#54): Explore over projects (`community_projects`,
+  `GET /projects`) lists the published ones unless it asks for drafts
+  (`include_drafts`), each card with its `state`; a draft has no
+  publication.
+- **Insert from Community** (mitcad#2360,
+  `core/cloud/src/community_parts.rs`, `app/cloud/CommunityPicker.*`,
+  `app/cloud/CommunityPart.*`, `app/cloud/MainWindowCommunityInsert.cpp`):
+  Browse Components (`LibraryBrowser`) has a MitCad Cloud tab while the
+  cloud is on, the Community's published projects from Explore over
+  projects (Show drafts for the drafts; a published one's details are its
+  publication's, a draft's its public page's). Insert is a fork, as every
+  import of a Community part is: the core's `publication_part` forks the
+  publication (a draft: the project, `POST /projects/{id}/fork`) with
+  `reuse` into the account's own space and downloads the fork's files as a
+  plain folder into this computer's cache of Community parts
+  (`<app data>/community-parts/<service key>/<publication id>`, a draft's
+  `draft-<project id>`), with a record of where it came from
+  (`community-part.json`: the publication, its license, attribution, the
+  original project and the designs' versions) and `ATTRIBUTION.txt`; a part
+  is taken from the cache again without a call while its designs are at the
+  same versions. The window inserts the design linked as
+  Insert Component does (copied into the project's `parts` folder first
+  when a link to the cache would not be followed), and keeps the origin,
+  license and attribution in the component's property set `Community`, in
+  the same undo step (`merge_undo`). No model change: the properties are
+  ordinary stored text properties, so the design keeps them in its file
+  and an older MitCad reads it.
+- **Spaces and reorganizing** (mitcad#2336, `core/cloud/src/spaces.rs`,
+  `app/cloud/CloudSpaces.*`, `app/cloud/SpaceData.*`,
+  `app/files/StartGroups.*`, `app/files/StartAddCard.*`): the Start
+  page's projects grouped by where they live. The core's `spaces` command
+  gives the account's spaces with its plan (`getAccountUsage`) and each
+  space's storage; a space's top level and a folder come from `children`;
+  `folder_create`, `resource_rename`, `resource_move` (several at once, the
+  first refusal reported with what moved), `resource_private`,
+  `resource_delete` and `download_copy` make the changes, and
+  `create_project` takes `private` and, for Move to MitCad Cloud as a
+  project per folder, `part`. A project's privacy is the resource's
+  `private` (public when a service does not send it). In the app
+  `CloudSpaces` (made by the window's `CloudController`, its commands run
+  there, nothing while off or without an account, everything forgotten
+  when the cloud turns off) keeps what was fetched: the spaces and top
+  levels once per show of the Start page, a folder's contents when it is
+  first opened, and each change applied from its own answer, so hundreds
+  of projects never mean hundreds of requests; it keeps the last move,
+  rename or delete for its Undo (a delete goes to the service's trash:
+  its Undo is `resource_restore`, what was fetched of it kept to put back,
+  mitcad#2386). `SpaceData` (plain Qt Core) decides the groups
+  (Projects; My public projects; My private projects with a paid plan; one
+  per organization space), the icon per project and the words of every
+  failure. A working copy's `project_tree` names its space and project
+  ids, so the Start page shows it on its project's row. The `groups` and
+  `groups-pro` scenarios of `cloud test-server` serve folders and projects
+  in Ada's space (personal spaces take folders there).
+- **The project card and publishing** (mitcad#2363, mitcad#2387,
+  `core/cloud/src/publish.rs`, `app/files/StartProjectCard.*`): a cloud
+  project's view starts with a card that edits the project's tags and
+  description (`resource_tags`, `resource_description`; mitcad-cloud#55)
+  and publishes it. A project is a draft from its first save and published
+  by its first publication (`project_public`'s `state`). A publication
+  carries the MitCad project, its pictures and the web's 3D view only: the
+  app writes each design of the working copy as a `.glb` file on a worker
+  thread (`web::writeGltfOfFile`, the design loaded without a window as the
+  web viewer's pages are), and `publish` joins them into one binary glTF
+  file (`mitcad_gltf::join_glb`, `core/gltf/src/join.rs`) uploaded as a
+  blob with the pictures before `createPublication`. The card also reads
+  the designs' tags from the project's public page and gives them to the
+  design cards, whose Tags… sets a design's tags by its file id.
+- **The activity** (mitcad#2347, `core/cloud/src/activity.rs`,
+  `app/cloud/CloudActivity.*`, `app/files/StartActivity.*`): the account's
+  activity on its own things (votes, comments, remixes, replies to its
+  reports, followers; the service's `/activity`, a view of its in-app
+  notices) on the Start page's MitCad Cloud card. The core's `activity`
+  and `activity_read` are refused before anything is sent without an
+  account's own sign-in (`no_account` for the app's own identity, as the
+  service answers it). In the app `CloudActivity` (made by the window's
+  `CloudController`, its commands run there, cleared when the cloud turns
+  off or the account signs out) keeps the five newest entries and the
+  unread count; `StartActivity` reads it at each show of the page, every
+  three minutes while it shows and when the controller hears
+  `notification.created` on the live events, marks the entries it showed
+  read once, and opens an entry's page or the activity page on the web
+  through the one-time link. The `activity` scenario of `cloud
+  test-server` serves Ada's feed.
+- **Links** (mitcad#2403, `core/cloud/src/link.rs`, `app/cloud/CloudLinks.*`,
+  `app/cloud/MainWindowCloudLinks.cpp`): **Open in MitCad** on the web
+  (mitcad-cloud#59) hands `mitcad://cloud/open?project=<id>[&file=<id>[&version=<n>]]`
+  to the app through the system: the installers register the scheme
+  (Windows' per-installation `Software\Classes\mitcad`, macOS'
+  `CFBundleURLTypes`, the Linux desktop file's `x-scheme-handler/mitcad`),
+  the link after `--`. Windows and Linux start MitCad with it, and a start
+  with a link first hands it to a running MitCad of the same user and
+  settings through a local socket (`QLocalServer` with the user's access
+  only; one bounded link per connection) and ends; macOS sends it to the
+  app as an open request. Every link goes through the core's strict
+  parser (ids only, no host; anything else refused with one message),
+  then the policy (MitCad Cloud on; Preferences › Links' `links/openCloud`
+  and `links/askCloud`), then `link_target` reads the title and author
+  from the configured service. A project the account may edit opens as its
+  working copy without a question (a version beside it, written as a
+  folder of its own by `link_version`), shown in the Projects panel with
+  the design selected (mitcad#2459). Someone else's public project shows
+  its designs in a panel of its own (a card beside the Projects card, a
+  dock in Docked; `app/cloud/CloudLinkPanel.*`), the linked one selected,
+  before anything of a design is fetched; Open as Copy opens the chosen
+  one as an unsaved copy in a new tab, fetched and attributed as Insert
+  from Community does. The
+  parser's table of forms has a second row, the tutorials' links.
+  Both forms take the "Opening … in MitCad" page's one-off hand-over id
+  (`&handoff=<id>`, 22 base64url characters, mitcad#2460): the app reports
+  `received`, then `opened`, `cancelled` or `failed` to
+  `PUT /link-handoffs/{id}` without a sign-in (`link_handoff`), so that the
+  page can go back to the project's page; a failed report is only logged.
+  Whether the links reach this MitCad (mitcad#2450,
+  `app/cloud/LinkScheme.*`): the scheme's handler is checked (Windows'
+  HKCU then HKLM `Software\Classes\mitcad`, Linux's `xdg-mime` and the
+  desktop file's Exec, macOS' `NSWorkspace` behind `platform/MacChrome.hpp`)
+  and registered for the user alone, without administrator rights; a
+  question at start while MitCad Cloud is on, and Preferences › Links'
+  status line and button. Its location is a parameter (`SchemeLocation`),
+  so that tests use a scratch key, scratch XDG folders or a stand-in.
+- **Tutorial courses** (mitcad#2401, `core/cloud/src/tutorial.rs`,
+  `app/cloud/MainWindowCloudTutorials.cpp`; the service's mitcad-cloud#60):
+  tutorials are shared through MitCad Cloud, not by links to git:
+  `mitcad://cloud/tutorial?publication=<id>[&lesson=<id>]` goes through the
+  same parser, policy and question (the lesson's title and the course's
+  author from `GET /tutorials/{id}`), then the course is installed into
+  the tutorial store's `_cloud/<id>` from the service's package (an
+  account's download; its SHA-256 checked; unpacked by the core's own
+  checks into a new folder beside it, no path out of it, no links, the
+  service's limits) and the lesson starts in an empty design of its own.
+  The Start page's tutorials (`TutorialChoice`) list installed courses
+  beside the git sources (their lessons read by `app/cloud/CloudCourses`,
+  apart from any list that shows them); Sources › Update updates them or
+  removes those the service no longer serves. No
+  link makes the app fetch from an address of its own.
+
 ### Projects in the application
 
 In the app (`app/files/MainWindowProjects.cpp`) the window keeps the
@@ -5321,7 +5769,13 @@ for the project through the design's file and could not find a project
 just made).
 
 - Dialogs (`files/ProjectDialogs`, `files/ProjectSettings`): New Project,
-  Open from Cloud, Change Address and Project Settings. Save to Project
+  Open from Git (Open from Cloud before mitcad#2628), Change Address and
+  Project Settings. New Project's and Project Settings' Storage is one
+  control of Local, Git and, while MitCad Cloud is on, MitCad Cloud
+  (`files/ProjectStorage`, mitcad#2628): MitCad Cloud hands New Project
+  over to New Project in MitCad Cloud and Project Settings over to the move
+  to MitCad Cloud; a MitCad Cloud project's Project Settings
+  (`showMitCadCloudProjectSettings`) hold its Rights…. Save to Project
   (mitcad#503, File menu after Save As) uses the project picker
   (`projects/ProjectPicker`) with its New Project... button, and saves
   as Save As does. Save of a design that has no file yet
@@ -5375,10 +5829,17 @@ just made).
   their folders and designs: project → folders → designs (mitcad#173: a
   project row is its repository's root, nothing groups the projects),
   with the sync state, versions, edit locks and changes `project_tree`
-  gives (no network). `ProjectsTree::readProjects` reads
-  the known projects (`ProjectsSettings` in the application settings,
-  remembered by `setCurrentProject`) and the projects folder's on a
-  `RemoteTask` thread, each with a `Project` of the thread's own; the
+  gives (no network). It lists the open projects only (mitcad#2469):
+  `projects/OpenProjects` keeps one list for the process, the projects
+  with a design open in any window or tab in the order they were opened,
+  which every window updates with its current project while it has a
+  design (`MainWindow::updateOpenProjects`, also on
+  `WindowManager::windowsChanged`) and whose change every window's panel
+  follows. `ProjectsTree::readProjects` reads those projects (the known
+  ones, `ProjectsSettings` in the application settings, remembered by
+  `setCurrentProject`, and the projects folder's stay for the Start page
+  and the project picker) on a `RemoteTask` thread, each with a `Project`
+  of the thread's own; the
   panel reads again after Save (`updateVersionStatus`), a sync or a push,
   a change of its own and when the application gets the focus back, and
   only while it is shown. The panel only shows and asks; the window
@@ -5435,8 +5896,8 @@ just made).
   name (mitcad#152; the project's `local.name`, `.mitcad/local/name.json`,
   per computer and never versioned), else a Cloud project's repository
   address without the scheme (`repositoryAddressOf`:
-  `github.com/owner/repository`), else the folder's name; sorted by it,
-  Local and Cloud told apart by the icon and the tooltip; row keys keep
+  `github.com/owner/repository`), else the folder's name (the projects in
+  the order they were opened, mitcad#2469), Local and Cloud told apart by the icon and the tooltip; row keys keep
   the folder's name. Project Settings from the panel
   (the settings button for the selected row's project, mitcad#153; a
   double-click on a Cloud project) is the current
@@ -5693,6 +6154,23 @@ expressions). Formats: [libraries.md](libraries.md).
   paths from the design's root (the selection starts below the one
   component), and its envelopes are made in that component's
   coordinates.
+  A linked library part whose design has components joined by a joint
+  (a box with a hinged lid, mitcad#2911) takes the same tree
+  (`link_tree::library_keeps_components`, `Document::library_tree` in
+  `document/library_parts.rs`, the appearances' images read through
+  `CopySource::Library`); `update_library_parts` and `update_links`
+  update it in place with `DocState::update_link_tree`. Library parts
+  without joints stay flat. A drive in a flexible occurrence keeps the
+  joint's limits (`Document::drive_flexible_joint`). Inserted with
+  options (mitcad#2948), such a part takes the tree of a design file
+  linked with options (`TreeOptions`, its library source kept in
+  `library_sources`; `insert_library_tree_with_options` and
+  `update_library_tree_options` in `document/link_tree_options.rs`).
+  The parts of a library design of several parts, each made by a derived
+  part, are joined by the design's joints between them: joints of the
+  host component on frames the derived parts give at the joints'
+  origins (`derived_part::joint_frame_name`,
+  `design_parts::part_joints`).
 - **A circuit board linked from its `.kicad_pcb` file** (mitcad#2648,
   `document/board_design.rs`, `document/board_link.rs`, the reader
   `core/pcb`): the board file is not a design, so the link builds a
@@ -5915,7 +6393,13 @@ direction), not only the kernel's (`commands.md`, fillet).
   (`MeshFeature`) comes in as a base feature of mesh bodies
   (`Kernel::triangle_body`) in its component
   (`core/import-replay/src/meshes.rs`); the history's comparisons leave
-  mesh bodies out. Their physical materials and appearances
+  mesh bodies out. Later undecoded steps on a mesh body (mitcad#2899,
+  the decoder's `steps`) say what they are; a conversion into a solid is
+  tried as Convert Mesh on the mesh body, checked against the history,
+  and where the stored bodies stand in, the mesh body is hidden after
+  the replay; a step that moved the mesh body (the decoder's `moves`) is
+  a Move of it, the body brought in where it stood before its moves.
+  Their physical materials and appearances
   (`_f3d.appearance.meshes`) come in with the appearances family, joined
   by their mesh body records (`Importer::mesh_bodies`,
   `core/import-appearances/src/meshes.rs`, mitcad#1376); the import of

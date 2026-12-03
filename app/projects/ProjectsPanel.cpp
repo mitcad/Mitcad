@@ -44,6 +44,7 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "../files/BackgroundSync.hpp"
 #include "../files/RemoteTask.hpp"
 #include "../files/SyncState.hpp"
 #include "../framework/AppSettings.hpp"
@@ -110,6 +111,10 @@ bool isDeleteKey(int key) {
 // state, the current project's remote as the remote work knows it, others'
 // from their local refs.
 RowMarks projectState(const ProjectRow& row, const ProjectIndicator::Remote* remote) {
+  if (remote == nullptr) {
+    // Another project: with what its background sync left (mitcad#2348).
+    return backgroundMarks(row);
+  }
   int ahead = row.ahead;
   int behind = row.behind;
   QString problem;
@@ -304,6 +309,28 @@ public:
   bool editing() const { return state() == QAbstractItemView::EditingState; }
   bool dragging() const { return m_drag.dragging(); }
 
+  // What an empty tree says (mitcad#2469, no project open): in the
+  // placeholder text color at its top left, as an empty list says how to
+  // fill it (docs/ui-conventions.md, mitcad#2083); "" none.
+  void setEmptyText(const QString& text) {
+    if (text != m_emptyText) {
+      m_emptyText = text;
+      viewport()->update();
+    }
+  }
+  // Where that text goes, and the height it takes at the viewport's width.
+  QRect emptyTextRect() const { return viewport()->rect().adjusted(kEmptyMargin, kEmptyMargin, -kEmptyMargin, 0); }
+  int emptyTextHeight() const {
+    if (m_emptyText.isEmpty()) {
+      return 0;
+    }
+    const int width = std::max(viewport()->width() - 2 * kEmptyMargin, 120);
+    return fontMetrics()
+               .boundingRect(QRect(0, 0, width, 10000), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, m_emptyText)
+               .height() +
+           2 * kEmptyMargin;
+  }
+
   // The text a row's cell shows as it is painted (a name elided in the
   // middle, mitcad#529); "" for a row in a folded folder.
   QString shownText(QTreeWidgetItem* item, int column) const {
@@ -348,6 +375,15 @@ protected:
     const bool hidden = editor == nullptr || !editor->isVisible() || !isVisible();
     QTreeWidget::closeEditor(editor, hint);
     m_panel.treeEditorClosed(hint != QAbstractItemDelegate::RevertModelCache, hidden);
+  }
+
+  void paintEvent(QPaintEvent* event) override {
+    QTreeWidget::paintEvent(event);
+    if (topLevelItemCount() == 0 && !m_emptyText.isEmpty()) {
+      QPainter painter(viewport());
+      painter.setPen(palette().color(QPalette::PlaceholderText));
+      painter.drawText(emptyTextRect(), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, m_emptyText);
+    }
   }
 
   bool event(QEvent* event) override {
@@ -602,7 +638,9 @@ private:
     }
   }
 
+  static constexpr int kEmptyMargin = 6;
   ProjectsPanel& m_panel;
+  QString m_emptyText;
   ProjectRowDrag m_drag;
   QPersistentModelIndex m_over;
   QPersistentModelIndex m_fileOver; // files from the file manager go here (mitcad#2204)
@@ -691,7 +729,7 @@ ProjectsPanel::ProjectsPanel(Host host, QWidget* parent) : QWidget(parent), m_ho
     connect(made, &QAction::triggered, this, run);
     return made;
   };
-  QAction* newProject = action("add", tr("New Project"), tr("New Project: create a Local or Cloud project"), [this] {
+  QAction* newProject = action("add", tr("New Project"), tr("New Project: Local, Git or MitCad Cloud"), [this] {
     emit commandRequested(QStringLiteral("file.new_project"));
   });
   newProject->setObjectName(QStringLiteral("projectsNewProject"));
@@ -751,7 +789,7 @@ ProjectsPanel::ProjectsPanel(Host host, QWidget* parent) : QWidget(parent), m_ho
     return made;
   };
   entry("new-project", tr("New Project…"), [this] { emit commandRequested(QStringLiteral("file.new_project")); });
-  entry("remote-open", tr("Open from Cloud…"), [this] { emit commandRequested(QStringLiteral("file.open_remote")); });
+  entry("remote-open", tr("Open from Git…"), [this] { emit commandRequested(QStringLiteral("file.open_remote")); });
   entry("folder", tr("Add Existing Project Folder…"), [this] { emit addFolderRequested(); });
   more->addSeparator();
   // Other files (mitcad#2204): into the selected project or folder, and the
@@ -777,35 +815,29 @@ ProjectsPanel::ProjectsPanel(Host host, QWidget* parent) : QWidget(parent), m_ho
       emit showInFolderRequested(QDir(rootOf(item)).filePath(folderFor(item)));
     }
   });
-  QAction* remove = entry(nullptr, tr("Remove from List"), [this] {
-    QTreeWidgetItem* item = m_tree->currentItem();
-    if (typeOf(item) == RowType::Project) {
-      emit removeFromListRequested(rootOf(item));
-    }
-  });
-  // Remove Project... (mitcad#1562): the selected project's folder stops
-  // being a project.
+  // Remove from List is the Start page's (mitcad#2469): the panel lists
+  // the open projects only. Remove Project... (mitcad#1562): the selected
+  // project's folder stops being a project.
   QAction* removeEntry = entry(nullptr, tr("Remove Project…"), [this] {
     QTreeWidgetItem* item = m_tree->currentItem();
     if (typeOf(item) == RowType::Project) {
       emit removeProjectRequested(rootOf(item));
     }
   });
-  connect(more, &QMenu::aboutToShow, this, [this, show, remove, removeEntry, addFiles, record] {
+  connect(more, &QMenu::aboutToShow, this, [this, show, removeEntry, addFiles, record] {
     QTreeWidgetItem* item = m_tree->currentItem();
     addFiles->setEnabled(!settingsRoot(item).isEmpty());
     const QString changesAt = typeOf(item) == RowType::File ? pathOf(item) : folderFor(item);
     record->setEnabled(!settingsRoot(item).isEmpty() && hasFileChanges(rootOf(item), changesAt));
     show->setEnabled(!rootOf(item).isEmpty() && project(rootOf(item)) != nullptr &&
                      project(rootOf(item))->kind != ProjectRow::Kind::Missing);
-    remove->setEnabled(typeOf(item) == RowType::Project);
     const ProjectRow* row = typeOf(item) == RowType::Project ? project(rootOf(item)) : nullptr;
     removeEntry->setEnabled(row != nullptr && row->kind != ProjectRow::Kind::Missing &&
                             row->kind != ProjectRow::Kind::Unreadable);
   });
   m_more = m_toolbar->addAction(themeIcon(QStringLiteral("new-project")), tr("Projects"));
   m_more->setToolTip(
-      tr("New, open or add a project; Add Files, Record Changes, Show in Folder, Remove from List or Project"));
+      tr("New, open or add a project; Add Files, Record Changes, Show in Folder, Remove Project"));
   m_more->setMenu(more);
   if (auto* button = qobject_cast<QToolButton*>(m_toolbar->widgetForAction(m_more))) {
     button->setPopupMode(QToolButton::InstantPopup);
@@ -889,6 +921,11 @@ void ProjectsPanel::hideEvent(QHideEvent* event) {
 void ProjectsPanel::resizeEvent(QResizeEvent* event) {
   QWidget::resizeEvent(event);
   scheduleLayoutLog();
+  // The words of an empty panel wrap at its width (mitcad#2469): the card
+  // as high as they.
+  if (m_rows.isEmpty() && event->size().width() != event->oldSize().width()) {
+    emit contentHeightChanged();
+  }
 }
 
 bool ProjectsPanel::eventFilter(QObject* watched, QEvent* event) {
@@ -932,15 +969,25 @@ void ProjectsPanel::refresh() {
 }
 
 void ProjectsPanel::startRead() {
-  const ProjectsSettings settings = ProjectsSettings::load();
-  const QStringList known = settings.known;
-  const QStringList hidden = settings.hidden;
-  const QString folder = projectsDirectory();
+  // The open projects only (mitcad#2469), in the order they were opened:
+  // not the remembered ones (ProjectsSettings) nor the projects folder's.
+  const QStringList open = m_host.openProjects ? m_host.openProjects() : QStringList();
+  if (open.isEmpty()) {
+    // None open: nothing to read.
+    const QVector<ProjectRow> none;
+    if (rowsHeld()) {
+      m_waitingRows = none;
+      m_rowsWaiting = true;
+    } else {
+      m_rows = none;
+      rebuild();
+    }
+    return;
+  }
   const QString session = m_host.session ? m_host.session() : QString();
   RemoteTask* task = RemoteTask::custom(
       QStringLiteral("project_tree"),
-      [known, folder, hidden, session](const SyncControl&) { return readProjects(known, folder, hidden, session); },
-      this);
+      [open, session](const SyncControl&) { return readProjects(open, QString(), QStringList(), session); }, this);
   m_task = task;
   connect(task, &RemoteTask::finished, this, [this, task] { readFinished(task); });
   task->start();
@@ -1004,20 +1051,24 @@ void ProjectsPanel::rebuild() {
   m_building = true;
   m_tree->clear();
   m_messageItem = nullptr; // not there while a name is typed (the rows wait)
-  // The projects at the top, nothing above them (mitcad#173), by the name
-  // shown.
-  QVector<const ProjectRow*> rows;
+  // The projects at the top, nothing above them (mitcad#173), in the order
+  // they were opened (mitcad#2469: readProjects keeps the open projects'
+  // order).
   for (const ProjectRow& row : std::as_const(m_rows)) {
-    rows << &row;
-  }
-  std::sort(rows.begin(), rows.end(), [](const ProjectRow* a, const ProjectRow* b) {
-    const int byName = a->name.compare(b->name, Qt::CaseInsensitive);
-    return byName != 0 ? byName < 0 : a->root < b->root;
-  });
-  for (const ProjectRow* row : std::as_const(rows)) {
-    QTreeWidgetItem* projectRow = addProjectRow(*row, projectKeyOf(*row));
-    const bool open = m_revealed.contains(row->root) || sameRoot(row->root, current);
+    QTreeWidgetItem* projectRow = addProjectRow(row, projectKeyOf(row));
+    const bool open = m_revealed.contains(row.root) || sameRoot(row.root, current);
     projectRow->setExpanded(m_expanded.value(keyOf(projectRow), open));
+  }
+  // No project open (mitcad#2469): the tree says so, and how to open one.
+  const QString empty = m_rows.isEmpty() ? tr("No project is open. Open a project's design, or a project with Open "
+                                              "Project or from the Start page, and it is listed here.")
+                                         : QString();
+  m_tree->setEmptyText(empty);
+  if (empty != m_loggedEmpty) {
+    m_loggedEmpty = empty;
+    if (!empty.isEmpty()) {
+      qInfo().noquote() << QStringLiteral("Projects panel: no project open: %1").arg(empty);
+    }
   }
   // Folds of folders that are gone are dropped (mitcad#2619); only for
   // projects read whole (a missing or unreadable one lists no folders).
@@ -1114,10 +1165,11 @@ QTreeWidgetItem* ProjectsPanel::addProjectRow(const ProjectRow& row, const QStri
   // Its full name first (elided in the row when it does not fit); its state
   // in full words follows it (applyMarks).
   QStringList tip{row.name};
+  // A git remote, never "cloud": the word is MitCad Cloud's (mitcad#2336).
   if (row.kind == ProjectRow::Kind::Cloud) {
-    tip << tr("Cloud project: its versions are also in a remote repository");
+    tip << tr("Git: its versions are also in a git repository");
   } else if (row.noRemoteChosen) {
-    tip << tr("Cloud project: no remote chosen");
+    tip << tr("Git: no remote chosen");
   } else if (row.kind == ProjectRow::Kind::Local) {
     tip << tr("Local project: its versions are on this computer");
   }
@@ -1130,7 +1182,7 @@ QTreeWidgetItem* ProjectsPanel::addProjectRow(const ProjectRow& row, const QStri
                                   : tr("The project keeps no versions: it is inside the git repository %1")
                                         .arg(QDir::toNativeSeparators(row.problem)));
   } else if (row.kind == ProjectRow::Kind::Missing) {
-    tip << tr("The folder is not there any more: Remove from List takes it out of the list");
+    tip << tr("The folder is not there any more");
   } else if (!row.problem.isEmpty()) {
     tip << row.problem;
   }
@@ -1367,8 +1419,14 @@ void ProjectsPanel::logLayout() {
   const QRect viewport = m_tree->viewport()->rect();
   for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it) {
     const QRect row = m_tree->visualItemRect(*it);
-    if (row.isEmpty() || !viewport.intersects(row)) {
-      continue; // in a collapsed folder or scrolled away
+    if (row.isEmpty()) {
+      continue; // in a collapsed folder
+    }
+    if (!viewport.intersects(row)) {
+      // Scrolled away (mitcad#3072): logged so, so that a UI test does not
+      // click the place an earlier layout logged for it.
+      lines << QStringLiteral("Projects row %1 out of sight").arg(keyOf(*it));
+      continue;
     }
     const QPoint point = GlassCard::mapToHost(m_tree->viewport(), row.center());
     lines << QStringLiteral("Projects row %1 at %2,%3").arg(keyOf(*it)).arg(point.x()).arg(point.y());
@@ -1447,7 +1505,9 @@ int ProjectsPanel::contentHeight() const {
     rows += shown ? 1 : 0;
   }
   const int rowHeight = std::max(m_tree->sizeHintForRow(0), fontMetrics().height() + 6);
-  return m_toolbar->sizeHint().height() + 2 + std::max(rows, 2) * rowHeight + 2 * m_tree->frameWidth() + 4;
+  // No project open (mitcad#2469): the words that say so in sight.
+  const int body = std::max(std::max(rows, 2) * rowHeight, m_tree->emptyTextHeight());
+  return m_toolbar->sizeHint().height() + 2 + body + 2 * m_tree->frameWidth() + 4;
 }
 
 void ProjectsPanel::updateActions() {
@@ -2193,6 +2253,14 @@ void ProjectsPanel::contextMenu(const QPoint& at) {
              [this, root, folder] { emit showInFolderRequested(QDir(root).filePath(folder)); });
     menu.separator();
   }
+  // Publish Design to MitCad Cloud… (mitcad#2470): a copy of the design as
+  // a project of its own, from a project of any kind.
+  if (item != nullptr && type == RowType::Design && row != nullptr) {
+    const QString design = QDir::cleanPath(QDir(root).filePath(pathOf(item)));
+    menu.add(QStringLiteral("cloud"), tr("Publish Design to MitCad Cloud…"),
+             [this, design] { emit publishDesignRequested(design); });
+    menu.separator();
+  }
   if (item != nullptr && type == RowType::Folder && healthy) {
     menu.add(QStringLiteral("new-design"), tr("New Design"), [this, root, folder] { startNewDesign(root, folder); });
     menu.add(QStringLiteral("folder"), tr("New Folder"), [this, root, folder] { startNewFolder(root, folder); });
@@ -2232,7 +2300,12 @@ void ProjectsPanel::contextMenu(const QPoint& at) {
       menu.add(QString(), tr("Show in Folder"), [this, root] { emit showInFolderRequested(root); });
     }
     menu.separator();
-    menu.add(QString(), tr("Remove from List"), [this, root] { emit removeFromListRequested(root); });
+    if (row->kind == ProjectRow::Kind::MitCadCloud && !row->cloudProjectId.isEmpty()) {
+      const QString id = row->cloudProjectId;
+      const QString name = row->name;
+      menu.add(QString(), tr("Delete from MitCad Cloud…"),
+               [this, root, id, name] { emit deleteFromCloudRequested(root, id, name); });
+    }
     // The folder stops being a project (mitcad#1562); not for a folder
     // that is gone or cannot be read.
     if (healthy || row->kind == ProjectRow::Kind::NoHistory) {
@@ -2247,7 +2320,7 @@ void ProjectsPanel::contextMenu(const QPoint& at) {
   menu.separator();
   menu.add(QStringLiteral("new-project"), tr("New Project…"),
            [this] { emit commandRequested(QStringLiteral("file.new_project")); });
-  menu.add(QStringLiteral("remote-open"), tr("Open from Cloud…"),
+  menu.add(QStringLiteral("remote-open"), tr("Open from Git…"),
            [this] { emit commandRequested(QStringLiteral("file.open_remote")); });
   menu.add(QStringLiteral("folder"), tr("Add Existing Project Folder…"), [this] { emit addFolderRequested(); });
   menu.exec(m_tree->viewport()->mapToGlobal(at));

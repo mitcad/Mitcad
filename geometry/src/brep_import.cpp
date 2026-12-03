@@ -19,6 +19,7 @@
 #include <utility>
 #include <vector>
 
+#include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
@@ -28,12 +29,14 @@
 #include <BRepCheck_Result.hxx>
 #include <BRepCheck_Wire.hxx>
 #include <BRepLib.hxx>
+#include <BRepTools_WireExplorer.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_TVertex.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <ElCLib.hxx>
 #include <ElSLib.hxx>
+#include <GCPnts_AbscissaPoint.hxx>
 #include <Geom2d_BSplineCurve.hxx>
 #include <Geom2d_Line.hxx>
 #include <GeomAPI_Interpolate.hxx>
@@ -569,11 +572,17 @@ Handle(Geom_Surface) make_surface(Reader& in, int kind) {
       const int stored_kind = in.integer();
       stored = make_surface(in, stored_kind);
     }
+    // As the support of another blend (or the surface of a curve on it), the
+    // ball's surface continued past its contacts (mitcad#2929).
+    const auto made = [&] {
+      const Handle(Geom_Surface) s = rolling_ball_surface(supports[0], supports[1], spine, radius, v0, v1, n0, n1);
+      return surface_depth > 1 ? continued_past_contacts(s) : s;
+    };
     if (stored.IsNull()) {
-      return rolling_ball_surface(supports[0], supports[1], spine, radius, v0, v1, n0, n1);
+      return made();
     }
     try {
-      return rolling_ball_surface(supports[0], supports[1], spine, radius, v0, v1, n0, n1);
+      return made();
     } catch (const std::exception& e) {
       if (surface_depth == 1) {
         stored_reason = e.what();
@@ -1141,6 +1150,58 @@ TopoDS_Shape apply_transform(const TopoDS_Shape& shape, const std::vector<double
   return shape.Moved(TopLoc_Location(trsf));
 }
 
+// Each face's wires restarted at their longest edge (the same edges in the
+// same cyclic order). OCCT tells whether one wire of a face lies inside
+// another (BRepCheck_Face, and ShapeFix's orientation of wires) by the
+// middle of the first of its edges that is not tiny: a hole whose side
+// touches the face's boundary, starting with a short arc at the touching
+// point a hair outside it, was taken for lying outside the boundary.
+TopoDS_Shape wires_from_longest_edge(const TopoDS_Shape& shape) {
+  const Handle(ShapeBuild_ReShape) context = new ShapeBuild_ReShape();
+  BRep_Builder builder;
+  bool changed = false;
+  for (TopExp_Explorer f(shape, TopAbs_FACE); f.More(); f.Next()) {
+    const TopoDS_Face forward = TopoDS::Face(f.Current().Oriented(TopAbs_FORWARD));
+    for (TopExp_Explorer w(forward, TopAbs_WIRE); w.More(); w.Next()) {
+      const TopoDS_Wire wire = TopoDS::Wire(w.Current().Oriented(TopAbs_FORWARD));
+      std::vector<TopoDS_Edge> edges;
+      for (BRepTools_WireExplorer e(wire, forward); e.More(); e.Next()) {
+        edges.push_back(e.Current());
+      }
+      int all = 0;
+      for (TopExp_Explorer e(wire, TopAbs_EDGE); e.More(); e.Next()) {
+        ++all;
+      }
+      // (A wire the explorer cannot follow edge by edge stays as it is.)
+      if (edges.size() < 2 || static_cast<int>(edges.size()) != all) {
+        continue;
+      }
+      std::size_t best = 0;
+      double longest = -1.0;
+      for (std::size_t i = 0; i < edges.size(); ++i) {
+        const double length =
+            BRep_Tool::Degenerated(edges[i]) ? 0.0 : GCPnts_AbscissaPoint::Length(BRepAdaptor_Curve(edges[i]));
+        if (length > longest) {
+          longest = length;
+          best = i;
+        }
+      }
+      if (best == 0) {
+        continue;
+      }
+      TopoDS_Wire rotated;
+      builder.MakeWire(rotated);
+      for (std::size_t k = 0; k < edges.size(); ++k) {
+        builder.Add(rotated, edges[(best + k) % edges.size()]);
+      }
+      rotated.Closed(wire.Closed());
+      context->Replace(wire, rotated);
+      changed = true;
+    }
+  }
+  return changed ? context->Apply(shape) : shape;
+}
+
 // Orients every solid so that its material is inside; returns the result.
 TopoDS_Shape orient_solids(const TopoDS_Shape& shape) {
   if (shape.ShapeType() == TopAbs_SOLID) {
@@ -1220,9 +1281,11 @@ bool has_crowded_edges(const TopoDS_Shape& shape) {
 // ShapeFix's healing of the built shape; `intersecting_wires`: with its
 // repair of wires that intersect; `orient_shells`: shells oriented by
 // ShapeFix, which splits them at edges of more than two of their faces;
-// `context`: set to what it replaced, when given.
+// `context`: set to what it replaced, when given; `keep_wires`: the wires
+// kept in the direction they were built in (the model's: each face on
+// their left), not reoriented by ShapeFix.
 TopoDS_Shape heal(const TopoDS_Shape& shape, const BuildOptions& options, bool intersecting_wires,
-                  bool orient_shells, Handle(ShapeBuild_ReShape)* context = nullptr) {
+                  bool orient_shells, Handle(ShapeBuild_ReShape)* context = nullptr, bool keep_wires = false) {
   Handle(ShapeFix_Shape) fix = new ShapeFix_Shape(shape);
   fix->SetPrecision(options.tolerance);
   fix->SetMaxTolerance(kMaxTolerance);
@@ -1239,6 +1302,9 @@ TopoDS_Shape heal(const TopoDS_Shape& shape, const BuildOptions& options, bool i
     fix->FixShellTool()->FixOrientationMode() = 1;
     fix->FixSolidTool()->FixShellOrientationMode() = 1;
   }
+  if (keep_wires) {
+    fix->FixFaceTool()->FixOrientationMode() = 0;
+  }
   occ::handle<Message_ProgressIndicator> advance;
   if (options.progress) {
     advance = new Advance(options.progress);
@@ -1249,6 +1315,20 @@ TopoDS_Shape heal(const TopoDS_Shape& shape, const BuildOptions& options, bool i
     *context = fix->Context();
   }
   return fix->Shape();
+}
+
+// The shape healed with its wires as built, each then starting at its
+// longest edge. ShapeFix reorients the wires of a face it takes for the
+// wrong way round, but the builder adds every wire in the model's
+// direction, its face on its left. It misjudges a hole whose side touches
+// the face's boundary a hair outside it (by about 1e-8 mm): it takes the
+// hole for a second boundary and reverses it, and the face's wires nest the
+// wrong way once its solid is oriented (mitcad#2929: three bodies). Healed
+// with the wires kept, such a face still failed OCCT's check, which tells a
+// wire inside another by the middle of its first edge that is not tiny,
+// here a short arc at the touching point (wires_from_longest_edge).
+TopoDS_Shape heal_keeping_wires(const TopoDS_Shape& shape, const BuildOptions& options) {
+  return wires_from_longest_edge(heal(shape, options, true, false, nullptr, true));
 }
 
 // The largest tolerance (mm) `widen_cusps` gives a vertex.
@@ -1998,6 +2078,8 @@ void build_into(const Body& body, const BuildOptions& options, BuildResult& resu
     bool keep = reusing && options.keep && body.transform.empty();
     Handle(ShapeBuild_ReShape) context;
     Parts parts;
+    // The shape with its solids oriented, where the healing below made it.
+    TopoDS_Shape oriented;
     bool all_solid = false;
     TopoDS_Shape shape = build_topology(body, options, report, all_solid, nullptr, keep ? &parts : nullptr);
     shape = apply_transform(shape, body.transform);
@@ -2036,8 +2118,28 @@ void build_into(const Body& body, const BuildOptions& options, BuildResult& resu
           }
         }
       }
-      if (BRepCheck_Analyzer(shape, true, true).IsValid()) {
-        // (Orienting the solids below keeps them valid.)
+      // Valid as it is kept, its solids oriented (below): orienting a solid
+      // can make a face's wires nest the wrong way where ShapeFix took a
+      // hole for a second boundary; such a body is healed again keeping its
+      // wires as built (heal_keeping_wires).
+      const bool solids = all_solid && count_of(shape, TopAbs_SOLID) > 0;
+      oriented = solids ? orient_solids(shape) : shape;
+      bool valid = BRepCheck_Analyzer(oriented, true, true).IsValid();
+      if (!valid) {
+        BuildReport scratch;
+        bool unused = false;
+        const TopoDS_Shape again =
+            heal_keeping_wires(apply_transform(build_topology(body, options, scratch, unused), body.transform), options);
+        const TopoDS_Shape oriented_again = solids ? orient_solids(again) : again;
+        if (BRepCheck_Analyzer(oriented_again, true, true).IsValid()) {
+          shape = again;
+          oriented = oriented_again;
+          keep = false;
+          valid = true;
+          note(report, "healed again with the wires as built");
+        }
+      }
+      if (valid) {
         report.valid = true;
       } else {
         keep = false;
@@ -2056,7 +2158,7 @@ void build_into(const Body& body, const BuildOptions& options, BuildResult& resu
       if (options.measure) {
         report.raw_volume = analysed_volume_of(shape);
       }
-      shape = orient_solids(shape);
+      shape = oriented.IsNull() ? orient_solids(shape) : oriented;
       if (options.measure) {
         report.volume = analysed_volume_of(shape);
       }

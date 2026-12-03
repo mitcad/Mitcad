@@ -14,12 +14,13 @@
 #      writes its preview), no Start page at launch;
 #   2. start-page with MITCAD_START_PAGE=1: the Start tab at launch with the
 #      three designs and their previews, the star and Pinned, the search,
-#      Show start page at launch turned off; the projects: a folder and its
-#      sub-folder and back up by the breadcrumb, the search finds Team's
-#      design with its project and folder, a project's card opens its
-#      design, which joins Recent; a card opens its design, New Design gives
-#      an empty design in the default units (inches);
-#   3. start-page-off: MitCad starts on an empty design, as before.
+#      no Show start page at launch (a kept "off" written); the projects: a
+#      folder and its sub-folder and back up by the breadcrumb, the search
+#      finds Team's design with its project and folder, a project's card
+#      opens its design, which joins Recent; a card opens its design, New
+#      Design gives an empty design in the default units (inches);
+#   3. start-page-off: the kept "off" is not read (mitcad#2344), the Start
+#      tab at launch all the same.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-start-page-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -130,11 +131,11 @@ Ui-ExpectLog 'Start page chosen: open gear.mitcad' "a project's card opens its d
 Ui-ExpectLog 'Start page recent designs (all): gear.mitcad (no preview) | start-c.mitcad (preview)' `
   "the project's design joined Recent"
 Ui-ExpectLog 'Start page chosen: open start-c.mitcad' 'a card opens its design'
-Ui-ExpectLog 'Start page at launch: off' 'Show start page at launch turned off'
+Ui-ExpectLog 'TestDriver: setting start/showAtLaunch = false' 'a kept Show start page at launch off written'
 Ui-ExpectLog 'New design in in' 'New Design: an empty design in the default units'
 
 Run-Script 'start-page-off' 'start-page-off.mitcad-ui'
-Ui-ExpectLog 'Start page at launch: off (Show start page at launch)' 'off: no Start page at launch'
+Ui-ExpectLog 'Start page at launch: shown' 'a kept off is not read: the Start tab at launch'
 Remove-Item Env:MITCAD_START_PAGE -ErrorAction SilentlyContinue
 Remove-Item Env:MITCAD_TEST_INPUT -ErrorAction SilentlyContinue
 Remove-Item Env:MITCAD_PROJECTS_DIR -ErrorAction SilentlyContinue

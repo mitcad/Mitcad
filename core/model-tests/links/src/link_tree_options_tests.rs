@@ -484,6 +484,8 @@ fn an_insert_in_a_row_takes_its_bodies_limits_and_visibility() {
     assert_eq!(options["config"], "L450", "{options}");
     assert_eq!(options["row"], "L450", "{options}");
     assert_eq!(options["error"], Value::Null, "{options}");
+    // Only these rows: its rows are no presets (mitcad#2691).
+    assert_eq!(options["closed"], true, "{options}");
     assert_eq!(listed(&doc, short)["link_options"], Value::Null);
     let configure = query(
         &doc,
@@ -506,6 +508,7 @@ fn an_insert_in_a_row_takes_its_bodies_limits_and_visibility() {
     );
     assert_eq!(parts["rows"], json!(["L350", "L450"]), "{parts}");
     assert_eq!(parts["default_row"], "L350");
+    assert_eq!(parts["closed"], true);
     // An unknown row: refused with the rows.
     let refused = command(
         &mut doc,

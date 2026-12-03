@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/framework/ShortcutDialog.cpp app/view/ShortcutOverview.cpp app/view/ViewController.cpp app/build/ListPages.cpp tools/cli
+# check-all sources: app/framework/ShortcutSequenceWait.cpp tools/ui-scripts/shortcut-sequences-wait.mitcad-ui
 # Key sequences in Keyboard Shortcuts and the Keyboard and Mouse Overview's
 # cheat sheet (mitcad#2095) in the build VM, as
 # tools/ui-shortcut-sequences-test.sh on Linux: the shared steps
@@ -8,7 +9,12 @@
 # for a command (ended by the pause, kept by Enter, the old key kept by Esc)
 # and saved; G alone starts nothing in the 3D view, G then L starts it; the
 # overview's Save as PDF... and Print... (to MITCAD_TEST_PRINT_PDF's file); E, X
-# for another command makes OK say that E (Extrude) is its start.
+# for another command makes OK say that E (Extrude) is its start. Then
+# (mitcad#2900) tools/ui-scripts/shortcut-sequences-wait.mitcad-ui after a
+# restart: with G, R and G, R, R saved for 2-Point Rectangle and 2-Point
+# Rounded Rectangle, in a sketch the pause after G, R starts only the first
+# and the third R only the second; a text field, another window or leaving
+# the sketch gives started keys up.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-shortcut-sequences-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -50,5 +56,18 @@ foreach ($file in @($pdf, $printed)) {
 Write-Host 'ok   the cheat sheet saved and printed as PDF'
 Ui-ExpectLog 'Printed Keyboard and Mouse Overview: ' 'Print... printed the cheat sheet'
 Ui-ExpectLog 'TestDriver: done' 'every step of the key sequences passed'
+# A two-key shortcut that starts a three-key one (mitcad#2900), after a
+# restart with G, R and G, R, R saved by the first run.
+$env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/shortcut-sequences-wait.mitcad-ui'
+Ui-StartApp 'shortcut-sequences-wait' @('--ui=qt', '--no-mcp', '--open', $design)
+$null = $script:UiProcess.Handle
+if (-not $script:UiProcess.WaitForExit(180000)) { Ui-Fail 'the waiting sequence steps timed out' }
+$exitCode = $script:UiProcess.ExitCode
+if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
+  Ui-Fail "the waiting sequence steps failed (exit code $exitCode)"
+}
+Ui-ExpectLog 'Shortcut sequence after the pause: G, R' 'G, R and a pause start 2-Point Rectangle'
+Ui-ExpectLog 'Shortcut sequence: G, R, R' 'G, R, R starts 2-Point Rounded Rectangle'
+Ui-ExpectLog 'TestDriver: done' 'every step of the waiting sequences passed'
 Ui-StopApp
 Write-Host 'PASS: Shortcut sequences'

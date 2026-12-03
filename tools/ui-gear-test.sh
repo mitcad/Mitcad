@@ -3,7 +3,7 @@
 # check-all sources: app/commands/GearCommands.cpp app/framework/CommandSession.cpp
 # check-all sources: core/model/src/features/gear.rs core/model/src/features/gear_profile.rs geometry/src/gear.cpp
 # check-all sources: core/model/src/features/gear_profile/cycloid.rs core/model/src/features/gear_profile/worm.rs
-# check-all sources: core/model/src/features/gear_profile/crown.rs
+# check-all sources: core/model/src/features/gear_profile/crown.rs core/model/src/features/gear_profile/lantern.rs
 # check-all sources: app/commands/PlaceInputs.cpp core/model/src/features/seat.rs core/model-api/src/seats.rs tools/cli
 # check-all sources: core/model/src/print_fits.rs core/model-api/src/gears.rs app/commands/DriveCommands.cpp core/model-api/src/drives.rs
 # Gear (mitcad#472) through the real UI; the Windows counterpart is
@@ -55,6 +55,13 @@
 #      Type list, 40 teeth, its teeth 4 mm long, placed on XY, Make the Pair
 #      on: the note shows the ratio to its pinion of 20 teeth (2); OK makes
 #      the crown gear and its pinion.
+#   9. A lantern gear and its driver (mitcad#2607), in an empty design:
+#      Lantern picked in the Type list (10 pins of module 2), placed on XY:
+#      the note shows its pin circle (pitch 20), its discs (outside 24 + pi)
+#      and inside its pins (20 - pi); OK makes Gear1. Then Lantern Driver,
+#      30 teeth, placed on XY 40 mm along X and meshing with a pin of
+#      Gear1: the note shows the centre distance (40 mm) and the contact
+#      ratio; OK makes the driver.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-gear-test.sh [screenshot.png]
@@ -307,6 +314,44 @@ grep "^Panel Gear note: " "$UI_LOG" | tail -1 | sed 's/^/     /'
 ui_mark
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_new "Added gear (Crown), 40 teeth, module 2" "the crown gear and its pinion added" 30
+grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
+
+echo "--- 9. A lantern gear and its driver (mitcad#2607)"
+ui_stop_app
+ui_start_app
+ui_mark
+ui_step "Gear"                             ui_command "Gear"
+ui_expect_new "Command Gear started" "the panel opened, waiting for a pick" 30
+ui_step "Lantern"                          ui_click_logged "Panel Gear input kind=lantern"
+ui_place_on_xy Gear
+ui_expect_new "Panel Gear note: Pitch diameter 20 mm, outside 27.1416 mm, inside 16.8584 mm" \
+  "the lantern gear's pin circle, discs and inside shown" 30
+ui_mark
+ui_step "OK (Enter)"                       ui_key Return
+ui_expect_new "Added gear (Lantern), 10 pins, module 2" "the lantern gear added" 30
+ui_mark
+ui_step "Gear"                             ui_command "Gear"
+ui_expect_new "Command Gear started" "the panel opened, waiting for a pick" 30
+ui_step "Lantern Driver"                   ui_click_logged "Panel Gear input kind=lantern_driver"
+ui_step "teeth 30"                         ui_type_in "Panel Gear input teeth" "30"
+ui_place_on_xy Gear
+ui_mark
+ui_step "Distance 1: 40"                   ui_type_in "Panel Gear input at_offset1" "40"
+ui_expect_new "Gear Distance 1: 40 = 40 mm" "Distance 1 typed" 30
+ui_mark
+ui_step "Mesh With"                        ui_click_logged "Panel Gear input mesh_with"
+ui_expect_new "Pick places:" "the picks are logged"
+ui_expect_new "Pick face F1.b0/F1:" "a face of the lantern gear can be picked"
+face=$(sed -n 's/^Pick face F1\.b0\/\(F1:[a-z_]*([0-9]*)\) at [0-9]*,[0-9]*$/\1/p' "$UI_LOG" | tail -1)
+[ -n "$face" ] || ui_fail "no pin of the lantern gear to pick"
+ui_mark
+ui_step "click $face"                      ui_click_pick "face F1.b0/$face at"
+ui_expect_new "center distance 40 mm, ratio 0.3333, contact ratio " \
+  "the driver's centre distance, ratio and contact ratio shown" 30
+grep "^Panel Gear note: " "$UI_LOG" | tail -1 | sed 's/^/     /'
+ui_mark
+ui_step "OK (Enter)"                       ui_key Return
+ui_expect_new "Added gear (Lantern Driver), 30 teeth, module 2" "the driver added" 30
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 
 ui_finish "UI gear test"

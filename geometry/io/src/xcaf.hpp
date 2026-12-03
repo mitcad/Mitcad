@@ -66,17 +66,23 @@ void add_assembly(const occ::handle<TDocStd_Document>& document, const std::vect
                   const std::string& name);
 
 // A shape whose representation item gets a name in a STEP file: a solid
-// of a part made of several bodies (mitcad#1915), which XCAF's writer
-// names only as a product.
+// (mitcad#1915) or a sheet (mitcad#2897) of a part made of several bodies,
+// which XCAF's writer names only as a product.
 struct ItemName {
   TopoDS_Shape shape;
   std::string name;
+  // Whether a solid's shell carries the name too (mitcad#2897): so on the
+  // design's part, where read_step makes one body of the solids whose
+  // shells carry their names, if the names are the same (mitcad#2958);
+  // not on a component's part, whose solids stay bodies of their own.
+  bool name_shell = true;
 };
 
 // Adds a component tree (write_step_tree) as one assembly named `name` (a
 // free shape), or a design of its own bodies only as one part or as a part
-// per body (mitcad#2861), and returns the solids to name once it is
-// transferred.
+// per body (mitcad#2861), and returns the solids and sheets to name once
+// it is transferred (mitcad#2897; every piece of a body of several on the
+// design's part, mitcad#2958).
 // Throws Error for a body without a shape, an instance of a definition
 // that does not exist or one placed inside itself.
 std::vector<ItemName> add_tree(const occ::handle<TDocStd_Document>& document, const StepTree& tree,

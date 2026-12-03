@@ -150,7 +150,7 @@ ui_mark
 ui_step "project settings (search)"      ui_command "Project Settings"
 ui_expect_new "Project Settings dialog: bracket, local; " "Project Settings"
 ui_focus_dialog '^Project Settings - bracket$'
-ui_step "cloud (Alt+O)"                  ui_key alt+o
+ui_step "git (Alt+G)"                    ui_key alt+g
 ui_step "the address (Alt+E)"            ui_key alt+e
 ui_step "the remote's address"           type_text "$REMOTE"
 ui_expect_new "Cloud check $REMOTE: " "the address checked" 20
@@ -178,9 +178,9 @@ expect_clean "$A" "A's git status is clean"
 
 echo "--- Open from Cloud: project B"
 ui_mark
-ui_step "open from cloud (search)"       ui_command "Open from Cloud"
+ui_step "open from cloud (search)"       ui_command "Open from Git"
 ui_expect_new "Open from Cloud dialog: $DOCUMENTS" "the dialog, in Documents/Mitcad"
-ui_focus_dialog '^Open from Cloud$'
+ui_focus_dialog '^Open from Git$'
 ui_step "the address (Alt+E)"            ui_key alt+e
 ui_step "the remote's address"           type_text "$REMOTE"
 ui_expect_new "Open from Cloud dialog: clone, enabled" "a project there" 20

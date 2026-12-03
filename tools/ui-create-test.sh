@@ -400,6 +400,21 @@ ui_expect_new "Panel Hole cs_diameter mark cleared" "no longer marked"
 ui_mark
 ui_step "Screw Size M6"                    ui_choose "Panel Hole input clearance_size" -1
 ui_expect_new "cs_diameter 13.44 mm" "and M6"
+# Inch screws (mitcad#3034): Screw Standard Inch starts at 1/4, ASME
+# B18.2.8's normal fit 0.281 in, the socket head's counterbore 7/16 in and
+# the flat head's countersink 0.531 in at 82 degrees; the typed depth stays.
+# Metric again: M6.
+ui_mark
+ui_step "Screw Standard Inch"              ui_choose "Panel Hole input clearance_family" 1
+ui_expect_new "Hole screw standard inch: size 1/4" "1/4 chosen with Inch"
+ui_expect_new "Hole sizes for 1/4 normal: diameter 7.1374 mm, cb_diameter 11.1125 mm" \
+  "1/4 Normal fills the hole 0.281 in and its counterbore 7/16 in"
+ui_expect_new "cs_diameter 13.4874 mm, cs_angle 82" "and the 82-degree countersink 0.531 in"
+ui_expect_new "; kept cb_depth" "the typed depth stays at 1/4"
+ui_mark
+ui_step "Screw Standard Metric"            ui_choose "Panel Hole input clearance_family" -1
+ui_expect_new "Hole screw standard metric: size M6" "M6 again with Metric"
+ui_expect_new "cs_diameter 13.44 mm, cs_angle 90" "the 90-degree countersink again"
 ui_step "Counterbore"                      ui_choose "Panel Hole input type" -1
 ui_expect_new "Hole: Hole Type = Counterbore" "the counterbore again"
 ui_expect_new "Preview Hole: ok" "previewed"
@@ -414,7 +429,8 @@ echo "--- Edited to counterdrills, tapered 2 degrees"
 ui_mark
 ui_step "double-click Hole1"               ui_double_click_logged "Timeline Hole1"
 ui_expect_new "Editing F3 with Hole" "editing Hole1 again"
-ui_expect_new "tap=clearance, drill=angle, clearance_size=M6, clearance_fit=normal" "it opens as an M6 clearance hole"
+ui_expect_new "tap=clearance, drill=angle, clearance_family=metric, clearance_size=M6, clearance_fit=normal" \
+  "it opens as an M6 clearance hole, its Screw Standard Metric (mitcad#3034)"
 ui_expect_new "Hole values kept from the size: cb_depth" "with its typed depth kept"
 ui_step "Counterdrill"                     ui_choose "Panel Hole input type" 2
 ui_expect_new "Hole: Hole Type = Counterdrill" "counterdrill chosen"

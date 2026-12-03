@@ -135,6 +135,8 @@ private:
 // it). In a sketch (a flat view) the rotation starts locked whatever the
 // settings say, and the toggle frees it for that sketch only: the next
 // sketch, or the same one entered again, starts locked (sketchChanged).
+// A drawing's sheet (the `planar` hook, mitcad#3132) takes the pan and the
+// zoom only, which Lock Rotation never frees.
 class SpaceMouseController : public QObject {
   Q_DECLARE_TR_FUNCTIONS(mitcad::SpaceMouseController)
 
@@ -166,6 +168,10 @@ public:
     // (mitcad#2642); without it the process's steady clock. A unit test
     // gives its own and calls keysDue().
     std::function<std::int64_t()> now;
+    // Whether the input moves a drawing's sheet now (mitcad#3132): pan and
+    // zoom only, as in a sketch, which Lock Rotation never frees there;
+    // `rates` then sends them to the sheet. Without it: never.
+    std::function<bool()> planar;
   };
   using Factory = SpaceMouseConnection::Factory;
 
@@ -209,6 +215,10 @@ public:
   // The design's window is shown in its frame (mitcad#2152): the backend
   // may now find the native window it found none of at start.
   void windowPlaced();
+  // What the input moves changed (a drawing opened or closed, mitcad#3132):
+  // the rates are given again, so that a cap held now stops the view left
+  // and moves the one shown at once.
+  void targetChanged();
 
 private:
   friend class SpaceMouseConnection;

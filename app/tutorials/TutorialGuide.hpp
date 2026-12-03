@@ -42,9 +42,21 @@
 // "Guide callout at x,y", "Guide leave button at x,y"; the target's
 // rectangle as "Guide: step <id> target at x,y wxh" and, in the top
 // window's coordinates as the toolbar's places, "Guide: step <id> outline
-// at x,y wxh"; "Guide: demonstration on step <id> started: ...", "Guide:
-// demonstration frame <n> at x,y" (the frame's place, in the top window's
+// at x,y wxh", and the callout's there as "Guide: step <id> callout at x,y
+// wxh" (placed right of the target, below, above or left, the first that
+// stays clear of it in the window, mitcad#3046); "Guide: demonstration on
+// step <id> started: ...", "Guide: demonstration frame <n> at x,y" (the frame's place, in the top window's
 // coordinates), "Guide: demonstration on step <id> ended (<reason>)").
+//
+// The user may move the callout (mitcad#3133, GuideCalloutPlace.hpp): a
+// left drag on it, not on its Leave Tutorial, puts it elsewhere in the
+// window for that step; a double-click on it, or the next step, places it
+// beside the target again. Logged "Guide: step <id> callout text at x,y"
+// and "Guide: step <id> leave button at x,y" (the centres of its text,
+// where a drag starts, and of its Leave Tutorial, in the top window's
+// coordinates), "Guide: step <id> callout moved by hand to x,y" (its new
+// top-left there) and "Guide: step <id> callout placed beside its target
+// again".
 
 #include <functional>
 
@@ -53,10 +65,12 @@
 #include <QObject>
 #include <QPointer>
 #include <QRect>
+#include <QSize>
 #include <QString>
 #include <QStringList>
 #include <QTimer>
 
+#include "GuideCalloutPlace.hpp"
 #include "GuideDemonstration.hpp"
 #include "GuideStep.hpp"
 
@@ -210,6 +224,10 @@ protected:
 private:
   void tick();
   void placeCallout(const QRect& target);
+  // A mouse event on `widget` of the callout (mitcad#3133): true when it
+  // moves the callout (a left press, the drag, its release) or places it
+  // beside the target again (a double-click). Leave Tutorial's are its own.
+  bool calloutDrag(QWidget* widget, QEvent* event);
   void showNote(const QString& note);
   void finish(const QJsonObject& done, const QString& what);
   // Input that misses the step's plane, point or value (mitcad#2440): held
@@ -253,6 +271,13 @@ private:
   QRect m_target;
   bool m_targetLogged = false;
   QString m_calloutLogged;
+  // The callout moved by hand during this step (mitcad#3133), the widget
+  // of the callout the press was on (its moves and release are the
+  // drag's), and the window's size it was placed in last (a resize places
+  // it again, inside the window).
+  GuideCalloutPlace m_calloutPlace;
+  QPointer<QWidget> m_calloutPressed;
+  QSize m_calloutArea;
   // A Value step: since when the typed text has matched (the value is
   // taken once it stayed so a moment, not while it is being typed).
   QElapsedTimer m_valueMatched;

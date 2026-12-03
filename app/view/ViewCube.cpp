@@ -12,7 +12,6 @@
 
 #include <QColor>
 #include <QEnterEvent>
-#include <QFont>
 #include <QImage>
 #include <QLinearGradient>
 #include <QMouseEvent>
@@ -53,6 +52,7 @@
 #include <gp_Vec.hxx>
 
 #include "../framework/Theme.hpp"
+#include "ViewCubeLabel.hpp"
 
 namespace mitcad {
 
@@ -185,8 +185,9 @@ void paintOver(QImage& image, const std::vector<float>& plane, const QColor& col
 
 // A face: the glass darker (or greyer) towards the bottom, a soft sheen on
 // its upper left, a light line along its edge, and its name in bold with a
-// soft halo, one size for every face (smaller only where a name is wider).
-QImage faceImage(const QString& label, const Glass& glass) {
+// soft halo, one size for every face (smaller only where a name is wider),
+// stretched vertically to the label height in percent (mitcad#3131).
+QImage faceImage(const QString& label, const Glass& glass, int labelHeight) {
   const int n = kTexture;
   QImage image(n, n, QImage::Format_ARGB32_Premultiplied);
   image.fill(Qt::transparent);
@@ -213,27 +214,8 @@ QImage faceImage(const QString& label, const Glass& glass) {
   }
   image = image.convertToFormat(QImage::Format_ARGB32);
 
-  QFont font;
-  font.setFamilies({QStringLiteral("Segoe UI"), QStringLiteral("Helvetica Neue"), QStringLiteral("Inter"),
-                    QStringLiteral("DejaVu Sans")});
-  font.setStyleHint(QFont::SansSerif);
-  font.setWeight(QFont::Bold);
-  font.setLetterSpacing(QFont::PercentageSpacing, 106);
-  // Of the face: as large on the screen as on AIS_ViewCube's larger face
-  // (0.17 of it; kFaceShare), and the widest names a little wider on it.
-  constexpr double kLetters = 0.20;
-  font.setPixelSize(qRound(n * kLetters));
-  QPainterPath path;
-  path.addText(0, 0, font, label);
-  QRectF bounds = path.boundingRect();
-  const double room = n * 0.86;
-  if (bounds.width() > room) {
-    font.setPixelSize(qRound(n * kLetters * room / bounds.width()));
-    path = QPainterPath();
-    path.addText(0, 0, font, label);
-    bounds = path.boundingRect();
-  }
-  path.translate(n / 2.0 - bounds.center().x(), n / 2.0 - bounds.center().y());
+  // The name, centred, at the label height (mitcad#3131).
+  const QPainterPath path = viewCubeLabelPath(label, n, labelHeight);
   QImage maskImage(n, n, QImage::Format_Alpha8);
   maskImage.fill(0);
   {
@@ -312,11 +294,18 @@ public:
   // What frames a click's turn (setViewCubeFit, mitcad#2684).
   void setFit(ViewCubeFit fit) { m_fit = std::move(fit); }
 
-  // A click's turn: whether it goes to one of the six faces, for viewFitAll.
-  void StartAnimation(const occ::handle<AIS_ViewCubeOwner>& owner) override {
-    m_faceClick = !owner.IsNull() && IsBoxSide(owner->MainOrientation());
-    AIS_ViewCube::StartAnimation(owner);
-    m_faceClick = false;
+  // The faces' names' height in percent (mitcad#3131); true when it
+  // changed.
+  bool setLabelHeight(int percent) {
+    if (!isCubeLabelHeight(percent)) {
+      percent = 100;
+    }
+    if (percent == m_labelHeight) {
+      return false;
+    }
+    m_labelHeight = percent;
+    SetToUpdate();
+    return true;
   }
 
   // The direction towards the eye; true when the perspective changed.
@@ -350,10 +339,11 @@ public:
 
 protected:
   // The turn's end camera, framed by the viewer (mitcad#2684: fitted into
-  // the part of the view the panels leave free, or at the view's zoom on a
-  // face), else by AIS_ViewCube.
+  // the part of the view the panels leave free, or at the view's zoom; the
+  // same for a face, an edge and a corner, mitcad#3096), else by
+  // AIS_ViewCube.
   void viewFitAll(const occ::handle<V3d_View>& view, const occ::handle<Graphic3d_Camera>& camera) override {
-    if (m_fit && m_fit(camera, m_faceClick)) {
+    if (m_fit && m_fit(camera)) {
       return;
     }
     AIS_ViewCube::viewFitAll(view, camera);
@@ -533,10 +523,11 @@ private:
   // The face's fill: its texture, lit (the faces turned away darker).
   occ::handle<Graphic3d_AspectFillArea3d> faceAspect(V3d_TypeOfOrientation side) {
     const TCollection_AsciiString label = BoxSideLabel(side);
-    const std::string key = std::string(m_dark ? "dark/" : "light/") + label.ToCString();
+    const std::string key =
+        std::string(m_dark ? "dark/" : "light/") + std::to_string(m_labelHeight) + "/" + label.ToCString();
     auto found = m_textures.find(key);
     if (found == m_textures.end()) {
-      const QImage image = faceImage(QString::fromUtf8(label.ToCString()), glassFor(m_dark));
+      const QImage image = faceImage(QString::fromUtf8(label.ToCString()), glassFor(m_dark), m_labelHeight);
       found = m_textures.emplace(key, textureOf(image)).first;
     }
     occ::handle<Graphic3d_AspectFillArea3d> aspect =
@@ -599,9 +590,9 @@ private:
   bool m_perspective = false; // in a perspective of its own (mitcad#774)
   gp_Dir m_toEye = gp::DZ();  // from the cube towards the eye
   occ::handle<Graphic3d_AspectFillArea3d> m_bevelAspect;
-  std::map<std::string, occ::handle<Graphic3d_Texture2D>> m_textures; // by glass and name
-  ViewCubeFit m_fit;        // frames a click's turn (mitcad#2684)
-  bool m_faceClick = false; // the turn StartAnimation frames goes to a face
+  int m_labelHeight = 100; // the names' height in percent (mitcad#3131)
+  std::map<std::string, occ::handle<Graphic3d_Texture2D>> m_textures; // by glass, height and name
+  ViewCubeFit m_fit; // frames a click's turn (mitcad#2684)
 };
 
 } // namespace
@@ -690,6 +681,11 @@ bool setViewCubeEye(AIS_ViewCube& cube, const gp_Dir& toEye) {
 gp_XYZ viewCubePoint(const AIS_ViewCube& cube, const gp_XYZ& point) {
   const auto* glass = dynamic_cast<const GlassViewCube*>(&cube);
   return glass != nullptr ? glass->warped(point) : point;
+}
+
+bool setViewCubeLabelHeight(AIS_ViewCube& cube, int percent) {
+  auto* glass = dynamic_cast<GlassViewCube*>(&cube);
+  return glass != nullptr && glass->setLabelHeight(percent);
 }
 
 void setViewCubeFit(AIS_ViewCube& cube, ViewCubeFit fit) {

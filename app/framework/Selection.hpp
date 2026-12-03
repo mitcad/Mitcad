@@ -258,7 +258,11 @@ QString summarizeText(const Selection& items);
 
 // Compact rich text for one item returned by the model's measure query.
 // Missing properties are omitted; circular edges include radius and diameter.
-QString selectionMeasurementText(const QJsonObject& measured);
+// The query's mm, mm² and mm³ are shown in the design's length unit `unit`
+// ("in", "cm"; empty or unknown: mm) and its square and cube, converted as
+// Measure converts them (lengthUnitSize), six significant digits
+// (mitcad#2787).
+QString selectionMeasurementText(const QJsonObject& measured, const QString& unit = QString());
 
 // Rich-text owner lines for a body or one of its faces, edges and vertices.
 // Occurrence names include their full assembly path; root bodies omit it.
@@ -280,12 +284,14 @@ QString pickListText(const SelectionItem& item, const DocumentSnapshot& snapshot
 // (empty when it could not be asked), `sketchName` the sketch's name
 // (empty: unknown) and `constraintName` a constraint type's name
 // (sketch::constraintName). Never the region key, an item's id or a
-// coordinate.
+// coordinate. Lengths, areas and a length dimension's value are in the
+// design's length unit `unit` (mitcad#2787; empty: mm).
 struct SketchItemCard {
   QString title;
   QString measurements;
 };
 SketchItemCard sketchItemCard(const SelectionItem& item, const QJsonObject& sketch, const QString& sketchName,
-                              const std::function<QString(const QString&)>& constraintName);
+                              const std::function<QString(const QString&)>& constraintName,
+                              const QString& unit = QString());
 
 } // namespace mitcad

@@ -67,6 +67,9 @@ public:
   // The value an expression evaluates to, under its field.
   void setValueHint(const QString& key, const QString& hint) override;
   void setPlaceholder(const QString& key, const QString& text) override;
+  // The line after a folded section's heading (InputDef::headingSummary,
+  // mitcad#2691); logged "Panel <command> section <heading> summary: <text>".
+  void setHeadingSummary(const QString& key, const QString& text) override;
   // Where an empty field's Auto value comes from, as its tooltip
   // (mitcad#2813).
   void setAutoSource(const QString& key, const QString& source) override;
@@ -140,8 +143,6 @@ signals:
   // A note row's button (InputDef::onNoteAction, mitcad#655).
   void noteActionClicked(const QString& key, int index);
   void accepted();
-  // Apply (CommandDef::applyNext, mitcad#2293).
-  void applied();
   // Shift + click on OK (CommandDef::okAgain, mitcad#2670).
   void acceptedAgain();
   void rejected();
@@ -167,6 +168,18 @@ private:
     QLabel* label = nullptr;
     QWidget* field = nullptr;    // what the form shows on the right
     QWidget* title = nullptr;    // a list's name above its rows
+    // The section heading above the row (InputDef::heading): its line, the
+    // button with the folding arrow and the heading's text, and the line
+    // after it while the section is folded (headingSummary, its text as
+    // given), mitcad#2691.
+    QWidget* heading = nullptr;
+    QToolButton* headingButton = nullptr;
+    QLabel* headingSummary = nullptr;
+    QString summaryText;
+    bool folded = false;
+    // The key of the input whose heading's section the row is in; empty
+    // for none.
+    QString section;
     QLabel* note = nullptr;      // error or value under the field
     QPushButton* select = nullptr;
     QToolButton* clear = nullptr;
@@ -230,6 +243,35 @@ private:
   // that the places and widths logged are the settled ones (mitcad#1456).
   void settleLayout() const;
   void rebuildList(Row& list, const CommandState& state);
+  // The heading's line of a section (InputDef::heading, mitcad#2691): a flat
+  // folding heading in the section headings' style (docs/ui-conventions.md,
+  // Typography), folded at the start where InputDef::headingFolded says so.
+  QWidget* makeHeading(Row& row, const InputDef& input, const CommandState& state);
+  // Opens or folds the section of the heading of input `key`; the rows
+  // shown again. Logged "Panel <command> section <heading> shown|folded".
+  void setSectionOpen(const QString& key, bool open);
+  // The heading's line after it shown while folded and not empty.
+  void updateHeadingSummary(Row& row);
+  // Whether the row is in a folded section (a list's row: its list).
+  bool inFoldedSection(const Row& row) const;
+  // The message without its lines that a folded section's line says
+  // (InputDef::headingSays, mitcad#2691).
+  QString foldedLinesLeftOut(const QString& message) const;
+  // Opens the folded section that holds input `key` (an error under it, the
+  // keyboard put into it).
+  void revealInput(const QString& key);
+  // A value field too narrow for its text (an expression's long name) has
+  // the whole text in its tooltip, before what the field is (mitcad#2691).
+  void updateCutTip(Row& row);
+  // The field's text ends in "…" (mitcad#2691): the panel draws the
+  // field while so (paintElidedField, from the field's Paint in
+  // eventFilter), its frame as the style draws it and its text elided
+  // after a whole glyph; the field keeps its text. The property
+  // mitcadElided says so. True when it changed.
+  static bool setFieldElided(QLineEdit* edit, bool on);
+  static void paintElidedField(QLineEdit* edit);
+  // The width the field shows its text in.
+  static int fieldTextRoom(const QLineEdit* edit);
   // A grid's rows (InputDef::gridRows): the headings, then a line per row.
   void rebuildGrid(Row& list, const CommandState& state, int count);
   // A grid's field: no fx, as narrow as a short number.
@@ -268,6 +310,11 @@ private:
   // The message as given and its level (mitcad#1040): the box shows it
   // with the level's icon and word.
   QString m_messageText;
+  // The message as the session gave it, before the lines a folded
+  // section's line already says were left out (foldedLinesLeftOut), and
+  // its level: shown again when a section folds or opens.
+  QString m_givenMessage;
+  NoticeLevel m_givenLevel = NoticeLevel::Hint;
   NoticeLevel m_messageLevel = NoticeLevel::Hint;
   // The button under the message (setMessageAction), hidden while it has
   // no text; the text as given.
@@ -290,8 +337,9 @@ private:
   QPushButton* m_ok = nullptr;
   // Shift was held with the left button's release on OK (mitcad#2670).
   bool m_okShift = false;
-  // Apply beside OK (CommandDef::applyNext, mitcad#2293); null without it.
-  QPushButton* m_apply = nullptr;
+  // Cancel (Close in a command that repeats); null in a panel with Close
+  // only. Its place is logged with OK's (mitcad#2895).
+  QPushButton* m_cancel = nullptr;
   QWidget* m_buttonBox = nullptr; // OK and Cancel (and the busy mark) until takeButtons
   // Beside OK and Cancel while a preview computes (mitcad#1907).
   BusyMark* m_busy = nullptr;
@@ -302,6 +350,9 @@ private:
   QHash<QString, int> m_listColors;                // a list's first palette entry
   QString m_active;
   QString m_shownRows; // the rows shown at the last refresh
+  // The state the rows were last shown for: a section opened or folded
+  // shows them again (setSectionOpen).
+  std::optional<CommandState> m_lastState;
   QTimer* m_logTimer = nullptr;
   QTimer* m_fitTimer = nullptr;
   // The message's height when the rows' places were last logged: a message

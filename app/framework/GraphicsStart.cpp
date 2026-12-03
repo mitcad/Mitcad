@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The graphics check at start on Linux (mitcad#2292): see GraphicsStart.hpp.
 #include "framework/GraphicsStart.hpp"
+#include "framework/ViewRendererChoice.hpp"
 
 // EGL's headers without Xlib's, whose macros (None, Bool, Status) clash
 // with Qt's names (as in OcctViewer.cpp).
@@ -22,10 +23,12 @@
 #include <QtLogging>
 
 #include <cerrno>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <memory>
 #include <unistd.h>
+#include <vector>
 
 namespace mitcad {
 
@@ -192,31 +195,59 @@ std::unique_ptr<ViewEglContext> ViewEglContext::make(const QSurfaceFormat& forma
   struct Candidate {
     QString name;
     EGLDisplay display;
+    // An EGL device that says it is a software renderer
+    // (EGL_MESA_device_software), known before a context is made.
+    bool knownSoftware = false;
   };
   std::vector<Candidate> candidates;
-  candidates.push_back({QStringLiteral("the default display"), eglGetDisplay(EGL_DEFAULT_DISPLAY)});
+  candidates.push_back({QStringLiteral("the default display"), eglGetDisplay(EGL_DEFAULT_DISPLAY), false});
   const char* client = eglQueryString(EGL_NO_DISPLAY, EGL_EXTENSIONS);
   const auto getPlatformDisplay =
       reinterpret_cast<PFNEGLGETPLATFORMDISPLAYEXTPROC>(eglGetProcAddress("eglGetPlatformDisplayEXT"));
-  // The first device before Mesa's surfaceless platform: libglvnd lists
-  // the vendors' devices in their order (NVIDIA's before Mesa's), so the
-  // graphics card rather than Mesa's software renderer.
+  // Every EGL device (mitcad#3052): libglvnd lists each vendor's devices,
+  // in the vendors' order, and Mesa's software device among them. Where
+  // the default display draws on a software renderer, a device of the
+  // graphics card wins over it whatever its place (ViewRendererChoice).
   const auto queryDevices = reinterpret_cast<PFNEGLQUERYDEVICESEXTPROC>(eglGetProcAddress("eglQueryDevicesEXT"));
+  const auto queryDeviceString =
+      reinterpret_cast<PFNEGLQUERYDEVICESTRINGEXTPROC>(eglGetProcAddress("eglQueryDeviceStringEXT"));
   if (getPlatformDisplay != nullptr && queryDevices != nullptr && hasExtension(client, "EGL_EXT_platform_device")) {
-    EGLDeviceEXT device = nullptr;
     EGLint count = 0;
-    if (queryDevices(1, &device, &count) == EGL_TRUE && count > 0) {
-      candidates.push_back(
-          {QStringLiteral("the first EGL device"), getPlatformDisplay(EGL_PLATFORM_DEVICE_EXT, device, nullptr)});
+    if (queryDevices(0, nullptr, &count) == EGL_TRUE && count > 0) {
+      std::vector<EGLDeviceEXT> devices(static_cast<std::size_t>(count), nullptr);
+      EGLint listed = 0;
+      if (queryDevices(count, devices.data(), &listed) == EGL_TRUE) {
+        for (EGLint index = 0; index < listed && index < count; ++index) {
+          const EGLDeviceEXT device = devices[static_cast<std::size_t>(index)];
+          const char* deviceExtensions =
+              queryDeviceString != nullptr ? queryDeviceString(device, EGL_EXTENSIONS) : nullptr;
+          candidates.push_back({QStringLiteral("EGL device %1 of %2").arg(index + 1).arg(listed),
+                                getPlatformDisplay(EGL_PLATFORM_DEVICE_EXT, device, nullptr),
+                                hasExtension(deviceExtensions, "EGL_MESA_device_software")});
+        }
+      }
     }
   }
   if (getPlatformDisplay != nullptr && hasExtension(client, "EGL_MESA_platform_surfaceless")) {
     candidates.push_back({QStringLiteral("Mesa's surfaceless platform"),
-                          getPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, nullptr)});
+                          getPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, nullptr), false});
   }
 
+  // A graphics card's renderer wins over a software one; the first
+  // graphics card ends the search (ViewRendererChoice.hpp). The startup
+  // check and the viewport (OcctViewer) both choose here, in the same
+  // order, so they name the same renderer.
+  ViewRendererChoice choice;
+  std::unique_ptr<ViewEglContext> kept;
+  QString keptSoftware; // "the default display: llvmpipe (...)" while a software one is kept
+  QStringList passedSoftware;
   QStringList failures;
-  for (const Candidate& candidate : candidates) {
+  for (std::size_t index = 0; index < candidates.size(); ++index) {
+    const Candidate& candidate = candidates[index];
+    if (candidate.knownSoftware && choice.skipsSoftware()) {
+      passedSoftware << QStringLiteral("%1: a software device, not tried").arg(candidate.name);
+      continue;
+    }
     const auto fail = [&](const QString& what) {
       failures << QStringLiteral("%1: %2 (%3)").arg(candidate.name, what, eglErrorText(eglGetError()));
     };
@@ -303,12 +334,38 @@ std::unique_ptr<ViewEglContext> ViewEglContext::make(const QSurfaceFormat& forma
       failures << QStringLiteral("%1: the driver answers no GL version").arg(candidate.name);
       continue;
     }
+    const ViewRendererChoice::Offer offer = choice.offer(static_cast<int>(index), renderer);
+    const QString renderedOn = QStringLiteral("%1: %2").arg(candidate.name, renderer);
+    if (offer == ViewRendererChoice::Offer::Discard) {
+      passedSoftware << renderedOn;
+      continue;
+    }
     const QString eglVersion = eglString(eglDisplay, EGL_VERSION);
     const QString eglVendor = eglString(eglDisplay, EGL_VENDOR);
     const QString drawsOn = surfaceless ? QStringLiteral("without a surface") : QStringLiteral("on a 1x1 pbuffer");
     made->m_description = QStringLiteral("GL %1 on %2 through EGL %3, %4 (%5, %6)")
                               .arg(version, renderer, eglVersion, eglVendor, candidate.name, drawsOn);
+    if (offer == ViewRendererChoice::Offer::Keep) {
+      keptSoftware = renderedOn;
+      kept = std::move(made);
+      continue;
+    }
+    // A graphics card: in place of a software renderer kept before it.
+    if (!keptSoftware.isEmpty()) {
+      made->m_description += QStringLiteral("; chosen over the software renderer of %1").arg(keptSoftware);
+    }
     return made;
+  }
+  if (kept != nullptr) {
+    // Only software renderers: the first of them, and why no other display
+    // gave a graphics card.
+    QStringList others = passedSoftware;
+    others << failures;
+    if (!others.isEmpty()) {
+      kept->m_description += QStringLiteral("; a software renderer, as no other EGL display gave a graphics card (%1)")
+                                 .arg(others.join(QStringLiteral("; ")));
+    }
+    return kept;
   }
   problem = failures.isEmpty() ? QStringLiteral("EGL offers no display") : failures.join(QStringLiteral("; "));
   return nullptr;

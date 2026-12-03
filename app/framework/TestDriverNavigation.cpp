@@ -4,6 +4,7 @@
 #include "../MainWindow.hpp"
 #include "../view/NavigationPreferences.hpp"
 #include "GlassCard.hpp"
+#include "MenuBarReveal.hpp"
 
 #include <algorithm>
 #include <array>
@@ -17,12 +18,15 @@
 #include <QComboBox>
 #include <QMouseEvent>
 #include <QKeyEvent>
+#include <QMenu>
+#include <QMenuBar>
 #include <QPointer>
 #include <QPointingDevice>
 #include <QPushButton>
 #include <QSlider>
 #include <QTabWidget>
 #include <QWheelEvent>
+#include <QWindow>
 
 namespace mitcad {
 
@@ -1327,6 +1331,175 @@ void TestDriver::testPointerMoveNavigation() {
     check(scrolling && held(Aspect_VKeyMouse_NONE) && !sameCamera(state->before, state->view->camera()),
           QStringLiteral("a two-finger scroll after an Alt pointer move did not pan"));
   });
+  // The menus and Alt (mitcad#2985, GitHub mitcad/Mitcad#991): Alt pressed
+  // and released alone opens the window's menus (Windows and Linux: the ☰
+  // menu of the top bar, MenuBarReveal's opener; macOS has the system's
+  // menu bar), Alt+F opens File, but an Alt the view's pointer move gesture
+  // used opens none as it is released: after an orbit of the preset, after
+  // a pan of a Custom Alt row, and after the pointer left the view before
+  // the release. Each check is a step of its own, after the opener's call.
+  const bool altMenus = MenuBarReveal::instance().keepsHidden(window->menuBar());
+  const auto openMenu = [] { return qobject_cast<QMenu*>(QApplication::activePopupWidget()); };
+  const auto closeMenus = [] {
+    for (int i = 0; i < 8 && QApplication::activePopupWidget() != nullptr; ++i) {
+      QApplication::activePopupWidget()->close();
+    }
+  };
+  const auto noMenu = [openMenu, closeMenus, check](const QString& after) {
+    const QMenu* menu = openMenu();
+    const QString title = menu != nullptr ? menu->title().remove(QLatin1Char('&')) : QString();
+    closeMenus();
+    return check(menu == nullptr, QStringLiteral("releasing Alt after %1 opened a menu ('%2')").arg(after, title));
+  };
+  // Alt as the platforms deliver it: QKeyEvent::modifiers() flips a
+  // modifier key's own modifier (they report the state before the key), so
+  // a press made without Alt reads as Alt held and a release made with it
+  // as none. (A press made with Alt read as no modifier: the menu filter
+  // never took it for Alt alone.)
+  const auto alt = [key](bool down) {
+    key(down ? QEvent::KeyPress : QEvent::KeyRelease, Qt::Key_Alt, down ? Qt::NoModifier : Qt::AltModifier);
+  };
+  // What the menu side saw of the tap, for a failure's message.
+  auto tapSeen = std::make_shared<QString>();
+  queue([use, alt, closeMenus, tapSeen, window] {
+    use(NavigationScheme::PointerMove);
+    closeMenus();
+    const MenuBarReveal& reveal = MenuBarReveal::instance();
+    alt(true);
+    const bool armed = reveal.altPressedAlone();
+    const QWidget* active = QApplication::activeWindow();
+    const QWidget* barWindow = window->menuBar()->window();
+    const auto name = [](const QObject* object) {
+      return object == nullptr ? QStringLiteral("none")
+                               : QString::fromLatin1(object->metaObject()->className()) + QLatin1Char(' ') +
+                                     object->objectName();
+    };
+    *tapSeen = QStringLiteral("Alt alone after the press %1; active window %2; the menu bar's window %3; "
+                              "focus window %4; the bar kept hidden %5")
+                   .arg(armed ? QStringLiteral("yes") : QStringLiteral("no"), name(active), name(barWindow),
+                        name(QGuiApplication::focusWindow()),
+                        reveal.keepsHidden(window->menuBar()) ? QStringLiteral("yes") : QStringLiteral("no"));
+    alt(false);
+  });
+  queue([state, sameCamera, held, gesture, check, altMenus, openMenu, closeMenus, tapSeen] {
+    const bool opened = openMenu() != nullptr;
+    closeMenus();
+    if (!check(opened == altMenus,
+               (altMenus ? QStringLiteral("Alt pressed and released alone opened no menu (%1)")
+                         : QStringLiteral("Alt pressed and released alone opened a menu (%1)"))
+                   .arg(*tapSeen))) {
+      return;
+    }
+    check(sameCamera(state->before, state->view->camera()) && held(Aspect_VKeyMouse_NONE) &&
+              gesture() == NavigationAction::None,
+          QStringLiteral("Alt pressed and released alone moved the view"));
+  });
+  // Alt+F: the shortcut override the platform sends before the press (as
+  // TestDriver::sendKey sends it), which gives the opener File; the
+  // mnemonic's key is swallowed up to its release.
+  queue([use, key, alt, closeMenus, altMenus] {
+    if (!altMenus) {
+      return;
+    }
+    use(NavigationScheme::PointerMove);
+    closeMenus();
+    alt(true);
+    key(QEvent::ShortcutOverride, Qt::Key_F, Qt::AltModifier);
+    key(QEvent::KeyRelease, Qt::Key_F, Qt::AltModifier);
+    alt(false);
+  });
+  queue([check, altMenus, openMenu, closeMenus] {
+    if (!altMenus) {
+      return;
+    }
+    const QMenu* menu = openMenu();
+    const QString title = menu != nullptr ? menu->title().remove(QLatin1Char('&')) : QString();
+    closeMenus();
+    check(title == QLatin1String("File"), QStringLiteral("Alt+F did not open File: '%1'").arg(title));
+  });
+  // The preset's Alt orbit, Alt released over the view.
+  queue([state, use, moveTo, alt, frame, turned, check, closeMenus, altMenus] {
+    use(NavigationScheme::PointerMove);
+    closeMenus();
+    alt(true);
+    if (!check(!altMenus || MenuBarReveal::instance().altPressedAlone(),
+               QStringLiteral("Alt pressed alone did not count as Alt alone"))) {
+      return;
+    }
+    moveTo({}, Qt::AltModifier);
+    moveTo({30, 15}, Qt::AltModifier);
+    moveTo({60, 30}, Qt::AltModifier);
+    frame();
+    if (!check(turned(state->before, state->view->camera()), QStringLiteral("Alt + pointer move did not orbit")) ||
+        !check(!MenuBarReveal::instance().altPressedAlone(),
+               QStringLiteral("the Alt of an Alt + pointer move orbit still counts as Alt alone"))) {
+      return;
+    }
+    alt(false);
+  });
+  queue([held, gesture, check, noMenu] {
+    if (noMenu(QStringLiteral("an Alt pointer move orbit"))) {
+      check(held(Aspect_VKeyMouse_NONE) && gesture() == NavigationAction::None,
+            QStringLiteral("releasing Alt did not end the orbit"));
+    }
+  });
+  // The orbit ended by the pointer leaving the view, Alt released after.
+  queue([state, use, moveTo, alt, frame, turned, gesture, check, closeMenus] {
+    use(NavigationScheme::PointerMove);
+    closeMenus();
+    alt(true);
+    moveTo({}, Qt::AltModifier);
+    moveTo({30, 15}, Qt::AltModifier);
+    frame();
+    QEvent leave(QEvent::Leave);
+    QCoreApplication::sendEvent(state->view, &leave);
+    frame();
+    if (!check(turned(state->before, state->view->camera()) && gesture() == NavigationAction::None,
+               QStringLiteral("the pointer leaving the view did not end the Alt orbit where it was")) ||
+        !check(!MenuBarReveal::instance().altPressedAlone(),
+               QStringLiteral("the Alt of an orbit ended out of the view still counts as Alt alone"))) {
+      return;
+    }
+    alt(false);
+  });
+  queue([noMenu] { noMenu(QStringLiteral("an Alt orbit that ended as the pointer left the view")); });
+  // A Custom scheme whose Alt + Pointer move row pans.
+  queue([state, moveTo, alt, frame, sameCamera, turned, gesture, check, closeMenus] {
+    auto settings = state->original;
+    settings.scheme = NavigationScheme::Custom;
+    settings.animate = false;
+    settings.customBindings = navigationBindings(NavigationScheme::PointerMove);
+    bool bound = false;
+    for (auto& row : settings.customBindings) {
+      if (row.input == NavigationInput::PointerMove && row.modifiers == Qt::AltModifier && !row.f4) {
+        row.action = NavigationAction::Pan;
+        bound = true;
+      }
+    }
+    if (!check(bound, QStringLiteral("the Custom bindings have no Alt + Pointer move row"))) {
+      return;
+    }
+    state->view->setNavigation(settings);
+    state->view->setCamera(state->camera);
+    state->view->settleCamera();
+    state->view->setFocus(Qt::OtherFocusReason);
+    state->before = state->view->camera();
+    closeMenus();
+    alt(true);
+    moveTo({}, Qt::AltModifier);
+    const bool panning = gesture() == NavigationAction::Pan;
+    moveTo({40, 20}, Qt::AltModifier);
+    frame();
+    const CameraState panned = state->view->camera();
+    if (!check(panning && !sameCamera(state->before, panned) && !turned(state->before, panned),
+               QStringLiteral("a Custom Alt + Pointer move row bound to Pan did not pan")) ||
+        !check(!MenuBarReveal::instance().altPressedAlone(),
+               QStringLiteral("the Alt of a Custom Alt pointer move pan still counts as Alt alone"))) {
+      return;
+    }
+    alt(false);
+  });
+  queue([noMenu] { noMenu(QStringLiteral("a Custom Alt pointer move pan")); });
   queue([state] {
     QObject::disconnect(state->picked);
     state->view->setNavigation(state->original);
@@ -1334,6 +1507,8 @@ void TestDriver::testPointerMoveNavigation() {
     state->view->settleCamera();
     qInfo() << "Pointer move navigation: Shift panned, Alt orbited, Ctrl + Shift zoomed up and down, without a jump; "
                "keys, a press and a scroll ended it, plain moves and other schemes left the camera";
+    qInfo() << "Pointer move navigation: Alt released after an Alt gesture opened no menu (over the view, out of it, "
+               "Custom); Alt alone and Alt+F opened theirs where Alt opens the menus";
   });
 }
 

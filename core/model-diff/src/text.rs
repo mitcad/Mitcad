@@ -60,8 +60,88 @@ fn shorten(text: &str, max: usize) -> String {
     }
 }
 
-fn plural(count: usize, one: &str, many: &str) -> String {
+/// A count with its noun for the agents' text (`to_text`, `summary`:
+/// English, as the JSON API and the command line keep it): `1 feature`,
+/// `2 features`. A person's text says its counts in whole messages
+/// ([`person_count`], mitcad#3077), never with this.
+fn agents_count(count: usize, one: &str, many: &str) -> String {
     format!("{count} {}", if count == 1 { one } else { many })
+}
+
+/// What a person's summary counts (mitcad#3077).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Counted {
+    Parameters,
+    Features,
+    Components,
+    Occurrences,
+    Bodies,
+    Groups,
+    Views,
+    Analyses,
+    Appearances,
+    FlatPatterns,
+    Materials,
+    PrintProfiles,
+    Annotations,
+    Drawings,
+    Tables,
+}
+
+/// A count of a person's summary (mitcad#3077): one whole message for
+/// each kind of item and change, the count after a colon (`features
+/// added: 2`), so that no noun or plural ending is put in as a value.
+fn person_count(what: Counted, change: Kind, n: usize) -> String {
+    use Counted as C;
+    use Kind as K;
+    match (what, change) {
+        (C::Parameters, K::Added) => format!("parameters added: {n}"),
+        (C::Parameters, K::Deleted) => format!("parameters deleted: {n}"),
+        (C::Parameters, _) => format!("parameters changed: {n}"),
+        (C::Features, K::Added) => format!("features added: {n}"),
+        (C::Features, K::Deleted) => format!("features deleted: {n}"),
+        (C::Features, K::Modified) => format!("features modified: {n}"),
+        (C::Features, K::Moved) => format!("features moved: {n}"),
+        (C::Components, K::Added) => format!("components added: {n}"),
+        (C::Components, K::Deleted) => format!("components deleted: {n}"),
+        (C::Components, _) => format!("components changed: {n}"),
+        (C::Occurrences, K::Added) => format!("occurrences added: {n}"),
+        (C::Occurrences, K::Deleted) => format!("occurrences deleted: {n}"),
+        (C::Occurrences, _) => format!("occurrences changed: {n}"),
+        (C::Bodies, K::Added) => format!("bodies added: {n}"),
+        (C::Bodies, K::Deleted) => format!("bodies deleted: {n}"),
+        (C::Bodies, _) => format!("bodies changed: {n}"),
+        (C::Groups, K::Added) => format!("timeline groups added: {n}"),
+        (C::Groups, K::Deleted) => format!("timeline groups deleted: {n}"),
+        (C::Groups, _) => format!("timeline groups changed: {n}"),
+        (C::Views, K::Added) => format!("named views added: {n}"),
+        (C::Views, K::Deleted) => format!("named views deleted: {n}"),
+        (C::Views, _) => format!("named views changed: {n}"),
+        (C::Analyses, K::Added) => format!("analyses added: {n}"),
+        (C::Analyses, K::Deleted) => format!("analyses deleted: {n}"),
+        (C::Analyses, _) => format!("analyses changed: {n}"),
+        (C::Appearances, K::Added) => format!("appearances added: {n}"),
+        (C::Appearances, K::Deleted) => format!("appearances deleted: {n}"),
+        (C::Appearances, _) => format!("appearances changed: {n}"),
+        (C::FlatPatterns, K::Added) => format!("flat patterns added: {n}"),
+        (C::FlatPatterns, K::Deleted) => format!("flat patterns deleted: {n}"),
+        (C::FlatPatterns, _) => format!("flat patterns changed: {n}"),
+        (C::Materials, K::Added) => format!("materials added: {n}"),
+        (C::Materials, K::Deleted) => format!("materials deleted: {n}"),
+        (C::Materials, _) => format!("materials changed: {n}"),
+        (C::PrintProfiles, K::Added) => format!("print profiles added: {n}"),
+        (C::PrintProfiles, K::Deleted) => format!("print profiles deleted: {n}"),
+        (C::PrintProfiles, _) => format!("print profiles changed: {n}"),
+        (C::Annotations, K::Added) => format!("annotations added: {n}"),
+        (C::Annotations, K::Deleted) => format!("annotations deleted: {n}"),
+        (C::Annotations, _) => format!("annotations changed: {n}"),
+        (C::Drawings, K::Added) => format!("drawings added: {n}"),
+        (C::Drawings, K::Deleted) => format!("drawings deleted: {n}"),
+        (C::Drawings, _) => format!("drawings changed: {n}"),
+        (C::Tables, K::Added) => format!("tables added: {n}"),
+        (C::Tables, K::Deleted) => format!("tables deleted: {n}"),
+        (C::Tables, _) => format!("tables changed: {n}"),
+    }
 }
 
 /// A list of ids, the first few of them.
@@ -204,15 +284,19 @@ pub(super) fn parameter_modified(
             owner(&owners.1)
         ));
     }
-    if has("favorite") {
+    // On the form (mitcad#2691; a favourite before it).
+    if has("published") {
         parts.push(
-            if y.favorite {
-                "marked as a favorite"
+            if y.published {
+                "published on the form"
             } else {
-                "no longer a favorite"
+                "no longer published on the form"
             }
             .to_owned(),
         );
+    }
+    if has("type") {
+        parts.push(format!("type {} -> {}", x.value_type, y.value_type));
     }
     // Its group (mitcad#2180).
     if has("group") {
@@ -221,6 +305,10 @@ pub(super) fn parameter_modified(
         } else {
             format!("in the group {}", y.group)
         });
+    }
+    // Its label, help, widget, condition or formula (mitcad#2691).
+    if has("form") {
+        parts.push("its form properties changed".to_owned());
     }
     format!("{}: {}", parameter_label(new, &y.comment), parts.join("; "))
 }
@@ -307,7 +395,7 @@ fn sketch_text(sketch: &SketchChange) -> String {
     if !sketch.moved.is_empty() {
         parts.push(format!(
             "{} moved ({})",
-            plural(sketch.moved.len(), "entity", "entities"),
+            agents_count(sketch.moved.len(), "entity", "entities"),
             ids(&sketch.moved)
         ));
     }
@@ -422,22 +510,33 @@ fn parameter_short(p: &ParameterChange) -> String {
 }
 
 /// Counts of added and deleted items, and of changed ones (`changed`
-/// their word).
-fn counts(parts: &mut Vec<String>, kinds: &[Kind], one: &str, many: &str, changed: &str) {
+/// their word): the agents' `+1 feature`, or for a person (`plain`) a
+/// whole message for each ([`person_count`], mitcad#3077).
+struct Counts<'a> {
+    what: Counted,
+    one: &'a str,
+    many: &'a str,
+    changed: &'a str,
+}
+
+fn counts(parts: &mut Vec<String>, kinds: &[Kind], c: &Counts<'_>, plain: bool) {
     let count = |kind: Kind| kinds.iter().filter(|k| **k == kind).count();
-    let (added, deleted, modified) = (
-        count(Kind::Added),
-        count(Kind::Deleted),
-        count(Kind::Modified),
-    );
-    if added > 0 {
-        parts.push(format!("+{}", plural(added, one, many)));
-    }
-    if deleted > 0 {
-        parts.push(format!("-{}", plural(deleted, one, many)));
-    }
-    if modified > 0 {
-        parts.push(format!("{} {changed}", plural(modified, one, many)));
+    for (kind, sign) in [
+        (Kind::Added, "+"),
+        (Kind::Deleted, "-"),
+        (Kind::Modified, ""),
+    ] {
+        let n = count(kind);
+        if n == 0 {
+            continue;
+        }
+        parts.push(if plain {
+            person_count(c.what, kind, n)
+        } else if kind == Kind::Modified {
+            format!("{} {}", agents_count(n, c.one, c.many), c.changed)
+        } else {
+            format!("{sign}{}", agents_count(n, c.one, c.many))
+        });
     }
 }
 
@@ -471,35 +570,102 @@ fn summary_of(diff: &DesignDiff, plain: bool) -> String {
         .copied()
         .filter(|k| *k != Kind::Modified)
         .collect();
-    counts(&mut parts, &added_or_deleted, "parameter", "parameters", "");
+    let counted =
+        |what: Counted, one: &'static str, many: &'static str, changed: &'static str| Counts {
+            what,
+            one,
+            many,
+            changed,
+        };
+    counts(
+        &mut parts,
+        &added_or_deleted,
+        &counted(Counted::Parameters, "parameter", "parameters", ""),
+        plain,
+    );
     if changed.len() <= 2 {
         parts.extend(changed.iter().map(|p| parameter_short(p)));
+    } else if plain {
+        parts.push(person_count(
+            Counted::Parameters,
+            Kind::Modified,
+            changed.len(),
+        ));
     } else {
         parts.push(format!("{} parameters changed", changed.len()));
     }
     let kinds: Vec<Kind> = diff.features.iter().map(|f| f.kind).collect();
-    counts(&mut parts, &kinds, "feature", "features", "modified");
+    counts(
+        &mut parts,
+        &kinds,
+        &counted(Counted::Features, "feature", "features", "modified"),
+        plain,
+    );
     let moved = kinds.iter().filter(|k| **k == Kind::Moved).count();
     if moved > 0 {
-        parts.push(format!("{} moved", plural(moved, "feature", "features")));
+        parts.push(if plain {
+            person_count(Counted::Features, Kind::Moved, moved)
+        } else {
+            format!("{} moved", agents_count(moved, "feature", "features"))
+        });
     }
-    for (items, one, many) in [
-        (&diff.components, "component", "components"),
-        (&diff.occurrences, "occurrence", "occurrences"),
-        (&diff.bodies, "body", "bodies"),
-        (&diff.groups, "timeline group", "timeline groups"),
-        (&diff.views, "named view", "named views"),
-        (&diff.analyses, "analysis", "analyses"),
-        (&diff.appearances, "appearance", "appearances"),
-        (&diff.flat_patterns, "flat pattern", "flat patterns"),
-        (&diff.materials, "material", "materials"),
-        (&diff.print_profiles, "print profile", "print profiles"),
-        (&diff.annotations, "annotation", "annotations"),
-        (&diff.drawings, "drawing", "drawings"),
-        (&diff.tables, "table", "tables"),
+    for (items, what, one, many) in [
+        (
+            &diff.components,
+            Counted::Components,
+            "component",
+            "components",
+        ),
+        (
+            &diff.occurrences,
+            Counted::Occurrences,
+            "occurrence",
+            "occurrences",
+        ),
+        (&diff.bodies, Counted::Bodies, "body", "bodies"),
+        (
+            &diff.groups,
+            Counted::Groups,
+            "timeline group",
+            "timeline groups",
+        ),
+        (&diff.views, Counted::Views, "named view", "named views"),
+        (&diff.analyses, Counted::Analyses, "analysis", "analyses"),
+        (
+            &diff.appearances,
+            Counted::Appearances,
+            "appearance",
+            "appearances",
+        ),
+        (
+            &diff.flat_patterns,
+            Counted::FlatPatterns,
+            "flat pattern",
+            "flat patterns",
+        ),
+        (&diff.materials, Counted::Materials, "material", "materials"),
+        (
+            &diff.print_profiles,
+            Counted::PrintProfiles,
+            "print profile",
+            "print profiles",
+        ),
+        (
+            &diff.annotations,
+            Counted::Annotations,
+            "annotation",
+            "annotations",
+        ),
+        (&diff.drawings, Counted::Drawings, "drawing", "drawings"),
+        (&diff.tables, Counted::Tables, "table", "tables"),
     ] {
         let kinds: Vec<Kind> = items.iter().map(|i| i.kind).collect();
-        counts(&mut parts, &kinds, one, many, "changed");
+        counts(
+            &mut parts,
+            &kinds,
+            &counted(what, one, many, "changed"),
+            plain,
+        );
     }
     if let Some(geometry) = &diff.geometry {
         if geometry.volume.differs() {
@@ -509,10 +675,13 @@ fn summary_of(diff: &DesignDiff, plain: bool) -> String {
                 quantity(geometry.volume.to, "mm^3")
             ));
         } else if !geometry.bodies.is_empty() {
-            parts.push(format!(
-                "geometry of {} changed",
-                plural(geometry.bodies.len(), "body", "bodies")
-            ));
+            let n = geometry.bodies.len();
+            parts.push(if plain {
+                // A whole message, the count after a colon (mitcad#3077).
+                format!("bodies whose geometry changed: {n}")
+            } else {
+                format!("geometry of {} changed", agents_count(n, "body", "bodies"))
+            });
         }
     }
     if parts.is_empty() {
@@ -584,42 +753,77 @@ fn plain_value(v: &ValueChange) -> String {
     }
 }
 
-/// A sketch's changes counted: `entities 8 -> 10 (2 added), constraints 4
-/// (1 changed), 2 entities moved`.
+/// What a sketch's counts count (mitcad#3148).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SketchCounted {
+    Entities,
+    Constraints,
+    Dimensions,
+}
+
+/// How many items of a kind a sketch has: one whole message for each
+/// kind, the count after a colon (mitcad#3148): `sketch entities: 8 ->
+/// 10`, `sketch constraints: 4`.
+fn sketch_count(what: SketchCounted, items: &SketchItems) -> String {
+    use SketchCounted as S;
+    let (from, to) = (items.from, items.to);
+    match (what, from == to) {
+        (S::Entities, true) => format!("sketch entities: {to}"),
+        (S::Entities, false) => format!("sketch entities: {from} -> {to}"),
+        (S::Constraints, true) => format!("sketch constraints: {to}"),
+        (S::Constraints, false) => format!("sketch constraints: {from} -> {to}"),
+        (S::Dimensions, true) => format!("sketch dimensions: {to}"),
+        (S::Dimensions, false) => format!("sketch dimensions: {from} -> {to}"),
+    }
+}
+
+/// How many items of a kind a change added, deleted or changed: one whole
+/// message for each kind and change, the count after a colon
+/// (mitcad#3148): `sketch entities added: 2`.
+fn sketch_change(what: SketchCounted, change: Kind, n: usize) -> String {
+    use Kind as K;
+    use SketchCounted as S;
+    match (what, change) {
+        (S::Entities, K::Added) => format!("sketch entities added: {n}"),
+        (S::Entities, K::Deleted) => format!("sketch entities deleted: {n}"),
+        (S::Entities, _) => format!("sketch entities changed: {n}"),
+        (S::Constraints, K::Added) => format!("sketch constraints added: {n}"),
+        (S::Constraints, K::Deleted) => format!("sketch constraints deleted: {n}"),
+        (S::Constraints, _) => format!("sketch constraints changed: {n}"),
+        (S::Dimensions, K::Added) => format!("sketch dimensions added: {n}"),
+        (S::Dimensions, K::Deleted) => format!("sketch dimensions deleted: {n}"),
+        (S::Dimensions, _) => format!("sketch dimensions changed: {n}"),
+    }
+}
+
+/// A sketch's changes counted, each count a whole message after a colon
+/// (mitcad#3077, mitcad#3148), joined by ", ": `sketch entities: 8 -> 10,
+/// sketch entities added: 2, sketch constraints: 4, sketch constraints
+/// changed: 1, sketch entities moved: 2`. The Version History window shows
+/// each in the interface language.
 fn plain_sketch(sketch: &SketchChange) -> String {
     let mut parts = Vec::new();
     for (what, items) in [
-        ("entities", &sketch.entities),
-        ("constraints", &sketch.constraints),
-        ("dimensions", &sketch.dimensions),
+        (SketchCounted::Entities, &sketch.entities),
+        (SketchCounted::Constraints, &sketch.constraints),
+        (SketchCounted::Dimensions, &sketch.dimensions),
     ] {
         if items.is_empty() {
             continue;
         }
-        let mut part = if items.from == items.to {
-            format!("{what} {}", items.to)
-        } else {
-            format!("{what} {} -> {}", items.from, items.to)
-        };
-        let details: Vec<String> = [
-            ("added", items.added.len()),
-            ("deleted", items.deleted.len()),
-            ("changed", items.modified.len()),
-        ]
-        .into_iter()
-        .filter(|(_, count)| *count > 0)
-        .map(|(how, count)| format!("{count} {how}"))
-        .collect();
-        if !details.is_empty() {
-            let _ = write!(part, " ({})", details.join(", "));
+        parts.push(sketch_count(what, items));
+        for (change, count) in [
+            (Kind::Added, items.added.len()),
+            (Kind::Deleted, items.deleted.len()),
+            (Kind::Modified, items.modified.len()),
+        ] {
+            if count > 0 {
+                parts.push(sketch_change(what, change, count));
+            }
         }
-        parts.push(part);
     }
     if !sketch.moved.is_empty() {
-        parts.push(format!(
-            "{} moved",
-            plural(sketch.moved.len(), "entity", "entities")
-        ));
+        parts.push(format!("sketch entities moved: {}", sketch.moved.len()));
     }
     parts.join(", ")
 }

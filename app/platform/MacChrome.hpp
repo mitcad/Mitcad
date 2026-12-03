@@ -7,6 +7,7 @@
 #include <QtGlobal>
 
 class QMenu;
+class QObject;
 class QRectF;
 class QWidget;
 
@@ -52,7 +53,19 @@ private:
 #endif
 };
 
+// What making this application the handler of a URL scheme came to
+// (setUrlSchemeHandler, mitcad#2450).
+enum class SchemeHandlerResult { Done, Refused, NoAnswer, TooOld };
+
 #ifdef Q_OS_MACOS
+// The handler of a URL scheme stays native: Launch Services' choice
+// (mitcad#2450, cloud/LinkScheme.hpp). The bundle of the application that
+// opens `scheme` URLs ("" none: NSWorkspace URLForApplicationToOpenURL:).
+QString urlSchemeHandler(const QString& scheme);
+// This application's bundle made the handler of `scheme` URLs (NSWorkspace
+// setDefaultApplicationAtURL:toOpenURLsWithScheme:, macOS 12 and newer),
+// waiting at most `timeoutMs` for the system's answer.
+SchemeHandlerResult setUrlSchemeHandler(const QString& scheme, int timeoutMs);
 // Thread quality, process activity and window capture stay native in the
 // shared Qt UI experiment: they are system services, not presentation.
 void setThreadQuality(ThreadQuality quality);
@@ -81,7 +94,25 @@ bool chooseTestPopup(const QString& title, const std::function<void()>& open,
 // most; never in a UI test's run, MITCAD_TEST_INPUT); later calls only
 // check. True on other platforms.
 bool screenCaptureAllowed();
+// View › Full Screen (mitcad#3150): the system's own full screen is a
+// system service in the shared Qt UI too. `changed(on, ended)` is called
+// for the animated way of the top-level window that shows `widget` into
+// the system's full screen (on true) or out of it (on false): with ended
+// false when it starts (NSWindowWillEnterFullScreenNotification,
+// ...WillExit...) and true when it has ended (...DidEnter..., ...DidExit...),
+// whoever started it: the View menu, Control+Command+F or the window's
+// green button. The window is the one that shows `widget` at that time (it
+// may move to another frame). Called while `context` lives; once per
+// context.
+void followSystemFullScreen(QWidget* widget, QObject* context, std::function<void(bool, bool)> changed);
+// In-process UI driver only (MITCAD_TEST_INPUT): the system's own full
+// screen of the top-level window that shows `widget` turned on or off as
+// Control+Command+F and the green button turn it (NSWindow
+// toggleFullScreen:), not through Qt's window state.
+bool toggleSystemFullScreen(QWidget* widget, QString& error);
 #else
+inline QString urlSchemeHandler(const QString&) { return QString(); }
+inline SchemeHandlerResult setUrlSchemeHandler(const QString&, int) { return SchemeHandlerResult::TooOld; }
 inline void setThreadQuality(ThreadQuality) {}
 inline void initializeComputeThreads() {}
 inline void ProcessActivity::start(const char*) {}
@@ -95,6 +126,11 @@ inline bool chooseTestPopup(const QString&, const std::function<void()>& open,
   return false;
 }
 inline bool screenCaptureAllowed() { return true; }
+inline void followSystemFullScreen(QWidget*, QObject*, std::function<void(bool, bool)>) {}
+inline bool toggleSystemFullScreen(QWidget*, QString& error) {
+  error = QStringLiteral("the system's own full screen is macOS only");
+  return false;
+}
 #endif
 
 #ifdef MITCAD_MAC_UI

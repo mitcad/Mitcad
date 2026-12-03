@@ -63,6 +63,12 @@ pub struct ComponentDef {
     /// never changed, saved or undone. Runtime only: a design file never
     /// has it.
     pub in_place: bool,
+    /// The purchased items of the design it was inserted from without
+    /// options, linked or copied, or of the component of that design it
+    /// stands for (mitcad#2941, `document/purchased_items.rs`): per
+    /// placement, as the design's parameters gave them when it was
+    /// inserted or its file last read. Empty for other components.
+    pub purchased: Vec<crate::document::PurchasedRow>,
 }
 
 /// A component linked from another design file: its bodies are the
@@ -398,7 +404,9 @@ pub fn same_parts(a: Option<&[LinkPart]>, b: Option<&[LinkPart]>) -> bool {
 impl Eq for ExternalLink {}
 
 /// What a linked design gave one body of a component linked with options
-/// (mitcad#1923): ids of the design's material and appearance.
+/// (mitcad#1923): ids of the design's material and appearance, and of the
+/// appearances of the faces painted in the design (mitcad#2940), by the
+/// part's face name (`<part>:part(<the design's name>)`).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LinkLook {
@@ -406,6 +414,8 @@ pub struct LinkLook {
     pub material: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub appearance: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub faces: BTreeMap<String, String>,
 }
 
 /// A joint origin's frame on a linked design's geometry, kept while the
@@ -758,6 +768,7 @@ impl Assembly {
             listed: None,
             missing_file: None,
             in_place: false,
+            purchased: Vec::new(),
         });
         uid
     }

@@ -27,7 +27,9 @@
 #include <TopLoc_Location.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS_Compound.hxx>
+#include <TopoDS_Iterator.hxx>
 #include <TopoDS_Shape.hxx>
+#include <TopoDS_Shell.hxx>
 #include <UnitsMethods_LengthUnit.hxx>
 #include <XCAFApp_Application.hxx>
 #include <XCAFDoc_ColorTool.hxx>
@@ -230,10 +232,115 @@ std::vector<TopoDS_Shape> solids_of(const TopoDS_Shape& shape) {
 
 // Whether a body is one solid and nothing beside it, so that it stays
 // apart as a solid of a part that holds several (read_step splits a part
-// into its solids and leaves out anything else).
+// into its solids, and leaves out anything else unless its sheets carry
+// names of their own, mitcad#2897).
 bool one_solid(const Body& body) {
   return solids_of(body.shape).size() == 1 && !TopExp_Explorer(body.shape, TopAbs_FACE, TopAbs_SOLID).More() &&
          !TopExp_Explorer(body.shape, TopAbs_EDGE, TopAbs_FACE).More();
+}
+
+// The items of a shape as the STEP writer makes them of a part's shape
+// (mitcad#2897): its solids, then the shells outside any solid and the
+// faces outside any shell (each a sheet), located within it as an
+// explorer finds them.
+std::vector<TopoDS_Shape> items_of(const TopoDS_Shape& shape) {
+  std::vector<TopoDS_Shape> items = solids_of(shape);
+  for (TopExp_Explorer it(shape, TopAbs_SHELL, TopAbs_SOLID); it.More(); it.Next()) {
+    items.push_back(it.Current());
+  }
+  for (TopExp_Explorer it(shape, TopAbs_FACE, TopAbs_SHELL); it.More(); it.Next()) {
+    items.push_back(it.Current());
+  }
+  return items;
+}
+
+// Whether a body is made of solids and sheets only (one shell, or one
+// face, each; at least one piece, no edge outside a face), so that each of
+// its pieces can be an item of a part that holds several bodies
+// (mitcad#2897 for bodies of one piece, mitcad#2958 for several; read_step
+// splits such a part into its items when its sheets carry names of their
+// own, and makes one body of the items of one name).
+bool pieces_only(const Body& body) {
+  return !items_of(body.shape).empty() && !TopExp_Explorer(body.shape, TopAbs_EDGE, TopAbs_FACE).More();
+}
+
+// Whether a body has several pieces (solids and sheets, mitcad#2958).
+bool several_pieces(const Body& body) {
+  return items_of(body.shape).size() > 1;
+}
+
+// A name without the spaces around it, as the STEP writer writes an
+// item's name.
+std::string trimmed(const std::string& name) {
+  const std::size_t first = name.find_first_not_of(" \t\r\n");
+  if (first == std::string::npos) {
+    return std::string();
+  }
+  const std::size_t last = name.find_last_not_of(" \t\r\n");
+  return name.substr(first, last - first + 1);
+}
+
+// Whether the bodies' pieces can share one part and still be read back
+// body by body (mitcad#2958): read_step makes one body of the pieces that
+// carry the same name, and splits the sheets off a part only when each
+// has a name, so every body but one of a single solid needs a name, and
+// no two bodies may have the same one.
+bool names_keep_bodies_apart(const std::vector<Body>& bodies) {
+  std::vector<std::string> names;
+  for (const Body& body : bodies) {
+    std::string name = trimmed(body.name);
+    if (name.empty()) {
+      if (!one_solid(body)) {
+        return false;
+      }
+      continue;
+    }
+    if (std::find(names.begin(), names.end(), name) != names.end()) {
+      return false;
+    }
+    names.push_back(std::move(name));
+  }
+  return true;
+}
+
+// A body whose pieces include faces outside any shell with each such face
+// in a new open shell holding it (the faces themselves unchanged; one face
+// alone becomes that shell, several pieces a new compound of them), other
+// bodies as they are (mitcad#2897, mitcad#2958). STEP writes a lone face
+// as a surface model of one open shell and reads it back as that shell;
+// written as a shell, the item found for the face is the surface model,
+// which carries the body's name and colour, not the face.
+Body faces_as_shells(const Body& body) {
+  const std::vector<TopoDS_Shape> items = items_of(body.shape);
+  if (std::none_of(items.begin(), items.end(),
+                   [](const TopoDS_Shape& item) { return item.ShapeType() == TopAbs_FACE; })) {
+    return body;
+  }
+  BRep_Builder builder;
+  std::vector<TopoDS_Shape> pieces;
+  for (const TopoDS_Shape& item : items) {
+    if (item.ShapeType() != TopAbs_FACE) {
+      pieces.push_back(item);
+      continue;
+    }
+    TopoDS_Shell shell;
+    builder.MakeShell(shell);
+    builder.Add(shell, item);
+    shell.Closed(false);
+    pieces.push_back(shell);
+  }
+  Body wrapped = body;
+  if (pieces.size() == 1) {
+    wrapped.shape = pieces.front();
+    return wrapped;
+  }
+  TopoDS_Compound compound;
+  builder.MakeCompound(compound);
+  for (const TopoDS_Shape& piece : pieces) {
+    builder.Add(compound, piece);
+  }
+  wrapped.shape = compound;
+  return wrapped;
 }
 
 // Whether a body is written once as it is.
@@ -288,9 +395,10 @@ struct TreeWriter {
   }
 
   // Whether the design (definitions[0]) is one top-level part (mitcad#2861):
-  // it places no component and holds one body, or bodies that are each one
-  // solid, each once (moved into a coordinate system's frame when one is
-  // asked for).
+  // it places no component and holds one body, or bodies made of solids
+  // and sheets only (one each, mitcad#2897, or several, mitcad#2958) whose
+  // names keep them apart when read back, each once (moved into a
+  // coordinate system's frame when one is asked for).
   static bool is_top_part(const StepTree::Definition& definition) {
     if (definition.bodies.empty() || !definition.instances.empty() ||
         std::any_of(definition.bodies.begin(), definition.bodies.end(),
@@ -298,21 +406,27 @@ struct TreeWriter {
       return false;
     }
     return definition.bodies.size() == 1 ||
-           std::all_of(definition.bodies.begin(), definition.bodies.end(), one_solid);
+           (std::all_of(definition.bodies.begin(), definition.bodies.end(), pieces_only) &&
+            names_keep_bodies_apart(definition.bodies));
   }
 
   // A part named `name` (empty: a single body's own name): its one body's
   // shape (a body of one solid keeps its own name on the solid), or a
-  // compound of its bodies' solids, each a sub-shape with its body's name
-  // and colour (the names are written to the solids after the transfer).
-  // Each body is at its one placement, if it has one.
-  TDF_Label part(const StepTree::Definition& definition, const std::string& name) {
+  // compound of its bodies' pieces (solids, and on the design's part sheets
+  // too, mitcad#2897, a face as a shell holding it), each piece a sub-shape
+  // with its body's name and colour (the names are written to the items
+  // after the transfer). On the design's part (`top`) a body of several
+  // pieces has each of them so too, also when it is the only body
+  // (mitcad#2958: read_step makes one body of them again). Each body is at
+  // its one placement, if it has one.
+  TDF_Label part(const StepTree::Definition& definition, const std::string& name, bool top) {
     std::vector<Body> bodies;
     bodies.reserve(definition.bodies.size());
     for (const Body& body : definition.bodies) {
       bodies.push_back(at_its_placement(body));
     }
-    if (bodies.size() == 1) {
+    if (bodies.size() == 1 && !(top && several_pieces(bodies.front()) && pieces_only(bodies.front()) &&
+                                !trimmed(bodies.front().name).empty())) {
       Body& body = bodies.front();
       if (!body.name.empty() && one_solid(body)) {
         names.push_back(ItemName{solids_of(body.shape).front(), body.name});
@@ -325,28 +439,36 @@ struct TreeWriter {
     BRep_Builder builder;
     TopoDS_Compound compound;
     builder.MakeCompound(compound);
+    std::vector<Body> written;
+    written.reserve(bodies.size());
     for (const Body& body : bodies) {
-      builder.Add(compound, body.shape);
+      written.push_back(faces_as_shells(body));
+      builder.Add(compound, written.back().shape);
     }
     const TDF_Label label = shapes->AddShape(compound, false);
-    if (!name.empty()) {
-      TDataStd_Name::Set(label, extended(name));
+    const std::string& part_name = name.empty() && bodies.size() == 1 ? bodies.front().name : name;
+    if (!part_name.empty()) {
+      TDataStd_Name::Set(label, extended(part_name));
     }
-    for (const Body& body : bodies) {
-      const TopoDS_Shape solid = solids_of(body.shape).front();
-      const TDF_Label sub = shapes->AddSubShape(label, solid);
-      if (!sub.IsNull()) {
+    for (std::size_t i = 0; i < bodies.size(); ++i) {
+      const Body& body = written[i];
+      for (const TopoDS_Shape& item : items_of(body.shape)) {
+        const TDF_Label sub = shapes->AddSubShape(label, item);
+        if (!sub.IsNull()) {
+          if (!body.name.empty()) {
+            TDataStd_Name::Set(sub, extended(body.name));
+          }
+          if (body.color) {
+            colors->SetColor(sub, occt_color(*body.color), XCAFDoc_ColorSurf);
+          }
+        }
         if (!body.name.empty()) {
-          TDataStd_Name::Set(sub, extended(body.name));
-        }
-        if (body.color) {
-          colors->SetColor(sub, occt_color(*body.color), XCAFDoc_ColorSurf);
+          names.push_back(ItemName{item, body.name, top});
         }
       }
-      add_face_colors(shapes, colors, label, body);
-      if (!body.name.empty()) {
-        names.push_back(ItemName{solid, body.name});
-      }
+      // The faces as the body numbers them (a face put in a shell of its
+      // own is the same face).
+      add_face_colors(shapes, colors, label, bodies[i]);
     }
     return label;
   }
@@ -371,14 +493,17 @@ struct TreeWriter {
     }
     TDF_Label label;
     if (index != 0 && is_part(definition)) {
-      label = part(definition, definition.name);
+      label = part(definition, definition.name, false);
     } else if (index == 0 && is_top_part(definition)) {
       // A design of its own bodies only (mitcad#2861): one top-level part
-      // holding them directly, named after its one body or else the file.
-      label = part(definition, definition.bodies.size() == 1 ? std::string() : top_name);
+      // holding them directly, solids and sheets side by side
+      // (mitcad#2897), the pieces of a body of several among them
+      // (mitcad#2958), named after its one body or else the file.
+      label = part(definition, definition.bodies.size() == 1 ? std::string() : top_name, true);
     } else if (index == 0 && definition.instances.empty() &&
                std::all_of(definition.bodies.begin(), definition.bodies.end(), unplaced)) {
-      // Bodies that cannot share one part (a sheet beside a solid), each
+      // Bodies that cannot share one part (a body with free edges, or
+      // names that would not keep the bodies apart when read back), each
       // written once as it is: a top-level part each.
       for (const Body& body : definition.bodies) {
         add_body(shapes, colors, body);
@@ -578,6 +703,47 @@ struct Collector {
     add_part(bodies, label, location, instance_name, instance_color);
   }
 
+  // The name of a sub-shape of the part `label`, if it has one.
+  std::optional<std::string> sub_name(const TDF_Label& label, const TopoDS_Shape& sub_shape) const {
+    TDF_Label sub;
+    if (shapes->FindSubShape(label, sub_shape, sub)) {
+      return name_of(sub);
+    }
+    return std::nullopt;
+  }
+
+  // The name a solid's shell has as a sub-shape of the part `label`.
+  std::optional<std::string> shell_name(const TDF_Label& label, const TopoDS_Shape& solid) const {
+    for (TopoDS_Iterator it(solid); it.More(); it.Next()) {
+      if (it.Value().ShapeType() == TopAbs_SHELL) {
+        if (std::optional<std::string> name = sub_name(label, it.Value())) {
+          return name;
+        }
+      }
+    }
+    return std::nullopt;
+  }
+
+  // The sheets of a part's shape (the shells outside its solids and the
+  // faces outside any shell) when each has a name of its own as a
+  // sub-shape of the part `label`, as the tree writer names the sheets of
+  // the bodies it puts side by side in one part (mitcad#2897; sheets of
+  // one name are the pieces of one body, mitcad#2958); none otherwise (the
+  // sheets stay as the part has them: a part of more sheets than names is
+  // no set of bodies written apart).
+  std::vector<TopoDS_Shape> named_sheets(const TDF_Label& label, const TopoDS_Shape& shape) const {
+    std::vector<TopoDS_Shape> sheets = items_of(shape);
+    sheets.erase(sheets.begin(), std::find_if(sheets.begin(), sheets.end(), [](const TopoDS_Shape& item) {
+                   return item.ShapeType() != TopAbs_SOLID;
+                 }));
+    for (const TopoDS_Shape& sheet : sheets) {
+      if (!sub_name(label, sheet)) {
+        return {};
+      }
+    }
+    return sheets;
+  }
+
   // The bodies of a part (a label that is no assembly) placed at
   // `location`, appended to `out`.
   void add_part(std::vector<Body>& out, const TDF_Label& label, const TopLoc_Location& location,
@@ -593,36 +759,94 @@ struct Collector {
     }
     const std::optional<Color> part_color = color_of(label);
 
-    std::vector<TopoDS_Shape> solids;
-    for (TopExp_Explorer it(shape, TopAbs_SOLID); it.More(); it.Next()) {
-      solids.push_back(it.Current());
-    }
-    if (solids.size() <= 1) {
+    // A part of several solids gives a body per solid; sheets that carry
+    // names of their own are bodies of their own beside them (mitcad#2897).
+    const std::vector<TopoDS_Shape> solids = solids_of(shape);
+    const std::vector<TopoDS_Shape> sheets = named_sheets(label, shape);
+    if (solids.size() + sheets.size() <= 1) {
       std::optional<Color> color = instance_color ? instance_color
                                    : part_color   ? part_color
                                                   : face_color(shape);
       add(out, name, shape.Moved(location), color, own_face_colors(label, shape, color));
       return;
     }
-    for (std::size_t i = 0; i < solids.size(); ++i) {
+    std::vector<TopoDS_Shape> items = solids;
+    items.insert(items.end(), sheets.begin(), sheets.end());
+    // The pieces of one body (mitcad#2958): the items that carry the same
+    // piece name are one body, in the order their first item comes.
+    std::vector<std::vector<std::size_t>> groups;
+    std::vector<std::optional<std::string>> keys;
+    for (std::size_t i = 0; i < items.size(); ++i) {
+      std::optional<std::string> key = piece_name(label, items[i], solids.size());
+      const auto same = key ? std::find(keys.begin(), keys.end(), key) : keys.end();
+      if (same != keys.end()) {
+        groups[static_cast<std::size_t>(same - keys.begin())].push_back(i);
+        continue;
+      }
+      groups.push_back({i});
+      keys.push_back(std::move(key));
+    }
+    for (std::size_t g = 0; g < groups.size(); ++g) {
+      const std::size_t i = groups[g].front();
+      TopoDS_Shape piece = items[i];
+      if (groups[g].size() > 1) {
+        BRep_Builder builder;
+        TopoDS_Compound compound;
+        builder.MakeCompound(compound);
+        for (const std::size_t j : groups[g]) {
+          builder.Add(compound, items[j]);
+        }
+        piece = compound;
+      }
       std::optional<std::string> solid_name;
       std::optional<Color> solid_color;
       TDF_Label sub;
-      if (shapes->FindSubShape(label, solids[i], sub)) {
+      if (shapes->FindSubShape(label, items[i], sub)) {
         solid_name = name_of(sub);
         solid_color = color_of(sub);
       }
+      if (!solid_name && solids.size() == 1 && i == 0) {
+        // The reader names a solid's own item only in a part of several
+        // solids; the writer names the solid's shell too.
+        solid_name = shell_name(label, items[i]);
+      }
+      if (groups.size() == 1 && name) {
+        // All the items are one body: the part's (mitcad#2958).
+        solid_name = name;
+      }
       if (!solid_color && !part_color) {
-        solid_color = face_color(solids[i]);
+        solid_color = face_color(piece);
       }
       if (!solid_name && name) {
-        solid_name = i == 0 ? *name : *name + " (" + std::to_string(i + 1) + ")";
+        solid_name = g == 0 ? *name : *name + " (" + std::to_string(g + 1) + ")";
       }
       std::optional<Color> color = instance_color ? instance_color
                                    : solid_color  ? solid_color
                                                   : part_color;
-      add(out, solid_name, solids[i].Moved(location), color, own_face_colors(label, solids[i], color));
+      add(out, solid_name, piece.Moved(location), color, own_face_colors(label, piece, color));
     }
+  }
+
+  // The name the tree writer gives each piece (solid or sheet) of a body
+  // in a part that holds several (mitcad#2958): a sheet's own name; a
+  // solid's when its shell carries the same name too, as the writer names
+  // both (other files' solids that share a name stay bodies of their own);
+  // a lone solid's shell's (the reader names a solid's own item only in a
+  // part of several solids). None for an item without one.
+  std::optional<std::string> piece_name(const TDF_Label& label, const TopoDS_Shape& item,
+                                        std::size_t solid_count) const {
+    if (item.ShapeType() != TopAbs_SOLID) {
+      return sub_name(label, item);
+    }
+    std::optional<std::string> shell = shell_name(label, item);
+    if (solid_count == 1) {
+      return shell;
+    }
+    std::optional<std::string> own = sub_name(label, item);
+    if (own && shell && *own == *shell) {
+      return own;
+    }
+    return std::nullopt;
   }
 };
 

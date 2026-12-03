@@ -205,7 +205,12 @@
 //! parameters as written, `length` left out when the item has none,
 //! `supplier`, `part_number`, `supplier_url` when set), see
 //! [`crate::PurchasedItem`]. They are worked out when they are listed, so an
-//! item whose expressions the parameters do not work out loads.
+//! item whose expressions the parameters do not work out loads. A component
+//! inserted from a design without options, or standing for a component of
+//! one, has the design's items as its design gave them (mitcad#2941):
+//! `purchased` of the component, each `designation`, `quantity` (per
+//! placement), `length` (mm) when it has one, `supplier`, `part_number`,
+//! `supplier_url` when set ([`crate::PurchasedRow`]).
 //!
 //! Point clouds (mitcad#2240), when there are any: `point_clouds` (`name`,
 //! `"visible": false`, `occurrence`, `placement` (`linear`, `translation`)
@@ -356,8 +361,22 @@
 //! mitcad#1287) and `folders` (the components' folders hidden by their
 //! eyes, mitcad#1771: `{"C0": {"sketches": true}}`, the root's
 //! Annotations folder as `"annotations": true`, mitcad#2041; a design
-//! without it has every folder shown); a favourite parameter has
-//! `"favorite": true`; timeline groups are `groups` (`name`, `features`).
+//! without it has every folder shown); timeline groups are `groups`
+//! (`name`, `features`).
+//!
+//! Typed and published parameters and the design's form (mitcad#2691,
+//! `docs/parameter-forms.md`): a parameter has `type` when one was set
+//! explicitly, `published` when its own flag is set (`true` or `false`;
+//! left out, it follows its group), and its form properties when set
+//! (`label`, `help`, `widget`, `value_labels`, `value_pictures`,
+//! `visible_when`, `formula`, `per_occurrence`). A file written before
+//! has `"favorite": true` for a starred parameter: it opens as
+//! `"published": true`, and is
+//! written with `published` from then on. `parameter_group_properties`
+//! keeps the groups' form properties by path (`label`, `help`, `icon`,
+//! `collapsed`, `visible_when`, `published`, `order`: the names of the
+//! group's own parameters; `""` holds the order of the parameters of no
+//! group).
 //!
 //! The user parameters' groups (mitcad#2180): a grouped user parameter has
 //! its group's path, `"group": "Cabinet/Doors"`, and `parameter_groups`
@@ -650,15 +669,13 @@ fn quoted_list(fields: &[String]) -> String {
 /// (mitcad#1132): "this design was written by a newer MitCad: the field
 /// `future_notes` was not read".
 pub fn unknown_fields_warning(fields: &[String]) -> String {
-    let (noun, verb) = if fields.len() == 1 {
-        ("field", "was")
+    // One whole message for one field and for several (mitcad#3005).
+    let listed = quoted_list(fields);
+    if fields.len() == 1 {
+        format!("this design was written by a newer MitCad: the field {listed} was not read")
     } else {
-        ("fields", "were")
-    };
-    format!(
-        "this design was written by a newer MitCad: the {noun} {} {verb} not read",
-        quoted_list(fields)
-    )
+        format!("this design was written by a newer MitCad: the fields {listed} were not read")
+    }
 }
 
 /// The warning on opening a design whose CAM section this build could not
@@ -673,12 +690,19 @@ pub fn unreadable_cam_warning(reason: &str) -> String {
 /// The warning before saving over the file the unknown top-level fields
 /// were read from (mitcad#1132).
 pub fn dropped_fields_warning(fields: &[String]) -> String {
-    let noun = if fields.len() == 1 { "field" } else { "fields" };
-    format!(
-        "saving over this design drops the {noun} {} that a newer MitCad wrote and this \
-         MitCad did not read",
-        quoted_list(fields)
-    )
+    // One whole message for one field and for several (mitcad#3005).
+    let listed = quoted_list(fields);
+    if fields.len() == 1 {
+        format!(
+            "saving over this design drops the field {listed} that a newer MitCad wrote and this \
+             MitCad did not read"
+        )
+    } else {
+        format!(
+            "saving over this design drops the fields {listed} that a newer MitCad wrote and this \
+             MitCad did not read"
+        )
+    }
 }
 
 /// Whether `a` and `b` name the same file: their real paths when both

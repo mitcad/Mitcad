@@ -56,7 +56,11 @@ namespace {
 // keeps the results of the others as they are.
 constexpr int kRows = 16;
 constexpr int kSwatch = 16;
-constexpr int kTileSwatch = 40;
+// The tile's swatch: a line high, so that the name and where it is from
+// keep the tile's width beside it (mitcad#3104, GitHub mitcad/Mitcad#1093;
+// docs/ui-conventions.md: a picture with colours of its own beside a name
+// that must stay readable).
+constexpr int kTileSwatch = 24;
 
 // A value of the picker's input: Default (none of its own), not chosen yet
 // (empty), or an expression the lists do not have ("=<expression>").
@@ -1014,7 +1018,7 @@ CommandDef materialCommand(const CommandContext& context) {
         }
         return choices;
       })
-      .withChoiceTile([cache, kind](const CommandState& state) { return valueTile(kind, *cache, state); })
+      .withChoiceTile([cache, kind](const CommandState& state) { return valueTile(kind, *cache, state); }, kTileSwatch)
       .withButton(QObject::tr("Choose…"), QObject::tr("Choose the material"),
                   [cache, kind](const CommandState& state, const CommandContext& model) {
                     // Read again: a window may have added one (mitcad#1059).
@@ -1278,7 +1282,7 @@ CommandDef appearanceCommand(const CommandContext& context) {
         }
         return choices;
       })
-      .withChoiceTile([cache, kind](const CommandState& state) { return valueTile(kind, *cache, state); })
+      .withChoiceTile([cache, kind](const CommandState& state) { return valueTile(kind, *cache, state); }, kTileSwatch)
       .withButton(QObject::tr("Choose…"), QObject::tr("Choose the appearance"),
                   [cache, kind](const CommandState& state, const CommandContext& model) {
                     const QString materialClass = targetsMaterialClass(*cache, state, model);

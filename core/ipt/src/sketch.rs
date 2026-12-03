@@ -534,16 +534,30 @@ fn offset_results(dc: &Definitions, entities: &[usize]) -> std::collections::Has
 }
 
 /// A placed block: its definition's entities and the placement, a rigid
-/// motion of the plane.
+/// motion of the plane. An instance that ends after its definition with
+/// the reference to its group of points (`cf8d56f2…`) and two u32, and so
+/// stores no placement, lies where its definition lays it out: the
+/// identity (mitcad#3069: a block of a 2021 part, major 25, whose lines lie
+/// where the profiles the sketch's extrusion selected have them).
 fn block(dc: &Definitions, record: usize) -> Option<(Vec<usize>, [[f64; 3]; 2])> {
     let definition = references_in(dc, record)
         .into_iter()
         .find(|&r| dc.is(r, &BLOCK_DEFINITION))?;
+    let unmoved = entity(dc, record).ok().is_some_and(|(_, mut r)| {
+        r.reference().ok().flatten() == Some(definition)
+            && r.left() == 12
+            && r.reference()
+                .ok()
+                .flatten()
+                .is_some_and(|g| dc.is(g, &BLOCK_GROUP))
+    });
     let bytes = dc.bytes(record);
-    let mut r = Reader::at(bytes, bytes.len().checked_sub(52)?);
-    let mut v = [0.0; 6];
-    for x in &mut v {
-        *x = r.f64().ok()?;
+    let mut v = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0];
+    if !unmoved {
+        let mut r = Reader::at(bytes, bytes.len().checked_sub(52)?);
+        for x in &mut v {
+            *x = r.f64().ok()?;
+        }
     }
     let [a, b, c, d, e, f] = v;
     let rigid = v.iter().all(|x| x.is_finite())
@@ -1190,10 +1204,26 @@ pub fn sketch(
         if let Some(&(_, kind, first, count)) = DIMENSIONS.iter().find(|(c, _, _, _)| *c == t) {
             let dim = (|| -> Result<Value, String> {
                 let (parameter, rest) = constraint_body(dc, e).map_err(|err| err.to_string())?;
+                // A placed block's point as the sketch sees it stands for
+                // the entity of the block's definition it names, a point or
+                // a line (mitcad#3069: distances to a block's lines).
+                let through_block = |v: u32| -> u32 {
+                    dc::reference(v)
+                        .filter(|&r| dc.is(r, &BLOCK_POINT))
+                        .and_then(|r| {
+                            references_in(dc, r)
+                                .into_iter()
+                                .find(|m| placed.contains_key(m))
+                        })
+                        .and_then(|m| u32::try_from(m + 1).ok())
+                        .map_or(v, |m| m | 0x8000_0000)
+                };
                 let entities: Vec<u32> = rest
                     .get(first..first + count)
                     .ok_or("too few entities")?
-                    .to_vec();
+                    .iter()
+                    .map(|&v| through_block(v))
+                    .collect();
                 let local: Vec<String> = entities
                     .iter()
                     .map(|&v| local(v).ok_or("an entity that was not read"))

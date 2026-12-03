@@ -110,6 +110,14 @@ Options:
                         that it starts at once and waits for that work
                         without holding memory for it, and its run is not
                         recorded in its profile
+  --built-beside-phase FILE
+                        the state file of that work (the check script's
+                        check-logs/cargo-tests.phase, mitcad#3025): while
+                        its first word is 'planning' or 'running' the tests
+                        named --built-beside do not start, so that one such
+                        build runs at a time; then they find it done; after
+                        it failed (or its writer, the second word's
+                        process, is gone) they are not run
 
 A release gate's full run (mitcad#1822):
   --release-passed DIR  the folder of the release gates' passes, outside
@@ -172,15 +180,24 @@ One test queue for the cluster (mitcad#2906; Unix):
                         lines (tab-separated) 'ready NAME SECONDS ROOM HERE
                         RERUN' and 'running NAME HOST ROOM RERUN'; prints
                         'NAME<TAB>HOST' for each to start now (host 'local'
-                        or a node as --queue-host named it); exit 3 when
-                        the queue does not answer
+                        or a node as --queue-host named it) and
+                        'beside<TAB>NAME<TAB>N' for each running one with N
+                        other UI entries on its host; exit 3 when the queue
+                        does not answer
   --queue-host ADDRESS  a node the UI entries may use (repeatable)
   --queue-done          with --queue-ui: the UI step has ended
   --cargo-messages DIR  the folder where a cargo test build beside the run
                         writes its messages (MITCAD_CARGO_MESSAGES of
                         core/cargo-tests.cmake; repeatable): the crates'
                         tests start as their crate's test binaries are
-                        linked";
+                        linked
+  --build-gate FILE     the caller's build step runs beside the run
+                        (mitcad#2964): until FILE reads 'ok' only the
+                        early tests start (a crate's tests whose binaries
+                        cargo has linked, of a crate that does not link
+                        the C++ bridge and with no variable naming the
+                        build folder); 'failed' stops the running tests and
+                        leaves the rest not run";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -367,6 +384,14 @@ pub struct Options {
     /// writes its messages (`crates`), so that the crates' tests start as
     /// their binaries are linked.
     pub cargo_messages: Vec<PathBuf>,
+    /// `--build-gate`: the state file of the caller's build step running
+    /// beside the run (mitcad#2964, `gate`): until it reads `ok` only the
+    /// early tests start.
+    pub build_gate: Option<PathBuf>,
+    /// `--built-beside-phase`: the state file of the work `--built-beside`
+    /// names (mitcad#3025, `gate::beside_read`): while it says that work
+    /// still builds, those tests do not start.
+    pub built_beside_phase: Option<PathBuf>,
 }
 
 impl Default for Options {
@@ -432,6 +457,8 @@ impl Default for Options {
             queue_pid: None,
             queue_hosts: Vec::new(),
             cargo_messages: Vec::new(),
+            build_gate: None,
+            built_beside_phase: None,
         }
     }
 }
@@ -564,6 +591,8 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
             "--queue-pid" => o.queue_pid = Some(number(value()?, name)?),
             "--queue-host" => o.queue_hosts.push(value()?.to_owned()),
             "--cargo-messages" => o.cargo_messages.push(PathBuf::from(value()?)),
+            "--build-gate" => o.build_gate = Some(PathBuf::from(value()?)),
+            "--built-beside-phase" => o.built_beside_phase = Some(PathBuf::from(value()?)),
             _ => return Err(format!("unknown option {name}")),
         }
     }
@@ -846,6 +875,34 @@ mod tests {
         );
         assert!(parse(&args("--build b --no-queue")).unwrap().no_queue);
         assert!(parse(&args("--queue-since soon")).is_err());
+        // The build step beside the run (mitcad#2964): none by default.
+        assert_eq!(
+            parse(&args("--build b --schedule")).unwrap().build_gate,
+            None
+        );
+        let o = parse(&args(
+            "--build b --schedule --queue --build-gate check-logs/build.phase",
+        ))
+        .unwrap();
+        assert_eq!(o.build_gate, Some(PathBuf::from("check-logs/build.phase")));
+        assert!(parse(&args("--build b --build-gate")).is_err());
+        // The state of the build beside the run (mitcad#3025): none by
+        // default.
+        assert_eq!(
+            parse(&args("--build b --schedule"))
+                .unwrap()
+                .built_beside_phase,
+            None
+        );
+        let o = parse(&args(
+            "--build b --schedule --built-beside core.cargo_build --built-beside-phase check-logs/cargo-tests.phase",
+        ))
+        .unwrap();
+        assert_eq!(
+            o.built_beside_phase,
+            Some(PathBuf::from("check-logs/cargo-tests.phase"))
+        );
+        assert!(parse(&args("--build b --built-beside-phase")).is_err());
         // A run still needs its build tree.
         assert!(parse(&args("--schedule --queue")).is_err());
     }

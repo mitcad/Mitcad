@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: MIT
+# mitcad#2461: making a project never closes the design open in the window.
+# The runner opens part.mitcad (a 20 mm cube in ${MITCAD_TEST_WORK}, a loose
+# design: no project) and the steps make a project with New Project; it opens
+# in a new tab beside the design, which stays open. Run by
+# tools/ui-project-keeps-design-test.sh (Linux),
+# tools/ui-windows-project-keeps-design-test.ps1 (Windows) and
+# tools/ui-macos-project-keeps-design-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+expect-document-windows 1
+
+# 1. New Project, through the add card's More Options… (its dialog).
+mark
+command file.new_project
+wait-log '^Start page add card more at ' 10
+click-logged '^Start page add card more at '
+focus-dialog '^New Project$'
+wait-log '^New Project dialog: ' 10
+key ctrl+a
+type '${MITCAD_TEST_WORK}/Kept'
+wait-log '^New Project dialog: folder ${MITCAD_TEST_WORK:re}/Kept: ' 10
+button '^Create$'
+wait-log '^New Project: created ${MITCAD_TEST_WORK:re}/Kept: version ' 30
+focus-main
+
+# 2. The project in a new tab; the design's tab still open.
+wait-log '^Project: opens in a new tab, the open design kept$' 10
+wait-log '^New project ${MITCAD_TEST_WORK:re}/Kept$' 10
+wait-idle 30
+expect-document-windows 2
+expect-no-log '^Document tab closed'
+expect-never 'TestDriver: FAIL'

@@ -18,7 +18,12 @@
 //! path, mitcad#1487), `file_command` (a `file.*` command of
 //! `ui_command`), `undo_past_start` and `other` (a tool this policy does not
 //! know, which asks); and `document_new` (mitcad#1266), a new design beside
-//! the open ones, which is classed as a model edit.
+//! the open ones, which is classed as a model edit; and `form_edit`
+//! (`cloud_publish_suggest`, mitcad#2609), a suggestion filled into MitCad
+//! Cloud's open publish form, which runs in every mode as a read does: the
+//! user checks the form before Publish; `feedback_refine` (mitcad#2626), a
+//! refined wish filled into Send Feedback's open form, is one too: the user
+//! checks it before sending.
 
 use serde_json::{Value, json};
 
@@ -131,6 +136,13 @@ fn classify(
             (Class::Read, "read", None)
         }
         "ui_guide" => (Class::Edit, "edit", None),
+        // A form edit (mitcad#2609): the suggestion fills MitCad Cloud's open
+        // publish form, which the user checks before pressing Publish; no
+        // design, file or account changes, so no card in any mode.
+        "cloud_publish_suggest" => (Class::Read, "form_edit", None),
+        // Refine with AI in Send Feedback (mitcad#2626): the refined wish
+        // fills the open feedback form, which the user checks and sends.
+        "feedback_refine" => (Class::Read, "form_edit", None),
         "document_save" => (Class::Guarded, "document_save", path()),
         "document_open" => (Class::Guarded, "document_open", path()),
         "model_export" => (Class::Guarded, "model_export", path()),

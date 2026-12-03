@@ -12,8 +12,9 @@
 # - GrowingLeft: left-handed, 3 turns in 15, growing 0.5 mm a turn.
 #
 # FreeCAD 0.21 builds a growing helix along an auxiliary spine, 1.0 and 1.1
-# (and Mitcad) by the Frenet frame alone: their shapes differ by about
-# 1e-6, so a growing helix of 0.21 may fall back.
+# by the Frenet frame alone: their shapes differ (by 1e-6 up to a fifth of
+# the volume), so the import rebuilds a file 0.21 saved by 0.21's
+# construction (mitcad#2818).
 
 
 def helix(container, name, profile, axis, **options):

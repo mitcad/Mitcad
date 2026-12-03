@@ -9,7 +9,8 @@
 #   2. Open from Cloud: the folder follows the repository's name; A's own
 #      folder is a clone of the same repository (Open It); a folder that is
 #      not empty is refused with the reason; a new folder gets a clone of
-#      the project (project B).
+#      the project (project B), whose design opens in a tab beside A's
+#      (mitcad#2461), read-only while A's holds the edit lock.
 #   3. Open from Cloud of an empty repository makes a Cloud project there
 #      (Create Project Here), and of one with files but no project makes
 #      them a project (Make It a Project), the files' history kept.
@@ -92,9 +93,9 @@ expect_exit() {
 # open_from_cloud url: the Open from Cloud dialog with the address typed.
 open_from_cloud() {
   ui_mark
-  ui_step "open from cloud (search)"     ui_command "Open from Cloud"
+  ui_step "open from cloud (search)"     ui_command "Open from Git"
   ui_expect_new "Open from Cloud dialog: $DOCUMENTS" "the dialog, in Documents/Mitcad"
-  ui_focus_dialog '^Open from Cloud$'
+  ui_focus_dialog '^Open from Git$'
   ui_step "the address (Alt+E)"          ui_key alt+e
   ui_step "type the address"             type_text "$1"
   ui_expect_new "Cloud check $1: " "the address checked" 20
@@ -115,10 +116,14 @@ A=$DOCUMENTS/team
 ui_start_app --no-native-dialogs
 ui_mark
 ui_step "new project (search)"           ui_command "New Project"
+# New Project opens the Start page's add card (mitcad#2336); More Options…
+# is the dialog with a git remote.
+ui_expect_new "Start page add card more at" "the add card of Projects"
+ui_step "more options"                   ui_click_logged "Start page add card more"
 ui_focus_dialog '^New Project$'
 ui_step "the folder (Alt+F)"             ui_key alt+f
 ui_step "type the folder"                type_text "$A"
-ui_step "cloud (Alt+O)"                  ui_key alt+o
+ui_step "git (Alt+G)"                    ui_key alt+g
 ui_step "the address (Alt+E)"            ui_key alt+e
 ui_step "type the repository's folder"   type_text "$TEAM"
 ui_expect_new "Reachable and empty: ready." "an empty repository" 20
@@ -149,12 +154,21 @@ opened "$B/team.mitcad" "its design opened" 30
 ui_expect_new "Project indicator: team, cloud" "Cloud"
 [ "$(in_git "$B" rev-parse HEAD)" = "$(in_git "$A" rev-parse HEAD)" ] || ui_fail "B has not A's versions"
 echo "ok   B has A's versions"
+# A's design stays open in its tab (mitcad#2461) and holds the edit lock:
+# B's tab asks, as for the same person's other window, and opens read-only.
+ui_expect_new "Edit lock held: team.mitcad by Ada Tester, another session" "A's tab holds the edit lock" 20
+ui_expect_new "Edit lock dialog: You have this design open elsewhere (since " "B asks" 20
+ui_focus_dialog '^Edit Lock$'
+ui_step "open read-only (Alt+O)"         ui_key alt+o
+ui_expect_new "Edit lock dialog: Open Read-Only" "B's tab read-only" 20
+ui_focus_main
 
 echo "--- Open from Cloud: an empty repository (Create Project Here)"
 FRESH=$WORK/fresh.git
 git init -q --bare "$FRESH"
 open_from_cloud "$FRESH"
-ui_expect_new "The repository is empty: Create Project Here makes a Cloud project in it." "empty"
+# The dialog calls the git-shared kind Git (mitcad#2628); log words stay "cloud".
+ui_expect_new "The repository is empty: Create Project Here makes a Git project in it." "empty"
 ui_expect_new "Open from Cloud dialog: create, enabled" "Create Project Here, the author git's" 20
 ui_step "create project here (Enter)"    ui_key Return
 ui_expect_new "Open from Cloud: create $FRESH into $DOCUMENTS/fresh" "made"
@@ -212,13 +226,16 @@ ui_expect_log "Remote check: ahead 0, behind 1" "B finds the newer version" 20
 # B's settings still have edit locks on: the lock is taken, and the design
 # is not brought up to date, as only the project's settings are newer.
 ui_expect_log "Edit lock taken: team.mitcad" "B takes the edit lock" 20
+# None of the files the newer version changes is open, so the background
+# sync takes it by itself (mitcad#2348), before any Sync.
+ui_expect_log "Background sync: team took 1 version (open)" "B takes it by itself" 20
 ui_sync
 grep -qF "Edit lock: bringing team.mitcad up to date" "$UI_LOG" &&
   ui_fail "B synced on opening, though only the project's settings are newer"
-echo "ok   not synced on opening: the design itself is not newer"
+echo "ok   design not brought up to date on opening: the design itself is not newer"
 ui_mark
 ui_step "sync (Ctrl+Alt+Y)"              ui_key ctrl+alt+y
-ui_expect_new "Sync: fast_forward, 0 replayed, nothing sent" "B takes it" 20
+ui_expect_new "Sync: up_to_date, 0 replayed, nothing sent" "nothing left for Sync" 20
 ui_focus_main
 ui_mark
 ui_step "project settings (search)"      ui_command "Project Settings"

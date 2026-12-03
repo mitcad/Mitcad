@@ -29,6 +29,10 @@
 //!   features that name it fail saying so. Pieces without a match get new
 //!   ids.
 //!
+//! A combine's join of bodies that stay apart (mitcad#2986) names its
+//! pieces so too, except that the piece holding the target always keeps
+//! the target's id (`piece_ids_first_own`).
+//!
 //! A body left whole that never was in pieces is not remembered, and
 //! pieces the kernel cannot measure come in geometric order. What a
 //! feature remembers is an input of its evaluation, as a parameter is
@@ -108,6 +112,9 @@ pub(crate) struct PieceState {
     /// The memory took part in the evaluation.
     pub(crate) used: bool,
     changed: ChangedPieces,
+    /// The body each new piece's id was made from (mitcad#3103): the
+    /// body it is a piece of, for its material and appearance.
+    pub(crate) made_from: BTreeMap<BodyUid, BodyUid>,
 }
 
 impl PieceState {
@@ -254,6 +261,44 @@ impl<K: Kernel> EvalContext<'_, K> {
         body: BodyUid,
         pieces: Vec<K::Shape>,
     ) -> Vec<(BodyUid, K::Shape)> {
+        self.named_pieces(body, pieces, false)
+    }
+
+    /// [`Self::piece_ids`] for pieces whose first is the body's own,
+    /// whatever was remembered (a join's piece holding its target,
+    /// mitcad#2986): it keeps the body's id, the others are matched with
+    /// the remembered pieces as a split's are. A remembered piece the first
+    /// one matched is gone (it was joined to the body).
+    pub(crate) fn piece_ids_first_own(
+        &mut self,
+        body: BodyUid,
+        pieces: Vec<K::Shape>,
+    ) -> Vec<(BodyUid, K::Shape)> {
+        self.named_pieces(body, pieces, true)
+    }
+
+    fn named_pieces(
+        &mut self,
+        body: BodyUid,
+        pieces: Vec<K::Shape>,
+        first_own: bool,
+    ) -> Vec<(BodyUid, K::Shape)> {
+        let named = self.named_pieces_of(body, pieces, first_own);
+        // Pieces with ids of their own are made from the body (mitcad#3103).
+        for (id, _) in &named {
+            if *id != body {
+                self.pieces.made_from.insert(*id, body);
+            }
+        }
+        named
+    }
+
+    fn named_pieces_of(
+        &mut self,
+        body: BodyUid,
+        pieces: Vec<K::Shape>,
+        first_own: bool,
+    ) -> Vec<(BodyUid, K::Shape)> {
         let pass = {
             let next = self.pieces.passes.entry(body).or_insert(0);
             *next += 1;
@@ -291,6 +336,15 @@ impl<K: Kernel> EvalContext<'_, K> {
         let taken = matches(marks, &found, scale);
         let mut ids: Vec<Option<BodyUid>> =
             taken.iter().map(|m| m.map(|i| marks[i].body)).collect();
+        // The first piece is the body's own: the piece that matched the
+        // body takes what the first one matched (another remembered piece,
+        // or none).
+        if first_own && !ids.is_empty() {
+            match ids.iter().position(|id| *id == Some(body)) {
+                Some(p) => ids.swap(0, p),
+                None => ids[0] = Some(body),
+            }
+        }
         // The body without a match takes the piece left closest to it (the
         // first when it was not remembered).
         let free: Vec<usize> = (0..ids.len()).filter(|p| ids[*p].is_none()).collect();

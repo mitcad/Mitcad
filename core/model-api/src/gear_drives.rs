@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-//! Gear Drive (mitcad#2608, mitcad#2827): a planetary set, a gear train, a
-//! rack and pinion, a bevel pair or a worm drive made as one placed drive,
-//! in one undo step. The drive is a component of its own (the frame its
+//! Gear Drive (mitcad#2608, mitcad#2827, mitcad#2932): a planetary set, a
+//! gear train, a rack and pinion, a bevel pair, a worm drive or a crown
+//! drive made as one placed drive, in one undo step. The drive is a component of its own (the frame its
 //! shafts sit in); each moving member is a component of its own placed in
 //! it, its body made by a `gear` feature (the carrier by a `cylinder`),
 //! turning on a revolute joint (a rack sliding on a slider, a fixed member
@@ -13,8 +13,10 @@
 //! so that `edit_gear_drive` changes the features the drive still has in
 //! place (keeping their ids) and `gear_drive` gives the drive back to a
 //! panel. The Bill of Materials and the Cut List name the drive a member
-//! is placed in ([`drive_members`]). See `commands.md`, "Gear Drive" and
-//! "Gear Drive: housing, lists, edit in place and the worm drive".
+//! is placed in ([`drive_members`]). An edit in place keeps the driven
+//! values of the joints it keeps (mitcad#2932). See `commands.md`, "Gear
+//! Drive", "Gear Drive: housing, lists, edit in place and the worm drive"
+//! and "Gear Drive: the crown drive and driven values kept by an edit".
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::{PI, TAU};
@@ -26,10 +28,12 @@ use super::ApiError;
 use super::dispatch::named_enum;
 use super::prelude::*;
 use mitcad_model::features::gear::{self, GearDef};
+use mitcad_model::features::gear_profile::crown;
 use mitcad_model::features::{FeatureDef, ValueInput};
 use mitcad_model::ids::{ComponentUid, FeatureUid, OccurrenceUid};
+use mitcad_model::joints::Motion;
 use mitcad_model::kernel::Kernel;
-use mitcad_model::{Document, FeatureStatus};
+use mitcad_model::{Document, FeatureStatus, ParamId};
 use mitcad_vec3::{add_scaled, combine, cross, dot, norm, sub, unit};
 
 /// What kind of drive.
@@ -42,6 +46,8 @@ pub(crate) enum DriveKind {
     BevelPair,
     /// A worm and its wheel (mitcad#2827).
     WormDrive,
+    /// A spur pinion and a crown gear at 90 degrees (mitcad#2932).
+    CrownDrive,
 }
 
 impl DriveKind {
@@ -53,6 +59,7 @@ impl DriveKind {
             Self::RackPinion => "Rack and Pinion",
             Self::BevelPair => "Bevel Pair",
             Self::WormDrive => "Worm Drive",
+            Self::CrownDrive => "Crown Drive",
         }
     }
 
@@ -82,6 +89,7 @@ impl DriveKind {
                 "bore",
                 "worm_bore",
             ],
+            Self::CrownDrive => &["pinion_teeth", "crown_teeth", "rim", "bore", "crown_bore"],
         }
     }
 }
@@ -133,7 +141,8 @@ pub(crate) struct DriveDef {
     sun_bore: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     planet_bore: Option<f64>,
-    /// The ring's rim outside its roots, three modules without it.
+    /// The ring's rim outside its roots (a crown drive's crown gear's disc
+    /// below its roots), three modules without it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     rim: Option<f64>,
     /// Twice the module, at least 3 mm, without it.
@@ -150,8 +159,8 @@ pub(crate) struct DriveDef {
     /// without it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     stage_gap: Option<f64>,
-    /// A plain bore through every gear of a train, the pinion or a worm
-    /// drive's wheel.
+    /// A plain bore through every gear of a train, the pinion (a rack's or
+    /// a crown gear's) or a worm drive's wheel.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     bore: Option<f64>,
     // A rack and pinion.
@@ -183,6 +192,12 @@ pub(crate) struct DriveDef {
     left_handed: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     worm_bore: Option<f64>,
+    // A crown drive (mitcad#2932): the crown gear's teeth (the pinion's are
+    // `pinion_teeth`) and its plain bore.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    crown_teeth: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    crown_bore: Option<f64>,
     /// A contact set of the drive's members.
     #[serde(default, skip_serializing_if = "is_false")]
     contact_set: bool,
@@ -325,6 +340,18 @@ impl DriveDef {
         self.module * self.wheel_teeth() / 2.0
     }
 
+    /// A crown drive's pinion's face width: the crown gear's teeth's length
+    /// and two modules, so that it reaches a module past both their ends.
+    fn crown_pinion_width(&self) -> f64 {
+        self.face_width + 2.0 * self.module
+    }
+
+    /// The height of a crown gear's pitch plane above its back: its rim
+    /// and its teeth's dedendum.
+    fn crown_pitch_height(&self) -> f64 {
+        self.rim() + 1.25 * self.module
+    }
+
     fn housing_wall(&self) -> f64 {
         self.housing_wall.unwrap_or((2.0 * self.module).max(3.0))
     }
@@ -358,6 +385,8 @@ impl DriveDef {
             ("worm_length", self.worm_length.is_some()),
             ("left_handed", self.left_handed),
             ("worm_bore", self.worm_bore.is_some()),
+            ("crown_teeth", self.crown_teeth.is_some()),
+            ("crown_bore", self.crown_bore.is_some()),
         ]
         .into_iter()
         .filter(|(_, given)| *given)
@@ -416,6 +445,7 @@ impl DriveDef {
             DriveKind::RackPinion => self.check_rack(),
             DriveKind::BevelPair => self.check_bevel(),
             DriveKind::WormDrive => self.check_worm(),
+            DriveKind::CrownDrive => self.check_crown(),
         }
     }
 
@@ -623,6 +653,58 @@ impl DriveDef {
         }
         Ok(())
     }
+
+    /// A crown drive (mitcad#2932): its own values, then what the crown
+    /// gear and its pinion need as gears (the crown's teeth along the
+    /// radius, their bores).
+    fn check_crown(&self) -> Result<(), String> {
+        if self.helix_angle.is_some_and(|angle| angle != 0.0) {
+            return Err("a crown drive has straight teeth: it takes no helix angle".to_owned());
+        }
+        let zp = whole(
+            self.pinion_teeth,
+            5.0,
+            "the pinion's teeth must be a whole number of at least 5",
+        )?;
+        let zc = whole(
+            self.crown_teeth,
+            5.0,
+            "the crown gear's teeth must be a whole number of at least 5",
+        )?;
+        if zc <= zp {
+            return Err("the crown gear needs more teeth than its pinion".to_owned());
+        }
+        positive(self.rim, "the crown gear's rim must be greater than zero")?;
+        positive(self.bore, "the pinion's bore must be greater than zero")?;
+        positive(
+            self.crown_bore,
+            "the crown gear's bore must be greater than zero",
+        )?;
+        for mut def in [crown_gear_def(self), crown_pinion_def(self)] {
+            def["plane"] = json!("xy");
+            gear_values(&def)?.check()?;
+        }
+        Ok(())
+    }
+
+    /// Where a drive's teeth's turns come out (mitcad#2932): the joint of
+    /// the member the input drives, by its role, and its motion.
+    fn output(&self) -> (String, Motion) {
+        let turn = |role: &str| (role.to_owned(), Motion::Rz);
+        match self.kind {
+            DriveKind::Planetary if self.fixed == Some(Fixed::Carrier) => turn("Ring Joint"),
+            DriveKind::Planetary => turn("Carrier Joint"),
+            DriveKind::GearTrain => {
+                let gears = self.teeth.as_ref().map_or(0, Vec::len);
+                let shafts = if self.compound { gears / 2 + 1 } else { gears };
+                turn(&format!("Shaft {shafts} Joint"))
+            }
+            DriveKind::RackPinion => ("Rack Joint".to_owned(), Motion::Tx),
+            DriveKind::BevelPair => turn("Bevel Gear 2 Joint"),
+            DriveKind::WormDrive => turn("Wheel Joint"),
+            DriveKind::CrownDrive => turn("Crown Joint"),
+        }
+    }
 }
 
 /// A bevel pair's pitch angles: the first gear's and its mate's.
@@ -722,6 +804,20 @@ fn values(d: &DriveDef) -> Value {
             });
             result["worm_outside_diameter"] = json!(2.0 * d.worm_tip_radius());
             result["worm_length"] = json!(d.worm_length());
+        }
+        DriveKind::CrownDrive => {
+            // The pinion turns as many times as the crown gear has teeth
+            // per tooth of its own for one turn of the crown gear.
+            let (zp, zc) = (d.pinion_teeth.unwrap_or(0.0), d.crown_teeth.unwrap_or(0.0));
+            result["ratio"] = json!(zc / zp);
+            result["pitch_diameters"] = json!({"pinion": d.module * zp, "crown": d.module * zc});
+            if let Ok(limits) = crown_limits(d) {
+                result["crown_inside_diameter"] = json!(2.0 * limits.inner);
+                result["crown_outside_diameter"] = json!(2.0 * limits.outer);
+                result["max_face_width"] = json!(limits.max_face_width);
+            }
+            result["pinion_axis_height"] = json!(d.crown_pitch_height() + d.module * zp / 2.0);
+            result["pinion_face_width"] = json!(d.crown_pinion_width());
         }
     }
     if d.housing {
@@ -860,7 +956,7 @@ fn add<K: Kernel>(doc: &mut Document<K>, c: AddDrive) -> Result<Value, ApiError>
         }
         let created = doc.run_command(create)?;
         let frame: ComponentUid = uid_of(&created["component"])?;
-        let mut result = build(doc, frame, &c.drive, BTreeMap::new())?;
+        let mut result = build(doc, frame, &c.drive, BTreeMap::new(), Driven::default())?;
         result["occurrence"] = created["occurrence"].clone();
         result["name"] = created["name"].clone();
         doc.merge_undo(depth, "Add Gear Drive");
@@ -918,19 +1014,83 @@ fn edit<K: Kernel>(doc: &mut Document<K>, c: EditDrive) -> Result<Value, ApiErro
     }
     let contact = found.record["contact_set"].as_str().map(str::to_owned);
     let frame = found.frame;
+    // Where the drive was driven to, kept by the edit (mitcad#2932).
+    let driven = Driven::of(doc, &old, &found.record["def"]);
     doc.all_or_nothing(|doc| {
         let depth = doc.undo_depth();
         if let Some(name) = contact {
             // A set the user deleted is gone already.
             let _ = doc.run_command(json!({"cmd": "delete_contact_set", "name": name}));
         }
-        let mut result = build(doc, frame, &c.drive, old)?;
+        let mut result = build(doc, frame, &c.drive, old, driven)?;
         let a = doc.assembly();
         result["occurrence"] = json!(a.occurrences_of(frame).next().map(|o| o.uid.to_string()));
         result["name"] = json!(a.component(frame).map(|def| def.name.clone()));
         doc.merge_undo(depth, "Edit Gear Drive");
         Ok(result)
     })
+}
+
+/// Where an edited drive was driven to (mitcad#2932): each driven value of
+/// its joints by the joint's role (a number in mm or radians, or the
+/// expression when it names parameters), and the motion of its output
+/// (`DriveDef::output`) with its value.
+#[derive(Debug, Default)]
+struct Driven {
+    values: Vec<(String, Motion, Value)>,
+    output: Option<(Motion, f64)>,
+}
+
+impl Driven {
+    /// The driven values of the joints the drive made (`old`: by role) and
+    /// where the output of its definition `def` is.
+    fn of<K: Kernel>(doc: &Document<K>, old: &BTreeMap<String, FeatureUid>, def: &Value) -> Self {
+        let mut values = Vec::new();
+        for (role, uid) in old {
+            if let Some(FeatureDef::Joint(joint)) = doc.feature(*uid).map(|entry| &entry.def) {
+                for (motion, id) in &joint.position {
+                    values.push((role.clone(), *motion, position_value(doc, *uid, *id)));
+                }
+            }
+        }
+        let output = serde_json::from_value::<DriveDef>(def.clone())
+            .ok()
+            .and_then(|d| {
+                let (role, motion) = d.output();
+                old.get(&role)
+                    .map(|uid| (motion, doc.joint_value(*uid, motion)))
+            });
+        Self { values, output }
+    }
+}
+
+/// A joint's driven value as `drive_joint` takes it again: a parameter of
+/// the design the joint was driven by (the joint refers to it, it does not
+/// own it) by its name; the joint's own value by its expression when that
+/// names parameters, else by its value (mm, radians).
+fn position_value<K: Kernel>(doc: &Document<K>, joint: FeatureUid, id: ParamId) -> Value {
+    let params = doc.parameters();
+    match params.get(id) {
+        Some(p) if params.owner(id) != Some(joint) => json!(p.name()),
+        Some(p) if !p.dependencies().is_empty() => json!(p.expression()),
+        _ => json!(params.value(id).unwrap_or(0.0)),
+    }
+}
+
+/// A joint's free motions; none for another feature.
+fn free_motions<K: Kernel>(doc: &Document<K>, joint: FeatureUid) -> Vec<Motion> {
+    match doc.feature(joint).map(|entry| &entry.def) {
+        Some(FeatureDef::Joint(j)) => j.kind.motions(j.slide_axis),
+        _ => Vec::new(),
+    }
+}
+
+/// A motion's name in a command (`rz`, `tx`).
+fn motion_key(motion: Motion) -> String {
+    serde_json::to_value(motion)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_owned))
+        .unwrap_or_default()
 }
 
 /// A drive found: its component, its first gear and the record that gear
@@ -1124,6 +1284,43 @@ fn worm_gear_def(d: &DriveDef, kind: &str) -> Value {
     def
 }
 
+/// A crown drive's crown gear (`crown`, mitcad#2607) made as a component of
+/// its own: the drive's module, pressure angle and backlash, its teeth and
+/// its pinion's, its teeth's length along the radius (the face width), its
+/// rim and bore (mitcad#2932).
+fn crown_gear_def(d: &DriveDef) -> Value {
+    let mut def = json!({"type": "gear", "kind": "crown", "module": d.module,
+                         "teeth": d.crown_teeth.unwrap_or(0.0),
+                         "mate_teeth": d.pinion_teeth.unwrap_or(0.0),
+                         "face_width": d.face_width, "rim": d.rim(),
+                         "operation": "new_component"});
+    if let Some(angle) = d.pressure_angle {
+        def["pressure_angle"] = json!(angle);
+    }
+    if let Some(backlash) = d.backlash {
+        def["backlash"] = json!(backlash);
+    }
+    put_bore(&mut def, d.crown_bore);
+    def
+}
+
+/// A crown drive's pinion: a straight spur gear of the drive's tooth
+/// values, a module longer than the crown gear's teeth at each end, with
+/// the drive's bore (mitcad#2932).
+fn crown_pinion_def(d: &DriveDef) -> Value {
+    let mut def = gear_def(d, "spur", d.pinion_teeth.unwrap_or(0.0), false);
+    def["face_width"] = json!(d.crown_pinion_width());
+    put_bore(&mut def, d.bore);
+    def
+}
+
+/// Where a crown drive's crown gear's teeth lie along its radius.
+fn crown_limits(d: &DriveDef) -> Result<crown::Limits, String> {
+    let mut def = crown_gear_def(d);
+    def["plane"] = json!("xy");
+    gear_values(&def)?.crown().limits()
+}
+
 fn put_bore(def: &mut Value, bore: Option<f64>) {
     if let Some(diameter) = bore {
         def["bore"] = json!({"type": "plain", "diameter": diameter});
@@ -1216,6 +1413,8 @@ struct Builder<'a, K: Kernel> {
     /// The shafts the housing holds and the room the members take.
     shafts: Vec<Shaft>,
     room: Vec<Room>,
+    /// An edit in place (mitcad#2932): where the drive was driven to.
+    driven: Driven,
 }
 
 impl<K: Kernel> Builder<'_, K> {
@@ -1363,6 +1562,7 @@ impl<K: Kernel> Builder<'_, K> {
                 if kind == "slider" {
                     def["slide_axis"] = json!("x");
                 }
+                self.drop_links_of(uid, kind)?;
                 self.edit(uid, def)?;
                 uid
             }
@@ -1389,6 +1589,46 @@ impl<K: Kernel> Builder<'_, K> {
         Ok(uid)
     }
 
+    /// An edit in place (mitcad#2932): before the drive's joint `joint`
+    /// becomes one of `kind`, the links the drive made before and has not
+    /// taken again that move a motion `kind` does not have are deleted (a
+    /// planetary set's sun held still now: its link to the carrier),
+    /// as `drop_unused` would delete them later; the joint's edit is
+    /// refused while they use that motion.
+    fn drop_links_of(&mut self, joint: FeatureUid, kind: &str) -> Result<(), ApiError> {
+        let free: &[Motion] = match kind {
+            "revolute" => &[Motion::Rz],
+            "slider" => &[Motion::Tx],
+            _ => &[],
+        };
+        let moved = |m: &mitcad_model::features::LinkedMotion| {
+            m.joint == joint && !free.contains(&m.motion)
+        };
+        let stale: Vec<(String, FeatureUid)> = self
+            .old
+            .iter()
+            .filter(|(_, uid)| {
+                matches!(
+                    self.doc.feature(**uid).map(|entry| &entry.def),
+                    Some(FeatureDef::MotionLink(link)) if moved(&link.a) || moved(&link.b)
+                )
+            })
+            .map(|(role, uid)| (role.clone(), *uid))
+            .collect();
+        for (role, uid) in stale {
+            self.doc
+                .run_command(json!({"cmd": "delete_feature", "uid": uid.to_string()}))
+                .map_err(|e| {
+                    ApiError(format!(
+                        "the changed drive leaves out a part that other features use: {}",
+                        e.0
+                    ))
+                })?;
+            self.old.remove(&role);
+        }
+        Ok(())
+    }
+
     /// A motion link: joint `b`'s motion follows joint `a`'s turn.
     fn link(
         &mut self,
@@ -1413,10 +1653,14 @@ impl<K: Kernel> Builder<'_, K> {
                 uid
             }
             None => {
+                // The members are made in mesh at their joints' rest: no
+                // offset, also when an edit adds the link while another
+                // joint is driven (mitcad#2932).
                 let mut command = json!({"cmd": "add_motion_link",
                                          "a": {"joint": a.to_string(), "motion": "rz"},
                                          "b": {"joint": b.to_string(), "motion": b_motion},
                                          "coupling": coupling, "name": name,
+                                         "as_built": false,
                                          "component": frame.to_string()});
                 if reverse {
                     command["reverse"] = json!(true);
@@ -1497,6 +1741,78 @@ impl<K: Kernel> Builder<'_, K> {
         Ok(())
     }
 
+    /// An edit in place (mitcad#2932): each joint the drive keeps (by its
+    /// role) is driven again to the values it was driven to, for the
+    /// motions it still has, and the joints linked to it follow by the new
+    /// ratios. When no driven value fits a kept joint (the driven member is
+    /// gone, or held still now), the drive's output is driven back to where
+    /// it was and the input to where that puts it: its value scaled by the
+    /// new ratio.
+    fn restore(&mut self, d: &DriveDef) -> Result<(), ApiError> {
+        let driven = std::mem::take(&mut self.driven);
+        if driven.values.is_empty() {
+            return Ok(());
+        }
+        let mut kept = false;
+        for (role, uid) in self.made.joints.clone() {
+            let free = free_motions(self.doc, uid);
+            let values: serde_json::Map<String, Value> = driven
+                .values
+                .iter()
+                .filter(|(r, motion, _)| *r == role && free.contains(motion))
+                .map(|(_, motion, value)| (motion_key(*motion), value.clone()))
+                .collect();
+            if !values.is_empty() {
+                self.drive(uid, values)?;
+                kept = true;
+            }
+        }
+        if kept {
+            return Ok(());
+        }
+        let (role, motion) = d.output();
+        let output = self
+            .made
+            .joints
+            .iter()
+            .find(|(name, _)| *name == role)
+            .map(|(_, uid)| *uid);
+        let (Some((was, value)), Some(output), Some(input)) =
+            (driven.output, output, self.made.input)
+        else {
+            return Ok(());
+        };
+        if was != motion || !free_motions(self.doc, output).contains(&motion) {
+            return Ok(());
+        }
+        self.drive(
+            output,
+            serde_json::Map::from_iter([(motion_key(motion), json!(value))]),
+        )?;
+        if input != output
+            && let Some(turn) = free_motions(self.doc, input).first().copied()
+        {
+            let at = self.doc.joint_value(input, turn);
+            self.drive(
+                input,
+                serde_json::Map::from_iter([(motion_key(turn), json!(at))]),
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Drives a joint of the drive to `values` (`drive_joint`).
+    fn drive(
+        &mut self,
+        joint: FeatureUid,
+        values: serde_json::Map<String, Value>,
+    ) -> Result<(), ApiError> {
+        self.doc.run_command(
+            json!({"cmd": "drive_joint", "joint": joint.to_string(), "values": values}),
+        )?;
+        ensure_ok(self.doc, joint)
+    }
+
     /// Keeps the definition, what was made and the role of each with the
     /// first gear.
     fn record(&mut self, d: &DriveDef) -> Result<(), ApiError> {
@@ -1538,12 +1854,14 @@ impl<K: Kernel> Builder<'_, K> {
 
 /// Makes the drive's members, joints, links and housing in its component
 /// `frame`; with `old` (an edit in place) the features of those roles are
-/// edited instead of added, and the rest of them deleted.
+/// edited instead of added, and the rest of them deleted, and the joints
+/// are driven again where `driven` says (mitcad#2932).
 fn build<K: Kernel>(
     doc: &mut Document<K>,
     frame: ComponentUid,
     d: &DriveDef,
     old: BTreeMap<String, FeatureUid>,
+    driven: Driven,
 ) -> Result<Value, ApiError> {
     let mut b = Builder {
         doc,
@@ -1552,6 +1870,7 @@ fn build<K: Kernel>(
         old,
         shafts: Vec::new(),
         room: Vec::new(),
+        driven,
     };
     match d.kind {
         DriveKind::Planetary => planetary(&mut b, d)?,
@@ -1560,11 +1879,15 @@ fn build<K: Kernel>(
         DriveKind::RackPinion => rack_pinion(&mut b, d)?,
         DriveKind::BevelPair => bevel_pair(&mut b, d)?,
         DriveKind::WormDrive => worm_drive(&mut b, d)?,
+        DriveKind::CrownDrive => crown_drive(&mut b, d)?,
     }
     if d.housing {
         housing(&mut b, d)?;
     }
     b.drop_unused()?;
+    // Driven again before the contact set is made: the values are set as
+    // they were, not swept towards and stopped at a contact.
+    b.restore(d)?;
     if d.contact_set {
         b.contact_set()?;
     }
@@ -2168,6 +2491,69 @@ fn worm_drive<K: Kernel>(b: &mut Builder<'_, K>, d: &DriveDef) -> Result<(), Api
     Ok(())
 }
 
+/// A crown drive (mitcad#2932): the crown gear on the drive's xy plane
+/// about the z axis, its back on the plane and its teeth up, the spur
+/// pinion meshing with it towards -y (`mesh_with`, angle -90 degrees): its
+/// axis along the crown gear's radius at its pitch radius above the crown
+/// gear's pitch plane, pointing out, its face centred on the crown gear's
+/// teeth; each on a revolute joint of its own shaft. The pinion's pitch
+/// circle rolls on the crown gear's pitch circle: the crown gear turning
+/// forward about its axis turns the pinion forward about its own, by the
+/// ratio of their teeth, pinion = (z2/z1) crown. A housing holds each shaft
+/// on the side away from the other gear: the crown gear's behind its back,
+/// the pinion's out along the radius.
+fn crown_drive<K: Kernel>(b: &mut Builder<'_, K>, d: &DriveDef) -> Result<(), ApiError> {
+    let (z1, z2) = (d.pinion_teeth.unwrap_or(0.0), d.crown_teeth.unwrap_or(0.0));
+    let limits = crown_limits(d).map_err(ApiError)?;
+    let mut crown = crown_gear_def(d);
+    crown["plane"] = json!("xy");
+    let crown = b.member(crown, "Crown")?;
+    let mut pinion = crown_pinion_def(d);
+    pinion["mesh_with"] = json!({"gear": crown.feature.to_string(), "angle": -PI / 2.0});
+    let pinion = b.member(pinion, "Pinion")?;
+    let crown_frame = gear_frame(b.doc, crown.feature)?;
+    let pinion_frame = gear_frame(b.doc, pinion.feature)?;
+    // The room: the crown gear from its back to its tips, a module round
+    // its teeth's outer ends; the pinion along its face out to its tips.
+    let m = d.module;
+    b.room_cylinder(
+        crown_frame.origin,
+        crown_frame.z,
+        d.crown_pitch_height() + m,
+        limits.outer + m,
+    );
+    b.room_cylinder(
+        pinion_frame.origin,
+        pinion_frame.z,
+        d.crown_pinion_width(),
+        d.tip_diameter(z1) / 2.0,
+    );
+    b.shaft(
+        crown_frame.origin,
+        crown_frame.z.map(|v| -v),
+        d.crown_bore.unwrap_or(2.0 * limits.inner / 3.0),
+        false,
+    );
+    b.shaft(
+        pinion_frame.origin,
+        pinion_frame.z,
+        d.bore.unwrap_or(d.root_diameter(z1) / 3.0),
+        false,
+    );
+    let crown_joint = b.joint("Crown Joint", "revolute", &crown, None, at(&crown_frame))?;
+    let pinion_joint = b.joint("Pinion Joint", "revolute", &pinion, None, at(&pinion_frame))?;
+    b.link(
+        "Crown Mesh",
+        crown_joint,
+        pinion_joint,
+        "rz",
+        json!({"type": "ratio", "ratio": z2 / z1}),
+        false,
+    )?;
+    b.made.input = Some(pinion_joint);
+    Ok(())
+}
+
 /// The housing (mitcad#2827): a closed box round the room every member
 /// takes, the clearance inside it and the wall thickness outside, open at
 /// both ends of a rack's travel, with a bore at each shaft; a component of
@@ -2392,5 +2778,70 @@ mod tests {
         assert!(with("helix_angle", json!(0.2)).contains("no helix angle"));
         assert!(with("teeth", json!([20, 30])).contains("takes no teeth"));
         assert!(with("housing_wall", json!(4)).contains("has no housing"));
+    }
+
+    #[test]
+    fn a_crown_drive_gives_its_ratio_and_where_its_pinion_lies() {
+        // A pinion of 20 teeth on a crown gear of 40, module 2, its teeth
+        // 4 mm along the radius on the default rim of 6: the pinion's axis
+        // 6 + 2.5 + 20 above the crown gear's back, the pinion 8 mm long.
+        let crown = values(&def(
+            json!({"type": "crown_drive", "module": 2, "face_width": 4,
+                   "pinion_teeth": 20, "crown_teeth": 40}),
+        ));
+        assert!(crown.get("error").is_none(), "{crown}");
+        assert!(near(crown["ratio"].as_f64().unwrap(), 2.0), "{crown}");
+        assert_eq!(
+            crown["pitch_diameters"],
+            json!({"pinion": 40.0, "crown": 80.0})
+        );
+        assert!(near(crown["pinion_axis_height"].as_f64().unwrap(), 28.5));
+        assert!(near(crown["pinion_face_width"].as_f64().unwrap(), 8.0));
+        let (inside, outside) = (
+            crown["crown_inside_diameter"].as_f64().unwrap(),
+            crown["crown_outside_diameter"].as_f64().unwrap(),
+        );
+        assert!(near(outside - inside, 8.0), "{crown}");
+        assert!(crown["max_face_width"].as_f64().unwrap() > 4.0, "{crown}");
+        let with = |key: &str, value: Value| {
+            let mut v = json!({"type": "crown_drive", "module": 2, "face_width": 4,
+                               "pinion_teeth": 20, "crown_teeth": 40});
+            v[key] = value;
+            values(&def(v))["error"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned()
+        };
+        assert!(with("crown_teeth", json!(20)).contains("more teeth than its pinion"));
+        assert!(with("crown_teeth", json!(40.5)).contains("whole number"));
+        assert!(with("pinion_teeth", json!(4)).contains("at least 5"));
+        assert!(with("helix_angle", json!(0.2)).contains("straight teeth"));
+        assert!(with("face_width", json!(20)).contains("make the face width at most"));
+        assert!(with("rim", json!(0)).contains("rim must be greater than zero"));
+        assert!(with("crown_bore", json!(80)).contains("the bore reaches the teeth"));
+        assert!(with("starts", json!(2)).contains("takes no starts"));
+        // Where each drive's output is.
+        let output = |v: Value| def(v).output();
+        assert_eq!(
+            output(json!({"type": "crown_drive", "module": 2, "face_width": 4,
+                          "pinion_teeth": 20, "crown_teeth": 40})),
+            ("Crown Joint".to_owned(), Motion::Rz)
+        );
+        assert_eq!(
+            output(json!({"type": "gear_train", "module": 2, "face_width": 10,
+                          "teeth": [20, 40, 15, 45], "compound": true})),
+            ("Shaft 3 Joint".to_owned(), Motion::Rz)
+        );
+        assert_eq!(
+            output(json!({"type": "planetary", "module": 1, "face_width": 8,
+                          "sun_teeth": 18, "planet_teeth": 30, "planets": 3,
+                          "fixed": "carrier"})),
+            ("Ring Joint".to_owned(), Motion::Rz)
+        );
+        assert_eq!(
+            output(json!({"type": "rack_pinion", "module": 2, "face_width": 10,
+                          "pinion_teeth": 20})),
+            ("Rack Joint".to_owned(), Motion::Tx)
+        );
     }
 }

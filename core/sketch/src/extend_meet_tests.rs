@@ -464,3 +464,101 @@ fn an_end_shared_with_a_third_curve_stays_with_it() {
     assert_eq!(ends(&edit, a).1, met.point);
     assert_eq!(ends(&edit, b).0, met.point);
 }
+
+/// The stored position of a point.
+fn stored_at(edit: &SketchEdit, p: EntityUid) -> P2 {
+    match edit.def.entity(p).unwrap().kind {
+        EntityKind::Point { at } => at,
+        ref other => panic!("p{} is {other:?}", p.0),
+    }
+}
+
+#[test]
+fn the_meet_starts_from_the_sketch_as_shown_not_as_stored() {
+    // mitcad#3042: as Trim and Extend (mitcad#2788), Extend to Meet first
+    // stores the positions as they are shown. Here they are stored apart
+    // from them, as after a parameter change outside the sketch: the upper
+    // half of a circle about a fixed centre, stored at radius 15 and
+    // dimensioned to 10; a level line inside it, stored 7.5 above the
+    // centre and dimensioned to 5.
+    let mut params = Parameters::default();
+    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
+    let c = arc(&mut edit, [0.0, 0.0], 15.0, 0.0, 180.0);
+    let EntityKind::Arc { center, .. } = edit.def.entity(c).unwrap().kind else {
+        panic!("an arc");
+    };
+    edit.set_fixed(&[Ref::Point(center)], true).unwrap();
+    edit.add_dimension(
+        DimensionKind::Radius { curve: c },
+        Some(&ValueInput::Number(10.0)),
+        false,
+        None,
+    )
+    .unwrap();
+    let l = line(&mut edit, [-3.0, 7.5], [3.0, 7.5]);
+    edit.add_constraint(ConstraintKind::Horizontal { line: l });
+    let (l0, _) = ends(&edit, l);
+    edit.add_dimension(
+        DimensionKind::VerticalDistance {
+            a: center,
+            b: l0,
+            signed: false,
+        },
+        Some(&ValueInput::Number(5.0)),
+        false,
+        None,
+    )
+    .unwrap();
+    clean(&edit);
+    let before = edit.solved().unwrap();
+    let (s, e) = solved_ends(&edit, c);
+    assert!(near(s, [10.0, 0.0]) && near(e, [-10.0, 0.0]), "{s:?} {e:?}");
+    assert!(
+        near(before.points[&l0], [-3.0, 5.0]),
+        "{:?}",
+        before.points[&l0]
+    );
+    assert!(dist(stored_at(&edit, l0), before.points[&l0]) > 1.0);
+
+    // The line's right end and the arc's far end meet at the right
+    // crossing, at the height and on the circle as shown.
+    let x = [75f64.sqrt(), 5.0];
+    let met = edit
+        .extend_to_meet(l, [1.5, 5.0], c, on_circle([0.0, 0.0], 10.0, 20.0), 0)
+        .unwrap();
+    clean(&edit);
+    let after = edit.solved().unwrap();
+    assert!(
+        near(after.points[&met.point], x),
+        "{:?}",
+        after.points[&met.point]
+    );
+    // Every other point that stays is where it was shown.
+    for (p, was) in &before.points {
+        if *p == met.point || edit.def.entity(*p).is_none() {
+            continue;
+        }
+        let now = after.points[p];
+        assert!(near(now, *was), "p{} moved from {was:?} to {now:?}", p.0);
+    }
+    let (s, e) = solved_ends(&edit, l);
+    assert!(near(s, [-3.0, 5.0]) && near(e, x), "line {s:?} {e:?}");
+    let (s, e) = solved_ends(&edit, c);
+    assert!(near(s, [10.0, 0.0]) && near(e, x), "arc {s:?} {e:?}");
+    let Curve2::Arc { radius, .. } = solved_curve(&edit, c) else {
+        panic!("an arc");
+    };
+    assert!((radius - 10.0).abs() <= 1e-7, "{radius}");
+    // The definition now stores every point as it is shown, so the next
+    // solve starts there too.
+    for e in &edit.def.entities {
+        if let EntityKind::Point { at } = e.kind {
+            let shown = after.points[&e.id];
+            assert!(
+                near(at, shown),
+                "p{} stored at {at:?}, shown at {shown:?}",
+                e.id.0
+            );
+        }
+    }
+}

@@ -9,8 +9,10 @@
 #   2. Three parameters typed one after the other: name, Tab, value,
 #      Enter; after each one the new empty row takes the keyboard.
 #   3. A taken name (spare) is refused: the row keeps what was typed, the
-#      message line says why, no new empty row; a free name then makes it
-#      a parameter.
+#      message line says why, no new empty row; a name with a space is
+#      refused in the same way; the name corrected and left with Tab takes
+#      the refusal from the message line (mitcad#3049), and Enter then makes
+#      it a parameter with the value typed first.
 #   4. spare deleted by its row's button; used's button is disabled, its
 #      tooltip saying what uses it.
 #   5. Sorted by Name both ways and back: the empty row stays last; the
@@ -81,7 +83,26 @@ mark
 dialog-click-logged '^Parameters new name at '
 wait-log '^Editing new parameter name$'
 key ctrl+a
+type 'a 4'
+key Return
+wait-log '^New user parameter a 4 refused: '
+wait-log '^Parameters new row: unit mm, after a3, typed a 4 = 3, refused: '
+expect-widget-property parametersMessage visible true
+expect-no-log '^Created user parameter a 4'
+wait-idle
+# The name corrected and left with Tab (mitcad#3049, GitHub
+# mitcad/Mitcad#1070): the refusal goes from the message line at once, the
+# value stays typed, Enter makes the one parameter.
+mark
+dialog-click-logged '^Parameters new name at '
+wait-log '^Editing new parameter name$'
+key ctrl+a
 type a4
+key Tab
+wait-log '^New parameter name: a4$'
+wait-log '^New parameter message cleared after the edit$'
+wait-log '^Editing new parameter expression$'
+expect-widget-property parametersMessage visible false
 key Return
 wait-log '^Created user parameter a4 = 3 mm [(]mm[)] in the new row$'
 wait-log '^Parameters new row: unit mm, after a4$'

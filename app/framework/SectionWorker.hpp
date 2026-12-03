@@ -27,12 +27,13 @@
 // The rounds never read a sub-shape of a body the UI thread draws: what
 // they work on is detached from the bodies when they are prepared, on the
 // UI thread while the document is idle (copies that share no face, edge or
-// vertex with the bodies the plane may reach, and of the others only the
-// box they keep), so the view's meshes and a model job's, which write into
-// the bodies' sub-shapes, may be made beside a round. A model job still
-// tells the View and Measure rounds to stop (cancel()), as what they would
-// show may be stale after it; a Preview round goes on: what it clips is the
-// preview that asked for it, which a job does not change.
+// vertex with the bodies the plane may reach, kept with each body and
+// copied again by each round for itself, and of the others only the box
+// they keep), so the view's meshes and a model job's, which write into the
+// bodies' sub-shapes, may be made beside a round. A model job does not stop
+// a round (mitcad#3086): the window keeps a View round's clips by the
+// shapes they cut, so a body the job changed gets a round of its own, and
+// measures again when the job changed the design.
 //
 // Each round logs "Computing section <label> started" when it starts and
 // "... done in <n> ms" or "... cancelled after <n> ms" when it ends, as
@@ -98,7 +99,7 @@ public:
   Stopped stop();
   // stop() without the wait, of the View and Measure rounds only: the
   // running one is told to stop and ends as cancelled when its thread
-  // leaves it (a plane that needs no round, a model job). Preview rounds
+  // leaves it (a plane that needs no round). Preview rounds
   // run on.
   Stopped cancel();
   // Whether a round of the kind runs (and was not told to stop) or waits.

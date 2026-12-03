@@ -81,5 +81,9 @@ rust::String f3d_built_note(const F3dBuilt& built);
 // .ipt import).
 F3dBody build_brep_body(const f3d::BrepBodyData& data, ShapeList& shapes);
 bool shape_is_valid(const geometry::Shape& shape);
+// What OCCT's checker finds wrong with the shape, each once, as
+// "<sub-shape kind> <status>" keys in snake case; empty when valid
+// (Convert Mesh's refusal says why, mitcad#3085).
+rust::Vec<rust::String> shape_validity_problems(const geometry::Shape& shape);
 
 } // namespace mitcad::bridge

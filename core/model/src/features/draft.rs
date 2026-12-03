@@ -25,7 +25,8 @@
 use serde::{Deserialize, Serialize};
 
 use super::face_refs::{
-    add_faces, check_faces, check_tool, kernel_error, map_offset, require_faces, resolve_tool,
+    Resolved, add_faces, check_faces, check_tool, kernel_error, map_offset, require_faces,
+    resolve_tool,
 };
 use super::geom_ref::{GeomRef, Want};
 use super::mapping::map_params;
@@ -33,10 +34,12 @@ use super::{
     BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
     is_false,
 };
-use crate::ids::BodyUid;
-use crate::kernel::{DraftSpec, Kernel};
+use crate::datum::SurfaceGeometry;
+use crate::ids::{BodyUid, FeatureUid};
+use crate::kernel::{DraftSpec, Kernel, ToolInput};
 use crate::parameters::ParamId;
 use crate::topo::{EdgeName, FaceName};
+use crate::transform::Transform;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -161,8 +164,13 @@ impl FeatureInfo for DraftDef {
     }
 }
 
-impl<K: Kernel> Evaluate<K> for DraftDef {
-    fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
+impl DraftDef {
+    /// The angle and the other side's angle (a symmetric draft's is the
+    /// angle), checked.
+    fn angles<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+    ) -> Result<(f64, Option<f64>), String> {
         let angle = ctx.param(self.angle)?;
         check_angle(angle).map_err(|e| format!("{}: {e}", ctx.param_name(self.angle)))?;
         let angle2 = match self.angle2 {
@@ -174,6 +182,82 @@ impl<K: Kernel> Evaluate<K> for DraftDef {
             None if self.symmetric => Some(angle),
             None => None,
         };
+        Ok((angle, angle2))
+    }
+
+    /// The fixed plane as a plane through `origin` whose `normal` is the
+    /// pull direction before `flip` (a face's from the face into the
+    /// material), for the draft's copies in a pattern or mirror
+    /// (mitcad#3069). A face of the draft's own body is measured on the
+    /// body as it was before the draft (`before`), where there is one.
+    pub(super) fn pull_plane<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        before: Option<&K::Shape>,
+    ) -> Result<([f64; 3], [f64; 3]), String> {
+        let not_planar = || "the fixed plane of the draft is not a planar face".to_owned();
+        match resolve_tool(ctx, &self.plane, self.offset, None)? {
+            Resolved::Plane { origin, normal } => Ok((origin, normal)),
+            Resolved::Face { shape, face } => {
+                let on = match (&self.plane, before) {
+                    (GeomRef::Face { body, .. }, Some(before)) if *body == self.body => before,
+                    _ => &shape,
+                };
+                let geometry = ctx
+                    .kernel
+                    .face_geometry(on, &face)
+                    .or_else(|_| ctx.kernel.face_geometry(&shape, &face))
+                    .map_err(kernel_error)?;
+                match geometry {
+                    // The outward normal turned into the material.
+                    SurfaceGeometry::Plane { origin, normal } => {
+                        let normal = mitcad_vec3::unit(normal).ok_or_else(not_planar)?;
+                        Ok((origin, normal.map(|v| -v + 0.0)))
+                    }
+                    _ => Err(not_planar()),
+                }
+            }
+            _ => Err("the fixed plane of the draft must be a plane or a planar face".to_owned()),
+        }
+    }
+
+    /// This draft's copy (its faces and fixed edges those of the copy) on
+    /// `shape`, about its fixed plane `plane` ([`DraftDef::pull_plane`])
+    /// moved by `transform`; `feature` names what it makes (the pattern or
+    /// mirror). A mirror's image pulls along the image of the direction, so
+    /// its faces narrow the same way as the original's.
+    pub(super) fn draft_copy<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        feature: FeatureUid,
+        shape: &K::Shape,
+        plane: ([f64; 3], [f64; 3]),
+        transform: &Transform,
+    ) -> Result<K::Shape, String> {
+        let (angle, angle2) = self.angles(ctx)?;
+        let normal = mitcad_vec3::unit(transform.apply_vector(plane.1))
+            .ok_or("the fixed plane of the draft has no normal at the copy")?;
+        let spec = DraftSpec {
+            faces: &self.faces,
+            plane: ToolInput::Plane {
+                origin: transform.apply_point(plane.0).map(|v| v + 0.0),
+                normal: normal.map(|v| v + 0.0),
+            },
+            angle,
+            angle2,
+            flip: self.flip,
+            tangent_chain: self.tangent_chain,
+            fixed_edges: &self.fixed_edges,
+        };
+        ctx.kernel
+            .draft(feature, shape, &spec)
+            .map_err(kernel_error)
+    }
+}
+
+impl<K: Kernel> Evaluate<K> for DraftDef {
+    fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
+        let (angle, angle2) = self.angles(ctx)?;
         let shape = ctx.surface_body(self.body)?;
         let faces = require_faces(ctx, self.body, &shape, &self.faces)?;
         let fixed_edges = ctx.require_edges(self.body, &shape, &self.fixed_edges)?;

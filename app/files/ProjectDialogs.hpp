@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// The dialogs of Local and Cloud projects (mitcad#89): New Project, Open
-// from Cloud, and Project Settings' Change... of the address. Each runs
+// The dialogs of Local and Git projects (mitcad#89; the git-shared kind is
+// named Git for the user since mitcad#2628): New Project, Open from Git, and
+// Project Settings' Change... of the address. Each runs
 // its network work on a thread of its own
 // (RemoteTask) with its progress and Cancel in the dialog; a cancel or a
 // failure leaves the folder as it was. New Project and Create Project Here
@@ -25,8 +26,12 @@ struct NewProjectOptions {
   QString title;          // empty: "New Project"
   QString folder;         // suggested; empty: Documents/Mitcad/Project<n>
   bool folderFixed = false; // Open Project: the folder chosen there
-  bool cloud = false;     // Storage preset to Cloud
+  bool cloud = false;     // Storage preset to Git
   QString url;            // the address preset
+  // MitCad Cloud is on (mitcad#2628): the Storage control offers it, and
+  // Create with it chosen ends the dialog with Kind::MitCadCloud (New
+  // Project in MitCad Cloud's card asks the rest).
+  bool mitcadCloud = false;
 };
 
 struct NewProjectResult {
@@ -34,17 +39,19 @@ struct NewProjectResult {
     Created,       // the project is made (answer: create_project's)
     OpenProject,   // Open It: the folder is a project (or inside one)
     OpenFromCloud, // Open It Instead: the remote holds a project
+    MitCadCloud,   // Storage MitCad Cloud (mitcad#2628): made there instead
   };
   Kind kind = Kind::Created;
   QString folder;      // the project's folder (absolute)
-  QString url;         // Cloud: the address
+  QString url;         // Git: the address
   QJsonObject answer;  // Created: create_project's answer
   QString broker;     // Created: live updates through this broker, or empty
 };
 
 std::optional<NewProjectResult> askNewProject(QWidget* parent, const NewProjectOptions& options);
 
-// File > Open from Cloud: the address and a new or empty folder; clones a
+// Open from Git (file.open_remote; Open from Cloud before mitcad#2628): the
+// address and a new or empty folder; clones a
 // project, makes one in an empty remote (Create Project Here) or of a
 // remote's files (Make It a Project), or opens a clone that is there (Open
 // It).

@@ -13,6 +13,9 @@
 #include <Message_Report.hxx>
 #include <TopoDS_AlertWithShape.hxx>
 #include <BRepAdaptor_Surface.hxx>
+#include <BOPAlgo_Alerts.hxx>
+#include <BRepAlgoAPI_Cut.hxx>
+#include <BRepAlgoAPI_Defeaturing.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
@@ -24,6 +27,7 @@
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
 #include <GeomAbs_SurfaceType.hxx>
+#include <Geom2d_Curve.hxx>
 #include <Geom_Curve.hxx>
 #include <Geom_Plane.hxx>
 #include <NCollection_List.hxx>
@@ -32,9 +36,11 @@
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <NCollection_HSequence.hxx>
+#include <NCollection_DataMap.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
+#include <TopLoc_Location.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Iterator.hxx>
@@ -74,20 +80,21 @@ double area(const TopoDS_Shape& face) {
   return props.Mass();
 }
 
-gp_Pln plane_of(const TopoDS_Face& face) {
+std::optional<gp_Pln> plane_of(const TopoDS_Face& face) {
   const Handle(Geom_Surface) surface = BRep_Tool::Surface(face);
   const Handle(Geom_Plane) plane = Handle(Geom_Plane)::DownCast(surface);
   if (plane.IsNull()) {
-    throw std::invalid_argument("the openings of the faces must lie in planes");
+    return std::nullopt;
   }
   return plane->Pln();
 }
 
+// Caps on the body's curved faces (mitcad#3002) are never coplanar.
 bool coplanar(const TopoDS_Face& a, const TopoDS_Face& b) {
-  const gp_Pln pa = plane_of(a);
-  const gp_Pln pb = plane_of(b);
-  return pa.Axis().Direction().IsParallel(pb.Axis().Direction(), 1.0e-9) &&
-         pa.Distance(pb.Location()) <= kTolerance;
+  const std::optional<gp_Pln> pa = plane_of(a);
+  const std::optional<gp_Pln> pb = plane_of(b);
+  return pa && pb && pa->Axis().Direction().IsParallel(pb->Axis().Direction(), 1.0e-9) &&
+         pa->Distance(pb->Location()) <= kTolerance;
 }
 
 // True when a vertex of `inner` lies inside `outer`.
@@ -148,6 +155,154 @@ TopAbs_Orientation orientation_in(const TopoDS_Shape& face, const TopoDS_Shape& 
     }
   }
   return TopAbs_EXTERNAL;
+}
+
+using EdgeMap = NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>;
+using AncestorMap =
+    NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>;
+using ShapeSet = NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>;
+
+// The cap across an opening that does not lie in a plane (mitcad#3002: the
+// faces of slots cut into a round body): the part of the body's surface
+// beside the opening that the opening bounds, as the body's face there
+// held it before the faces were cut into it. `original_of` gives the body's
+// edge of each copied edge, `owners` the body's faces at each of its edges,
+// `selected` the faces of the tool. Empty when the faces beside the
+// opening are not one surface of the body (the opening then has no surface
+// of the body to close it with) or an edge of it is a seam there.
+std::optional<TopoDS_Face> cap_on_body(const TopoDS_Wire& wire, const EdgeMap& original_of,
+                                       const AncestorMap& owners, const ShapeSet& selected) {
+  BRep_Builder builder;
+  TopoDS_Face cap;
+  Handle(Geom_Surface) surface;
+  TopLoc_Location location;
+  // Whether the wire runs each edge the other way round from the body's
+  // face beside it, as the cap must (that face lies outside the opening).
+  int along = 0;
+  int against = 0;
+  for (TopExp_Explorer it(wire, TopAbs_EDGE); it.More(); it.Next()) {
+    const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+    const TopoDS_Shape* original = original_of.Seek(edge);
+    if (original == nullptr || !owners.Contains(*original)) {
+      return std::nullopt;
+    }
+    TopoDS_Face beside;
+    for (NCollection_List<TopoDS_Shape>::Iterator face(owners.FindFromKey(*original)); face.More();
+         face.Next()) {
+      if (!selected.Contains(face.Value())) {
+        beside = TopoDS::Face(face.Value());
+        break;
+      }
+    }
+    if (beside.IsNull() || BRep_Tool::IsClosed(TopoDS::Edge(*original), beside)) {
+      return std::nullopt;
+    }
+    TopLoc_Location at;
+    const Handle(Geom_Surface)& on = BRep_Tool::Surface(beside, at);
+    if (surface.IsNull()) {
+      surface = on;
+      location = at;
+      builder.MakeFace(cap, surface, location, kTolerance);
+    } else if (on != surface || !at.IsEqual(location)) {
+      return std::nullopt;
+    }
+    double first = 0.0;
+    double last = 0.0;
+    const Handle(Geom2d_Curve) pcurve = BRep_Tool::CurveOnSurface(TopoDS::Edge(*original), beside, first, last);
+    if (pcurve.IsNull()) {
+      return std::nullopt;
+    }
+    // The copy is the body's edge exactly (same curve, same parameters):
+    // its curve on the surface is the body's. Only the copy is changed.
+    builder.UpdateEdge(edge, pcurve, cap, std::max(kTolerance, BRep_Tool::Tolerance(edge)));
+    const TopAbs_Orientation there = orientation_in(beside, *original);
+    // The copy runs as the body's edge does (`original_of` holds both
+    // forward), so its orientations compare with the body's directly.
+    if (it.Current().Orientation() == there) {
+      ++along;
+    } else {
+      ++against;
+    }
+  }
+  if (cap.IsNull() || (along > 0 && against > 0)) {
+    return std::nullopt;
+  }
+  builder.Add(cap, against > 0 ? wire : TopoDS::Wire(wire.Reversed()));
+  if (!detail::is_valid(cap)) {
+    return std::nullopt;
+  }
+  return cap;
+}
+
+double volume_of(const TopoDS_Shape& shape) {
+  GProp_GProps props;
+  BRepGProp::VolumeProperties(shape, props);
+  return props.Mass();
+}
+
+// The tool of faces whose openings no one surface of the body closes
+// (mitcad#3002: the three walls of a notch in the side of a ring, open over
+// its top, its bottom and its round side): the body with the faces removed,
+// its neighbouring faces extended over the gap as Delete Face extends them,
+// less the body (the empty space of a pocket), or the body less that (the
+// material of a boss). The faces keep their names. Throws when the
+// neighbours do not close the gap.
+FaceTool tool_by_removal(const Shape& body, const std::vector<int>& indices) {
+  BRepAlgoAPI_Defeaturing removal;
+  removal.SetShape(body.occt());
+  for (int f : indices) {
+    removal.AddFaceToRemove(body.face(f));
+  }
+  removal.SetRunParallel(false);
+  removal.SetToFillHistory(false);
+  detail::build(removal);
+  if (!removal.IsDone() || removal.HasErrors() ||
+      removal.HasWarning(STANDARD_TYPE(BOPAlgo_AlertUnableToRemoveTheFeature))) {
+    throw std::invalid_argument("the openings of the faces must lie in planes or on one surface of "
+                                "the body, or the body's faces beside them must close them");
+  }
+  const TopoDS_Shape filled = removal.Shape();
+  const double before = volume_of(body.occt());
+  const double after = volume_of(filled);
+  FaceTool result;
+  // A pocket filled adds material; a boss taken away removes it.
+  result.material = after < before;
+  if (std::abs(after - before) <= kTolerance * std::max(1.0, before)) {
+    throw std::invalid_argument("the faces bound no pocket and no boss of the body");
+  }
+  BRepAlgoAPI_Cut cut;
+  NCollection_List<TopoDS_Shape> arguments;
+  arguments.Append(result.material ? body.occt() : filled);
+  NCollection_List<TopoDS_Shape> tools;
+  tools.Append(result.material ? filled : body.occt());
+  cut.SetArguments(arguments);
+  cut.SetTools(tools);
+  cut.SetNonDestructive(true);
+  detail::build(cut);
+  if (!cut.IsDone() || cut.HasErrors()) {
+    throw std::runtime_error("the solid of the faces could not be made");
+  }
+  detail::FaceNamer namer(cut.Shape());
+  for (int f : indices) {
+    const TopoDS_Face& face = body.face(f);
+    std::vector<TopoDS_Shape> images;
+    for (NCollection_List<TopoDS_Shape>::Iterator image(cut.Modified(face)); image.More();
+         image.Next()) {
+      images.push_back(image.Value());
+    }
+    if (images.empty() && !cut.IsDeleted(face)) {
+      images.push_back(face);
+    }
+    for (const TopoDS_Shape& image : images) {
+      for (const std::string& name : body.face_names(f)) {
+        namer.add(image, name);
+      }
+    }
+  }
+  namer.finish();
+  detail::require_valid(namer.result(), "the solid of the faces");
+  result.tool = namer.shape();
+  return result;
 }
 
 // Whether a union of the shapes lost material they hold (mitcad#1273): it
@@ -717,6 +872,24 @@ FaceTool face_tool(const Shape& body, const std::vector<std::string>& names) {
     if (faces.size() != indices.size()) {
       throw std::runtime_error("the faces could not be copied");
     }
+    // The body's edge of each copied edge (both forward: a copy runs as its
+    // original), its faces at each edge and the faces selected, for caps on
+    // the body's own surface (mitcad#3002).
+    EdgeMap original_of;
+    ShapeSet selected;
+    for (std::size_t k = 0; k < faces.size(); ++k) {
+      const TopoDS_Face original = body.face(indices[k]);
+      selected.Add(original);
+      TopExp_Explorer from(original, TopAbs_EDGE);
+      TopExp_Explorer to(faces[k], TopAbs_EDGE);
+      for (; from.More() && to.More(); from.Next(), to.Next()) {
+        if (from.Current().Orientation() == to.Current().Orientation()) {
+          original_of.Bind(to.Current().Oriented(TopAbs_FORWARD), from.Current().Oriented(TopAbs_FORWARD));
+        }
+      }
+    }
+    AncestorMap body_owners;
+    TopExp::MapShapesAndUniqueAncestors(body.occt(), TopAbs_EDGE, TopAbs_FACE, body_owners);
     TopoDS_Shell shell;
     builder.MakeShell(shell);
     for (const TopoDS_Face& face : faces) {
@@ -746,10 +919,18 @@ FaceTool face_tool(const Shape& body, const std::vector<std::string>& names) {
           throw std::invalid_argument("the openings of the faces are not closed");
         }
         BRepBuilderAPI_MakeFace maker(wire, true);
-        if (!maker.IsDone()) {
-          throw std::invalid_argument("the openings of the faces must lie in planes");
+        if (maker.IsDone()) {
+          caps.push_back(maker.Face());
+          continue;
         }
-        caps.push_back(maker.Face());
+        // Not planar: the body's surface beside the opening closes it
+        // (mitcad#3002), as the body was before the faces were cut into it.
+        std::optional<TopoDS_Face> cap = cap_on_body(wire, original_of, body_owners, selected);
+        if (!cap) {
+          // Over several faces of the body: they close it, extended.
+          return tool_by_removal(body, indices);
+        }
+        caps.push_back(*cap);
       }
       caps = nest(std::move(caps));
     }

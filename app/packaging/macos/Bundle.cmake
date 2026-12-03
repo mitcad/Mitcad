@@ -207,6 +207,31 @@ set(MITCAD_RENDER_THIRD_PARTY_NOTES
   Open Image Denoise retains CPU/BNNS fallback; other GPU backends are disabled.
 
 ")
+# The Intel Mac build (x86_64, mitcad#2994) has the CPU devices only: no Metal,
+# no BNNS and no sse2neon in it, which its notes say instead of the above.
+if(CMAKE_OSX_ARCHITECTURES STREQUAL "x86_64"
+   OR (NOT CMAKE_OSX_ARCHITECTURES AND CMAKE_HOST_SYSTEM_PROCESSOR STREQUAL "x86_64"))
+  set(MITCAD_RENDER_THIRD_PARTY_NOTES
+"The CPU render worker of the Intel Mac build (mitcad-render, Contents/MacOS):
+  Cycles (https://projects.blender.org/blender/cycles): Apache-2.0, linked
+  statically into the worker with its CPU device only (cycles/LICENSE); its
+  kernel sources under Contents/Resources/cycles come along unused. MitCad's
+  patches are published in third_party/cycles/.
+  Its bundled sky model, atomic operations and mikktspace: Apache-2.0, BSD and
+  MIT (cycles/*license*.txt).
+  Open Image Denoise (https://github.com/RenderKit/oidn): Apache-2.0, linked
+  dynamically, with its CPU device loaded at run time from Contents/Frameworks
+  (openimagedenoise/LICENSE.txt and third-party-programs.txt). MitCad's patch
+  preserves the requested deployment target; published in third_party/oidn/.
+  Embree, oneTBB, OpenImageIO: Apache-2.0. OpenColorIO, OpenEXR, Imath, libtiff,
+  libjpeg-turbo and zstd: BSD-style. pugixml, cgltf and yaml-cpp: MIT.
+  minizip-ng and zlib: zlib-style. OpenSSL: Apache-2.0. Library licence texts
+  are collected below from vcpkg; cgltf is a compiled header.
+  ISPC (BSD-3-Clause) is a build tool only and is not shipped. No GPU backend
+  is built.
+
+")
+endif()
 
 # The HEIF decoder of image references (mitcad#850), in builds with
 # MITCAD_HEIF.

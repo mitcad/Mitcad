@@ -84,6 +84,8 @@ CommandDef pathPatternCommand(const CommandContext& context);
 // PointPatternCommands.cpp
 CommandDef pointPatternCommand(const CommandContext& context);
 CommandDef mirrorCommand(const CommandContext& context);
+// TablePatternCommands.cpp (mitcad#2691)
+CommandDef tablePatternCommand(const CommandContext& context);
 
 // FilletCommands.cpp
 CommandDef pressPullCommand(const CommandContext& context);
@@ -211,6 +213,9 @@ CommandDef meshPlaneCutCommand(const CommandContext& context);
 // group, a woodworking joint between two parts chosen by its Type.
 CommandDef woodJointCommand(const CommandContext& context);
 
+// SplitForBedCommands.cpp (mitcad#2691): Split for Print Bed on 3D Print's
+// Prepare group, a body cut into pieces that fit the printer's bed.
+CommandDef splitForBedCommand(const CommandContext& context);
 // ShaftSplineCommands.cpp (mitcad#2646): Shaft Spline in Solid › Create ›
 // Machine Elements, a spline cut into a shaft or a bore by its standard,
 // or a bore's spline mating a shaft's.
@@ -221,5 +226,13 @@ CommandDef midsurfaceCommand(const CommandContext& context);
 // WeldCommands.cpp (mitcad#2644): Weld in the Build tab's Connect group, a
 // fillet, groove, spot or stake weld between two parts in the 3D model.
 CommandDef weldCommand(const CommandContext& context);
+// KerfCutsCommands.cpp (mitcad/Mitcad#964): Kerf Cuts in the Solid tab's
+// Modify group, kerfs cut into a board so that it bends to a radius.
+CommandDef kerfCutsCommand(const CommandContext& context);
+
+// CaseworkCommand.cpp (mitcad#2604): Casework in the Build tab's Profile
+// group, a cabinet, a box or a drawer of wooden panels joined by Wood
+// Joints, made by the model's add_casework.
+CommandDef caseworkCommand(const CommandContext& context);
 
 } // namespace mitcad::cmd

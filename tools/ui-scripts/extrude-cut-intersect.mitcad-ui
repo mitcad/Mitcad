@@ -1,0 +1,90 @@
+# SPDX-License-Identifier: MIT
+# Extrude's Cut and Intersect through the panel (mitcad#2903, GitHub
+# mitcad/Mitcad#908) on extrude-cut-intersect.json: a 60 x 40 x 20 block
+# (F2.b0, 48000 mm3) and on its top face Sketch2 (F3), made with the face's
+# outline, with a circle of diameter 10 inside the face.
+#   1. Extrude starts with the disc alone, not the face less the disc (the
+#      outline set leaves the face's leftover out). 25 mm into the block,
+#      Intersect previews the cylinder (25 pi x 20 = 1570.796327 mm3) and
+#      Cut the block with a through hole (48000 - 1570.796327 mm3); OK
+#      commits the Cut, and the reopened feature shows Cut and previews
+#      the hole again. Undone.
+#   2. The same with Intersect committed: the cylinder alone stays, and the
+#      reopened feature shows Intersect.
+# Run by tools/ui-extrude-cut-intersect-test.sh.
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+expect-model-bodies 1 48000
+
+# 1. Cut: previews of both choices, Cut committed and reopened.
+mark
+key e
+wait-log '^Command Extrude started'
+wait-log '^Extrude Profiles: 1 profile [[]profile r[{]c[0-9]+[}] of F3[]]$'
+type-in '^Panel Extrude input distance at ' '-25 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle 30
+mark
+qt-choice input_operation 'Intersect'
+wait-log '^Extrude: Operation = Intersect'
+wait-log '^Preview Extrude: ok' 30
+wait-idle 30
+expect-shown-body F2.b0 - 1570.796327
+mark
+qt-choice input_operation 'Cut'
+wait-log '^Extrude: Operation = Cut'
+wait-log '^Preview Extrude: ok' 30
+wait-idle 30
+expect-shown-body F2.b0 - 46429.203673
+mark
+button '^OK$'
+wait-log '^Added extrude [(]Cut[)]' 30
+wait-idle 30
+expect-model-bodies 1 46429.203673
+mark
+dblclick-logged '^Timeline Extrude2 at '
+wait-log '^Editing F4 with Extrude'
+wait-log '^Panel Extrude choices: .*operation=cut'
+wait-log '^Preview Extrude: ok' 30
+wait-idle 30
+expect-shown-body F2.b0 - 46429.203673
+mark
+key Escape
+wait-log '^Command Extrude cancelled'
+wait-idle
+command edit.undo
+wait-idle
+expect-model-bodies 1 48000
+
+# 2. Intersect committed and reopened.
+mark
+key e
+wait-log '^Command Extrude started'
+wait-log '^Extrude Profiles: 1 profile [[]profile r[{]c[0-9]+[}] of F3[]]$'
+type-in '^Panel Extrude input distance at ' '-25 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle 30
+mark
+qt-choice input_operation 'Intersect'
+wait-log '^Extrude: Operation = Intersect'
+wait-log '^Preview Extrude: ok' 30
+wait-idle 30
+expect-shown-body F2.b0 - 1570.796327
+mark
+button '^OK$'
+wait-log '^Added extrude [(]Intersect[)]' 30
+wait-idle 30
+expect-model-bodies 1 1570.796327
+mark
+dblclick-logged '^Timeline Extrude2 at '
+wait-log '^Editing F4 with Extrude'
+wait-log '^Panel Extrude choices: .*operation=intersect'
+wait-log '^Preview Extrude: ok' 30
+wait-idle 30
+expect-shown-body F2.b0 - 1570.796327
+mark
+key Escape
+wait-log '^Command Extrude cancelled'
+expect-never 'TestDriver: FAIL|OCCT view event failed|Recompute failed'

@@ -1,0 +1,142 @@
+# SPDX-License-Identifier: MIT
+# Mirror across two planes with Shift + click on OK (mitcad#3095, GitHub
+# mitcad/Mitcad#896) through the real UI, on mirror-again.json (one
+# asymmetric box of 1500 mm3, Body1, clear of the YZ and XZ planes):
+#   1. Mirror (the Solid tab's Create group), Pattern Type Bodies and
+#      Operation New Body: OK's tooltip tells of Shift-click; a Shift +
+#      click on the disabled OK does nothing; Body1 and YZ, then a Shift +
+#      click on OK adds the mirror (two bodies, one undo step) and opens
+#      Mirror again with Bodies and New Body, its picks empty (OK
+#      disabled).
+#   2. In the run it opened: Body1 and its copy Body2, the XZ plane, a
+#      plain click on OK adds the second mirror and ends the command: four
+#      bodies, two Mirror features, two undo steps.
+#   3. The first mirror edited from the timeline: its OK has the plain
+#      tooltip; Escape.
+#   4. Another Shift + click on OK, then Cancel in the run it opened: the
+#      mirror added by the Shift + click stays.
+# Run by tools/ui-mirror-again-test.sh in the Docked and the Floating
+# layout.
+expect-ever 'View area'
+wait-idle
+expect-model-bodies 1 1500
+command view.fit
+wait-idle 30
+# The browser folded by Collapse All, then its Bodies and Origin folders
+# opened and their rows' places waited for.
+expect-ever '^Browser opened (folded|expanded): ' 30
+expect-ever '^Browser Root at ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Bodies at '
+wait-log '^Browser Root/Bodies/Body1 at ' 30
+wait-idle
+mark
+click-logged '^Browser arrow Root/Origin at '
+wait-log '^Browser Root/Origin/XZ at ' 30
+wait-idle
+capture-undo-depth start
+
+# 1. The box across YZ: Shift + click on OK, the next Mirror opened.
+mark
+command solid.mirror
+wait-log '^Command Mirror started' 30
+wait-log '^Panel Mirror OK at ' 30
+wait-idle
+expect-choice-text object_type '^Bodies$'
+expect-choice-text operation '^New Body$'
+expect-widget-property commandOk toolTip "Create the feature (Enter; Shift-click: create it and start another)"
+expect-widget-property commandOk enabled false
+click-logged '^Panel Mirror OK at ' shift
+wait-idle
+expect-no-log 'OK Shift-clicked|^Added mirror'
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log '^Mirror Objects: 1 body' 30
+wait-idle
+click-logged '^Panel Mirror input plane at '
+click-logged '^Browser Root/Origin/YZ at '
+wait-log '^Mirror Mirror Plane: 1 ' 30
+wait-log '^Preview Mirror: ok' 60
+wait-idle 60
+expect-widget-property commandOk enabled true
+mark
+click-logged '^Panel Mirror OK at ' shift
+wait-log '^Panel Mirror OK Shift-clicked$' 20
+wait-log '^Added mirror of 1 bodies$' 60
+wait-log '^Mirror again [(]Shift[+]click on OK[)]$' 60
+wait-log '^Command Mirror started' 30
+wait-idle 60
+expect-model-bodies 2 3000
+expect-undo-depth ${start} 1
+expect-ever '^Timeline Mirror1 at ' 30
+expect-choice-text object_type '^Bodies$'
+expect-choice-text operation '^New Body$'
+expect-widget-property commandOk enabled false
+
+# 2. The box and its copy across XZ: a plain click on OK ends it.
+expect-ever '^Browser Root/Bodies/Body2 at ' 30
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log '^Mirror Objects: 1 body' 30
+wait-idle
+click-logged '^Browser Root/Bodies/Body2 at '
+wait-log '^Mirror Objects: 2 bodies' 30
+wait-idle
+click-logged '^Panel Mirror input plane at '
+click-logged '^Browser Root/Origin/XZ at '
+wait-log '^Mirror Mirror Plane: 1 ' 30
+wait-log '^Preview Mirror: ok' 60
+wait-idle 60
+mark
+click-logged '^Panel Mirror OK at '
+wait-log '^Added mirror of 2 bodies$' 60
+wait-idle 60
+expect-no-log ' again [(]Shift[+]click on OK[)]|^Command Mirror started|OK Shift-clicked'
+expect-model-bodies 4 6000
+expect-undo-depth ${start} 2
+expect-ever '^Timeline Mirror2 at ' 30
+
+# 3. An edit of the first mirror: OK's plain tooltip, Escape.
+mark
+dblclick-logged '^Timeline Mirror1 at '
+wait-log ' with Mirror$' 30
+wait-log '^Panel Mirror OK at ' 30
+wait-idle 60
+expect-widget-property commandOk toolTip "Create the feature (Enter)"
+mark
+key Escape
+wait-log '^Command Mirror cancelled' 30
+wait-idle 60
+expect-model-bodies 4 6000
+expect-undo-depth ${start} 2
+
+# 4. Shift + click on OK, then Cancel in the next one: the mirror stays.
+mark
+command solid.mirror
+wait-log '^Command Mirror started' 30
+wait-idle
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log '^Mirror Objects: 1 body' 30
+wait-idle
+click-logged '^Panel Mirror input plane at '
+click-logged '^Browser Root/Origin/XY at '
+wait-log '^Mirror Mirror Plane: 1 ' 30
+wait-log '^Preview Mirror: ok' 60
+wait-idle 60
+mark
+click-logged '^Panel Mirror OK at ' shift
+wait-log '^Added mirror of 1 bodies$' 60
+wait-log '^Mirror again [(]Shift[+]click on OK[)]$' 60
+wait-log '^Command Mirror started' 30
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Mirror cancelled' 30
+wait-idle 60
+expect-model-bodies 5 7500
+expect-undo-depth ${start} 3
+expect-never 'Recompute failed|TestDriver: FAIL'

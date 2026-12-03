@@ -15,16 +15,21 @@
 //
 // A project row has its name (a display name set in Project Settings, else
 // a Cloud project's repository address without the scheme, else the
-// folder's name; sorted by it), an icon and a tooltip that tell Local from
+// folder's name), an icon and a tooltip that tell Local from
 // Cloud, and its sync state (as the project indicator shows it); a design
 // row has its version, whether it changed since then and its edit lock;
 // the open design is bold. A double-click on a Cloud project asks for its
 // settings. The rows' keys (the logs, the expanded rows, the selection)
 // start with the project's folder's name (its whole path when two listed
 // projects have folders of the same name), which a display name does not
-// change. The projects are the known ones (ProjectsSettings) and those of
-// the projects folder; their trees come from the core's `project_tree` on
-// a thread of their own (ProjectsTree).
+// change. The projects are the open ones only (mitcad#2469, OpenProjects):
+// those with a design open in any window or tab of this MitCad, in the
+// order they were opened; a project leaves when its last open design
+// closes. With none open the tree says so in words (how to open one). The
+// projects MitCad remembers (ProjectsSettings: the Start page, Open
+// Project's picker) and the projects folder's are not listed. Their trees
+// come from the core's `project_tree` on a thread of their own
+// (ProjectsTree).
 //
 // The panel only shows and asks: what to open, make, rename, move or
 // delete goes to the window through the signals (MainWindow, in
@@ -64,6 +69,7 @@
 #include <QPointer>
 #include <QSet>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 #include <QWidget>
 
@@ -96,6 +102,9 @@ public:
     // project indicator has it.
     std::function<QString()> currentRoot;
     std::function<ProjectIndicator::Remote()> currentRemote;
+    // The open projects' folders, in the order they were opened
+    // (mitcad#2469, OpenProjects::roots): what the panel lists.
+    std::function<QStringList()> openProjects;
     // Where a name is typed is in sight (mitcad#1268): true before New
     // Design, New Folder or Rename opens its editor (the window expands the
     // Projects card, or shows the panel or its dock), false once the naming
@@ -218,10 +227,17 @@ signals:
   void openProjectRequested(const QString& root);
   // A command of the window's (file.new_project, file.open_remote).
   void commandRequested(const QString& id);
+  // Add Existing Project Folder… (the Projects menu): the window asks for
+  // the folder and opens its project.
   void addFolderRequested();
-  void removeFromListRequested(const QString& root);
   // Remove Project... (mitcad#1562): the window confirms and removes it.
   void removeProjectRequested(const QString& root);
+  // Delete from MitCad Cloud… of a MitCad Cloud working copy (mitcad#2468):
+  // the window asks and deletes the project there.
+  void deleteFromCloudRequested(const QString& root, const QString& projectId, const QString& name);
+  // Publish Design to MitCad Cloud… of a design row (mitcad#2470), `path`
+  // absolute: the window publishes a copy of it as a project of its own.
+  void publishDesignRequested(const QString& path);
   // Other files (mitcad#2204): one opened with the system's app (`path`
   // absolute); files copied into `folder` (relative, "" the project's top)
   // of the project at `root`, `files` absolute (empty: the window asks
@@ -392,6 +408,7 @@ private:
   bool m_isEditing = false;
   QHash<QString, QString> m_loggedTrees; // by project key
   QString m_loggedProjects;
+  QString m_loggedEmpty; // what the tree says with no project open (mitcad#2469)
   QString m_loggedNames;
   QString m_loggedTopRows;
   QString m_loggedLayout;

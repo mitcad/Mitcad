@@ -162,8 +162,11 @@ LiveNotice::LiveNotice(QWidget* parent) : QWidget(parent) {
   signIn->setAutoDefault(false);
   notNow = new QPushButton(Text::tr("Not Now"));
   notNow->setAutoDefault(false);
-  layout->addWidget(signIn);
-  layout->addWidget(notNow);
+  // In the platform's order, as every accept and cancel pair (mitcad#3027).
+  auto* buttons = new QDialogButtonBox;
+  buttons->addButton(signIn, QDialogButtonBox::AcceptRole);
+  buttons->addButton(notNow, QDialogButtonBox::RejectRole);
+  layout->addWidget(buttons);
 }
 
 void LiveNotice::present(const QString& text) {

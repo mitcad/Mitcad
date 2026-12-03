@@ -12,7 +12,15 @@
 #   <dir>/<code>-<layout>-dialog.png        the Appearances dialog
 #   <dir>/<code>-<layout>-preferences.png   Preferences, its General page
 #   <dir>/<code>-<layout>-languages.png     Preferences' language list open
-# and the app's log as <dir>/<code>-<layout>.log.
+# Preferences and its open language list also as their widgets draw them
+# (the app saves these, mitcad#2851):
+#   <dir>/<code>-<layout>-preferences-grab.png
+#   <dir>/<code>-<layout>-languages-grab.png
+# Look at these two for Preferences: on the hidden display, with no window
+# manager, the screen's pictures of Preferences come out black although the
+# log's "screenshot-dialog of QDialog ..., exposed yes" line says the display
+# exposed its window (seen in German, mitcad#2851; why is not known).
+# The app's log is saved as <dir>/<code>-<layout>.log.
 #
 # What to look for: no caption, label, choice or button text cut or
 # elided ("…") where the English one is whole.
@@ -54,6 +62,8 @@ shot() {
 ui_start_display
 for layout in floating docked; do
   echo "--- $CODE, the ${layout^} layout"
+  # Where the script saves the pictures it grabs itself.
+  export MITCAD_LOOK_SHOT="$DIR/$CODE-$layout"
   ui_start_app --ui=qt --no-mcp --language="$CODE" --chrome="$layout"
   ui_expect_log "Language: $CODE " "$CODE, $layout: started in the language"
   # No hover over a button (its tooltip) in the pictures.
@@ -64,6 +74,10 @@ for layout in floating docked; do
   shot 5004 preferences
   shot 5005 languages
   ui_expect_log 'TestDriver: done' "$CODE, $layout: the script's steps"
+  for grab in preferences-grab languages-grab; do
+    [ -s "$MITCAD_LOOK_SHOT-$grab.png" ] || ui_fail "$CODE, $layout: the $grab picture was not saved"
+    echo "ok   $MITCAD_LOOK_SHOT-$grab.png"
+  done
   cp -f "$UI_LOG" "$DIR/$CODE-$layout.log"
   ui_crashed && ui_fail "the application crashed"
   ui_stop_app

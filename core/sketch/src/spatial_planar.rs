@@ -773,6 +773,7 @@ fn projection_of(source: &SpatialSource, entities: Vec<Ref>) -> Option<Projectio
         outline: false,
         automatic: false,
         boundaries: Vec::new(),
+        part: None,
     })
 }
 
@@ -888,16 +889,9 @@ fn flatten<P: Clone>(
         let mut flipped = false;
         if let Some((normal, _)) = round {
             if normal[0].abs() > 1e-9 || normal[1].abs() > 1e-9 {
-                off_plane(
-                    &mut flat,
-                    tilted(c),
-                    format!(
-                        "{name}, {} {}, does not lie in the sketch plane (its normal is not the \
-                         plane's)",
-                        article(c.type_name()),
-                        c.type_name()
-                    ),
-                );
+                // The agents' text: the curve's id before the whole
+                // message (mitcad#3077: no article or type name put in).
+                off_plane(&mut flat, tilted(c), format!("{name}: {}", tilted(c)));
                 continue;
             }
             flipped = normal[2] < 0.0;
@@ -930,15 +924,7 @@ fn flatten<P: Clone>(
         if let Some(curve) = &geometry
             && !curve_in_plane(curve)
         {
-            off_plane(
-                &mut flat,
-                lies_off(c),
-                format!(
-                    "{name}, {} {}, does not lie in the sketch plane",
-                    article(c.type_name()),
-                    c.type_name()
-                ),
-            );
+            off_plane(&mut flat, lies_off(c), format!("{name}: {}", lies_off(c)));
             continue;
         }
         let centerline = records.centerlines.contains(&c.id);
@@ -1535,15 +1521,6 @@ fn tilted(c: &SpatialCurve) -> &'static str {
             "a circle does not lie in the sketch plane (its normal is not the plane's)"
         }
         _ => "an arc does not lie in the sketch plane (its normal is not the plane's)",
-    }
-}
-
-/// `a` or `an` before a curve's type name.
-fn article(name: &str) -> &'static str {
-    if name.starts_with(['a', 'e', 'i', 'o', 'u']) {
-        "an"
-    } else {
-        "a"
     }
 }
 

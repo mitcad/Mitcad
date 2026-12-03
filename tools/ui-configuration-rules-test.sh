@@ -84,7 +84,7 @@ ui_expect_log "Configuration bar: Color = White (Black | White); Length = 1200 m
 
 echo "--- 1. Black is short, typed as text (Docked)"
 rules_tab
-ui_expect_log "Configurations lead Rules: Rules take away values and combinations that are not allowed. Most designs need none." \
+ui_expect_log "Configurations lead Rules: Rules take away values and combinations that are not allowed, or warn about them. Most designs need none." \
   "the Rules tab's lead line"
 ui_expect_log "Configurations empty Rules: No rules yet. A rule is, for example: when Color is Black, Length is at most 1000 mm." \
   "the empty state says what a rule is"

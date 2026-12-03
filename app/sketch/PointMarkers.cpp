@@ -167,6 +167,15 @@ std::vector<HighlightPass> paintHighlightLayers(QPainter& painter, const Highlig
       painter.save();
       painter.setBrush(Qt::NoBrush);
       for (const HighlightStroke& stroke : layers.strokes) {
+        if (!stroke.dashes.empty()) {
+          // The pieces the view draws of the curve (mitcad#3076), each a
+          // solid stroke ending where its piece ends.
+          painter.setPen(QPen(stroke.color, layers.strokeWidth, Qt::SolidLine, Qt::FlatCap, Qt::RoundJoin));
+          for (const QPolygonF& piece : stroke.dashes) {
+            painter.drawPolyline(piece);
+          }
+          continue;
+        }
         if (stroke.dashed) {
           painter.setPen(QPen(stroke.color, 1.5, Qt::DashLine, Qt::RoundCap, Qt::RoundJoin));
         } else {

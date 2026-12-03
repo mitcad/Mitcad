@@ -33,9 +33,6 @@ public:
     // A list's row moved up or down (InputDef::orderedRows, mitcad#2506).
     std::function<void(const QString&, int, int)> rowMoved;
     std::function<void()> accepted;
-    // Apply (CommandDef::applyNext, mitcad#2293): adds the feature and
-    // keeps the panel open for the next one.
-    std::function<void()> applied;
     // Shift + click on OK (CommandDef::okAgain, mitcad#2670): OK, and once
     // it is done the same command opens again for the next one.
     std::function<void()> acceptedAgain;
@@ -110,6 +107,10 @@ public:
   virtual void setValueHint(const QString& key, const QString& hint) = 0;
   // What an empty value field shows (InputDef::autoText, mitcad#656).
   virtual void setPlaceholder(const QString& /*key*/, const QString& /*text*/) {}
+  // The line a folded section's heading shows (InputDef::headingSummary,
+  // mitcad#2691), by its heading input's key; empty: none. A frontend
+  // without folding sections shows none.
+  virtual void setHeadingSummary(const QString& /*key*/, const QString& /*text*/) {}
   // Where that value comes from (InputDef::autoSource, mitcad#2813): the
   // field's tooltip; empty: the input's own tooltip again.
   virtual void setAutoSource(const QString& /*key*/, const QString& /*source*/) {}

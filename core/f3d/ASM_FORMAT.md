@@ -106,7 +106,7 @@ lacks the third field. The layouts below start after the header.
 | `body` | lump, wire, transform |
 | `lump` | next lump, shell, body |
 | `shell` | next shell, subshell, first face, wire, lump |
-| `face` | next face, first loop, shell, subshell, surface, sense (`T` reversed), double-sided, [containment, only when double-sided] |
+| `face` | next face, first loop, shell, subshell, surface, sense (`T` reversed), double-sided, [containment, only when double-sided: `T` (`in`) material on both sides, `F` (`out`) on neither] |
 | `loop` | next loop, first coedge, face |
 | `coedge` | next, previous, partner, edge, sense (`T` reversed against the edge), loop, integer (0), pcurve |
 | `tcoedge-coedge` | coedge fields, then two doubles (parameter range), pointer, integer, the coedge's own 3D curve (`intcurve ...` or `null_curve`), integer |
@@ -122,6 +122,15 @@ last is the first). No `subshell` or `wire` records occur in the corpus.
 A `subshell` (owner shell or subshell, next sibling, first child subshell,
 first face, wire) is read all the same: its faces belong to its shell
 (mitcad_private#198).
+
+A double-sided face with containment `in` lies inside or on a solid's
+material and bounds no volume (an embedded face); ASM may keep such faces
+in the solid's own shell, where they use some of the shell's edges a third
+time and leave others free. The reader leaves them out of a shell that is
+closed without them, so the body is a solid (`Body::drop_embedded_faces`,
+mitcad#2848: a connector's 474-face body kept four of them, 0.5 µm wide
+along a 0.1 mm fillet, and was read as a sheet); in a shell that does not
+close without them they stay, as do double-sided `out` faces (sheets).
 
 **Unknown geometry** (mitcad_private#198): a face whose surface does not
 decode is kept, with its loops, on an unknown surface, and an edge whose
@@ -275,10 +284,25 @@ path of the centre (mitcad#639: up to 0.008 mm at its start, 0.06 mm
 elsewhere). OCCT's walk solves the true ball in each plane normal to the
 slice, so the slice only parametrizes the blend; the builder takes a slice
 whose start lies within the import's tolerance of the ball's centre there.
-A curve support is walked as the restriction of a plane through it, which
-is no face of the body: the ball must never be taken for leaving the curve
-onto that plane (mitcad#639: a ball on a circular rim with its centre in
-the rim's plane stopped at its start).
+Where the ball at the slice's start (a margin before the face) is off a
+support, because that support's surface ends where the face does, the walk
+starts in the middle of the face's extent instead, goes to the slice's end
+and back towards its start, each way stopping where a support ends; a walk
+stopping within the import's tolerance of the face's extent covers it
+(mitcad#2929). A line or conic support is walked as the restriction of a
+plane through it, any other curve (an edge's B-spline) as the iso-line of
+a ruled surface that follows it, its rulings square to the curve towards
+the spine at each point (an extrusion along one direction stopped the walk
+about a quarter of the way round a closed edge, where the edge's tangent
+turned towards that direction, mitcad#2929); neither carrier is a face of
+the body: the ball must never be taken for leaving the curve onto it
+(mitcad#639: a ball on a circular rim with its centre in the rim's plane
+stopped at its start). A blend's surface that is the support of another
+blend (or the surface of a curve on it) is continued past its contacts
+along the ball, the same circle arcs a quarter of the section further
+either way: the other ball may touch it a little beyond the contact with
+its own support, where the two meet tangentially (mitcad#2929: walks that
+started a few hundredths of a millimetre outside the blend as built).
 
 **`rb_blend_spl_sur` with an approximation too far off** (mitcad#622): tail
 form 0 stores the bs3 approximation, then its fit tolerance (how far it may

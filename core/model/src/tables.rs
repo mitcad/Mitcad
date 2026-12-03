@@ -368,6 +368,16 @@ impl expr::TableSource for Tables {
     }
 }
 
+/// A table's fingerprint (mitcad#2691): what a feature that read the
+/// table compares to tell whether it changed (`Read::Table`); None
+/// without a table.
+pub(crate) fn fingerprint(table: Option<&Table>) -> Option<u128> {
+    let table = table?;
+    let mut fingerprint = crate::fingerprint::Fingerprint::new("table");
+    serde_json::to_writer(&mut fingerprint, table).expect("tables serialize");
+    Some(fingerprint.finish())
+}
+
 /// A column's unit as text in the file: `mm`, `Text`, `""`.
 mod unit_text {
     use serde::de::Error as _;

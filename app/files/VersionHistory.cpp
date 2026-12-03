@@ -24,8 +24,10 @@
 #include <QtLogging>
 
 #include "../framework/Json.hpp"
+#include "../framework/ModelMessages.hpp"
 #include "../framework/PanelTree.hpp"
 #include "../platform/MacDialogs.hpp"
+#include "VersionComparison.hpp"
 #include "mitcad_bridge/lib.h"
 
 namespace mitcad {
@@ -35,6 +37,20 @@ namespace {
 constexpr int kPreviewSize = 256;
 // At most this many versions are named in one line of the log.
 constexpr int kLoggedVersions = 30;
+
+// A model message in the interface language, for the comparison's parts.
+QString shownModelText(const QString& english) { return modelMessage(english); }
+
+// A version's changes in the interface language (mitcad#3077): the model's
+// summary for a person is its parts joined by ", " ("features added: 1",
+// "d3 20 mm -> 25 mm"), each part a model message of its own or one of the
+// diff's fixed words (VersionComparison.cpp); a part that is neither stays
+// as it is.
+QString shownChanges(const QString& english) { return shownVersionChanges(english, shownModelText); }
+
+// The whole comparison in the interface language, part by part
+// (mitcad#3148).
+QString shownComparison(const QString& english) { return shownVersionComparison(english, shownModelText); }
 
 enum Column { kVersion, kSaved, kAuthor, kDescription, kChanges, kColumns };
 
@@ -305,7 +321,7 @@ void VersionHistoryDialog::showChanges(const QJsonObject& history) {
     } else if (entry.isEmpty()) {
       text = tr("not in the history any more");
     } else if (entry.value(QStringLiteral("changes")).isString()) {
-      text = entry.value(QStringLiteral("changes")).toString();
+      text = shownChanges(entry.value(QStringLiteral("changes")).toString());
     } else if (entry.contains(QStringLiteral("changes_error"))) {
       text = tr("cannot compare: %1").arg(entry.value(QStringLiteral("changes_error")).toString());
     } else if (row + 1 == m_versions.size()) {
@@ -407,7 +423,9 @@ void VersionHistoryDialog::compare() {
     with = QStringLiteral("the open design");
     heading = m_modified ? tr("Changes from %1 to the open design (with its unsaved changes):").arg(version->labelWithId())
                          : tr("Changes from %1 to the open design:").arg(version->labelWithId());
-    text = m_host.compareWithOpen ? m_host.compareWithOpen(*version) : QString();
+    // The model's text for a person, in the interface language part by
+    // part (mitcad#3148); an error of the application's stays its own.
+    text = m_host.compareWithOpen ? shownComparison(m_host.compareWithOpen(*version)) : QString();
   } else {
     const FileVersion* older = before(*version);
     if (older == nullptr || older->deleted()) {
@@ -431,6 +449,8 @@ void VersionHistoryDialog::compare() {
       // agents'.
       const QJsonObject answer = parseObject(project->command(rustStr(compactJson(command))));
       text = answer.value(QStringLiteral("plain_text")).toString(answer.value(QStringLiteral("text")).toString());
+      // In the interface language, part by part (mitcad#3148).
+      text = shownComparison(text);
     } catch (const std::exception& e) {
       text = tr("Could not compare them: %1").arg(errorText(e));
     }
@@ -458,6 +478,10 @@ void VersionHistoryDialog::compareGeometry() {
   std::optional<QString> text;
   try {
     text = m_host.compareGeometry(older, *version);
+    if (text) {
+      // In the interface language, part by part (mitcad#3148).
+      text = shownComparison(*text);
+    }
   } catch (const std::exception& e) {
     text = tr("Could not compare the geometry: %1").arg(errorText(e));
   }

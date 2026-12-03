@@ -6,18 +6,27 @@
 # orientation cube's places logged (MITCAD_LOG_ORIENTATION_CUBE=1).
 # MITCAD_TEST_PREFERENCES_DONE is the key that closes Preferences keeping
 # its changes.
-#   1. Keep zoom on face views is off by default. Orthographic: from a
-#      close-up the cube's top face, from a wide view View › Front, and
-#      from a close-up Look At on the bevel each fit the view: the model
-#      inside the part of the view the toolbar rows and the cards leave
-#      free, centered in it.
-#   2. Keep zoom on face views turned on in Preferences › Navigation:
-#      saved.
+#   1. Keep zoom on cube turns and face views is off by default.
+#      Orthographic: from a close-up the cube's top face, from a wide view
+#      View › Front, from a close-up Look At on the bevel, and from a
+#      close-up the cube's front-top edge and front-right-top corner
+#      (mitcad#3096) each fit the view: the model inside the part of the
+#      view the toolbar rows and the cards leave free, centered in it.
+#   2. Keep zoom on cube turns and face views turned on in Preferences ›
+#      Navigation: saved.
 #   3. Orthographic: the cube's top face, View › Front and Look At on the
 #      oblique bevel each keep the height the view shows at the target,
-#      from a close-up and from a wide view.
+#      from a close-up and from a wide view. From a close-up off the
+#      model's middle the cube's front-top edge, its front-right-top corner
+#      (edge to corner), the top face (corner to face) and the corner again
+#      (face to corner) each keep the target and the height (mitcad#3096).
+#      Isometric View still fits into the free part of the view, and Home
+#      still shows its whole default view.
 #   4. Perspective with Orthographic Faces: the cube's front face from a
-#      close-up and View › Top from a wide view end orthographic at the
+#      close-up ends orthographic at the same height, its front-right-top
+#      corner from there (face to corner) perspective and the front face
+#      again (corner to face) orthographic, at the same target and height
+#      (mitcad#3096); View › Top from a wide view ends orthographic at the
 #      same height.
 #   5. With the selection cleared, Fit still fits the whole model into the
 #      free part of the view.
@@ -41,7 +50,7 @@ wait-idle
 command tools.preferences.navigation
 focus-dialog '^(Settings|Preferences)$'
 expect-widget-property navigationKeepZoomOnFaces checked false
-expect-widget-property navigationKeepZoomOnFaces text 'Keep zoom on face views'
+expect-widget-property navigationKeepZoomOnFaces text 'Keep zoom on cube turns and face views'
 focus-widget navigationKeepZoomOnFaces
 key ${MITCAD_TEST_PREFERENCES_DONE}
 expect-dialog-gone '^(Settings|Preferences)$'
@@ -97,7 +106,37 @@ expect-view-zoom ${close} out
 expect-view-framed-free
 expect-no-log '^View turn keeps the zoom$'
 
-# 2. Keep zoom on face views on: saved.
+# The cube's front-top edge and front-right-top corner from a close-up
+# (mitcad#3096): each fits, as a face does.
+mark
+command view.home
+wait-log '^Orientation cube front-top at ' 30
+wait-idle
+wheel-view-point 15,15,15 6
+wait-idle
+sleep 500
+capture-view-height close
+mark
+click-logged '^Orientation cube front-top at '
+wait-log '^Camera direction -?0 0[.]707 -0[.]707 up ' 30
+wait-log '^Orientation cube front-right-top at ' 30
+wait-idle
+expect-view-zoom ${close} out
+expect-view-framed-free
+expect-no-log '^View turn keeps the zoom$'
+wheel-view-point 15,15,15 6
+wait-idle
+sleep 500
+capture-view-height close
+mark
+click-logged '^Orientation cube front-right-top at '
+wait-log '^Camera direction -0[.]577 0[.]577 -0[.]577 up ' 30
+wait-idle
+expect-view-zoom ${close} out
+expect-view-framed-free
+expect-no-log '^View turn keeps the zoom$'
+
+# 2. Keep zoom on cube turns and face views on: saved.
 mark
 command tools.preferences.navigation
 focus-dialog '^(Settings|Preferences)$'
@@ -142,6 +181,76 @@ wait-log '^View turn keeps the zoom$' 30
 wait-log '^Camera direction -?0 -?0 -1 up ' 30
 wait-idle
 expect-view-zoom ${wide} unchanged
+
+# The cube's edge and corner (mitcad#3096), from a close-up about a point
+# off the model's middle: the front-top edge, the front-right-top corner
+# (edge to corner), the top face (corner to face) and the corner again
+# (face to corner) each turn about the same target at the same height.
+mark
+command view.home
+wait-log '^Orientation cube front-top at ' 30
+wait-idle
+wheel-view-point 22,15,18 6
+wait-idle
+sleep 500
+capture-view-height close
+capture-view-target target
+mark
+click-logged '^Orientation cube front-top at '
+wait-log '^View turn keeps the zoom$' 30
+wait-log '^Camera direction -?0 0[.]707 -0[.]707 up ' 30
+wait-log '^Orientation cube front-right-top at ' 30
+wait-idle
+expect-view-zoom ${close} unchanged
+expect-view-pan ${target} unchanged
+mark
+click-logged '^Orientation cube front-right-top at '
+wait-log '^View turn keeps the zoom$' 30
+wait-log '^Camera direction -0[.]577 0[.]577 -0[.]577 up ' 30
+wait-log '^Orientation cube top at ' 30
+wait-idle
+expect-view-zoom ${close} unchanged
+expect-view-pan ${target} unchanged
+mark
+click-logged '^Orientation cube top at '
+wait-log '^View turn keeps the zoom$' 30
+wait-log '^Camera direction -?0 -?0 -1 up ' 30
+wait-log '^Orientation cube front-right-top at ' 30
+wait-idle
+expect-view-zoom ${close} unchanged
+expect-view-pan ${target} unchanged
+mark
+click-logged '^Orientation cube front-right-top at '
+wait-log '^View turn keeps the zoom$' 30
+wait-log '^Camera direction -0[.]577 0[.]577 -0[.]577 up ' 30
+wait-idle
+expect-view-zoom ${close} unchanged
+expect-view-pan ${target} unchanged
+
+# Home still shows its whole default view (a few degrees off the corner's),
+# and Isometric View still fits into the free part of the view. (Home
+# first: the next block starts with Home, which must turn the view.)
+wheel-view-point 15,15,15 6
+wait-idle
+sleep 500
+capture-view-height close
+mark
+command view.home
+wait-log '^Orientation cube top at ' 30
+wait-idle
+expect-view-zoom ${close} out
+expect-no-log '^View turn keeps the zoom$'
+wheel-view-point 15,15,15 6
+wait-idle
+sleep 500
+capture-view-height close
+mark
+command view.iso
+wait-log '^Camera direction -0[.]577 0[.]577 -0[.]577 up ' 30
+wait-idle
+expect-view-zoom ${close} out
+expect-view-framed-free
+expect-no-log '^View turn keeps the zoom$'
 
 # View › Front from a close-up and from a wide view.
 mark
@@ -223,12 +332,32 @@ wheel-view-point 15,15,15 6
 wait-idle
 sleep 500
 capture-view-height close
+capture-view-target target
+mark
+click-logged '^Orientation cube front at '
+wait-log '^View turn keeps the zoom$' 30
+wait-log '^Camera direction -?0 1 -?0 up -?0 -?0 1 [(]orthographic, perspective with orthographic faces[)]$' 30
+wait-log '^Orientation cube front-right-top at ' 30
+wait-idle
+expect-view-zoom ${close} unchanged
+expect-view-pan ${target} unchanged
+# Face to corner and corner to face (mitcad#3096): perspective at the
+# corner, orthographic at the face, the target and the height kept.
+mark
+click-logged '^Orientation cube front-right-top at '
+wait-log '^View turn keeps the zoom$' 30
+wait-log '^Camera direction -0[.]577 0[.]577 -0[.]577 up .* [(]perspective, perspective with orthographic faces[)]$' 30
+wait-log '^Orientation cube front at ' 30
+wait-idle
+expect-view-zoom ${close} unchanged
+expect-view-pan ${target} unchanged
 mark
 click-logged '^Orientation cube front at '
 wait-log '^View turn keeps the zoom$' 30
 wait-log '^Camera direction -?0 1 -?0 up -?0 -?0 1 [(]orthographic, perspective with orthographic faces[)]$' 30
 wait-idle
 expect-view-zoom ${close} unchanged
+expect-view-pan ${target} unchanged
 mark
 command view.home
 wait-log '^Camera direction .* [(]perspective, perspective with orthographic faces[)]$' 30

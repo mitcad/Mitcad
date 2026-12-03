@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/files/FileDialogs.cpp app/files/MainWindowFiles.cpp app/library/EditOptionsDialog.cpp
+# check-all sources: app/files/FileDialogs.cpp app/files/MainWindowFiles.cpp app/library/EditOptionsPanel.cpp
+# check-all sources: app/commands/EditOptionsCommand.cpp app/MainWindowComponentOptions.cpp
 # check-all sources: app/browser/BrowserController.cpp app/browser/BrowserPanel.cpp app/framework/TestDriverModel.cpp
 # check-all sources: tools/ui-scripts/linked-subassembly-row.mitcad-ui
 # A design linked with its components in a configuration row (mitcad#2695)

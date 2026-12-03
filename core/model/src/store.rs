@@ -328,6 +328,9 @@ enum StoredRead {
     WallFlange(FeatureUid, Option<Hex>),
     Flexed(Vec<OccurrenceUid>, OccurrenceUid, Option<[u64; 12]>),
     CornerReliefs(FeatureUid, Option<Hex>),
+    PrintVolume(Option<[u64; 3]>),
+    Table(String, Option<Hex>),
+    Condition(FeatureUid, Option<Hex>),
 }
 
 impl StoredRead {
@@ -360,6 +363,9 @@ impl StoredRead {
             Read::WallFlange(plane, key) => Self::WallFlange(*plane, hex(key)),
             Read::Flexed((within, o), bits) => Self::Flexed(within.clone(), *o, *bits),
             Read::CornerReliefs(flange, key) => Self::CornerReliefs(*flange, hex(key)),
+            Read::PrintVolume(bits) => Self::PrintVolume(*bits),
+            Read::Table(name, key) => Self::Table(name.clone(), hex(key)),
+            Read::Condition(uid, key) => Self::Condition(*uid, hex(key)),
         }
     }
 
@@ -394,6 +400,9 @@ impl StoredRead {
             Self::WallFlange(plane, key) => Read::WallFlange(*plane, version(key)),
             Self::Flexed(within, o, bits) => Read::Flexed((within.clone(), *o), *bits),
             Self::CornerReliefs(flange, key) => Read::CornerReliefs(*flange, version(key)),
+            Self::PrintVolume(bits) => Read::PrintVolume(*bits),
+            Self::Table(name, key) => Read::Table(name.clone(), version(key)),
+            Self::Condition(uid, key) => Read::Condition(*uid, version(key)),
         })
     }
 }
@@ -479,6 +488,14 @@ struct VariantHead {
     /// so that the `midsurface_patches` query answers after a warm open.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     midsurface: Vec<crate::kernel::MidsurfacePatch>,
+    /// Where a pattern's elements are (mitcad#3050), so that its panel's
+    /// dots are where its copies are after a warm open.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    element_points: Vec<Option<[f64; 3]>>,
+    /// The body each new body was made from (mitcad#3103), so that copies
+    /// show their source's material and appearance after a warm open.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    made_from: BTreeMap<BodyUid, BodyUid>,
 }
 
 /// A stored result: its head and its shapes, zlib-compressed.
@@ -552,6 +569,8 @@ pub(crate) fn storable(def: &FeatureDef) -> bool {
         // Welds (mitcad#2644): their runs, and a cosmetic bead's curves, are
         // made again.
         FeatureDef::Weld(_) => false,
+        // Kerf Cuts features (mitcad/Mitcad#964): their layout is made again.
+        FeatureDef::KerfCuts(_) => false,
         // Base features too, also those that only bring in bodies
         // (mitcad#887): a stored body keeps the names evaluating derives.
         _ => true,
@@ -993,6 +1012,8 @@ impl ResultStore {
                 machined: output.machined.clone(),
                 piece_choices: output.piece_choices.clone(),
                 midsurface: output.midsurface.clone(),
+                element_points: output.element_points.clone(),
+                made_from: output.made_from.clone(),
             },
             shapes,
         };
@@ -1344,6 +1365,8 @@ fn restore<K: Kernel>(
         machined: head.machined.clone(),
         piece_choices: head.piece_choices.clone(),
         midsurface: head.midsurface.clone(),
+        element_points: head.element_points.clone(),
+        made_from: head.made_from.clone(),
         // Not stored: an Intersection Curve is not storable.
         curve: None,
         // Not stored: a 3D sketch is not storable (mitcad#1521).
@@ -1352,6 +1375,8 @@ fn restore<K: Kernel>(
         flex: None,
         // Not stored: construction features are not storable (mitcad#1827).
         drawn: None,
+        // Not stored: a Kerf Cuts feature is not storable (mitcad/Mitcad#964).
+        kerf_cuts: None,
     })
 }
 

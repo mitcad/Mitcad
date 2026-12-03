@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: MIT
+# View › Full Screen (mitcad#3100, GitHub mitcad/Mitcad#937) for a user who
+# had bound F11 already: the test starts MitCad with F11 saved as Toolbar
+# Panel's own key (shortcuts/view.toolbar_panel=F11).
+#   1. Nothing clashes and no key is disabled: F11 hides and shows the
+#      toolbar panel and leaves the window as it is.
+#   2. View › Full Screen, without a key now, enters and leaves full
+#      screen; the entry's check mark follows.
+# Run by tools/ui-full-screen-test.sh (Linux) and
+# tools/ui-windows-full-screen-test.ps1 (Windows), in both layouts.
+expect-ever 'View area' 30
+wait-idle
+expect-ever '^Ribbon button solid\.extrude at ' 30
+expect-never 'Conflicting saved shortcuts'
+expect-never 'Some saved keyboard shortcuts conflict'
+window-state normal
+expect-window-state normal
+wait-idle
+
+# 1. F11 is the user's Toolbar Panel key.
+mark
+key F11
+wait-log '^Toolbar panel hidden \(F11\)$'
+expect-window-state normal
+wait-idle
+key F11
+wait-log '^Toolbar panel shown$'
+expect-window-state normal
+wait-idle
+expect-no-log '^Full screen '
+
+# 2. Full Screen by the View menu.
+mark
+menu 'View/Full Screen'
+wait-log '^Full screen entered \(no key\)$'
+expect-window-state fullscreen
+wait-log '^Full screen check mark on$'
+wait-idle
+mark
+menu 'View/Full Screen'
+wait-log '^Full screen left \(no key\)$'
+expect-window-state normal
+wait-log '^Full screen check mark off$'
+wait-idle

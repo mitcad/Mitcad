@@ -50,8 +50,8 @@ use std::time::{Duration, Instant};
 
 use mitcad_cam::machine::{Bounds, MacroChanger, RackSlot, Spindle};
 use mitcad_cam::ops::{
-    self, Adaptive, ContourOp, Depths, Direction, DrillOp, Entry, FaceOp, Heights, Lead, PocketOp,
-    RestOp, Side, TabLayout, Tabs,
+    self, Adaptive, ContourOp, ContourRamp, Depths, Direction, DrillOp, Entry, FaceOp, Heights,
+    Lead, PocketOp, RestOp, Side, TabLayout, Tabs,
 };
 use mitcad_cam::toolpath::arc_sweep;
 use mitcad_cam::{
@@ -220,7 +220,14 @@ fn plate() -> Program {
             cutting: cutting(18000.0, 1200.0, 300.0),
             entry: Entry::Plunge,
             tabs: None,
+            ramp: None,
             lead: None,
+            extension: 0.0,
+            finishing: None,
+            finish_feed: None,
+            repeat_finishing: false,
+            finishing_overlap: 0.0,
+            sides: Vec::new(),
         },
         &t1,
     )
@@ -405,10 +412,17 @@ fn plate_of_many_ways() -> Program {
                 width: 6.0,
                 height: 2.0,
             }),
+            ramp: None,
             lead: Some(Lead {
                 radius: 4.0,
                 length: 2.0,
             }),
+            extension: 0.0,
+            finishing: None,
+            finish_feed: None,
+            repeat_finishing: false,
+            finishing_overlap: 0.0,
+            sides: Vec::new(),
         },
         &t1,
     )
@@ -425,6 +439,63 @@ fn plate_of_many_ways() -> Program {
     ] {
         p.operations
             .push(op(name, tool, 18000.0, Coolant::Flood, path));
+    }
+    p
+}
+
+/// A round hole and a slot cut by ramping down the contour (mitcad#3017):
+/// helices (G2/G3 with Z) round the hole, lines going down along the
+/// slot, each then once round at the bottom; the slot with leads.
+fn ramped_down_the_contour() -> Program {
+    let t1 = Tool::flat_end_mill(1, 6.0);
+    let ramped = |contour: Contour, lead: Option<Lead>| {
+        ops::contour(
+            &ContourOp {
+                contours: vec![contour],
+                side: Side::Inside,
+                direction: Direction::Climb,
+                depths: Depths {
+                    top: 0.0,
+                    bottom: -10.0,
+                    step_down: 5.0,
+                },
+                heights: Heights {
+                    clearance: 10.0,
+                    retract: 2.0,
+                },
+                stock_to_leave: 0.0,
+                cutting: cutting(18000.0, 1000.0, 300.0),
+                entry: Entry::Plunge,
+                tabs: None,
+                ramp: Some(ContourRamp {
+                    angle: 2.0,
+                    max_stepdown: None,
+                    feed: Some(250.0),
+                }),
+                lead,
+                extension: 0.0,
+                sides: Vec::new(),
+                finishing: None,
+                finish_feed: None,
+                repeat_finishing: false,
+                finishing_overlap: 0.0,
+            },
+            &t1,
+        )
+        .unwrap_or_else(|e| panic!("ramp down the contour: {}", e.message))
+    };
+    let hole = ramped(Contour::circle([15.0, 15.0], 8.0), None);
+    let slot = ramped(
+        Contour::rectangle([30.0, 5.0], [70.0, 25.0]),
+        Some(Lead {
+            radius: 2.0,
+            length: 0.0,
+        }),
+    );
+    let mut p = Program::new("Ramped down the contour", 15.0);
+    for (name, path) in [("Hole", hole), ("Slot", slot)] {
+        p.operations
+            .push(op(name, &t1, 18000.0, Coolant::Flood, path));
     }
     p
 }
@@ -510,6 +581,7 @@ fn cases() -> Vec<Case> {
         case("bracket", bracket()),
         case("plate", plate()),
         case("plate of many ways", plate_of_many_ways()),
+        case("ramped down the contour", ramped_down_the_contour()),
     ];
     let mut c = case("plate of many ways in inches", plate_of_many_ways());
     c.settings.units = Units::Inches;

@@ -252,13 +252,13 @@ annotate="Dimension | Note | Datum Label | Feature Control Frame | Hole Callout 
 inspect="Measure | Interference | Section Analysis | Physical Properties | Center of Mass | Add Comment"
 group_menu "MAKE_PRINT/SLICE" "Send to Slicer"
 group_menu "MAKE_PRINT/PRINTERS" "Printers… | Processes… | Plates…"
-group_menu "MAKE_PRINT/PREPARE" "Print Analysis"
+group_menu "MAKE_PRINT/PREPARE" "Print Analysis | Split for Print Bed"
 group_menu "MAKE_PRINT/MATERIALS" "Material"
 group_menu "MAKE_PRINT/ANNOTATE" "$annotate"
 group_menu "MAKE_PRINT/INSPECT" "$inspect"
 # Every command of 3D Print's own groups a button of its own (the owner,
 # 18.11.2026).
-for id in make.printers make.processes make.plates inspect.print_analysis make.print3d; do
+for id in make.printers make.processes make.plates inspect.print_analysis make.split_for_bed make.print3d; do
   ui_expect_log "Ribbon button $id at" "$id a button on the 3D Print tab"
 done
 ui_mark

@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-pub use mitcad_model::library::{LibraryRow, NON_STANDARD, SupplierPart};
+pub use mitcad_model::library::{DesignPart, LibraryRow, NON_STANDARD, SupplierPart};
 
 /// The manifest at a library repository's root.
 pub const LIBRARY_MANIFEST: &str = "mitcad-library.json";
@@ -214,6 +214,12 @@ pub struct ManifestComponent {
         skip_serializing_if = "Option::is_none"
     )]
     pub non_printable: Option<bool>,
+    /// The parts of a design of several parts (mitcad#2909,
+    /// `docs/libraries.md`, *Parts*): named groups of its bodies, each
+    /// inserted as a component of its own with the same options; checked
+    /// in [`super::parts`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<DesignPart>,
 }
 
 /// A manifest's `non_printable` (mitcad#2214): `true` or `false`; any
@@ -765,6 +771,8 @@ impl Manifest {
             super::mounts::check_component(c, &label, &mut out);
             // The rows' standards and articles (mitcad#949).
             self.row_problems(c, &label, &mut out);
+            // The parts of a design of several parts (mitcad#2909).
+            super::parts::check_component(c, &label, &mut out);
         }
         self.supplier_problems(&mut out);
         // Materials and print profiles (mitcad#640): files in their

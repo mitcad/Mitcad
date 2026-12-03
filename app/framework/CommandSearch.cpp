@@ -142,7 +142,8 @@ void CommandSearch::fill(const QString& rawText) {
   std::vector<search::Candidate> candidates;
   for (const auto& def : m_registry.commands()) {
     QAction* action = m_registry.action(def->id);
-    if (action == nullptr) {
+    // Not there at all for this run (mitcad#2988, commandUnavailable).
+    if (action == nullptr || commandUnavailable(action)) {
       continue;
     }
     search::Candidate candidate;
@@ -154,6 +155,10 @@ void CommandSearch::fill(const QString& rawText) {
       continue;
     }
     candidate.enabled = action->isEnabled();
+    // In a sketch its own Edit Parameters ahead of the Manage tab's
+    // (mitcad#2951).
+    candidate.ofOpenMode = m_registry.shortcutContext() == SketchShortcutContext &&
+                           def->mode == CommandDef::Mode::Sketch;
     // Asked only for the matches of a text typed (an empty search ranks
     // every command alike, so no hint): it may look at the model.
     if (!candidate.enabled && !text.isEmpty() && m_modeHint) {

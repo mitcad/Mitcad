@@ -1,4 +1,4 @@
-# Fillet corners where a rounding ends: 0130–0540, 1140, 1170, 1210, 1220, 1240, 1290
+# Fillet corners where a rounding ends: 0130–0540, 1140, 1170, 1210, 1220, 1240, 1290, 2878
 
 The corners OCCT's rolling ball fillet builds where a rounding ends at a
 vertex (`PerformIntersectionAtEnd`, `PerformOneCorner`), in the rounds of
@@ -49,6 +49,9 @@ mitcad#342. Most cases are rebuilt with OCCT alone in
   extension until both contacts reach the edges of the face at the end,
   where the extension (half the edge's length) stopped it short
   (mitcad#1256).
+
+- **2878** leaves an analytic blend's end to the corner where the edge
+  its cut to the end would end it on is rounded too (mitcad#2878).
 
 - **1210** rounds over the mouths of slots whose rounded ends touch the
   top face along a crest line, as a construction of its own where the
@@ -726,6 +729,47 @@ cylinder, none closed round its surface) build as before.
 On the stored body before the item: valid, one torus, the material added
 4.76572 against the file's 4.76602 mm³, as with 0911 alone.
 
+## 2878: no point end on an edge another stripe rounds
+
+The patch 2878 restricts `ChFi3d_KPartCutToEnd` (patches 0059 to 1572,
+1140 and 1170 above) (mitcad#2878): an `.ipt` part's boss of eight sides
+standing on a wall drafted 2 degrees, the boss's top tilted 2 degrees and
+its sides drafted, its sixteen edges rounded 10 in one fillet, among them
+the top's and the sides' edges against the wall (concave) and the top's
+edges along the sides (convex). The kernel built them at once in about
+0.1 s but returned a solid of two shells, open along the boss's front, and
+the import's fillet tried its other ways until the item's time was over.
+
+### 2878-chfi3d-kpart-end-not-cut-to-a-point-on-a-rounded-edge
+
+At the corner where the top's edge against the wall meets a side's edge
+against the wall, the top's blend's contact on the top reaches the side's
+edge 1.6 mm before the vertex (the side turned 10 degrees in plan), and its
+contact on the wall ends on the wall's edge with the wall's own rounding,
+a cylinder tangent to the wall about 30 mm beyond the boss. So
+`ChFi3d_KPartCutToEnd` took the end: the side cuts the blend all along,
+and the blend ends in a point where the wall contact meets the side's edge
+against the wall (Eq) prolonged past the vertex, a singular end that needs
+no corner. But Eq is the other stripe's edge: its blend meets this one at
+the vertex. The stripe so ended had the status FreeBoundary, the vertex's
+corner was taken as a degenerate one and went to `PerformMoreThreeCorner`'s
+filling, which made a corner patch reaching far past the blends, two
+slivers on the planes at the vertex, and the second shell. With the wall's
+edge beyond the boss sharp, the wall contact ends on that edge, the cut
+does not apply, and the corner of the two stripes is built by their
+intersection (`PerformTwoCorner`), as it should be.
+
+`ChFi3d_KPartCutToEnd` takes the builder's stripes now and does not end a
+blend in a point on Eq where another stripe's spine holds Eq and ends at the
+vertex; the corner of the two stripes closes the end. A stripe running on
+through the vertex, or closed round, keeps the cut as before. On the part's own history state before the
+fillet (the replay's body agreed with it): all sixteen edges in 0.14 s,
+valid, one shell; in the import lab the fillet comes in parametric and
+matches its history state within 3.8e-7 mm, as does the next fillet on its
+faces (Fillet8 of the same part, 8 edges). A later rounding of the part
+(Fillet11, 6 edges), whose first way had given an invalid shape before
+another way built it, builds valid at once too.
+
 ## Reports and tests
 
 - 0130 to 0139, 0210 to 0219, 0280 to 0289, 0290 to 0299, 0340 to 0349 and
@@ -776,3 +820,12 @@ On the stored body before the item: valid, one torus, the material added
   a side, rounded at its foot with OCCT alone: valid, one torus, the
   material added within 1e-6 of the ring at the foot within the sides'
   planes (failing without the patch: not valid, two tori).
+- 2878: mitcad#2878 and, in
+  `geometry/tests/port/p2878-kpart-end-not-cut-to-a-point-on-a-rounded-edge.cpp`
+  (ctest geometry.port.2878), the boss on the drafted wall with the wall's
+  edge beyond it rounded 25: its side's and top's edges against the wall
+  rounded 10, with and without the top's edge along the side, with OCCT
+  alone: each one valid closed shell, adding the material the same
+  roundings add with the wall's edge kept sharp within 0.5 mm³ (failing
+  without the patch: two shells, not valid). OCCT lab case
+  2878-boss-on-drafted-wall.

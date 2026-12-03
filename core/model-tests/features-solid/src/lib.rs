@@ -29,3 +29,5 @@ mod same_surface_join_tests;
 mod combine_unchanged_tests;
 // A Combine cut's clearance grows copies of its tools (mitcad#2928).
 mod combine_clearance_tests;
+// Kerf Cuts: kerfs cut into a board so that it bends (mitcad/Mitcad#964).
+mod kerf_cuts_tests;

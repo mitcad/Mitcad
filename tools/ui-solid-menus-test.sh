@@ -8,13 +8,14 @@
 # check-all sources: app/commands/MaterialCommands.cpp app/commands/DogboneCommands.cpp
 # check-all sources: app/commands/MortiseTenonCommands.cpp app/commands/ConvertMeshCommands.cpp
 # check-all sources: app/MainWindow.cpp app/files/MainWindowFiles.cpp app/files/MainWindowLibraries.cpp
+# check-all sources: app/cloud/MainWindowCloud.cpp app/web/MainWindowWeb.cpp
 # check-all sources: app/resources/layout/default.json app/framework/CommandLayout.cpp app/commands/InspectCommands.cpp
 # The modelling tabs' menus in their sections (mitcad#1778, mitcad#1975),
 # through the real UI, in the Docked and the Floating layout: SOLID's
 # MODIFY, ASSEMBLE (again since mitcad#2859), CONSTRUCT, INSPECT and INSERT,
 # SURFACE's CREATE, MODIFY and CONSTRUCT, SHEET PARTS's CREATE, MODIFY and
 # RULES, ASSEMBLY's ASSEMBLE (mitcad#2690) and INSERT (mitcad#2859) and
-# MANAGE's MATERIALS, LIBRARIES,
+# MANAGE's MATERIALS, LIBRARIES, SHARE,
 # RULES and DESIGN as they open, every entry in its
 # place and a separator between two sections (app/COMMANDS.md,
 # "Sections"), so that a command registered out of its section's place
@@ -28,6 +29,9 @@
 # Usage: tools/ui-solid-menus-test.sh
 
 source "$(dirname "$0")/ui-test-lib.sh"
+# The whole layout: MitCad Cloud's entries too, available whatever this
+# computer's preference says (mitcad#2988).
+export MITCAD_CLOUD_AVAILABLE=1
 
 MODIFY="Press Pull | Fillet | Chamfer | Shell | Draft"
 MODIFY="$MODIFY | - | Offset Face | Move Face | Replace Face | Fill Cavity | Split Face | Delete Face"
@@ -35,7 +39,7 @@ MODIFY="$MODIFY | - | Combine | Split Body | Panelize | Scale | Convert Mesh"
 MODIFY="$MODIFY | Mesh > [Mesh Section | Repair Mesh | Decimate Mesh | Remove Region | Segment Mesh | Fit Surface"
 MODIFY="$MODIFY | Smooth Mesh | Combine Meshes | Offset Mesh | Align Mesh | Plane Cut]"
 MODIFY="$MODIFY | - | Move/Copy | Align"
-MODIFY="$MODIFY | - | Joinery > [Dogbone | Mortise and Tenon]"
+MODIFY="$MODIFY | - | Kerf Cuts | Joinery > [Dogbone | Mortise and Tenon]"
 MODIFY="$MODIFY | - | Material | Appearance"
 ASSEMBLE="New Component | Replace Component…"
 ASSEMBLE="$ASSEMBLE | - | Joint | As-Built Joint | Joint Origin | Rigid Group | Constraint | Constraint Set"
@@ -74,7 +78,8 @@ RULES="Sheet Rules | Edit Sheet Rules"
 MANAGE_RULES="$RULES | - | Plastic Rules"
 DESIGN="Recompute All | Units… | - | Design Properties…"
 MATERIALS="Edit Materials… | Edit Appearances…"
-LIBRARIES="Components in This Design… | Publish to Library…"
+LIBRARIES="Components in This Design… | Publish to Library… | Library Manager…"
+SHARE="Publish Design to MitCad Cloud… | Web Viewer… | Update Web Viewer"
 
 # last_line "prefix": the last log line containing the prefix, without the
 # prefix and what is before it.
@@ -136,7 +141,8 @@ check_layout() {
   check_buttons "$layout" MANAGE/PARAMETERS "solid.parameters, manage.favorite_parameters"
   check_buttons "$layout" MANAGE/CONFIGURATIONS "solid.configurations"
   check_buttons "$layout" MANAGE/MATERIALS "solid.materials, solid.appearances"
-  check_buttons "$layout" MANAGE/LIBRARIES "tools.library_parts, tools.publish_library"
+  check_buttons "$layout" MANAGE/LIBRARIES "tools.library_parts, tools.publish_library, tools.library_manager"
+  check_buttons "$layout" MANAGE/SHARE "cloud.publish_design"
   check_buttons "$layout" MANAGE/RULES "sheet.rules, manage.plastic_rules"
   check_buttons "$layout" MANAGE/DESIGN "manage.recompute_all, manage.units, file.design_properties"
   check_menu "$layout" SOLID/MODIFY "$MODIFY"
@@ -154,6 +160,7 @@ check_layout() {
   check_menu "$layout" ASSEMBLY/INSERT "$ASSEMBLY_INSERT"
   check_menu "$layout" MANAGE/MATERIALS "$MATERIALS"
   check_menu "$layout" MANAGE/LIBRARIES "$LIBRARIES"
+  check_menu "$layout" MANAGE/SHARE "$SHARE"
   check_menu "$layout" MANAGE/RULES "$MANAGE_RULES"
   check_menu "$layout" MANAGE/DESIGN "$DESIGN"
 }

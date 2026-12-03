@@ -40,6 +40,7 @@
 #include <BRep_Builder.hxx>
 #include <Bnd_Box.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepMesh_IncrementalMesh.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
@@ -50,6 +51,7 @@
 #include <Geom_BSplineSurface.hxx>
 #include <Geom_Surface.hxx>
 #include <NCollection_Array2.hxx>
+#include <Poly_Triangulation.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopLoc_Location.hxx>
@@ -222,8 +224,9 @@ void test_block_fillet_and_dimension_change() {
   CHECK(has_sharp_vertical_edge_at(*document, 80, 40));
   CHECK(contains(std::string(document->query(R"({"query": "parameters"})")),
                  R"({"comment":"Fillet1 radius","dependencies":[],"expression":"3 mm","favorite":false,)"
-                 R"("kind":"model","name":"d4","number_text":"3","owner":"F3","shown_expression":"3",)"
-                 R"("table_dependencies":[],"text":"3 mm","unit":"mm","value":3.0})"));
+                 R"("kind":"model","name":"d4","number_text":"3","owner":"F3","published":false,)"
+                 R"("shown_expression":"3","table_dependencies":[],"text":"3 mm","type":"number","unit":"mm",)"
+                 R"("value":3.0})"));
 
   // A failing fillet keeps the unfilleted body: the ball is too large to
   // touch either face inside the 80 x 40 block, even rolling on a far edge.
@@ -954,6 +957,75 @@ void test_prepared_section_analysis() {
     CHECK(!(*stopped)->shape(0) && contains(std::string((*stopped)->error(0)), "cancel"));
     CHECK(!(*stopped)->shape(2) && contains(std::string((*stopped)->error(2)), "cancel"));
   }
+}
+
+// Section Analysis' copies of the bodies kept (mitcad#3086): a body the
+// plane crosses is copied once, with copies of its meshes, and each later
+// distance's round reads that copy instead of a new one made on the UI
+// thread. Each round clips a copy of its own of it: what it leaves shares
+// no face, edge or vertex with the kept copy, the body or another round's,
+// and the faces the plane leaves as they are keep their meshes.
+void test_section_copies_kept() {
+  auto document = mitcad::new_document();
+  run(*document, R"({"cmd":"sketch.create"})");
+  run(*document, R"({"cmd":"sketch.add_rectangle","sketch":"F1","corner":[0,0],"width":20,"height":20})");
+  run(*document, extrude("F1", kRectangle, 10, "new_body"));
+  const auto body = document->body_shape("F2.b0");
+  CHECK(body != nullptr);
+  if (!body) {
+    return;
+  }
+  // Meshed as the view meshes the bodies it shows.
+  BRepMesh_IncrementalMesh(body->occt(), 0.1);
+  const auto across = [](int y) {
+    return R"({"plane":{"origin":[0,)" + std::to_string(y) + R"(,0],"normal":[0,1,0]},"bodies":[{"body":"F2.b0"}]})";
+  };
+  const auto at5 = document->prepare_clips(across(5));
+  const auto at15 = document->prepare_clips(across(15));
+  const auto copy = at5->input(0);
+  CHECK(copy && at5->detached(0) && at15->detached(0) && copy == at15->input(0) && copy != body);
+  if (copy) {
+    int meshed = 0;
+    for (TopExp_Explorer it(copy->occt(), TopAbs_FACE); it.More(); it.Next()) {
+      TopLoc_Location location;
+      meshed += BRep_Tool::Triangulation(TopoDS::Face(it.Current()), location).IsNull() ? 0 : 1;
+    }
+    CHECK(meshed == copy->face_count());
+  }
+  std::optional<rust::Box<mitcad::ClippedBodies>> left5;
+  std::optional<rust::Box<mitcad::ClippedBodies>> left15;
+  std::thread worker([&] {
+    left5.emplace(at5->run());
+    left15.emplace(at15->run());
+  });
+  worker.join();
+  const auto five = left5 && (*left5)->count() == 1 ? (*left5)->shape(0) : nullptr;
+  const auto fifteen = left15 && (*left15)->count() == 1 ? (*left15)->shape(0) : nullptr;
+  CHECK(five && near(mitcad::geometry::volume(*five), 1000.0));
+  CHECK(fifteen && near(mitcad::geometry::volume(*fifteen), 3000.0));
+  if (!five || !fifteen || !copy) {
+    return;
+  }
+  const auto shared = [](const TopoDS_Shape& a, const TopoDS_Shape& b) {
+    const std::set<const void*> parts = sub_shapes(b);
+    int count = 0;
+    for (const void* part : sub_shapes(a)) {
+      count += parts.count(part) != 0 ? 1 : 0;
+    }
+    return count;
+  };
+  CHECK(shared(five->occt(), copy->occt()) == 0);
+  CHECK(shared(five->occt(), body->occt()) == 0);
+  CHECK(shared(five->occt(), fifteen->occt()) == 0);
+  // The face at y = 0, which the plane leaves as it is, has its mesh.
+  int meshed = 0;
+  for (TopExp_Explorer it(five->occt(), TopAbs_FACE); it.More(); it.Next()) {
+    TopLoc_Location location;
+    meshed += BRep_Tool::Triangulation(TopoDS::Face(it.Current()), location).IsNull() ? 0 : 1;
+  }
+  CHECK(meshed > 0);
+  // Prepared again: the same kept copy.
+  CHECK(document->prepare_clips(across(7))->input(0) == copy);
 }
 
 // Background computation (P7): a document computed on another thread.
@@ -2326,9 +2398,10 @@ double boss_plate(mitcad::Document& document, const std::string& compute) {
 // model's side, each build-once's line from copy_once.rs: the seconds of
 // its stages, and why where it built the copies one by one after all
 // (mitcad#2815). Where standard error is captured (not on Windows), the
-// bosses keep the copies built once (a build-once that gives up after its
-// work and builds the copies one by one takes both times); the sockets'
-// build-once is printed, not checked, until it keeps its result.
+// sockets and the bosses keep the copies built once (a build-once that
+// gives up after its work and builds the copies one by one takes both
+// times; the sockets' did until mitcad#2888, their copies' faces had no
+// names).
 void test_identical_copies_built_once() {
   mitcad::geometry::clear_input_changes();
   mitcad::geometry::enable_input_checks(true);
@@ -2347,10 +2420,9 @@ void test_identical_copies_built_once() {
   double once_seconds = 0.0;
   const std::optional<std::string> once_trace =
       standard_error_of([&] { once_seconds = socket_plate(*once, 7, 6, 7, 6, "adjust"); });
-  // Not checked yet (mitcad#2815): the copies of the sockets' chamfer faces
-  // are not found in the result under their copy names, so the build-once
-  // gives up and builds them one by one; the trace line says what it found.
-  kept_once(once_trace, "7 x 6 sockets");
+  // The removed material keeps the socket's face names, so its copies are
+  // named for their cells and the result is kept (mitcad#2888).
+  CHECK(kept_once(once_trace, "7 x 6 sockets"));
   set_env("MITCAD_NO_PATTERN_COPY_ONCE", "1");
   auto one_by_one = mitcad::new_document();
   const double one_by_one_seconds = socket_plate(*one_by_one, 7, 6, 7, 6, "adjust");
@@ -2368,10 +2440,7 @@ void test_identical_copies_built_once() {
   double large_seconds = 0.0;
   const std::optional<std::string> large_trace =
       standard_error_of([&] { large_seconds = socket_plate(*large, 10, 10, 10, 10, "adjust"); });
-  // Not checked yet (mitcad#2815): the copies of the sockets' chamfer faces
-  // are not found in the result under their copy names, so the build-once
-  // gives up and builds them one by one; the trace line says what it found.
-  kept_once(large_trace, "10 x 10 sockets");
+  CHECK(kept_once(large_trace, "10 x 10 sockets"));
   set_env("MITCAD_NO_PATTERN_COPY_ONCE", "1");
   auto large_one_by_one = mitcad::new_document();
   const double large_one_by_one_seconds = socket_plate(*large_one_by_one, 10, 10, 10, 10, "adjust");
@@ -4051,6 +4120,7 @@ MITCAD_BUNDLED_TEST_ARGS(bridge) {
   test_section_occurrence_coordinates();
   test_clips_together();
   test_prepared_section_analysis();
+  test_section_copies_kept();
   test_job_cancelled_from_another_thread();
   test_jobs_handed_between_threads();
   test_kernel_operation_cancelled_inside();

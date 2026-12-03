@@ -349,9 +349,8 @@ impl<K: Kernel> Document<K> {
                     None => ("default look".to_owned(), look),
                 }
             };
-            let (key, look) = match attributes
-                .appearance
-                .as_deref()
+            let (key, look) = match self
+                .body_appearance(body.uid)
                 .and_then(|id| self.appearance(id))
             {
                 Some(appearance) => (appearance.id.clone(), appearance.clone()),

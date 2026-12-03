@@ -200,6 +200,10 @@ pub struct MockKernel {
     /// guard or the user stops (mitcad#2032). Without such a monitor the
     /// read is as usual.
     pub read_waits_for_cancel: Cell<bool>,
+    /// The reads of `read_waits_for_cancel` that began their transfer under
+    /// a monitor, for a test's other thread (mitcad#2977): a memory guard's
+    /// readings, or a user's cancel, that must come only once the read runs.
+    pub reads_begun: Arc<ReadsBegun>,
     /// 3MF export (mitcad#13): the tolerances `triangle_mesh` was asked for.
     pub mesh_tolerances: RefCell<Vec<mitcad_model_base::exchange::MeshTolerance>>,
     /// Joints (mitcad#55): what `edge_geometry` returns by edge name
@@ -472,12 +476,48 @@ pub struct MockKernel {
     /// boundary at each index of `open_boundaries` (one per face of a
     /// surface body), each bounding that boundary's face; none for others.
     pub free_edge_curves: RefCell<BTreeMap<usize, Vec<mitcad_model_base::kernel::Curve3>>>,
+    /// Pieces alike by their bounds (Split for the print bed, mitcad#2691):
+    /// `rigid_copies` takes shapes whose bounds have the same size (and
+    /// the same number of faces) for copies of the first such shape, moved
+    /// from its bounds' lowest corner to theirs.
+    pub copies_by_size: Cell<bool>,
     /// Counts solids (mitcad#2810: a Combine's join of bodies that do not
     /// touch): a shape's solids are its parts (those of its parts too),
     /// parts whose bounds meet counted as one, as a union fuses them; a
     /// shape without parts is one. Otherwise only an emptied result is
-    /// counted ([`Kernel::solid_count`]).
+    /// counted ([`Kernel::solid_count`]). A union then fuses solids whose
+    /// bounds meet into one part (mitcad#2986), so that its parts are the
+    /// solids counted.
     pub counts_solids: Cell<bool>,
+    /// Openings in a shape's box (mitcad#3015: a contour's Auto Bottom on
+    /// picked edges): rectangles of the XY plane (min, max), the first that
+    /// holds a vertical segment's XY deciding, where `segment_crossings`
+    /// finds the material below the floor's height only, or none at all
+    /// (a floor of None: an opening through the shape).
+    pub openings: RefCell<Vec<MockOpening>>,
+    /// Extrusions (`extrude`) that fail as one of an invalid profile does:
+    /// those that start at one of these offsets from their sketch plane
+    /// (mitcad#3009: one copper or silkscreen layer of a board).
+    pub extrude_fail_starts: RefCell<Vec<f64>>,
+    /// What each `draft` was asked for, one line each (mitcad#3069: a
+    /// pattern's or mirror's copies of a draft): `<feature>: <faces> about
+    /// <plane>`, the plane a fixed one's `(origin) (normal)` or `face <name>`,
+    /// with `, flip` where it pulls the other way.
+    pub drafts: RefCell<Vec<String>>,
+    /// Adopting a shape (`adopt_shape`, a base feature's body added from
+    /// it) keeps the shape's bounds, as a real kernel keeps its geometry
+    /// (mitcad#2899: where an imported mesh's triangles stand). Otherwise
+    /// an adopted body has the box of one read from its data, as the tests
+    /// written before it expect: the mock's B-rep data holds no place.
+    pub adopts_bounds: Cell<bool>,
+    /// `overlap_volumes` finds no common volume however the boxes meet
+    /// (still counted per pair): bodies whose boxes overlap while their
+    /// solids stay clear, as meshing gears (mitcad#3048).
+    pub clear_overlaps: Cell<bool>,
+    /// What `validity_problems` finds in every shape (its keys, as the
+    /// OCCT facade gives them; mitcad#3085); None: the mock cannot tell,
+    /// as before.
+    pub validity_problems: RefCell<Option<Vec<String>>>,
 }
 
 /// A definition of a tree `write_step_tree` wrote ([`MockKernel::step_trees`],
@@ -625,6 +665,39 @@ impl RoundFace {
     }
 }
 
+/// How many of a mock kernel's slow reads ([`MockKernel::read_waits_for_cancel`])
+/// began their transfer under a monitor (mitcad#2977), shared with a test's
+/// other thread: a memory guard's readings or a user's cancel can wait for
+/// the read to run instead of guessing its time, so that the read is
+/// stopped inside, not before it begins.
+#[derive(Debug, Default)]
+pub struct ReadsBegun {
+    count: Mutex<usize>,
+    changed: Condvar,
+}
+
+impl ReadsBegun {
+    /// How many reads began so far.
+    pub fn count(&self) -> usize {
+        *self.count.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Waits until `count` reads began, at most `patience`; whether they did.
+    pub fn wait_for(&self, count: usize, patience: Duration) -> bool {
+        let begun = self.count.lock().unwrap_or_else(PoisonError::into_inner);
+        let (begun, _) = self
+            .changed
+            .wait_timeout_while(begun, patience, |begun| *begun < count)
+            .unwrap_or_else(PoisonError::into_inner);
+        *begun >= count
+    }
+
+    fn begin(&self) {
+        *self.count.lock().unwrap_or_else(PoisonError::into_inner) += 1;
+        self.changed.notify_all();
+    }
+}
+
 /// What a mock kernel and its forks did, and on which threads (the
 /// recompute's workers, mitcad#842): each operation as it is called and
 /// each extrusion as it begins and ends, with its feature and the thread's
@@ -719,18 +792,26 @@ impl WorkerLog {
 /// (mitcad#2810): its innermost parts, those whose bounds meet (within
 /// 1e-9) one solid, as a union fuses bodies that overlap or touch.
 fn fused_solids(shape: &MockShape) -> usize {
-    fn leaves<'s>(shape: &'s MockShape, out: &mut Vec<&'s MockShape>) {
-        if shape.parts.is_empty() {
-            out.push(shape);
-        } else {
-            for part in &shape.parts {
-                leaves(part, out);
-            }
-        }
-    }
     let mut solids = Vec::new();
     leaves(shape, &mut solids);
-    // Groups of meeting parts, each part's group by the first of it.
+    meeting_groups(&solids).len()
+}
+
+/// The innermost parts of a shape (itself when it has none).
+fn leaves<'s>(shape: &'s MockShape, out: &mut Vec<&'s MockShape>) {
+    if shape.parts.is_empty() {
+        out.push(shape);
+    } else {
+        for part in &shape.parts {
+            leaves(part, out);
+        }
+    }
+}
+
+/// The groups of solids whose bounds meet (within 1e-9), as indices into
+/// `solids`, in the order of their first solid.
+fn meeting_groups(solids: &[&MockShape]) -> Vec<Vec<usize>> {
+    // Each solid's group by the first of it.
     let mut group: Vec<usize> = (0..solids.len()).collect();
     fn root(group: &[usize], mut i: usize) -> usize {
         while group[i] != i {
@@ -744,11 +825,40 @@ fn fused_solids(shape: &MockShape) -> usize {
                 && a.overlaps(&b, 1e-9)
             {
                 let (ri, rj) = (root(&group, i), root(&group, j));
-                group[rj] = ri;
+                group[ri.max(rj)] = ri.min(rj);
             }
         }
     }
-    (0..solids.len()).filter(|&i| root(&group, i) == i).count()
+    let mut groups: Vec<(usize, Vec<usize>)> = Vec::new();
+    for i in 0..solids.len() {
+        let r = root(&group, i);
+        match groups.iter_mut().find(|(g, _)| *g == r) {
+            Some((_, members)) => members.push(i),
+            None => groups.push((r, vec![i])),
+        }
+    }
+    groups.into_iter().map(|(_, members)| members).collect()
+}
+
+/// The solids a union of `shapes` leaves when [`MockKernel::counts_solids`]
+/// (mitcad#2986): each group of meeting solids one, the solid itself when
+/// alone, else their merge (`unite(…)`).
+fn fused_groups(shapes: &[&MockShape]) -> Vec<MockShape> {
+    let mut solids = Vec::new();
+    for shape in shapes {
+        leaves(shape, &mut solids);
+    }
+    meeting_groups(&solids)
+        .into_iter()
+        .map(|members| {
+            if let [one] = members[..] {
+                return solids[one].clone();
+            }
+            let members: Vec<&MockShape> = members.iter().map(|i| solids[*i]).collect();
+            let history: Vec<&str> = members.iter().map(|s| s.history.as_str()).collect();
+            MockShape::merged(format!("unite({})", history.join(",")), &members, &[])
+        })
+        .collect()
 }
 
 /// An operation's result made empty ([`MockKernel::empty_results`],
@@ -929,6 +1039,7 @@ impl MockKernel {
         let Some(monitor) = self.interrupt.borrow().clone() else {
             return Ok(());
         };
+        self.reads_begun.begin();
         let start = std::time::Instant::now();
         while !monitor.is_cancelled() && start.elapsed() < Duration::from_secs(30) {
             std::thread::sleep(Duration::from_millis(5));
@@ -1373,6 +1484,14 @@ impl Kernel for MockKernel {
 
     fn extrude(&self, spec: &ExtrudeSpec<'_>) -> Result<MockShape, KernelError> {
         self.call("extrude")?;
+        if self
+            .extrude_fail_starts
+            .borrow()
+            .iter()
+            .any(|s| (s - spec.start).abs() < 1e-9)
+        {
+            return Err(KernelError::failed("the profile produced an invalid shape"));
+        }
         let feature = spec.feature;
         self.extrusion_begins(feature);
         self.extrusion_directions
@@ -1746,11 +1865,26 @@ impl Kernel for MockKernel {
 
     fn draft(
         &self,
-        _feature: FeatureUid,
+        feature: FeatureUid,
         body: &MockShape,
         spec: &DraftSpec<'_, MockShape>,
     ) -> Result<MockShape, KernelError> {
         self.call("draft")?;
+        let point = |p: [f64; 3]| {
+            let p: Vec<String> = p.iter().map(|v| number(round(*v))).collect();
+            format!("({})", p.join(", "))
+        };
+        let plane = match &spec.plane {
+            ToolInput::Plane { origin, normal } => format!("{} {}", point(*origin), point(*normal)),
+            ToolInput::Face { face, .. } => format!("face {face}"),
+            _ => "another tool".to_owned(),
+        };
+        let faces: Vec<String> = spec.faces.iter().map(ToString::to_string).collect();
+        self.drafts.borrow_mut().push(format!(
+            "{feature}: {} about {plane}{}",
+            faces.join(" "),
+            if spec.flip { ", flip" } else { "" }
+        ));
         // Fixed edges (mitcad#2834) are marked only where there are any.
         let fixed = if spec.fixed_edges.is_empty() {
             String::new()
@@ -2264,8 +2398,15 @@ impl Kernel for MockKernel {
                 .join(",")
         );
         let mut united = MockShape::merged(history, shapes, &[]);
-        // The shapes stay separate solids, as if they did not touch.
-        if shapes.len() > 1 {
+        if self.counts_solids.get() {
+            // Solids whose bounds meet fused into one, as the solids are
+            // counted (mitcad#2986: a join's disconnected pieces).
+            let groups = fused_groups(shapes);
+            if groups.len() > 1 {
+                united.parts = groups;
+            }
+        } else if shapes.len() > 1 {
+            // The shapes stay separate solids, as if they did not touch.
             united.parts = shapes.iter().map(|s| (*s).clone()).collect();
         }
         if self.empty_results.borrow().contains("unite") {
@@ -3152,6 +3293,9 @@ impl Kernel for MockKernel {
             } else {
                 Vec::new()
             });
+        }
+        if let Some(found) = self.opening_crossings(shape, from, to) {
+            return Ok(found);
         }
         if let Some(bore) = self.tube_bore.get() {
             return Ok(shape
@@ -4089,7 +4233,12 @@ impl Kernel for MockKernel {
         let growth = if spec.growth == 0.0 {
             String::new()
         } else {
-            let freecad = if spec.freecad { " freecad" } else { "" };
+            // FreeCAD 0.21's construction (mitcad#2818) as "freecad 0.21".
+            let freecad = match (spec.freecad, spec.freecad_0_21) {
+                (true, true) => " freecad 0.21",
+                (true, false) => " freecad",
+                _ => "",
+            };
             format!(
                 " growth {} flip {}{freecad}",
                 number(spec.growth),
@@ -4214,7 +4363,12 @@ impl Kernel for MockKernel {
             silhouettes: self.silhouettes.clone(),
             box_booleans: self.box_booleans.clone(),
             free_edge_curves: self.free_edge_curves.clone(),
+            copies_by_size: self.copies_by_size.clone(),
             counts_solids: self.counts_solids.clone(),
+            openings: self.openings.clone(),
+            extrude_fail_starts: self.extrude_fail_starts.clone(),
+            adopts_bounds: self.adopts_bounds.clone(),
+            validity_problems: self.validity_problems.clone(),
             ..MockKernel::default()
         })
     }
@@ -4316,7 +4470,11 @@ impl Kernel for MockKernel {
         first_face: u32,
     ) -> Result<(MockShape, u32), KernelError> {
         self.call("adopt")?;
-        read_mock_brep(feature, &self.brep_data(shape)?, first_face)
+        let (mut adopted, faces) = read_mock_brep(feature, &self.brep_data(shape)?, first_face)?;
+        if self.adopts_bounds.get() {
+            adopted.bounds = shape.bounds;
+        }
+        Ok((adopted, faces))
     }
 
     // Bodies from their boundaries and from triangles (mitcad#273): a body
@@ -4649,6 +4807,10 @@ impl Kernel for MockKernel {
         let mut volumes = Vec::with_capacity(pairs.len());
         for pair in pairs {
             self.call("overlap_volumes")?;
+            if self.clear_overlaps.get() {
+                volumes.push(0.0);
+                continue;
+            }
             let (Some(a), Some(b)) = (
                 placed(pair.a, &pair.a_placement),
                 placed(pair.b, &pair.b_placement),
@@ -6797,8 +6959,17 @@ impl Kernel for MockKernel {
         _tolerance: f64,
     ) -> Result<Vec<mitcad_model_base::kernel::RigidCopy>, KernelError> {
         self.call("rigid_copies")?;
-        let parts: Vec<Option<(String, [f64; 3])>> =
-            bodies.iter().map(|b| mock_part(&b.history)).collect();
+        let by_size = self.copies_by_size.get();
+        let parts: Vec<Option<(String, [f64; 3])>> = bodies
+            .iter()
+            .map(|b| {
+                if by_size {
+                    sized_part(b)
+                } else {
+                    mock_part(&b.history)
+                }
+            })
+            .collect();
         Ok(parts
             .iter()
             .enumerate()
@@ -8126,6 +8297,16 @@ impl Kernel for MockKernel {
         grown.parts = body.parts.iter().map(grow).collect();
         Ok(grown)
     }
+
+    // What a shape's validity check finds (mitcad#3085): the problems a
+    // test gives in `validity_problems`, unsupported without them.
+    fn validity_problems(&self, _shape: &MockShape) -> Result<Vec<String>, KernelError> {
+        self.call("validity_problems")?;
+        self.validity_problems
+            .borrow()
+            .clone()
+            .ok_or(KernelError::Unsupported("validity problems"))
+    }
 }
 
 /// A side of a mock shape's box: its four corners and its outward normal.
@@ -8307,6 +8488,20 @@ fn mock_crossing(
 
 /// The part and place `part(<kind>;<x>,<y>,<z>)` in a mock shape's history
 /// gives (repeated parts, mitcad#1277).
+/// A shape as a part of the size of its bounds and its number of faces,
+/// at its bounds' lowest corner (`copies_by_size`, mitcad#2691).
+fn sized_part(shape: &MockShape) -> Option<(String, [f64; 3])> {
+    let b = shape.bounds?;
+    let kind = format!(
+        "{}x{}x{}/{}",
+        number(b.max[0] - b.min[0]),
+        number(b.max[1] - b.min[1]),
+        number(b.max[2] - b.min[2]),
+        shape.faces.len()
+    );
+    Some((kind, b.min))
+}
+
 fn mock_part(history: &str) -> Option<(String, [f64; 3])> {
     let start = history.find("part(")? + "part(".len();
     let rest = &history[start..];
@@ -8793,4 +8988,52 @@ fn revolve_radius(axis: &Axis, p: [f64; 3]) -> (f64, f64) {
         (off[0] * off[0] + off[1] * off[1] + off[2] * off[2]).sqrt(),
         t,
     )
+}
+
+// Openings in a box (mitcad#3015).
+
+/// An opening of [`MockKernel::openings`]: its XY rectangle (min, max) and
+/// its floor's height (None: through).
+pub type MockOpening = ([f64; 2], [f64; 2], Option<f64>);
+
+impl MockKernel {
+    /// [`MockKernel::openings`]: where a vertical segment over an opening
+    /// enters and leaves the material under its floor (none through it);
+    /// None for other segments.
+    fn opening_crossings(
+        &self,
+        shape: &MockShape,
+        from: [f64; 3],
+        to: [f64; 3],
+    ) -> Option<Vec<(f64, bool)>> {
+        let b = shape.bounds?;
+        if (0..2).any(|i| (from[i] - to[i]).abs() > 1e-9) || (to[2] - from[2]).abs() < 1e-12 {
+            return None;
+        }
+        let openings = self.openings.borrow();
+        let (_, _, floor) = openings.iter().find(|(min, max, _)| {
+            (0..2).all(|i| from[i] >= min[i] && from[i] <= max[i])
+                && (0..2).all(|i| from[i] >= b.min[i] && from[i] <= b.max[i])
+        })?;
+        let Some(floor) = floor else {
+            return Some(Vec::new());
+        };
+        let dz = to[2] - from[2];
+        let (a, c) = (
+            (b.min[2] - from[2]) / dz,
+            (floor.min(b.max[2]) - from[2]) / dz,
+        );
+        let (t0, t1) = (a.min(c), a.max(c));
+        let mut out = Vec::new();
+        if t0 >= t1 || t1 <= 0.0 || t0 >= 1.0 {
+            return Some(out);
+        }
+        if t0 > 0.0 {
+            out.push((t0, true));
+        }
+        if t1 < 1.0 {
+            out.push((t1, false));
+        }
+        Some(out)
+    }
 }

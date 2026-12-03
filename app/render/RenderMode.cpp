@@ -8,13 +8,18 @@
 #include <utility>
 
 #include <QDir>
+#include <QEvent>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
+#include <QMargins>
+#include <QRectF>
+#include <QSizeF>
 #include <QTimer>
+#include <QWidget>
 #include <QtLogging>
 
 #include <Graphic3d_Camera.hxx>
@@ -22,6 +27,8 @@
 
 #include "OcctViewer.hpp"
 #include "framework/Diagnostics.hpp"
+#include "framework/ManipulatorOverlay.hpp"
+#include "framework/ViewHintPlace.hpp"
 #include "render/RenderBatch.hpp"
 #include "render/RenderClient.hpp"
 #include "render/RenderDecals.hpp"
@@ -36,6 +43,9 @@ namespace {
 
 // How long a message stays over the view.
 constexpr int kMessageMilliseconds = 10000;
+// The widest a message over the view gets (less where the room between the
+// cards floating over the view is narrower).
+constexpr double kMessageWidth = 520.0;
 // Meshes no scene shows any more that are kept for a while (a body shown
 // again, an undone change): the hashes of shapes' meshes, and the meshes
 // the worker holds (at most so many, of at most so many bytes).
@@ -137,6 +147,11 @@ RenderMode::RenderMode(OcctViewer& viewer, std::function<void(QObject*, std::fun
   // The view the user navigated to (mitcad#214).
   connect(&m_viewer, &OcctViewer::navigationFinished, this, &RenderMode::sendView);
   connect(&m_viewer, &OcctViewer::bodiesChanged, this, &RenderMode::scheduleScene);
+  // The message keeps clear of the cards floating over the view's top,
+  // which move with the window's width, and follows the view's size
+  // (mitcad#3054).
+  connect(&m_viewer, &OcctViewer::overlayInsetsChanged, this, &RenderMode::placeMessage);
+  m_viewerFilter.install(&m_viewer);
 }
 
 RenderMode::~RenderMode() { m_client->stop(); }
@@ -767,13 +782,83 @@ void RenderMode::showMessage(const QString& text, NoticeLevel level) {
   const QString escaped = text.toHtmlEscaped();
   m_message->setText(badge.isEmpty() ? escaped : QStringLiteral("%1&nbsp;%2").arg(badge, escaped));
   m_messageTimer->setInterval(noticeTimeout(level));
-  const int width = std::min(520, m_viewer.width() - 40);
-  m_message->setFixedWidth(width);
-  m_message->adjustSize();
-  m_message->move((m_viewer.width() - width) / 2, 16);
   m_message->show();
   m_message->raise();
+  m_messageLogged.clear(); // each message logs its place
+  placeMessage();
   m_messageTimer->start();
+}
+
+void RenderMode::placeMessage() {
+  if (!m_message || m_message->isHidden()) {
+    return;
+  }
+  // The view's banner (made by the main window after this mode): watched
+  // once found, for its coming, going and moving.
+  if (!m_banner) {
+    m_banner = m_viewer.findChild<QWidget*>(QStringLiteral("modeBanner"), Qt::FindDirectChildrenOnly);
+    if (m_banner) {
+      m_bannerFilter.install(m_banner);
+    }
+  }
+  // What shows over the view's top already: the banner, and below it a
+  // command's view hint; the message goes below them (mitcad#3054).
+  QRectF above = m_banner && m_banner->isVisible() ? QRectF(m_banner->geometry()) : QRectF();
+  for (ManipulatorOverlay* overlay : m_viewer.findChildren<ManipulatorOverlay*>(Qt::FindDirectChildrenOnly)) {
+    connect(overlay, &ManipulatorOverlay::hintMoved, this, &RenderMode::placeMessage, Qt::UniqueConnection);
+    // An overlay that goes takes its hint along.
+    connect(overlay, &QObject::destroyed, this, &RenderMode::placeMessage,
+            static_cast<Qt::ConnectionType>(Qt::QueuedConnection | Qt::UniqueConnection));
+    const QRectF hint = overlay->shownHint();
+    if (!hint.isEmpty()) {
+      above = above.isEmpty() ? hint : above.united(hint);
+    }
+  }
+  // Its width first (the room between the side insets, at most
+  // kMessageWidth); its height follows from the wrapped text.
+  const QRectF room =
+      viewHintRect(QSizeF(m_viewer.size()), m_viewer.overlayInsets(), above, QSizeF(kMessageWidth, 0.0));
+  const int width = std::max(1, static_cast<int>(room.width()));
+  m_message->setFixedWidth(width);
+  m_message->adjustSize();
+  m_message->move(qRound(room.left()), qRound(room.top()));
+  m_message->raise();
+  // Where it is in the window, for UI tests: below the cards over the
+  // view's top.
+  const QRect rect = m_message->geometry();
+  const QPoint at = m_viewer.mapTo(m_viewer.window(), rect.topLeft());
+  const QString place =
+      QStringLiteral("View message at %1,%2 %3x%4").arg(at.x()).arg(at.y()).arg(rect.width()).arg(rect.height());
+  if (place != m_messageLogged) {
+    m_messageLogged = place;
+    qDebug().noquote() << place;
+  }
+}
+
+bool RenderMode::eventFilter(QObject* watched, QEvent* event) {
+  const bool shown = m_message && !m_message->isHidden();
+  if (shown && m_banner && watched == m_banner.data()) {
+    // The view's banner came, went or moved: the message keeps below it.
+    switch (event->type()) {
+    case QEvent::Show:
+    case QEvent::Hide:
+    case QEvent::Move:
+    case QEvent::Resize:
+      placeMessage();
+      break;
+    default:
+      break;
+    }
+  } else if (shown && watched == &m_viewer) {
+    if (event->type() == QEvent::Resize) {
+      placeMessage();
+    } else if (event->type() == QEvent::ChildAdded) {
+      // A command's overlay is made: once it is whole, the message keeps
+      // below its hint.
+      QTimer::singleShot(0, this, &RenderMode::placeMessage);
+    }
+  }
+  return QObject::eventFilter(watched, event);
 }
 
 } // namespace mitcad

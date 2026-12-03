@@ -10,12 +10,18 @@
 // face (the skinned surfaces), and for a surface loft of the sketch curves.
 // Kept, the side is four faces as before; a rectangle keeps its corner
 // edges under Merge. The joined slot lies within 1e-7 mm of the slot.
+// (mitcad#3051) A surface loft between two circles on perpendicular planes
+// pairs their points as the turn between the planes carries them, however
+// each circle runs, never twisted; two parallel circles still make the
+// cylinder; the same circles with two rails bend round the corner through
+// them.
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <BRepAdaptor_Surface.hxx>
@@ -27,6 +33,8 @@
 #include <TopoDS.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Wire.hxx>
+#include <gp_Ax2.hxx>
+#include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
 #include <gp_Vec.hxx>
@@ -431,6 +439,222 @@ void test_surface_loft_of_curves() {
   CHECK(kept->face_count() >= 4);
 }
 
+// (mitcad#3051) A half of a circle of radius 25 about `centre` in the plane
+// of `normal`, from the angle `from` to `to` measured from +Z about the
+// normal: a projected half circle of a sketch.
+g::PathCurve half_circle(const std::string& name, const gp_Pnt& centre, const gp_Dir& normal, double from,
+                         double to) {
+  g::PathCurve piece;
+  piece.name = name;
+  piece.curve.kind = g::ModelCurveKind::Conic;
+  piece.curve.center = centre;
+  piece.curve.normal = normal;
+  piece.curve.x_axis = gp_Dir(0, 0, 1);
+  piece.curve.major = 25;
+  piece.curve.minor = 25;
+  piece.curve.first = from;
+  piece.curve.last = to;
+  return piece;
+}
+
+// A circle of two halves, as the report's sections: they meet at the top
+// and the bottom (z = +-25), running round `normal`.
+g::Path two_halves(const std::string& a, const std::string& b, const gp_Pnt& centre, const gp_Dir& normal) {
+  return {half_circle(a, centre, normal, 0, kPi), half_circle(b, centre, normal, kPi, 2 * kPi)};
+}
+
+// The shortest and the longest of the straight lines across a two-section
+// loft's face: between the points of its two section edges that the face
+// pairs (the ends of its iso lines across). `ok` false when neither
+// parameter's ends lie on the sections (`on_section`).
+template <typename OnSection>
+std::pair<double, double> rulings(const TopoDS_Face& face, OnSection on_section, bool& ok) {
+  const BRepAdaptor_Surface surface(face);
+  double u0 = 0.0;
+  double u1 = 0.0;
+  double v0 = 0.0;
+  double v1 = 0.0;
+  BRepTools::UVBounds(face, u0, u1, v0, v1);
+  // Across the sections in v (ThruSections' own), or else in u.
+  const auto at = [&](bool across_v, double along, bool far) {
+    return across_v ? surface.Value(along, far ? v1 : v0) : surface.Value(far ? u1 : u0, along);
+  };
+  bool across_v = true;
+  ok = false;
+  for (const bool v : {true, false}) {
+    const double a0 = v ? u0 : v0;
+    const double a1 = v ? u1 : v1;
+    bool fits = true;
+    for (int k = 0; k <= 8 && fits; ++k) {
+      const double along = a0 + (a1 - a0) * (0.03 + 0.94 * k / 8);
+      fits = on_section(at(v, along, false)) && on_section(at(v, along, true));
+    }
+    if (fits) {
+      across_v = v;
+      ok = true;
+      break;
+    }
+  }
+  double shortest = 1.0e9;
+  double longest = 0.0;
+  const double a0 = across_v ? u0 : v0;
+  const double a1 = across_v ? u1 : v1;
+  for (int k = 0; k <= 360; ++k) {
+    const double along = a0 + (a1 - a0) * k / 360;
+    const double length = at(across_v, along, false).Distance(at(across_v, along, true));
+    shortest = std::min(shortest, length);
+    longest = std::max(longest, length);
+  }
+  return {shortest, longest};
+}
+
+// The farthest of the points round a circle of radius 25 about `centre` in
+// the plane of `normal` from the shape.
+double off_circle(const g::Shape& shape, const gp_Pnt& centre, const gp_Dir& normal) {
+  const gp_Ax2 axes(centre, normal, gp_Dir(0, 0, 1));
+  double worst = 0.0;
+  for (int k = 0; k < 24; ++k) {
+    const double a = 2 * kPi * k / 24;
+    const gp_Pnt p = centre.Translated(25 * std::cos(a) * gp_Vec(axes.XDirection()) +
+                                       25 * std::sin(a) * gp_Vec(axes.YDirection()));
+    BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(p).Vertex(), shape.occt(), Extrema_ExtFlag_MIN);
+    worst = std::max(worst, distance.IsDone() ? distance.Value() : 1.0e9);
+  }
+  return worst;
+}
+
+// mitcad#3051: the report's two circles of radius 25, each two projected
+// halves meeting at the top and the bottom, on perpendicular planes: about
+// (-40, 0, 0) square to X and about (0, -40, 0) square to Y, lofted as a
+// surface with Tangent Edges Merge, free ends, no rails. The planes'
+// normals are square to each other, so they tell no way round by
+// themselves; whichever way each circle runs and whichever is first, the
+// sheet is one valid face whose edges are both whole circles, and it pairs
+// the circles' points as the turn from the one plane to the other carries
+// them: the inner sides (nearest the corner at (-40, -40)) together, 15
+// sqrt 2 = 21.2 mm apart, the outer ones 65 sqrt 2 = 91.9 mm apart. Mirrored
+// (the twist) no line across is shorter than 40 sqrt 2 = 56.6 mm or longer
+// than 66.7 mm. Kept, the sheet is valid too.
+void test_perpendicular_circles() {
+  const gp_Pnt first_centre(-40, 0, 0);
+  const gp_Pnt second_centre(0, -40, 0);
+  const auto on_section = [](const gp_Pnt& p) { return std::abs(p.X() + 40) < 1e-4 || std::abs(p.Y() + 40) < 1e-4; };
+  for (const double a : {1.0, -1.0}) {
+    for (const double b : {1.0, -1.0}) {
+      for (const bool swapped : {false, true}) {
+        const g::Path first = two_halves("c1", "c5", first_centre, gp_Dir(a, 0, 0));
+        const g::Path second = two_halves("c5", "c1", second_centre, gp_Dir(0, b, 0));
+        const std::vector<g::Path> sections = swapped ? std::vector<g::Path>{second, first}
+                                                      : std::vector<g::Path>{first, second};
+        char what[96];
+        std::snprintf(what, sizeof what, "perpendicular circles %+g %+g%s", a, b, swapped ? " swapped" : "");
+        const ShapePtr merged = g::loft_sheet("F28", sections, false, false, true);
+        CHECK(valid(*merged));
+        CHECK(merged->face_count() == 1);
+        if (merged->face_count() != 1) {
+          continue;
+        }
+        CHECK(off_circle(*merged, first_centre, gp_Dir(1, 0, 0)) < 1e-6);
+        CHECK(off_circle(*merged, second_centre, gp_Dir(0, 1, 0)) < 1e-6);
+        bool ok = false;
+        const auto [shortest, longest] = rulings(merged->face(0), on_section, ok);
+        std::printf("%s: lines across %.4g to %.4g mm\n", what, shortest, longest);
+        CHECK(ok);
+        CHECK_NEAR_TOL(shortest, 15 * std::sqrt(2.0), 1e-2);
+        CHECK_NEAR_TOL(longest, 65 * std::sqrt(2.0), 1e-2);
+        const ShapePtr kept = g::loft_sheet("F28", sections, false, false, false);
+        CHECK(valid(*kept));
+      }
+    }
+  }
+}
+
+// mitcad#3051: two parallel circles of radius 25, 50 apart on one axis,
+// lofted as a surface with Merge, each running either way round: still the
+// cylinder between them, every line across 50 mm long, no twist.
+void test_parallel_circles() {
+  const auto on_section = [](const gp_Pnt& p) { return std::abs(p.Z()) < 1e-4 || std::abs(p.Z() - 50) < 1e-4; };
+  for (const double a : {1.0, -1.0}) {
+    for (const double b : {1.0, -1.0}) {
+      // In the planes z = 0 and z = 50, starting at +X.
+      g::Path low = two_halves("c1", "c2", gp_Pnt(0, 0, 0), gp_Dir(0, 0, a));
+      g::Path high = two_halves("c3", "c4", gp_Pnt(0, 0, 50), gp_Dir(0, 0, b));
+      for (g::Path* path : {&low, &high}) {
+        for (g::PathCurve& piece : *path) {
+          piece.curve.x_axis = gp_Dir(1, 0, 0);
+        }
+      }
+      const ShapePtr merged = g::loft_sheet("F7", {low, high}, false, false, true);
+      CHECK(valid(*merged));
+      CHECK(merged->face_count() == 1);
+      if (merged->face_count() != 1) {
+        continue;
+      }
+      bool ok = false;
+      const auto [shortest, longest] = rulings(merged->face(0), on_section, ok);
+      std::printf("parallel circles %+g %+g: lines across %.4g to %.4g mm\n", a, b, shortest, longest);
+      CHECK(ok);
+      CHECK_NEAR_TOL(shortest, 50.0, 1e-3);
+      CHECK_NEAR_TOL(longest, 50.0, 1e-3);
+    }
+  }
+}
+
+// mitcad#3051: the report's circles with its two rails, quarter circles of
+// radius 40 about (-40, -40) at z = 25 and z = -25 from the one circle's
+// top (bottom) to the other's, through the kernel's loft of the chains as
+// a surface: a valid sheet whose edges are both whole circles, bent round
+// the corner through the rails (every rail point within 1e-3 mm of it).
+void test_perpendicular_circles_with_rails() {
+  const gp_Pnt first_centre(-40, 0, 0);
+  const gp_Pnt second_centre(0, -40, 0);
+  const auto chain_of = [](const g::Path& curves, const gp_Dir& normal) {
+    g::LoftSection section;
+    section.kind = g::LoftSection::Kind::Chain;
+    section.chain = curves;
+    section.normal = normal;
+    return section;
+  };
+  const auto rail = [](const std::string& name, double z) {
+    g::PathCurve piece;
+    piece.name = name;
+    piece.curve.kind = g::ModelCurveKind::Conic;
+    piece.curve.center = gp_Pnt(-40, -40, z);
+    piece.curve.normal = gp_Dir(0, 0, 1);
+    piece.curve.x_axis = gp_Dir(1, 0, 0);
+    piece.curve.major = 40;
+    piece.curve.minor = 40;
+    piece.curve.first = 0;
+    piece.curve.last = kPi / 2;
+    return g::Path{piece};
+  };
+  for (const bool merge : {true, false}) {
+    g::LoftSpec spec;
+    spec.feature = "F28";
+    spec.solid = false;
+    spec.merge_tangent = merge;
+    spec.sections = {chain_of(two_halves("c1", "c5", first_centre, gp_Dir(1, 0, 0)), gp_Dir(1, 0, 0)),
+                     chain_of(two_halves("c5", "c1", second_centre, gp_Dir(0, 1, 0)), gp_Dir(0, 1, 0))};
+    spec.rails = {rail("c10", 25), rail("c5", -25)};
+    const ShapePtr railed = g::loft(spec);
+    CHECK(valid(*railed));
+    CHECK(off_circle(*railed, first_centre, gp_Dir(1, 0, 0)) < 1e-6);
+    CHECK(off_circle(*railed, second_centre, gp_Dir(0, 1, 0)) < 1e-6);
+    double worst = 0.0;
+    for (const double z : {25.0, -25.0}) {
+      for (int k = 1; k < 8; ++k) {
+        const double t = kPi / 2 * k / 8;
+        const gp_Pnt p(-40 + 40 * std::cos(t), -40 + 40 * std::sin(t), z);
+        BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(p).Vertex(), railed->occt(),
+                                            Extrema_ExtFlag_MIN);
+        worst = std::max(worst, distance.IsDone() ? distance.Value() : 1.0e9);
+      }
+    }
+    std::printf("perpendicular circles with rails%s: rails within %.3g mm\n", merge ? ", merged" : "", worst);
+    CHECK(worst < 1e-3);
+  }
+}
+
 } // namespace
 } // namespace test
 
@@ -441,6 +665,9 @@ MITCAD_BUNDLED_TEST(loft_tangent_edges) {
   test::guarded("tangent end", test::test_tangent_end);
   test::guarded("corners stay", test::test_corners_stay);
   test::guarded("surface loft of curves", test::test_surface_loft_of_curves);
+  test::guarded("perpendicular circles", test::test_perpendicular_circles);
+  test::guarded("parallel circles", test::test_parallel_circles);
+  test::guarded("perpendicular circles with rails", test::test_perpendicular_circles_with_rails);
   if (test::failures == 0) {
     std::puts("test_loft_tangent_edges: all checks passed");
   }

@@ -1,0 +1,7 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. GitHub #1066's design (mitcad#3031, mitcad#3066; opened with --open, never committed; tools/cli/fillet-letter-reported-test.cmake): the alphabet in 10 mm sketch text (Sketch1 F1), each letter extruded 1 mm into a body of its own (Extrude1 F2); the capital A is F2.b1, its flat top F2:end(r{t9.g0.c0}). Every edge of that top rounded with 0.2 mm, which fits the 1 mm walls and the letter's strokes: the rounding is built, and the A is written as BRep for the view's meshing to be probed face by face."},
+  {"cmd": "add_feature", "def": {"type": "fillet", "body": "F2.b1", "sets": [
+    {"faces": ["F2:end(r{t9.g0.c0})"], "size": {"type": "constant", "radius": 0.2}}]}},
+  {"expect": {"feature": "F3", "status": "ok"}},
+  {"cmd": "export", "path": "letter-fits.brep", "bodies": ["F2.b1"]}
+]

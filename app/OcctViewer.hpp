@@ -67,6 +67,7 @@
 #include "view/PointClouds.hpp"
 #include "view/MeasurementDrawing.hpp"
 #include "view/SelectionLook.hpp"
+#include "view/SketchDashes.hpp"
 #include "view/ViewMatch.hpp"
 #include "view/ViewNavigation.hpp"
 #include "view/SpaceMouseTiming.hpp"
@@ -96,6 +97,8 @@ struct FrameInfo;
 struct Look;
 }
 #endif
+
+struct SectionCaps; // framework/SectionPreview.hpp
 
 class ViewCubeHomeButton;
 class ViewEdges;
@@ -190,6 +193,15 @@ struct BodyDisplay {
   // faces in the plane that this shape has not there (a feature preview's
   // body, or the body at the marker; mitcad#943).
   std::shared_ptr<geometry::Shape> uncut = nullptr;
+  // Its caps as the section worker worked them out with its clip
+  // (mitcad#3086), while `sectioned` by a Section Analysis round; null when
+  // the caps are worked out as the section is drawn (Hide Above Sketch, a
+  // feature preview's clips).
+  std::shared_ptr<const SectionCaps> caps = nullptr;
+  // A made body's tone (Style::New, CommandDef::previewTone, mitcad#2691):
+  // 0 the preview's blue (PreviewAdd), 1 its second tone for a piece beside
+  // another (PreviewPiece), 2 a part that joins pieces (PreviewPart).
+  int tone = 0;
 };
 
 // A sketch curve or point in model space.
@@ -435,6 +447,10 @@ public:
   struct SectionCap {
     TopoDS_Shape faces;
     QColor color = QColor();
+    // The group's hatch when it was worked out with the clips (mitcad#3086:
+    // on the section worker, in the direction the group's place gives it,
+    // a null shape for no lines); worked out here from `faces` otherwise.
+    std::optional<TopoDS_Shape> hatch = std::nullopt;
   };
   void setSectionCaps(const std::vector<SectionCap>& caps, const gp_Ax3& plane);
   // Cosmetic threads: rings on the threaded faces, drawn over the bodies
@@ -655,11 +671,11 @@ public:
   // the orientation cube's home).
   void turnTo(const gp_Dir& direction, const gp_Dir& up);
   // turnTo straight onto a face (the six standard face views, Look At;
-  // mitcad#2684): fitted as turnTo, or, with Keep zoom on face views
-  // (NavigationSettings::keepZoomOnFaces), turned about the camera's target
-  // at the height the view shows there, without a fit; logs "View turn
-  // keeps the zoom" then. The orientation cube's faces follow the same
-  // choice (fitCubeTurn).
+  // mitcad#2684): fitted as turnTo, or, with Keep zoom on cube turns and
+  // face views (NavigationSettings::keepZoomOnFaces), turned about the
+  // camera's target at the height the view shows there, without a fit; logs
+  // "View turn keeps the zoom" then. The orientation cube's faces, edges and
+  // corners follow the same choice (fitCubeTurn, mitcad#3096).
   void turnToFace(const gp_Dir& direction, const gp_Dir& up);
   // The home view: the document's (setHome) or the default view, a few
   // degrees off the isometric one (view/DefaultView.hpp, mitcad#1698),
@@ -690,6 +706,14 @@ public:
   void setCubeScale(int percent);
   int cubeScale() const { return m_cubeScale; }
   static bool isCubeScale(int percent);
+  // The height of the orientation cube's face names in percent
+  // (mitcad#3131, GitHub mitcad/Mitcad#1075, `view/cubeLabelHeight`): 100
+  // (the default, the names as before), 110, 125 or 150; any other reads as
+  // 100. The letters are stretched vertically only, centred and within
+  // their faces, whatever the cube's size; picking stays as it is. Logs
+  // "Orientation cube label height 150 %".
+  void setCubeLabelHeight(int percent);
+  int cubeLabelHeight() const { return m_cubeLabelHeight; }
   // The part of the view that is free for its own overlays (the orientation
   // cube, its arrows and the home button): the widget less these margins.
   // Floating chrome lays cards over the view and keeps these overlays out
@@ -1079,7 +1103,10 @@ public:
   // whole where the two lie on one line. Never picked; null clears it.
   // Logged for the UI tests: "Preview measurement guide: <line type>,
   // displayed wireframe <0|1>, top layer <0|1>; lines: from x,y,z to x,y,z;
-  // …" (straight edges, each with its ends; other edges counted).
+  // …" (straight edges, each with its ends; other edges counted). Like a
+  // MeasurementWire preview, drawn from its usable parts only
+  // (view/MeasurementWire.hpp, mitcad#2989): an edge without a curve is
+  // left out, never thrown.
   void setPreviewGuide(const TopoDS_Shape& shape);
   // Edges beside setPreview's, each shape's in a colour role of its own
   // (Continuity Analysis' classes, mitcad#2521): solid and 3 px wide, in
@@ -1200,6 +1227,11 @@ public:
   // lines (mitcad#2063) are their logical widths times it, so that they are
   // as wide on a 200 % display as on a 100 % one.
   double lineRatio() const;
+  // The period in model units the sketch curves' dashes and dash-dots are
+  // laid on the curves with (view/SketchDashes.hpp, mitcad#3076); 0 before
+  // the first frame. The sketch overlay cuts its highlights of patterned
+  // curves with it, so that their dashes lie on the view's.
+  double sketchDashPeriod() const { return m_sketchDashPeriod; }
   // More of the hover (mitcad#290): the rest of the tangent chain of the
   // edge or face under the mouse, drawn as the hover draws that one (edges
   // in a compound) and not pickable; null takes it away.
@@ -1481,6 +1513,10 @@ public:
   // <item>", "Pick list chose <item> [<words>]" and "Pick list closed: <why>".
   void setPickListNames(std::function<QString(const SelectionItem&)> names);
   bool pickListOpen() const;
+  // `item` reported as a click on it at `position` (widget pixels) would
+  // report it (clickedAt, picked) with `modifiers` held: a pick list's
+  // chosen row (this view's, and sketch editing's, mitcad#2957).
+  void clickItem(const SelectionItem& item, const QPointF& position, Qt::KeyboardModifiers modifiers);
 
 signals:
   void documentVisibilityChanged(bool visible);
@@ -1634,6 +1670,8 @@ private:
     bool transparent = false;
     // BodyDisplay::sectioned.
     bool sectioned = false;
+    // BodyDisplay::tone.
+    int tone = 0;
     // The hidden-edge styles' edges: dashed through faces, solid in sight.
     occ::handle<AIS_Shape> hiddenEdges;
     occ::handle<AIS_Shape> visibleEdges;
@@ -1749,14 +1787,15 @@ private:
   // or at the height the view shows at the target (`keepZoom`).
   void turnCameraTo(const gp_Dir& direction, const gp_Dir& up, bool keepZoom);
   // Frames the end camera of a turn the orientation cube starts
-  // (setViewCubeFit, mitcad#2684): a face's with Keep zoom on face views
-  // turned about the view's target at the height it shows there, as
-  // turnToFace; any other fitted to what AIS_ViewCube fits (the selection's
+  // (setViewCubeFit, mitcad#2684): with Keep zoom on cube turns and face
+  // views a face's, an edge's or a corner's (mitcad#3096) turned about the
+  // view's target at the height it shows there, as turnToFace; else fitted
+  // to what AIS_ViewCube fits (the selection's
   // box when it fits the selection, else the shown objects') with its
   // margin, in the projection Perspective with Orthographic Faces gives it,
   // and into the part of the view the panels leave free (fitToFreeArea).
   // True: the camera is framed.
-  bool fitCubeTurn(const occ::handle<Graphic3d_Camera>& end, bool face) const;
+  bool fitCubeTurn(const occ::handle<Graphic3d_Camera>& end) const;
   // Runs a camera change that a button, a command or a slot starts
   // (mitcad#773): an exception out of a Qt slot ends the application, so a
   // failure (OCCT's or a standard one) is logged instead, "View operation
@@ -1958,6 +1997,20 @@ private:
   // Lays the hidden edges' dashes again where the period changed (a zoom);
   // a pan or an orbit keeps them, as they are on the edges.
   void updateHiddenEdgeDashes();
+  // Model units a device pixel at the camera's target; 0 without a view
+  // size yet.
+  double modelPerDevicePixel() const;
+  // The sketch curves' dash period for the camera now (mitcad#3076), kept
+  // while the zoom stays near its step as the hidden edges' is; where it
+  // changed (a zoom), every patterned sketch line (SketchDashLines: the
+  // curves, halos, copies through the bodies, highlights) is laid again
+  // and "View sketch dashes laid again" logged. A pan or an orbit lays
+  // none: the dashes are on the curves.
+  void updateSketchDashes();
+  // Gives a sketch line (a SketchDashLines; nothing for another object)
+  // its pattern with the view's period, `width` its line's width in device
+  // pixels (mitcad#3076).
+  void setSketchDash(const occ::handle<AIS_Shape>& object, SketchDash dash, double width) const;
   void remove(const occ::handle<AIS_Shape>& object);
   void activatePicking(const occ::handle<AIS_Shape>& object);
   void activateAllPicking();
@@ -2202,6 +2255,9 @@ private:
   // The textured bodies as logged ("View textured body <uid>: <n> textured
   // looks", for UI tests, mitcad#2186), each once.
   QSet<QString> m_loggedTexturedBodies;
+  // The mesh bodies' presentations as logged ("View mesh body <uid> shaded
+  // from its copy: <how>", for UI tests, mitcad#2852), each once.
+  QSet<QString> m_loggedMeshBodies;
   QString m_loggedPreviewLook;
   QString m_loggedOriginDrawing; // "View origin drawn: ..." (mitcad#1642)
   bool m_cullSeeThrough = true; // setSeeThroughCulling
@@ -2581,6 +2637,13 @@ private:
   // The hidden edges' dash period in model units (hiddenDashPeriodNow); 0
   // before the first.
   double m_hiddenDashPeriod = 0.0;
+  // The sketch curves' dash period in model units (updateSketchDashes); 0
+  // before the first (the lines solid until then).
+  double m_sketchDashPeriod = 0.0;
+  // The view's lines wider than a pixel are drawn as quads that reach half
+  // their width beyond their ends (a core profile, OCCT patch 1840): the
+  // sketch dashes are laid short by as much (setSketchDash).
+  bool m_wideLineQuads = false;
   std::optional<CameraState> m_home;
   // The step of a camera change under way (runViewOperation), which a
   // failure names: set by fitCamera too, hence mutable.
@@ -2650,6 +2713,7 @@ private:
   static constexpr int kCubeAreaBase = 190;
   static constexpr int kCubeOffsetBase = 100;
   int m_cubeScale = 100;
+  int m_cubeLabelHeight = 100; // the face names' height in percent (mitcad#3131)
   QString m_loggedCubeCorner;
   CubeProjection m_cubeProjection = CubeProjection::FollowView; // mitcad#774
   // Anaglyph 3D (mitcad#1449): on or off, the projection to go back to when
@@ -2823,6 +2887,19 @@ private:
   // mitcad#2414: UI tests tell the wheel the Browser's rows take from the
   // view's), at most twice a second.
   QElapsedTimer m_wheelLogClock;
+  // Pointer moves to the frame that shows them (MITCAD_LOG_TIMING,
+  // mitcad#2997): the first move over the view that no frame drew yet and
+  // the moves since (seen before any handler of them), then, for the frame
+  // that drew them, the time from that move until the frame began, until
+  // Qt presented it (frameSwapped: "Timing pointer to frame").
+  struct PointerTiming {
+    QElapsedTimer moved;
+    int moves = 0;
+    QElapsedTimer drawnSince;
+    double drawnAfterMs = 0.0;
+    int drawnMoves = 0;
+  };
+  PointerTiming m_pointerTiming;
 };
 
 } // namespace mitcad

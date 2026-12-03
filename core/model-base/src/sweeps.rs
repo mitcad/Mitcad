@@ -539,6 +539,9 @@ pub struct HelixSpec<'a, S> {
     /// A growth is built as FreeCAD builds it (mitcad#83), not by Mitcad's
     /// own construction.
     pub freecad: bool,
+    /// With `freecad`: as FreeCAD 0.21 builds it (mitcad#2818), not as
+    /// FreeCAD 1.0 and 1.1 do.
+    pub freecad_0_21: bool,
     /// The bodies the result is cut from, joined to or intersected with:
     /// where a profile side lies on one of their cylinders about the axis,
     /// the result is built so that booleans with them work (mitcad#60; see

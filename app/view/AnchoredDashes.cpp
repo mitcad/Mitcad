@@ -15,10 +15,15 @@ gp_Pnt along(const gp_Pnt& a, const gp_Pnt& b, double t) {
 } // namespace
 
 double hiddenDashPeriod(double modelPerPixel, double current) {
-  if (!(modelPerPixel > 0.0) || !std::isfinite(modelPerPixel)) {
+  return anchoredDashPeriod(modelPerPixel, kHiddenDashPeriodPixels, current);
+}
+
+double anchoredDashPeriod(double modelPerPixel, double periodPixels, double current) {
+  if (!(modelPerPixel > 0.0) || !std::isfinite(modelPerPixel) || !(periodPixels > 0.0) ||
+      !std::isfinite(periodPixels)) {
     return current;
   }
-  const double ideal = kHiddenDashPeriodPixels * modelPerPixel;
+  const double ideal = periodPixels * modelPerPixel;
   if (current > 0.0 && std::abs(std::log2(ideal / current)) <= kHiddenDashKeep) {
     return current;
   }

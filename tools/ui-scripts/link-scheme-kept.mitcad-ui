@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MIT
+# Whether MitCad Cloud links reach this MitCad (mitcad#2450), the second
+# start with the first one's settings: the wrapper gave the links to another
+# MitCad again, but Don't ask again is kept over the restart: nothing asked.
+# Then links/askScheme back on (as Restore Defaults puts it), for the third
+# start. Run by the wrappers of link-scheme-ask.mitcad-ui.
+wait-idle
+wait-log '^Links: not asking [(]don.t ask again[)]$' 60
+expect-setting links/askScheme false
+set-setting links/askScheme true
+expect-never '^Links: scheme question:'
+expect-never 'TestDriver: FAIL'

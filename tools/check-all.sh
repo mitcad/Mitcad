@@ -47,7 +47,14 @@
 #                   whose node is lost runs again here, once, and that node
 #                   takes no more tests. A test sensitive to load (a learnt
 #                   room below the cap, or running again after failing
-#                   among the others) runs only here (mitcad#2886). The app runs without gdb (UI_GDB=0, its own
+#                   among the others) runs only here (mitcad#2886); through
+#                   the cluster's test queue only a rerun does, and a test
+#                   with a room below the cap goes to a node that then
+#                   holds at most its room of UI tests (mitcad#2953). A
+#                   test with a room of 0 runs first, on a node with no
+#                   other UI test, and none joins it there; through the
+#                   queue a node is held for it while it waits, and only
+#                   without a node it runs here (mitcad#2965). The app runs without gdb (UI_GDB=0, its own
 #                   crash handler logs the stack); a test that crashed runs
 #                   once more under gdb (UI_GDB=1) for gdb's backtrace, as
 #                   ui-<name>.gdb.log, and stays failed whatever that run
@@ -201,11 +208,16 @@
 #                   ctest plan runs them, starts beside the build step
 #                   (group cargo-tests: it needs only the configure; its own
 #                   cargo jobs, cargo_jobs_default with the reserve left to
-#                   the machine, and in the check's slice its own memory
-#                   limit), so that the ctest step's build finds it done or
-#                   waits on cargo's lock for the rest (the runner predicts
-#                   it light, --built-beside); a failure there is reported
-#                   by the ctest step's row, which builds again. With
+#                   the machine and a job per 7 GiB, and in the check's
+#                   slice its own memory limit), so that the ctest step's
+#                   build finds it done: the ctest step starts its own
+#                   core.cargo_build only once the group has ended (the
+#                   runner holds it, --built-beside-phase, and predicts it
+#                   light, --built-beside; mitcad#3025); a failure there is
+#                   reported by the ctest step's row, which builds again. Its
+#                   own row "cargo-tests build: peak …, working set …" gives
+#                   the build's time and, in its scope, its memory
+#                   (tools/scope-memory.sh, mitcad#3010). With
 #                   cluster nodes that take work and UI tests to run, the
 #                   UI tests run beside the ctest step (group ctest-corpus:
 #                   the ctest step, then the corpus step, in the
@@ -223,16 +235,27 @@
 #                   "auto", the overlap and the cluster's test queue
 #                   answering (mitcad-testrun --serve, a user service on
 #                   this machine; mitcad#2906, tools/testrun/README.md "One
-#                   queue for the cluster"), the ctest step, the corpus
-#                   step and the UI tests start at once after the build,
-#                   and the queue places their entries over every check
-#                   that runs, the older check's first, on the nodes and
-#                   this machine by the runner's rules (no split of the
+#                   queue for the cluster"), the ctest step starts right
+#                   after the configure, beside the build step (mitcad#2964,
+#                   group ctest-corpus; the test runner's own target is
+#                   built first, check-logs/build-runner.log): each crate's
+#                   tests start on the nodes as soon as the crates' test
+#                   build beside has linked the crate's test binaries (a
+#                   crate that does not link the C++ bridge, no variable of
+#                   the test naming the build folder), and every other test
+#                   waits for the build step to pass (mitcad-testrun
+#                   --build-gate check-logs/build.phase); a failed build
+#                   stops them and ends the run as before. A release gate
+#                   (--release-passed) starts the ctest step after the build.
+#                   The corpus step and the UI tests start after the build,
+#                   and the queue places the entries of all three over every
+#                   check that runs, the older check's first, on the nodes
+#                   and this machine by the runner's rules (no split of the
 #                   nodes); ui-compute and the UI tests that run again keep
 #                   their order, alone after the others. The steps' rows,
 #                   logs and results are as without the queue. "off", or
 #                   no queue answering: each step schedules its own tests
-#                   as before.
+#                   as before, the ctest step after the build.
 #   --fresh         configure from scratch (cmake --fresh: a new CMake
 #                   cache; the objects, cargo's builds and vcpkg_installed
 #                   stay), when a cached value has to be found again: an
@@ -286,6 +309,35 @@
 # events in a wall-clock window miss under load), a second failure fails
 # the check.
 #
+# The check pipeline of a machine with a cluster (2.12.2026), all through
+# the environment, so that nothing here names a machine's paths; each part
+# prints its own "== pipeline: <part> ..." line, so that a failure points at
+# its part:
+#   MITCAD_CHECK_TREE     the checkout to check (default: this script's own)
+#   MITCAD_TESTRUN_BIN    the test runner to use (default: the build's)
+#   MITCAD_COMPILE_GATE   a gate every compile takes memory tokens from
+#                         before it starts (`<gate> --budget` prints its
+#                         budget in MiB): RUSTC_WRAPPER of every cargo here
+#                         (a RUSTC_WRAPPER set before goes on as
+#                         MITCAD_GATE_CHAIN), and the configure's C++
+#                         compile and link launchers (CMakeLists.txt); cargo
+#                         then runs half the cores' jobs, the gate keeps the
+#                         memory
+#   MITCAD_PIPELINE_PHASE the phase file (default check-logs/pipeline.phase),
+#                         a line "<MITCAD_PIPELINE_ID> <phase>" each:
+#                         links-done (the build step passed), rust-done (the
+#                         crates' test build beside it ended, or none ran),
+#                         compile-done (both: no more compiles of this check
+#                         but clippy's, which the gate or a node takes),
+#                         build-failed; the caller frees its build lock on it
+#   MITCAD_NODE_STEP      a script that runs a command string on a cluster
+#                         node ([--tree DIR] [--wait-min M] [--gate-mib N]
+#                         [--fallback CMD] CMD); clippy runs through it
+#   MITCAD_CXX_LINKER     mold: the C++ programs link with mold (CMakeLists.txt)
+# Without --full, the documentation tests run only for the crates this
+# checkout changes against origin/dev and the crates that depend on them
+# (MITCAD_DOCTEST_PACKAGES, core/cargo-tests.cmake's doc mode).
+#
 # On a slower machine, MITCAD_TEST_TIME_SCALE (a whole number from 1 to
 # 100, default 1; e.g. 3) makes every time limit that many times as long
 # (mitcad#2683, tools/test-time-scale.sh): the ctests' timeouts (when the
@@ -297,11 +349,23 @@ set -uo pipefail
 # WAYLAND_DISPLAY is set, ahead of the Xvfb display a test gives it.
 unset WAYLAND_DISPLAY
 
-ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-SELF=$ROOT/tools/check-all.sh
+# PIPE: the checkout this script and its pipeline helpers (check-step-order.sh,
+# test-time-scale.sh, the test runner with MITCAD_TESTRUN_BIN) come from;
+# ROOT: the checkout it checks, the same one unless MITCAD_CHECK_TREE names
+# another (2.12.2026, check pipeline plan G6: a machine's check slots run a
+# pinned pipeline, so that a bundle that changes the pipeline is tested by
+# its own tools tests, not executed as the pipeline that checks it; the
+# release keeps the tree's own script).
+PIPE=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+ROOT=$(cd "${MITCAD_CHECK_TREE:-$PIPE}" && pwd) || exit 2
+export MITCAD_CHECK_TREE=$ROOT
+SELF=$PIPE/tools/check-all.sh
 cd "$ROOT" || exit 2
 BUILD=$ROOT/build/dev
 LOGS=$BUILD/check-logs
+# Where the command walk hands over a lookup list it wrote (mitcad#3036): in
+# MITCAD_UI_LOG_DIR, the log folder every UI test gets.
+LOOKUPS_CHANGED=$LOGS/ui-command-walk.lookups-changed
 TIMINGS=$BUILD/check-timings.tsv
 HISTORY=$BUILD/check-timings-history.tsv
 LOCK=${MITCAD_TEST_LOCK:-$HOME/.mitcad-test.lock}
@@ -387,12 +451,16 @@ CORPUS_TIMEOUT=${MITCAD_CORPUS_TIMEOUT:-300}
 # here; the ctests' timeouts when configuring, the corpus children's and the
 # tests' own speed checks when they run, from the same variable.
 # shellcheck source=tools/test-time-scale.sh
-source "$ROOT/tools/test-time-scale.sh"
+source "$PIPE/tools/test-time-scale.sh"
 test_time_scale_read || exit 2
 # What runs beside what (mitcad#2886): the decisions, with their self-test
 # (the ctest repo.check-step-order) and the steps' order in its head.
 # shellcheck source=tools/check-step-order.sh
-source "$ROOT/tools/check-step-order.sh"
+source "$PIPE/tools/check-step-order.sh"
+# The memory of the crates' test build beside the build step, in its own
+# scope (mitcad#3010): its self-test is the ctest repo.scope-memory.
+# shellcheck source=tools/scope-memory.sh
+source "$PIPE/tools/scope-memory.sh"
 UI_TIMEOUT_WRITTEN=$UI_TIMEOUT
 UI_TIMEOUT=$((UI_TIMEOUT * TIME_SCALE))
 LAYOUT_TIMEOUT=$((120 * TIME_SCALE))
@@ -410,6 +478,11 @@ CTEST_JOBS=$(($(nproc) / 4))
 # most tests at once only when --ctest-jobs is given.
 TESTRUN=${MITCAD_TESTRUN:-auto}
 TESTRUN_BIN=$BUILD/core/mitcad-testrun
+# A pinned pipeline's own runner (G6, 2.12.2026): check-slot.sh builds it in
+# the pinned checkout and names it here.
+if [ -n "${MITCAD_TESTRUN_BIN:-}" ] && [ -x "$MITCAD_TESTRUN_BIN" ]; then
+  TESTRUN_BIN=$MITCAD_TESTRUN_BIN
+fi
 TESTRUN_JOBS=""
 CORPUS=auto
 CORPUS_TESTS_AT_ONCE=""
@@ -511,6 +584,24 @@ caller_slice() {
   echo "$slice"
 }
 
+# limit_above_mib: the smallest memory.max of the cgroups this script runs
+# in (its own and every one above it), in MiB; nothing when none is set.
+limit_above_mib() {
+  local path dir value least=""
+  path=$(sed -n 's/^0:://p' /proc/self/cgroup 2> /dev/null)
+  [ -n "$path" ] || return 0
+  dir=/sys/fs/cgroup$path
+  while [ "$dir" != /sys/fs/cgroup ] && [ -n "$dir" ]; do
+    value=$(cat "$dir/memory.max" 2> /dev/null)
+    if [[ $value =~ ^[0-9]+$ ]]; then
+      value=$((value / 1024 / 1024))
+      if [ -z "$least" ] || [ "$value" -lt "$least" ]; then least=$value; fi
+    fi
+    dir=${dir%/*}
+  done
+  echo "$least"
+}
+
 # check_slice name bytes: a transient slice of the user's systemd with the
 # memory limit (and no swap), through systemd's D-Bus API.
 check_slice() {
@@ -564,6 +655,13 @@ if [ "$MEMORY_ASKED" = auto ] || [ "$MEMORY_ASKED" = dynamic ]; then
     [ -z "${MITCAD_CHECK_RESERVE:-}" ] || RESERVE_MIB=$(mib "$MITCAD_CHECK_RESERVE")
     DYNAMIC=1
     hard=$((total - RESERVE_MIB))
+    # No larger than the nearest limit above (2.12.2026, check pipeline
+    # plan G1: the slice's 55.9G never bound under the jobs slice's 36G, so
+    # memory pressure built up until oomd killed the whole check instead).
+    above=$(limit_above_mib)
+    if [ -n "$above" ] && [ "$above" -lt "$hard" ]; then
+      hard=$above
+    fi
     [ "$hard" -ge 4096 ] || hard=4096
     [ "$DRY" = 1 ] || MEMORY=${hard}M
     how="bare metal"
@@ -626,11 +724,12 @@ export CMAKE_BUILD_PARALLEL_LEVEL=${CMAKE_BUILD_PARALLEL_LEVEL:-$(($(nproc) / 2)
 # and were killed for memory beside the machine's other work (0.78.0's
 # release candidates), and at 16 jobs a fresh build peaked at 12.7G, past
 # the check's limit then (17.10.2026); at 8 it peaked at 10.7G.
-# cargo_jobs_default [RESERVE_MIB]: with a reserve (the crates' test build
-# beside the build step, mitcad#2886), that much of the memory available
-# is left to the rest of the machine first.
+# cargo_jobs_default [RESERVE_MIB [PER_JOB_MIB]]: with a reserve (the
+# crates' test build beside the build step, mitcad#2886), that much of the
+# memory available is left to the rest of the machine first; with a
+# PER_JOB_MIB, one job per that much (cargo_early's, mitcad#3025).
 cargo_jobs_default() {
-  local mib per=${MITCAD_CARGO_JOB_MIB:-3072} limit reserve=${1:-0}
+  local mib per=${2:-${MITCAD_CARGO_JOB_MIB:-3072}} limit reserve=${1:-0}
   [[ $per =~ ^[1-9][0-9]*$ ]] || per=3072
   mib=$(meminfo_mib MemAvailable)
   if [ "$MEMORY" != none ]; then
@@ -643,6 +742,31 @@ cargo_jobs_default() {
   fi
   step_order_cargo_jobs "$mib" "$(nproc)" "$per"
 }
+# The compile gate (2.12.2026, check pipeline plan G1): every rustc of
+# every cargo here takes its memory from one machine-wide budget, so cargo
+# runs as many jobs as the cores allow and the gate decides how many
+# compile at once (by memory counted ahead, not by MemAvailable at the
+# start, which two checks or a lab beside saw as the same free memory).
+GATE_BUDGET_MIB=""
+if [ -n "${MITCAD_COMPILE_GATE:-}" ] && [ -x "$MITCAD_COMPILE_GATE" ] && [ "$DRY" = 0 ]; then
+  GATE_BUDGET_MIB=$("$MITCAD_COMPILE_GATE" --budget 2> /dev/null) || GATE_BUDGET_MIB=""
+  [[ $GATE_BUDGET_MIB =~ ^[0-9]+$ ]] || GATE_BUDGET_MIB=""
+fi
+if [ -n "$GATE_BUDGET_MIB" ]; then
+  if [ -n "${RUSTC_WRAPPER:-}" ] && [ "$RUSTC_WRAPPER" != "$MITCAD_COMPILE_GATE" ]; then
+    export MITCAD_GATE_CHAIN=$RUSTC_WRAPPER
+  fi
+  export RUSTC_WRAPPER=$MITCAD_COMPILE_GATE
+  if [ -z "${CARGO_BUILD_JOBS:-}" ]; then
+    CARGO_BUILD_JOBS=$(($(nproc) / 2))
+    [ "$CARGO_BUILD_JOBS" -ge 1 ] || CARGO_BUILD_JOBS=1
+  fi
+  echo "== pipeline: gate: every compile takes memory from $MITCAD_COMPILE_GATE (budget ${GATE_BUDGET_MIB}M;" \
+    "rustc through RUSTC_WRAPPER${MITCAD_GATE_CHAIN:+ before $MITCAD_GATE_CHAIN}, C++ compiles and links through" \
+    "the configure's launchers); cargo jobs $CARGO_BUILD_JOBS"
+elif [ -n "${MITCAD_COMPILE_GATE:-}" ] && [ "$DRY" = 0 ]; then
+  echo "== pipeline: gate: $MITCAD_COMPILE_GATE does not answer; cargo's jobs by the memory available as before"
+fi
 if [ -z "${CARGO_BUILD_JOBS:-}" ]; then
   CARGO_BUILD_JOBS=$(cargo_jobs_default)
   echo "== cargo jobs $CARGO_BUILD_JOBS (by the cores and the memory available)"
@@ -693,11 +817,13 @@ fi
 printf 'step\tseconds\tresult\n' > "$TIMINGS"
 
 # record step seconds result: a row of the table; "ok", "ok-again" (a UI
-# test that passed when run again alone, mitcad#657) and "skipped" pass.
+# test that passed when run again alone, mitcad#657), "written" (a list a
+# test wrote, to be committed with the change: the command walk's lookups,
+# mitcad#3036) and "skipped" pass.
 record() {
   printf '%s\t%s\t%s\n' "$1" "$2" "$3" >> "$TIMINGS"
   printf '%s\t%s\t%s\t%s\n' "$STARTED" "$1" "$2" "$3" >> "$HISTORY"
-  case $3 in ok | ok-again | skipped | -) ;; *) FAILED=1 ;; esac
+  case $3 in ok | ok-again | written | skipped | -) ;; *) FAILED=1 ;; esac
 }
 
 # step name command...: runs a step, its output in check-logs/<name>.log.
@@ -1141,9 +1267,17 @@ test_step() {
   # Their messages, as cargo prints them (mitcad#2906): each crate's tests
   # start as soon as its test binaries are linked.
   [ -z "${TESTRUN_BUILT_BESIDE:-}" ] || beside+=(--cargo-messages "$CARGO_MESSAGES")
+  # Their state (mitcad#3025): the runner starts its own run of them only
+  # once the group beside has ended, so that the same build never runs
+  # twice at once (bundle-dev-255: 13.2 and 9.3 GB together).
+  [ -z "${TESTRUN_BUILT_BESIDE:-}" ] || beside+=(--built-beside-phase "$CARGO_PHASE")
   # Through the cluster's test queue (mitcad#2906, queue_up): the runner
   # places its tests by the queue's answers, else on its own.
   [ "$QUEUE" = 0 ] || beside+=(--queue)
+  # The build step running beside (TESTRUN_BUILD_GATE, its state file,
+  # mitcad#2964): the runner holds the tests that need its outputs until it
+  # has passed.
+  [ -z "${TESTRUN_BUILD_GATE:-}" ] || beside+=(--build-gate "$TESTRUN_BUILD_GATE")
   # The nodes the UI tests have beside the ctest step (UI_BESIDE_NODES,
   # mitcad#2886): the runner leaves them out, so that its tests never share
   # a node's processors with them.
@@ -1212,6 +1346,25 @@ test_step() {
     # one too: its own row fails the check.
     record "$name: mitcad-testrun" "$(seconds_since "$start")" "FAIL(exit $status)"
     result=FAIL
+  fi
+  # ctest -j needs what the build step beside makes (mitcad#2964): it waits
+  # for the build step to end, and runs nothing after it failed.
+  if [ -n "${TESTRUN_BUILD_GATE:-}" ]; then
+    while [ "$(cat "$TESTRUN_BUILD_GATE" 2> /dev/null)" = running ]; do
+      sleep 2
+    done
+    if [ "$(cat "$TESTRUN_BUILD_GATE" 2> /dev/null)" != ok ]; then
+      echo "   the build step did not pass: ctest -j does not run"
+      return 1
+    fi
+  fi
+  # Nor does it start the crates' test build beside again while that group
+  # still builds (mitcad#3025): it waits for the group's end, and then finds
+  # the build done.
+  if [ -n "${TESTRUN_BUILT_BESIDE:-}" ]; then
+    while step_order_beside_builds "$CARGO_PHASE" && bg_runs cargo-tests; do
+      sleep 2
+    done
   fi
   take_lock
   step "$name" ctest --preset dev -j "$jobs" ${fallback[@]+"${fallback[@]}"} "$@" && [ "${result:-ok}" = ok ]
@@ -1293,12 +1446,281 @@ bg_runs() {
   [ -n "$pid" ] && kill -0 "$pid" 2> /dev/null
 }
 
+# --- The ctest step, defined here: it may start beside the build step
+# (mitcad#2964, ctest_beside_build below).
+# ctest_wanted: the ctest step runs (wanted, or ctests named in --only).
+ctest_wanted() { wanted ctest || [ -n "$(ctest_named)" ]; }
+# ctest_step: the ctest step, in the foreground, or in the background beside
+# the build step or the UI tests (ctest_queued, ctest_corpus).
+ctest_step() {
+  ctest_wanted || return 0
+  local ctest_list ctest_tests ctest_children ctest_from built_beside="" name gate=""
+  # The crates' test build beside the build step may still be planning
+  # (when this step starts beside the build step too, mitcad#2964): its
+  # phase decides what the runner is told below.
+  while [ "$(cargo_phase_word)" = planning ] && bg_runs cargo-tests; do
+    sleep 1
+  done
+  # The tests to run: the plan's, by name through a file (never one -R
+  # expression, mitcad#2579); every test without a plan; none.
+  ctest_list=$LOGS/ctest-run.txt
+  if ctest_plan; then
+    ctest_tests=list
+    ctest_names "$ctest_list" || ctest_tests=""
+    echo "== ctest: $(grep -c $'\trun\t' "$LOGS/ctest-plan.tsv") of $(wc -l < "$LOGS/ctest-plan.tsv") tests" \
+      "run, the others are skipped (check-logs/ctest-plan.tsv)"
+  else
+    echo "== ctest: no plan (check-logs/ctest-plan.log); every test runs"
+    : > "$LOGS/ctest-plan.tsv"
+    ctest_tests=all
+  fi
+  if [ "$DRY" = 1 ]; then
+    awk -F'\t' '$2 == "run" { print "   would run ctest:" $1 " (" $4 ")" }' "$LOGS/ctest-plan.tsv"
+  elif [ -z "$ctest_tests" ]; then
+    record ctest 0 skipped
+  else
+    # The corpus tests outside the corpus group (rvt.corpus, dwg.corpus)
+    # import their files in children too: the runner gives them theirs
+    # from the files' history (mitcad#875), unless --corpus-jobs fixes them.
+    ctest_children=1
+    [ -z "$CORPUS_JOBS" ] || ctest_children=""
+    ctest_from=""
+    [ "$ctest_tests" = all ] || ctest_from=$ctest_list
+    # The crates' test builds that run beside since the build step, or
+    # ended there (mitcad#2886): the runner predicts them light, so that
+    # they start at once and wait on cargo's lock for the rest of that
+    # build. One that failed there is not built again in this check
+    # (2.12.2026, check pipeline plan G3): the runner reports its rows.
+    case $(cargo_phase_word) in
+      running | ok | failed)
+        built_beside=$(tr '\n' ' ' < "$CARGO_BUILDS")
+        echo "== ctest: ${built_beside% } built beside the build step" \
+          "($(cargo_phase_word)): the test runner predicts them light (--built-beside)"
+        ;;
+    esac
+    # While the build step runs beside (mitcad#2964): the runner starts only
+    # the crates' tests whose test binaries cargo has linked (of crates that
+    # do not link the C++ bridge) and holds the others until the build step
+    # has passed (--build-gate, tools/testrun/README.md "Tests beside the
+    # build step").
+    if [ "$(cat "$BUILD_PHASE" 2> /dev/null)" = running ]; then
+      gate=$BUILD_PHASE
+      echo "== ctest: beside the build step: the crates' tests start as their binaries are linked," \
+        "the other tests once the build step has passed (--build-gate)"
+    fi
+    TESTRUN_RELEASE=$RELEASE_PASSED TESTRUN_CORPUS=$ctest_children TESTRUN_NAMES=$ctest_from TESTRUN_EXPECT=1 \
+      TESTRUN_BUILT_BESIDE=$built_beside TESTRUN_BUILD_GATE=$gate test_step ctest "$CTEST_JOBS" -E "$CORPUS_TESTS"
+    ctest_rows "$LOGS/ctest.log"
+    # A release gate's geometry tests that passed with the same fingerprint
+    # in an earlier release gate (mitcad#1822): skipped rows.
+    if [ -f "$BUILD/testrun/ctest/release-skipped.tsv" ]; then
+      awk -F'\t' 'NR > 1 && $1 != "" { print $1 }' "$BUILD/testrun/ctest/release-skipped.tsv" |
+        while read -r name; do
+          printf '  ctest:%s\t0\tskipped\n' "$name" >> "$TIMINGS"
+        done
+    fi
+    # The passes are kept after a build of this run; the step started
+    # beside the build step reads its end from its phase (BUILT is the
+    # main shell's).
+    if [ "$BUILT" = 1 ] || [ "$(cat "$BUILD_PHASE" 2> /dev/null)" = ok ]; then
+      python3 tools/ctest-fingerprints.py record --plan "$LOGS/ctest-plan.tsv" --log "$LOGS/ctest.log" \
+        --passed "$CTEST_PASSED" > /dev/null
+    fi
+  fi
+  # The tests left out (not those a fixture brought in after all).
+  awk -F'\t' '$2 == "skip" { print $1 }' "$LOGS/ctest-plan.tsv" | while read -r name; do
+    if [ -z "$ctest_tests" ] || ! grep -qE "Test +#[0-9]+: +${name//./\\.} " "$LOGS/ctest.log"; then
+      printf '  ctest:%s\t0\tskipped\n' "$name" >> "$TIMINGS"
+    fi
+  done
+}
+
+# CTEST_PHASE: "running" while the ctest step runs in the background,
+# "ended" once it has ended (ctest_corpus, ctest_queued).
+CTEST_PHASE=$LOGS/ctest.phase
+# queue_up: whether this check's tests go through the cluster's test queue
+# (mitcad#2906, step_order_queued): with the overlap, the test runner and
+# --queue auto, when the queue answers (mitcad-testrun --queue-ping,
+# check-logs/queue.log). Then QUEUE=1, and the runs of its steps and its UI
+# step ask it as one check (MITCAD_QUEUE_CHECK, and MITCAD_QUEUE_SINCE, the
+# check's start: the older check's entries are placed first). Asked once
+# (QUEUE_ASKED): before the build step when the ctest step may start beside
+# it (mitcad#2964), else after it.
+QUEUE_ASKED=0
+queue_up() {
+  local overlap=0 answers=0 branch
+  QUEUE_ASKED=1
+  overlapping && overlap=1
+  if [ "$overlap" = 1 ] && [ "$QUEUE_MODE" = auto ] &&
+    "$TESTRUN_BIN" --queue-ping > "$LOGS/queue.log" 2>&1; then
+    answers=1
+  fi
+  if ! step_order_queued "$overlap" "$QUEUE_MODE" "$answers"; then
+    if [ "$overlap" = 1 ] && [ "$QUEUE_MODE" = auto ]; then
+      echo "== the cluster's test queue does not answer (check-logs/queue.log): each step schedules its own tests"
+    fi
+    return 1
+  fi
+  QUEUE=1
+  branch=$(git -C "$ROOT" rev-parse --abbrev-ref HEAD 2> /dev/null || basename "$ROOT")
+  export MITCAD_QUEUE_CHECK=${MITCAD_QUEUE_CHECK:-$branch@$$}
+  export MITCAD_QUEUE_SINCE=${MITCAD_QUEUE_SINCE:-$((RUN_START / 1000000))}
+  echo "== tests through the cluster's test queue as $MITCAD_QUEUE_CHECK (mitcad#2906): $(head -n 1 "$LOGS/queue.log")"
+}
+# ctest_queued: the ctest step in the background beside the build step (from
+# the configure on, mitcad#2964) or beside the corpus step and the UI tests,
+# all through the queue (mitcad#2906).
+ctest_queued() {
+  ctest_step
+  echo ended > "$CTEST_PHASE"
+}
+ctest_queued_start() {
+  echo running > "$CTEST_PHASE"
+  bg_start ctest-corpus ctest_queued
+}
+
+# The build step's state for the ctest step beside it (mitcad#2964): none,
+# running, ok or failed; the test runner's --build-gate. Written "none"
+# first, so that no earlier check's state counts.
+BUILD_PHASE=$LOGS/build.phase
+echo none > "$BUILD_PHASE"
+# The pipeline's phase file (2.12.2026, check pipeline plan G2): the caller
+# (a machine's check slots) frees its build lock once this check compiles no
+# more, read from here and never from the log's text ("== ctest" came
+# before "== build" once the ctest step started beside the build step, and
+# the lock was let go a minute into the build). A line
+# "<MITCAD_PIPELINE_ID> <phase>" each, the phases in the head of this file.
+PIPELINE_PHASE=${MITCAD_PIPELINE_PHASE:-$LOGS/pipeline.phase}
+PIPELINE_ID=${MITCAD_PIPELINE_ID:-$$}
+: > "$PIPELINE_PHASE"
+# pipeline_mark phase: appends the phase once, and compile-done when both
+# links-done and rust-done are there (from the build step and from the
+# crates' test build's group, whichever ends last; under a lock, as both
+# may end at once).
+pipeline_mark() {
+  local done_now
+  done_now=$(
+    {
+      flock 7
+      grep -qx "$PIPELINE_ID $1" "$PIPELINE_PHASE" || echo "$PIPELINE_ID $1" >> "$PIPELINE_PHASE"
+      if grep -qx "$PIPELINE_ID links-done" "$PIPELINE_PHASE" &&
+        grep -qx "$PIPELINE_ID rust-done" "$PIPELINE_PHASE" &&
+        ! grep -qx "$PIPELINE_ID compile-done" "$PIPELINE_PHASE"; then
+        echo "$PIPELINE_ID compile-done" >> "$PIPELINE_PHASE"
+        echo 1
+      fi
+    } 7>> "$PIPELINE_PHASE.lock"
+  )
+  echo "== pipeline: phase $1 ($(date +%H:%M:%S))"
+  [ -z "$done_now" ] || echo "== pipeline: phase compile-done: this check compiles no more on this machine"
+}
+CTEST_BESIDE_BUILD=0
+# ctest_beside_build: with the cluster's test queue, the ctest step in the
+# background from the configure on, beside the build step (mitcad#2964,
+# step_order_ctest_beside_build): the crates' tests run on the nodes while
+# the C++ build runs, each crate's as soon as the crates' test build beside
+# (cargo_early) has linked its test binaries; every other test waits for
+# the build step to pass (the runner's --build-gate). Only with the
+# overlap, the build and ctest steps wanted, the test runner, no release
+# gate (its fingerprints read the built tests) and the queue answering. The
+# test runner of this checkout is built first (its target alone,
+# check-logs/build-runner.log), as the step must run this checkout's
+# runner; when it does not build, or the queue does not answer, the ctest
+# step starts after the build step as before.
+ctest_beside_build() {
+  local here=0 release=0 runner=0 queued=0
+  cargo_early_wanted && [ "$TESTRUN" != off ] && here=1
+  [ -z "$RELEASE_PASSED" ] || release=1
+  if [ "$here" = 1 ] && [ "$release" = 0 ] && [ "$TESTRUN_BIN" != "$BUILD/core/mitcad-testrun" ]; then
+    # The pinned pipeline's runner (G6, 2.12.2026): built already, nothing to build here.
+    echo "== pipeline: runner $TESTRUN_BIN (pinned)"
+    runner=1
+  elif [ "$here" = 1 ] && [ "$release" = 0 ]; then
+    echo "== the test runner first, for the ctest step beside the build step (check-logs/build-runner.log)"
+    if cmake --build --preset dev --target cargo-build_mitcad-testrun > "$LOGS/build-runner.log" 2>&1 9>&- &&
+      [ -x "$TESTRUN_BIN" ]; then
+      runner=1
+    else
+      echo "   it did not build: the ctest step starts after the build step (check-logs/build-runner.log)"
+    fi
+  fi
+  if [ "$runner" = 1 ] && queue_up; then
+    queued=1
+  fi
+  step_order_ctest_beside_build "$here" "$release" "$runner" "$queued" || return 0
+  CTEST_BESIDE_BUILD=1
+  echo "== ctest: beside the build step through the queue (mitcad#2964)"
+  ctest_queued_start
+}
+# build_failed: the build step failed: the ctest step beside it is told
+# (its runner stops its early tests and starts no more) and given a moment
+# to end, then the groups beside the build are stopped; the run ends as
+# before.
+build_failed() {
+  local waited=0
+  echo failed > "$BUILD_PHASE"
+  while bg_runs ctest-corpus && [ "$waited" -lt 30 ]; do
+    sleep 1
+    waited=$((waited + 1))
+  done
+  bg_stop ctest-corpus
+  bg_stop cargo-tests
+}
+
 # --- Build and lint
 # CMake's file API: the targets the ctests' fingerprints follow.
 mkdir -p "$BUILD/.cmake/api/v1/query"
 touch "$BUILD/.cmake/api/v1/query/codemodel-v2" "$BUILD/.cmake/api/v1/query/toolchains-v1"
 if wanted configure; then
   step configure cmake --preset dev "${FRESH[@]}" || { echo "configure failed"; exit 1; }
+fi
+# doctest_scope: the crates whose documentation tests run (2.12.2026, check
+# pipeline plan D3): those this checkout changes against origin/dev (since
+# their merge base, committed or not) and every crate that depends on them,
+# space-separated; "all" when a workspace-wide file changes (core/Cargo.toml,
+# core/Cargo.lock, rust-toolchain.toml) or the crates cannot be read, "none"
+# when no crate changes. With --full every crate.
+doctest_scope() {
+  local base changed
+  base=$(git -C "$ROOT" merge-base origin/dev HEAD 2> /dev/null) ||
+    base=$(git -C "$ROOT" merge-base origin/main HEAD 2> /dev/null) || { echo all; return; }
+  changed=$LOGS/doctest-changed.txt
+  { git -C "$ROOT" diff --name-only "$base" HEAD; git -C "$ROOT" diff --name-only HEAD; } | sort -u > "$changed"
+  cargo metadata --format-version 1 --no-deps --offline --manifest-path core/Cargo.toml 2> /dev/null |
+    python3 -I -c '
+import json, os, sys
+root, changed = sys.argv[1], sys.argv[2]
+try:
+    meta = json.load(sys.stdin)
+except ValueError:
+    print("all"); sys.exit()
+files = [l.strip() for l in open(changed) if l.strip()]
+if any(f in ("core/Cargo.toml", "core/Cargo.lock", "rust-toolchain.toml") for f in files):
+    print("all"); sys.exit()
+dirs, deps = {}, {}
+for p in meta["packages"]:
+    dirs[p["name"]] = os.path.relpath(os.path.dirname(p["manifest_path"]), root) + "/"
+for p in meta["packages"]:
+    deps[p["name"]] = {d["name"] for d in p["dependencies"] if d.get("path") and d["name"] in dirs}
+touched = set()
+for f in files:
+    best = max((n for n, d in dirs.items() if f.startswith(d)), key=lambda n: len(dirs[n]), default=None)
+    if best:
+        touched.add(best)
+grown = True
+while grown:
+    grown = False
+    for n, ds in deps.items():
+        if n not in touched and ds & touched:
+            touched.add(n)
+            grown = True
+print(" ".join(sorted(touched)) or "none")
+' "$ROOT" "$changed" || echo all
+}
+if [ "$FULL" = 0 ] && [ "$DRY" = 0 ] && { wanted ctest || [ -n "$(ctest_named)" ]; }; then
+  MITCAD_DOCTEST_PACKAGES=$(doctest_scope)
+  export MITCAD_DOCTEST_PACKAGES
+  echo "== pipeline: doctests of: $MITCAD_DOCTEST_PACKAGES (the crates changed against origin/dev and their dependents)"
 fi
 # The crates' test build beside the build step (mitcad#2886): its state
 # (none, planning, running, ok, failed) and the builds it runs, a name a
@@ -1315,6 +1737,15 @@ mkdir -p "$CARGO_MESSAGES"
 : > "$CARGO_MESSAGES/release.json"
 echo none > "$CARGO_PHASE"
 : > "$CARGO_BUILDS"
+# cargo_phase_word: the state's first word. While it builds the state is
+# "planning <pid>" or "running <pid>" (2.12.2026): the process of the group,
+# so that the test runner can tell a group that was killed without writing
+# its end from one that still builds (--built-beside-phase).
+cargo_phase_word() {
+  local word=""
+  read -r word _ 2> /dev/null < "$CARGO_PHASE"
+  echo "$word"
+}
 # cargo_early: the crates' test builds the ctest plan runs (core.cargo_build,
 # core.cargo_build_release; the plan as the ctest step makes it, looked at
 # ahead into check-logs/cargo-tests-plan.tsv), the ctests themselves (their
@@ -1322,18 +1753,24 @@ echo none > "$CARGO_PHASE"
 # only the configure, nothing the build makes: no crate they build has a
 # build script or links the bridge or OCCT (mitcad-ffi is not among their
 # packages). Their own cargo jobs (cargo_jobs_default with the reserve left
-# to the machine first, as the free budget does) and, in the check's slice,
-# a scope of their own with that many times MITCAD_CARGO_JOB_MIB as its
-# memory limit, so that going over it stops only them. The ctest step's
-# core.cargo_build then finds the build done, or waits on cargo's lock of
-# the target folder for the rest of it (the runner predicts it light,
-# --built-beside). A failure is no row of its own: the ctest step builds
-# again and its row reports it, as before; the row here only gives the
-# time (-).
+# to the machine first, as the free budget does, and one job per 7 GiB,
+# step_order_early_job_mib: one rustc of mitcad-model takes about 7 GB,
+# and at 3 GiB a job the group peaked at 13.2 GB beside the build's 19.5,
+# mitcad#3025; MITCAD_CARGO_JOB_MIB changes it as it does the check's
+# jobs) and, in the check's slice, a scope of their own with that many
+# times as much as its memory limit, so that going over it stops only
+# them. The ctest step's core.cargo_build starts only once this group has
+# ended (mitcad#3025: the runner holds it, --built-beside-phase; ctest -j
+# waits for it) and then finds the build done (the runner predicts it
+# light, --built-beside). A failure is no row of its own: the ctest step
+# builds again and its row reports it, as before; the row here only gives
+# the time (-).
 cargo_early() {
-  local start builds=() jobs per=${MITCAD_CARGO_JOB_MIB:-3072} cap regex status scope=()
+  local start builds=() jobs per cap regex status scope=() cgroup=none
+  local memory=$LOGS/cargo-tests-memory.txt summary seconds
+  per=$(step_order_early_job_mib "${MITCAD_CARGO_JOB_MIB:-}")
   start=$(now_us)
-  echo planning > "$CARGO_PHASE"
+  echo "planning $BASHPID" > "$CARGO_PHASE"
   if ctest_plan cargo-tests-plan; then
     mapfile -t builds < <(step_order_cargo_builds "$LOGS/cargo-tests-plan.tsv")
   else
@@ -1344,21 +1781,36 @@ cargo_early() {
     echo none > "$CARGO_PHASE"
     echo "== cargo-tests: the ctest plan runs no crates' test build"
     record "cargo-tests (beside the build)" 0 skipped
+    pipeline_mark rust-done
     return 0
   fi
-  [[ $per =~ ^[1-9][0-9]*$ ]] || per=3072
-  jobs=$(cargo_jobs_default "${RESERVE_MIB:-0}")
+  jobs=$(cargo_jobs_default "${RESERVE_MIB:-0}" "$per")
   cap=$((jobs * per))
+  # Under the compile gate (G1, 2.12.2026) cargo runs the cores' jobs and
+  # the gate counts their memory; the group's own limit is the gate's budget.
+  if [ -n "$GATE_BUDGET_MIB" ]; then
+    jobs=$CARGO_BUILD_JOBS
+    cap=$GATE_BUDGET_MIB
+  fi
   if [ -n "${MITCAD_CHECK_SLICE:-}" ]; then
     scope=(systemd-run --user --scope --quiet --slice="$MITCAD_CHECK_SLICE" -p MemoryMax="${cap}M"
       -p MemorySwapMax=0 --)
+    # tools/scope-memory.sh reads the scope it runs in (mitcad#3010).
+    cgroup=""
   fi
   regex=$(printf '%s|' "${builds[@]}" | sed 's/\./\\./g; s/|$//')
   printf '%s\n' "${builds[@]}" > "$CARGO_BUILDS"
-  echo running > "$CARGO_PHASE"
+  echo "running $BASHPID" > "$CARGO_PHASE"
   echo "== cargo-tests: ${builds[*]} beside the build, $jobs cargo jobs${scope[*]:+, within ${cap}M}" \
     "(check-logs/cargo-tests.log)"
-  CARGO_BUILD_JOBS=$jobs MITCAD_CARGO_MESSAGES=$CARGO_MESSAGES ${scope[@]+"${scope[@]}"} \
+  # Through tools/scope-memory.sh (mitcad#3010): the build's own time and,
+  # in its scope, its memory (memory.peak with the page cache, and the
+  # largest working set, as the test runner measures a test) into
+  # check-logs/cargo-tests-memory.txt; without a scope only the time
+  # (SCOPE_MEMORY_CGROUP=none: not the check's own cgroup).
+  : > "$memory"
+  CARGO_BUILD_JOBS=$jobs MITCAD_CARGO_MESSAGES=$CARGO_MESSAGES SCOPE_MEMORY_CGROUP=$cgroup ${scope[@]+"${scope[@]}"} \
+    bash "$PIPE/tools/scope-memory.sh" "$memory" \
     ctest --preset dev --output-on-failure -R "^($regex)\$" > "$LOGS/cargo-tests.log" 2>&1 9>&-
   status=$?
   if [ "$status" = 0 ]; then
@@ -1366,10 +1818,29 @@ cargo_early() {
     echo "   ok: the ctest step finds them built"
   else
     echo failed > "$CARGO_PHASE"
-    echo "   failed (exit $status): the ctest step builds them again and its row reports it"
+    # One owner of the build (2.12.2026, check pipeline plan G3): after a
+    # failure or a kill here the ctest step does not build it again in this
+    # check (on 2.12. a rebuild under the same memory pressure was killed
+    # three times); its row reports it.
+    echo "   failed (exit $status): not built again in this check; the ctest step's row reports it"
     tail -n 20 "$LOGS/cargo-tests.log"
   fi
   record "cargo-tests (beside the build)" "$(seconds_since "$start")" -
+  # The build's own row (from its start, without the planning before it),
+  # its memory in the name, so that the table's columns stay step, seconds
+  # and result ("-": the ctest step's row reports a failure).
+  summary=$(scope_memory_summary "$memory")
+  seconds=$(scope_memory_value "$memory" seconds)
+  if [ -n "$summary" ]; then
+    echo "   memory: $summary (peak: the scope's memory.peak, page cache included;" \
+      "working set: without the page cache, sampled each second; check-logs/cargo-tests-memory.txt)"
+  elif [ ${#scope[@]} -eq 0 ]; then
+    summary="memory not measured (no scope of its own: the check runs without its slice)"
+  else
+    summary="memory not measured (its scope has no cgroup v2 memory files)"
+  fi
+  record "  cargo-tests build: $summary" "${seconds:--}" -
+  pipeline_mark rust-done
 }
 # With the overlap, a build step and a ctest step that runs.
 cargo_early_wanted() {
@@ -1378,8 +1849,23 @@ cargo_early_wanted() {
 if wanted build; then
   if cargo_early_wanted; then
     bg_start cargo-tests cargo_early
+  else
+    # No crates' test build beside the build: the ctest step's own, if any,
+    # compiles under the gate.
+    pipeline_mark rust-done
   fi
-  step build cmake --build --preset dev || { echo "build failed"; bg_stop cargo-tests; exit 1; }
+  # With the queue, the ctest step beside the build step (mitcad#2964),
+  # which reads the build step's state.
+  echo running > "$BUILD_PHASE"
+  ctest_beside_build
+  step build cmake --build --preset dev || {
+    echo "build failed"
+    pipeline_mark build-failed
+    build_failed
+    exit 1
+  }
+  echo ok > "$BUILD_PHASE"
+  pipeline_mark links-done
   BUILT=1
   # The build is to be warning-free (what it compiled, that is). vcpkg's
   # note that a port has many files (the OCCT port's patches) is not
@@ -1391,6 +1877,11 @@ if wanted build; then
       grep -v 'files. Hashing these contents may take a long time' | head -20
     record "build warnings" - "FAIL($warnings)"
   fi
+else
+  # No build step: nothing of this check compiles here but what the gate
+  # takes (G2).
+  pipeline_mark links-done
+  pipeline_mark rust-done
 fi
 # clippy's own target directory, kept with the build (the sync scripts
 # remove anything else that is not in the working tree); where the build
@@ -1406,7 +1897,17 @@ lint() {
   if wanted fmt; then
     step fmt cargo fmt --manifest-path core/Cargo.toml --all --check
   fi
-  if wanted clippy; then
+  if wanted clippy && [ -n "${MITCAD_NODE_STEP:-}" ] && [ -f "$MITCAD_NODE_STEP" ]; then
+    # On a cluster node (2.12.2026, check pipeline plan D2): clippy was a
+    # third compile of mitcad-model on this machine (7.7 GB) beside the next
+    # check's build; with no node free, here under the compile gate.
+    local clippy_cmd
+    clippy_cmd="cd $(printf %q "$ROOT") && CARGO_TARGET_DIR=$(printf %q "$CLIPPY_DIR")"
+    clippy_cmd+=" cargo clippy --manifest-path core/Cargo.toml --all-targets -- -D warnings"
+    echo "== pipeline: clippy on a cluster node (MITCAD_NODE_STEP; here under the gate when no node takes it)"
+    step clippy bash "$MITCAD_NODE_STEP" --tree "$ROOT" --wait-min 10 --gate-mib 8192 \
+      --fallback "$clippy_cmd" "$clippy_cmd"
+  elif wanted clippy; then
     step clippy env CARGO_TARGET_DIR="$CLIPPY_DIR" \
       cargo clippy --manifest-path core/Cargo.toml --all-targets -- -D warnings
   fi
@@ -1461,72 +1962,8 @@ else
 fi
 
 # --- Tests, under the test lock
-# ctest_wanted: the ctest step runs (wanted, or ctests named in --only).
-ctest_wanted() { wanted ctest || [ -n "$(ctest_named)" ]; }
-# ctest_step: the ctest step, in the foreground, or in the background beside
-# the UI tests (ctest_corpus).
-ctest_step() {
-  ctest_wanted || return 0
-  local ctest_list ctest_tests ctest_children ctest_from built_beside="" name
-  # The tests to run: the plan's, by name through a file (never one -R
-  # expression, mitcad#2579); every test without a plan; none.
-  ctest_list=$LOGS/ctest-run.txt
-  if ctest_plan; then
-    ctest_tests=list
-    ctest_names "$ctest_list" || ctest_tests=""
-    echo "== ctest: $(grep -c $'\trun\t' "$LOGS/ctest-plan.tsv") of $(wc -l < "$LOGS/ctest-plan.tsv") tests" \
-      "run, the others are skipped (check-logs/ctest-plan.tsv)"
-  else
-    echo "== ctest: no plan (check-logs/ctest-plan.log); every test runs"
-    : > "$LOGS/ctest-plan.tsv"
-    ctest_tests=all
-  fi
-  if [ "$DRY" = 1 ]; then
-    awk -F'\t' '$2 == "run" { print "   would run ctest:" $1 " (" $4 ")" }' "$LOGS/ctest-plan.tsv"
-  elif [ -z "$ctest_tests" ]; then
-    record ctest 0 skipped
-  else
-    # The corpus tests outside the corpus group (rvt.corpus, dwg.corpus)
-    # import their files in children too: the runner gives them theirs
-    # from the files' history (mitcad#875), unless --corpus-jobs fixes them.
-    ctest_children=1
-    [ -z "$CORPUS_JOBS" ] || ctest_children=""
-    ctest_from=""
-    [ "$ctest_tests" = all ] || ctest_from=$ctest_list
-    # The crates' test builds that run beside since the build step, or
-    # ended there (mitcad#2886): the runner predicts them light, so that
-    # they start at once and wait on cargo's lock for the rest of that
-    # build. One that failed there builds again here as before.
-    case $(cat "$CARGO_PHASE" 2> /dev/null) in
-      running | ok)
-        built_beside=$(tr '\n' ' ' < "$CARGO_BUILDS")
-        echo "== ctest: ${built_beside% } built beside the build step" \
-          "($(cat "$CARGO_PHASE")): the test runner predicts them light (--built-beside)"
-        ;;
-    esac
-    TESTRUN_RELEASE=$RELEASE_PASSED TESTRUN_CORPUS=$ctest_children TESTRUN_NAMES=$ctest_from TESTRUN_EXPECT=1 \
-      TESTRUN_BUILT_BESIDE=$built_beside test_step ctest "$CTEST_JOBS" -E "$CORPUS_TESTS"
-    ctest_rows "$LOGS/ctest.log"
-    # A release gate's geometry tests that passed with the same fingerprint
-    # in an earlier release gate (mitcad#1822): skipped rows.
-    if [ -f "$BUILD/testrun/ctest/release-skipped.tsv" ]; then
-      awk -F'\t' 'NR > 1 && $1 != "" { print $1 }' "$BUILD/testrun/ctest/release-skipped.tsv" |
-        while read -r name; do
-          printf '  ctest:%s\t0\tskipped\n' "$name" >> "$TIMINGS"
-        done
-    fi
-    if [ "$BUILT" = 1 ]; then
-      python3 tools/ctest-fingerprints.py record --plan "$LOGS/ctest-plan.tsv" --log "$LOGS/ctest.log" \
-        --passed "$CTEST_PASSED" > /dev/null
-    fi
-  fi
-  # The tests left out (not those a fixture brought in after all).
-  awk -F'\t' '$2 == "skip" { print $1 }' "$LOGS/ctest-plan.tsv" | while read -r name; do
-    if [ -z "$ctest_tests" ] || ! grep -qE "Test +#[0-9]+: +${name//./\\.} " "$LOGS/ctest.log"; then
-      printf '  ctest:%s\t0\tskipped\n' "$name" >> "$TIMINGS"
-    fi
-  done
-}
+# (ctest_wanted and ctest_step are above the build step: the ctest step may
+# start beside it, mitcad#2964.)
 
 # corpus_run: the corpus group's tests (the fingerprint of their sources
 # in `fingerprint`, kept when they pass in a run that built).
@@ -1587,46 +2024,13 @@ corpus_step() {
 }
 
 # ctest_corpus: the ctest step and then the corpus step, in the background
-# beside the UI tests on the cluster's nodes (mitcad#2886). CTEST_PHASE says
-# "ended" once the ctest step has ended: this machine then takes UI tests
-# too, beside the corpus as before.
-CTEST_PHASE=$LOGS/ctest.phase
+# beside the UI tests on the cluster's nodes (mitcad#2886). CTEST_PHASE
+# (above the build step) says "ended" once the ctest step has ended: this
+# machine then takes UI tests too, beside the corpus as before.
 ctest_corpus() {
   ctest_step
   echo ended > "$CTEST_PHASE"
   corpus_step here
-}
-
-# queue_up: whether this check's tests go through the cluster's test queue
-# (mitcad#2906, step_order_queued): with the overlap, the test runner and
-# --queue auto, when the queue answers (mitcad-testrun --queue-ping,
-# check-logs/queue.log). Then QUEUE=1, and the runs of its steps and its UI
-# step ask it as one check (MITCAD_QUEUE_CHECK, and MITCAD_QUEUE_SINCE, the
-# check's start: the older check's entries are placed first).
-queue_up() {
-  local overlap=0 answers=0 branch
-  overlapping && overlap=1
-  if [ "$overlap" = 1 ] && [ "$QUEUE_MODE" = auto ] &&
-    "$TESTRUN_BIN" --queue-ping > "$LOGS/queue.log" 2>&1; then
-    answers=1
-  fi
-  if ! step_order_queued "$overlap" "$QUEUE_MODE" "$answers"; then
-    if [ "$overlap" = 1 ] && [ "$QUEUE_MODE" = auto ]; then
-      echo "== the cluster's test queue does not answer (check-logs/queue.log): each step schedules its own tests"
-    fi
-    return 1
-  fi
-  QUEUE=1
-  branch=$(git -C "$ROOT" rev-parse --abbrev-ref HEAD 2> /dev/null || basename "$ROOT")
-  export MITCAD_QUEUE_CHECK=${MITCAD_QUEUE_CHECK:-$branch@$$}
-  export MITCAD_QUEUE_SINCE=${MITCAD_QUEUE_SINCE:-$((RUN_START / 1000000))}
-  echo "== tests through the cluster's test queue as $MITCAD_QUEUE_CHECK (mitcad#2906): $(head -n 1 "$LOGS/queue.log")"
-}
-# ctest_queued: the ctest step in the background beside the corpus step and
-# the UI tests, all three through the queue (mitcad#2906).
-ctest_queued() {
-  ctest_step
-  echo ended > "$CTEST_PHASE"
 }
 
 # Each UI test within UI_TIMEOUT; each language's walk is a test of its own
@@ -1779,9 +2183,14 @@ ui_host_open() {
 # test sensitive to load (a learnt room below the cap, or running again
 # after failing among the others) only here (step_order_local_only): its
 # room was learnt here, and on a node it does not count the node's other
-# work (bundle-dev-205: ui-orbit-screens failed on nodes twice).
+# work (bundle-dev-205: ui-orbit-screens failed on nodes twice). A room of 0
+# in the first round goes to a node too (mitcad#2965): ui_admits starts it
+# only where no other UI test runs and keeps every other one off while it
+# runs, and the nodes come first (ui_host_order), so it runs alone on a node
+# rather than among this machine's other work.
 ui_host_suits() {
   [ "$2" = local ] && return 0
+  [ "$UI_RETRYING" = 0 ] && [ "${UI_ROOM[$1]:-}" = 0 ] && return 0
   ! step_order_local_only "${UI_ROOM[$1]:-}" "$UI_JOBS" "$UI_RETRYING"
 }
 # ui_local_waker: ends when this machine opens for the UI tests, so that a
@@ -1956,13 +2365,18 @@ ui_start() {
 
 # ui_queue_state name...: the UI tests for the cluster's test queue
 # (mitcad-testrun --queue-ui, mitcad#2906), a line each: those waiting
-# (their last time, their room, 1 when only this machine takes them:
-# step_order_local_only) and those running (their host).
+# (their last time, their room, 1 when only this machine takes them: a
+# test that runs again after failing among the others) and those running
+# (their host). A test whose room is below the cap goes to a node too since
+# mitcad#2953, when the node then holds at most its room of UI tests, itself
+# counted (the queue's rule); a room of 0 first, to a node without UI tests,
+# a node held for it while it waits, this machine only without a node
+# (mitcad#2965).
 ui_queue_state() {
   local name here pid
   for name in "$@"; do
     here=0
-    step_order_local_only "${UI_ROOM[$name]:-}" "$UI_JOBS" "$UI_RETRYING" && here=1
+    step_order_local_only "" "$UI_JOBS" "$UI_RETRYING" && here=1
     printf 'ready\t%s\t%s\t%s\t%s\t0\n' "$name" "${LAST[ui-$name]:-}" "${UI_ROOM[$name]:-}" "$here"
   done
   for pid in "${!UI_PIDS[@]}"; do
@@ -1975,12 +2389,16 @@ ui_queue_state() {
 # test queue (mitcad#2906): every second, and whenever a test ends, the
 # queue is asked with the tests waiting and running (ui_queue_state) and
 # answers which start now and where, over every check's entries: the older
-# check's first, MITCAD_UI_JOBS and the rooms on each host, a test
-# sensitive to load only here, none on a node beside a timing-sensitive
-# test. When it stops answering, the rest go on by ui_round. Returns when
-# all have ended.
+# check's first, MITCAD_UI_JOBS and the rooms on each host (on a node a
+# test with a room below the cap only while the node then holds at most its
+# room of UI tests), none on a node beside a timing-sensitive test. It also
+# answers, for each running test, how many UI tests of every check run
+# beside it on its host ("beside" lines, mitcad#2953): UI_BESIDE keeps the
+# most, so that the rooms learn from the nodes and from the other checks'
+# tests too. When it stops answering, the rest go on by ui_round. Returns
+# when all have ended.
 ui_round_queue() {
-  local pending=("$@") grants name host i hosts
+  local pending=("$@") grants name host i hosts beside
   while [ ${#pending[@]} -gt 0 ] || [ "$UI_RUNNING" -gt 0 ]; do
     hosts=()
     for host in "${UI_HOSTS[@]:1}"; do
@@ -1995,8 +2413,13 @@ ui_round_queue() {
       ui_round "$UI_JOBS" ${pending[@]+"${pending[@]}"}
       return
     fi
-    while IFS=$'\t' read -r name host; do
+    while IFS=$'\t' read -r name host beside; do
       [ -n "$name" ] && [ -n "$host" ] || continue
+      # "beside NAME N": the UI tests beside a running one on its host.
+      if [ "$name" = beside ] && [[ ${beside:-} =~ ^[0-9]+$ ]]; then
+        [ "${UI_BESIDE[$host]:-0}" -ge "$beside" ] || UI_BESIDE[$host]=$beside
+        continue
+      fi
       for i in "${!pending[@]}"; do
         [ "${pending[$i]}" = "$name" ] || continue
         unset "pending[$i]"
@@ -2088,7 +2511,7 @@ ui_plan() {
 # again, which run alone as before. The "ui (all)" row is the UI tests'
 # time without that wait (its own row, "wait for ctest-corpus").
 ui_step() {
-  local rooms test room start waited=0 joined name first limit again=()
+  local rooms test room start waited=0 joined name first limit again=() lonely key
   if [ "$DRY" = 1 ]; then
     echo "== UI tests that would run: ${UI_TESTS[*]}"
     return 0
@@ -2113,6 +2536,7 @@ ui_step() {
     done < <("$TESTRUN_BIN" --ui-rooms 2> /dev/null)
   fi
   : > "$LOGS/ui-runs.tsv"
+  : > "$LOOKUPS_CHANGED"
   ui_nodes
   echo "== UI tests, $UI_JOBS at once${rooms:+; rooms (the most other UI tests beside):${rooms%,}}"
   if [ -n "$UI_LOCAL_AFTER" ]; then
@@ -2123,12 +2547,25 @@ ui_step() {
   fi
   if [ "$QUEUE" = 1 ]; then
     echo "== UI tests through the cluster's test queue beside the ctest and corpus steps (mitcad#2906): on" \
-      "any host the queue gives, the tests sensitive to load only here"
+      "any host the queue gives, a test with a room below the cap on a node only within its room"
+  fi
+  # The tests with a room of 0 run first, each alone among the UI tests on
+  # a node (mitcad#2965); without nodes here, where no other UI test runs.
+  lonely=""
+  for name in "${UI_TESTS[@]}"; do
+    [ "${UI_ROOM[$name]:-}" = 0 ] && lonely+=" ui-$name"
+  done
+  if [ -n "$lonely" ] && [ ${#UI_HOSTS[@]} -gt 1 ]; then
+    echo "== UI tests with a room of 0, first, each on a node with no other UI test (mitcad#2965):$lonely"
   fi
   start=$(now_us)
-  # Longest first (unknown ones count as long); the compute test at the end.
+  # Longest first (unknown ones count as long); the compute test at the end;
+  # with nodes the tests with a room of 0 before all (mitcad#2965).
   mapfile -t PENDING < <(for name in "${UI_TESTS[@]}"; do
-    [ "$name" = compute ] || echo "${LAST[ui-$name]:-9999} $name"
+    [ "$name" = compute ] && continue
+    key=${LAST[ui-$name]:-9999}
+    [ -n "$lonely" ] && [ ${#UI_HOSTS[@]} -gt 1 ] && [ "${UI_ROOM[$name]:-}" = 0 ] && key=999999
+    echo "$key $name"
   done | sort -rn | cut -d' ' -f2)
   if [ "$QUEUE" = 1 ]; then
     ui_round_queue ${PENDING[@]+"${PENDING[@]}"}
@@ -2174,6 +2611,16 @@ ui_step() {
     UI_RETRYING=1
     ui_round "$UI_RETRY_JOBS" "${again[@]}"
   fi
+  # The lookup list the command walk wrote (mitcad#3036): the walk passed
+  # with it, so that it does not run again only to find the list it wrote
+  # unchanged; the row names the written list, to be committed with the
+  # change, and passes as the walk's run again did before.
+  if [ -s "$LOOKUPS_CHANGED" ]; then
+    echo "== app/translations/lookups.tsv written with the command walk's lookups: commit it with the change" \
+      "($(grep -c '^new lookup: ' "$LOOKUPS_CHANGED") new; check-logs/${LOOKUPS_CHANGED##*/}; mitcad#2755)"
+    head -n 20 "$LOOKUPS_CHANGED" | sed 's/^/   /'
+    record "translation-lookups list" 0 written
+  fi
   record "ui (all)" "$(seconds_since $((start + waited)))" -
   if [ "$TESTRUN" != off ] && [ -x "$TESTRUN_BIN" ] && [ -s "$LOGS/ui-runs.tsv" ]; then
     "$TESTRUN_BIN" --record-ui "$LOGS/ui-runs.tsv" --ui-max "${MITCAD_UI_JOBS:-$UI_JOBS}" \
@@ -2190,15 +2637,16 @@ ui_step() {
 # tests.
 ui_any_wanted() { [ -z "$ONLY" ] || [[ ",$ONLY," == *",ui,"* ]] || [[ ",$ONLY," == *",ui-"* ]]; }
 # Through the cluster's test queue (mitcad#2906, queue_up): the ctest step
-# (in the background, ctest_queued), the corpus step (in the background) and
-# the UI tests (ui_step's first round, ui_round_queue) start at once, and
-# the queue places the entries of all three over every check that runs; no
-# split of the nodes. ui-compute and the UI tests that run again keep their
-# order, alone after the groups.
+# (in the background, ctest_queued; started beside the build step already
+# when it could, ctest_beside_build, mitcad#2964), the corpus step (in the
+# background) and the UI tests (ui_step's first round, ui_round_queue) run
+# at once, and the queue places the entries of all three over every check
+# that runs; no split of the nodes. ui-compute and the UI tests that run
+# again keep their order, alone after the groups.
 STEPS_QUEUED=0
-if queue_up; then
-  echo running > "$CTEST_PHASE"
-  bg_start ctest-corpus ctest_queued
+if [ "$QUEUE" = 1 ] || { [ "$QUEUE_ASKED" = 0 ] && queue_up; }; then
+  # The ctest step started beside the build step already (mitcad#2964).
+  [ "$CTEST_BESIDE_BUILD" = 1 ] || ctest_queued_start
   corpus_step
   STEPS_QUEUED=1
   # The UI step's nodes and plan while the two groups start.

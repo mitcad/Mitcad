@@ -12,12 +12,14 @@
 
 #include <BOPTools_AlgoTools3D.hxx>
 #include <BRepAdaptor_Surface.hxx>
+#include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <GeomAbs_SurfaceType.hxx>
 #include <Geom_Surface.hxx>
 #include <IntTools_Context.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Compound.hxx>
 #include <gp_Pln.hxx>
 #include <gp_Pnt2d.hxx>
 #include <gp_Trsf.hxx>
@@ -25,6 +27,7 @@
 
 #include "mitcad/geometry/query.hpp"
 #include "mitcad/geometry/shape.hpp"
+#include "view/SectionHatch.hpp"
 
 namespace mitcad {
 namespace {
@@ -148,6 +151,27 @@ std::vector<TopoDS_Face> sectionCapFaces(const TopoDS_Shape& cut, const TopoDS_S
 
 // Integrated as the model's areas are (mitcad#1200).
 double facesArea(const std::vector<TopoDS_Face>& faces) { return geometry::faces_area(faces); }
+
+std::shared_ptr<const SectionCaps> sectionCapsOf(const TopoDS_Shape& cut, const TopoDS_Shape& uncut,
+                                                 const TopLoc_Location& placement, const gp_Ax3& axes) {
+  auto caps = std::make_shared<SectionCaps>();
+  caps->placement = placement;
+  caps->faces =sectionCapFaces(cut, uncut, placement, axes.Location(), axes.Direction());
+  if (caps->faces.empty()) {
+    return caps;
+  }
+  caps->area = facesArea(caps->faces);
+  // In design coordinates, as the view draws them.
+  TopoDS_Compound placed;
+  BRep_Builder builder;
+  builder.MakeCompound(placed);
+  for (const TopoDS_Face& face : caps->faces) {
+    builder.Add(placed, face.Moved(placement));
+  }
+  caps->hatch = sectionHatch(placed, axes, false);
+  caps->mirroredHatch = sectionHatch(placed, axes, true);
+  return caps;
+}
 
 QString testClipFailure(const QString& uid, const std::shared_ptr<geometry::Shape>& clipped,
                         const std::shared_ptr<geometry::Shape>& source) {

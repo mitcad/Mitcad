@@ -68,7 +68,7 @@ expect-ever '^Ribbon tab MAKE_PRINT out of sight$' 30
 expect-ever '^Document tab shown at ' 30
 # The title row's top within the tool bar's own margin (Qt's own style
 # of Linux gives 4 px, Windows' style less), never below a menu bar row.
-expect-ever '^Docked top bar: window 1280x800, view top [0-9]+; titleRow [0-9]+,[0-9] [0-9]+x[0-9]+; titleQuickAccess [^;]+; titleMenu [^;]+; titleTabs [^;]+;( titleBoost [^;]+;)?( titleDiscord [^;]+;)?( titleIndicator [^;]+;)?( titleAgent [^;]+;)?( titleChat [^;]+;)? titleSettings [^;]+; titleVersion [^;]+; ribbon [^;]+; ribbonWorkspace [^;]+; ribbonTabs [^;]+; ribbonSearch [^;]+' 30
+expect-ever '^Docked top bar: window 1280x800, view top [0-9]+; titleRow [0-9]+,[0-9] [0-9]+x[0-9]+; titleQuickAccess [^;]+; titleMenu [^;]+; titleTabs [^;]+;( titleBoost [^;]+;)?( titleDiscord [^;]+;)?( titleIndicator [^;]+;)?( titleAccount [^;]+;)?( titleAgent [^;]+;)?( titleChat [^;]+;)? titleSettings [^;]+; titleVersion [^;]+; ribbon [^;]+; ribbonWorkspace [^;]+; ribbonTabs [^;]+; ribbonSearch [^;]+' 30
 expect-widget-property ribbonWorkspace enabled true
 expect-widget-property dockedPanel visible true
 expect-dock browserDock shown

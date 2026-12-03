@@ -176,6 +176,7 @@ fn volatile(def: &FeatureDef) -> bool {
             | FeatureDef::PathPattern(_)
             | FeatureDef::PatternAtPoints(_)
             | FeatureDef::Mirror(_)
+            | FeatureDef::TablePattern(_)
     )
 }
 

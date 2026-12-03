@@ -1,0 +1,127 @@
+# SPDX-License-Identifier: MIT
+# Preferences' shortcut letters (mitcad#3068): on each of its pages, in
+# kPreferencePages' order, no two visible labels or buttons share a
+# mnemonic (expect-mnemonics-unique; Alt+N once went to Icon size and
+# Convergence on Display in turn). Each page is opened by its command,
+# checked and closed with Escape.
+# Run by tools/ui-preferences-mnemonics-test.sh (Linux), in the Floating and
+# the Docked layout.
+expect-ever 'View area'
+wait-idle
+
+command tools.preferences.general
+focus-dialog '^(Preferences|Settings)$'
+expect-mnemonics-unique
+key Escape
+focus-main
+wait-idle
+
+command tools.preferences.navigation
+focus-dialog '^(Preferences|Settings)$'
+expect-mnemonics-unique
+key Escape
+focus-main
+wait-idle
+
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+# Compact view (mitcad#3093) on the page, in both layouts, its label
+# without a letter of its own (none is free on Display).
+expect-widget-property preferencesCompactView text 'Compact view'
+expect-mnemonics-unique
+key Escape
+focus-main
+wait-idle
+
+command tools.preferences.cache
+focus-dialog '^(Preferences|Settings)$'
+expect-mnemonics-unique
+key Escape
+focus-main
+wait-idle
+
+command tools.preferences.cloud
+focus-dialog '^(Preferences|Settings)$'
+expect-mnemonics-unique
+key Escape
+focus-main
+wait-idle
+
+command tools.preferences.updates
+focus-dialog '^(Preferences|Settings)$'
+expect-mnemonics-unique
+key Escape
+focus-main
+wait-idle
+
+command tools.preferences.print
+focus-dialog '^(Preferences|Settings)$'
+expect-mnemonics-unique
+key Escape
+focus-main
+wait-idle
+
+command tools.preferences.diagnostics
+focus-dialog '^(Preferences|Settings)$'
+expect-mnemonics-unique
+key Escape
+focus-main
+wait-idle
+
+command tools.preferences.textures
+focus-dialog '^(Preferences|Settings)$'
+expect-mnemonics-unique
+key Escape
+focus-main
+wait-idle
+
+command tools.preferences.agents
+focus-dialog '^(Preferences|Settings)$'
+expect-mnemonics-unique
+key Escape
+focus-main
+wait-idle
+
+command tools.preferences.fonts
+focus-dialog '^(Preferences|Settings)$'
+expect-mnemonics-unique
+key Escape
+focus-main
+wait-idle
+
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+expect-mnemonics-unique
+key Escape
+focus-main
+wait-idle
+
+command tools.preferences.suppliers
+focus-dialog '^(Preferences|Settings)$'
+expect-mnemonics-unique
+key Escape
+focus-main
+wait-idle
+
+command tools.preferences.assembly
+focus-dialog '^(Preferences|Settings)$'
+expect-mnemonics-unique
+key Escape
+focus-main
+wait-idle
+
+# MitCad Cloud's and Links' pages: shown in every run where the Cloud is
+# available, as it is by default (mitcad#3094).
+command tools.preferences.mitcad_cloud
+focus-dialog '^(Preferences|Settings)$'
+expect-mnemonics-unique
+key Escape
+focus-main
+wait-idle
+
+command tools.preferences.links
+focus-dialog '^(Preferences|Settings)$'
+expect-mnemonics-unique
+key Escape
+focus-main
+wait-idle

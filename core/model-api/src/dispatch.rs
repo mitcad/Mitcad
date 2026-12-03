@@ -91,11 +91,11 @@ pub(super) trait DispatchOps<K: Kernel> {
     /// The families of commands besides the document's own (`Command`,
     /// which takes every other name, so that its error lists its commands
     /// for an unknown one). A new family is one row here.
-    fn command_families() -> [CommandFamily<K>; 48];
+    fn command_families() -> [CommandFamily<K>; 49];
 }
 
 impl<K: Kernel> DispatchOps<K> for Document<K> {
-    fn command_families() -> [CommandFamily<K>; 48] {
+    fn command_families() -> [CommandFamily<K>; 49] {
         [
             // Gears: the motion link of a mesh (mitcad#472, `gears.rs`),
             // run as the `add_motion_link` worked out from the gears. It has
@@ -527,6 +527,15 @@ impl<K: Kernel> DispatchOps<K> for Document<K> {
                 prefix: None,
                 run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
                     super::purchased_items::run(doc, parse(value, "command")?)
+                },
+            },
+            // Casework: a cabinet, a box or a drawer of panels joined by
+            // Wood Joints (mitcad#2604, `casework.rs`).
+            CommandFamily {
+                names: super::casework::CaseworkCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::casework::run(doc, parse(value, "command")?)
                 },
             },
         ]

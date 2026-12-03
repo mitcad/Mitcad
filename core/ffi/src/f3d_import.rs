@@ -2252,7 +2252,11 @@ impl StoredGeometry<SharedPtr<Shape>> for F3dGeometry {
 /// The design's mesh bodies (mitcad#1366): each mesh body record of the
 /// design (`_f3d.mesh_bodies`) with its container's triangles placed in
 /// millimetres, or why they could not be read; a container no record names
-/// is not placed, and comes in as such a reason.
+/// is not placed, and comes in as such a reason. A mesh body's earlier
+/// container (`versions`, mitcad#2899: its triangles before a step stored
+/// them grouped into faces, in the container the record names now) is that
+/// body before the step, not a body of its own: it neither comes in nor
+/// counts as unplaced, and the step's own report line says what it did.
 fn read_meshes(doc: &F3dFile, dump: Option<&Dump>) -> Vec<mitcad_import::StoredMesh> {
     let records: &[mitcad_dump::MeshBody] = dump
         .and_then(|d| d.f3d.as_ref())
@@ -2263,6 +2267,16 @@ fn read_meshes(doc: &F3dFile, dump: Option<&Dump>) -> Vec<mitcad_import::StoredM
         entry.rsplit('/').next().unwrap_or(entry)
     }
     let mut named = HashSet::new();
+    // The bodies' earlier containers (mitcad#2899).
+    for file in records
+        .iter()
+        .flat_map(|r| r.versions.iter().flatten())
+        .filter_map(|v| v.file.as_deref())
+    {
+        if let Some(entry) = entries.iter().find(|e| base(e) == file) {
+            named.insert(entry.clone());
+        }
+    }
     let mut out: Vec<mitcad_import::StoredMesh> = records
         .iter()
         .map(|record| {
@@ -3816,6 +3830,33 @@ mod tests {
             heal_while_reading(&[3, 4, 5, 6, 7], faces, &no_bases, &[]),
             vec![6, 7, 5, 4, 3]
         );
+    }
+
+    /// A mesh body's earlier container (mitcad#2899: its triangles before a
+    /// step stored them grouped into faces) is that body before the step:
+    /// it does not come in as a mesh of its own and is not reported as a
+    /// container no record places.
+    #[test]
+    fn a_mesh_body_s_earlier_container_is_not_reported_unplaced() {
+        use mitcad_f3d::testmeshes as t;
+        let doc = F3dFile::from_bytes(t::mesh_file()).unwrap();
+        let design = mitcad_f3d_design::decode_streams(&doc, "test").unwrap();
+        let mut dump = design.dump.unwrap();
+        let body = &mut dump
+            .f3d
+            .as_mut()
+            .and_then(|f| f.mesh_bodies.as_mut())
+            .unwrap()[0];
+        body.steps = Some(vec![99]);
+        body.versions = Some(vec![mitcad_dump::MeshVersion {
+            item: Some(99),
+            file: Some(t::STRAY_FILE.to_owned()),
+            ..mitcad_dump::MeshVersion::default()
+        }]);
+        let meshes = read_meshes(&doc, Some(&dump));
+        assert_eq!(meshes.len(), 1, "{meshes:?}");
+        assert_eq!(meshes[0].source, t::MESH_FILE);
+        assert!(meshes[0].mesh.is_ok());
     }
 
     /// A design's mesh body (mitcad#1366, `mitcad_f3d::testmeshes`): its

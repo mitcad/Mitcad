@@ -301,15 +301,18 @@ pub struct GeometricTolerance {
 
 impl GeometricTolerance {
     fn check(&self) -> Result<(), String> {
-        let name = self.characteristic.key().replace('_', " ");
+        // Whole messages (mitcad#3077): the characteristic is no word put
+        // in as a value.
         if !(self.value.is_finite() && self.value > 0.0) {
             return Err("a geometric tolerance is more than 0".to_owned());
         }
         if self.diameter && !self.characteristic.takes_diameter() {
-            return Err(format!("a {name} zone is no cylinder (Ø)"));
+            return Err(
+                "the zone of this kind of geometric tolerance is no cylinder (Ø)".to_owned(),
+            );
         }
         if self.modifier.is_some() && !self.characteristic.takes_modifier() {
-            return Err(format!("a {name} takes no material condition"));
+            return Err("this kind of geometric tolerance takes no material condition".to_owned());
         }
         if self.datums.len() > 3 {
             return Err("a frame refers to three datums at most".to_owned());
@@ -321,8 +324,12 @@ impl GeometricTolerance {
             }
         }
         match (self.characteristic.datums(), self.datums.is_empty()) {
-            (DatumNeed::None, false) => Err(format!("a {name} refers to no datum")),
-            (DatumNeed::Required, true) => Err(format!("a {name} refers to a datum")),
+            (DatumNeed::None, false) => {
+                Err("this kind of geometric tolerance refers to no datum".to_owned())
+            }
+            (DatumNeed::Required, true) => {
+                Err("this kind of geometric tolerance refers to a datum".to_owned())
+            }
             _ => Ok(()),
         }
     }
@@ -809,14 +816,6 @@ pub fn automatic_text_height(size: Option<f64>) -> f64 {
         .unwrap_or(TEXT_HEIGHTS[0])
 }
 
-/// A material or process note in words, as refusals name it.
-pub fn body_note_words(kind: MeasureKind) -> &'static str {
-    match kind {
-        MeasureKind::ProcessNote => "process note",
-        _ => "material note",
-    }
-}
-
 /// A group's name trimmed, none when empty.
 pub(crate) fn normalized_group(group: Option<&str>) -> Option<String> {
     group
@@ -913,39 +912,39 @@ impl Annotation {
             return Err("a group has a name without spaces around it".to_owned());
         }
         self.a.check()?;
+        // Whole messages (mitcad#3077): the annotation's kind is no word
+        // put in as a value ("this kind of annotation", the panel shows
+        // which).
         if self.kind.is_body_note() && self.a.body.is_none() {
-            return Err(format!("a {} points at a body", body_note_words(self.kind)));
+            return Err(if self.kind == MeasureKind::ProcessNote {
+                "a process note points at a body".to_owned()
+            } else {
+                "a material note points at a body".to_owned()
+            });
         }
         match (&self.b, self.kind.single()) {
             (Some(b), false) => b.check()?,
             (None, true) => {}
             (Some(_), true) => {
                 return Err(if self.kind.is_leader() {
-                    format!("a {} points at one pick", self.kind.key())
+                    "this kind of annotation points at one pick".to_owned()
                 } else {
-                    format!("a {} is measured on one pick", self.kind.key())
+                    "this kind of annotation is measured on one pick".to_owned()
                 });
             }
             (None, false) => {
-                return Err(format!(
-                    "a {} is measured between two picks",
-                    self.kind.key().replace('_', " ")
-                ));
+                return Err("this kind of annotation is measured between two picks".to_owned());
             }
         }
         if let Some(plane) = &self.plane {
             // A diameter's plane is its leader's (mitcad#902: added in a
             // view, a leader from outside with its text level there).
             if matches!(self.kind, MeasureKind::Radius | MeasureKind::Angle) {
-                return Err(format!(
-                    "a {} lies in the plane of its {}",
-                    self.kind.key(),
-                    if self.kind.is_angle() {
-                        "sides"
-                    } else {
-                        "circle"
-                    }
-                ));
+                return Err(if self.kind.is_angle() {
+                    "an angle lies in the plane of its sides".to_owned()
+                } else {
+                    "a radius lies in the plane of its circle".to_owned()
+                });
             }
             plane.check()?;
         }
@@ -962,10 +961,7 @@ impl Annotation {
                 | MeasureKind::ProcessNote
                 | MeasureKind::Radius
                 | MeasureKind::Diameter => {
-                    return Err(format!(
-                        "a {} has no dimension line to move",
-                        self.kind.key()
-                    ));
+                    return Err("this kind of annotation has no dimension line to move".to_owned());
                 }
                 MeasureKind::Angle if offset <= 0.0 => {
                     return Err("an angle's arc has a radius more than 0".to_owned());
@@ -999,14 +995,14 @@ impl Annotation {
                 return Err(if self.kind.is_note() {
                     "a note has a text, not a value's format or tolerance".to_owned()
                 } else {
-                    format!("a {} has no value's format or tolerance", self.kind.key())
+                    "this kind of annotation has no value's format or tolerance".to_owned()
                 });
             }
             if self.text.is_some() != self.kind.is_note() {
                 return Err(if self.kind.is_note() {
                     "a note needs a text".to_owned()
                 } else {
-                    format!("a {} has no text of its own", self.kind.key())
+                    "this kind of annotation has no text of its own".to_owned()
                 });
             }
             match self.kind {
@@ -1498,10 +1494,23 @@ impl<K: Kernel> Document<K> {
     ) -> Result<(), ModelError> {
         self.edit_annotations(&[name.to_owned()], Some(format!("Kind of {name}")), |a| {
             if a.kind != kind && (a.kind.is_leader() || kind.is_leader()) {
-                return Err(format!(
-                    "a {0} stays a {0}, a dimension a dimension",
-                    a.kind.key()
-                ));
+                // One whole message for each kind (mitcad#3077).
+                return Err(match a.kind {
+                    MeasureKind::Note => "a note stays a note, a dimension a dimension",
+                    MeasureKind::Datum => "a datum stays a datum, a dimension a dimension",
+                    MeasureKind::Frame => "a frame stays a frame, a dimension a dimension",
+                    MeasureKind::HoleCallout => {
+                        "a hole callout stays a hole callout, a dimension a dimension"
+                    }
+                    MeasureKind::Material => {
+                        "a material note stays a material note, a dimension a dimension"
+                    }
+                    MeasureKind::ProcessNote => {
+                        "a process note stays a process note, a dimension a dimension"
+                    }
+                    _ => "a dimension stays a dimension, a note or symbol a note or symbol",
+                }
+                .to_owned());
             }
             if a.kind != kind {
                 // Drawn afresh: another kind lies elsewhere.

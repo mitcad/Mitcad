@@ -25,6 +25,10 @@ QString kindWord(Row::Kind kind) {
     return QStringLiteral("pinned");
   case Row::Kind::Project:
     return QStringLiteral("project");
+  case Row::Kind::Community:
+    return QStringLiteral("community");
+  case Row::Kind::Cloud:
+    return QStringLiteral("cloud");
   case Row::Kind::Recent:
     break;
   }
@@ -36,6 +40,9 @@ QString kindWord(Row::Kind kind) {
 bool Row::operator==(const Row& other) const {
   if (kind != other.kind) {
     return false;
+  }
+  if (kind == Kind::Cloud) {
+    return root == other.root;
   }
   return kind != Kind::Project || (samePath(root, other.root) && folder == other.folder);
 }
@@ -50,6 +57,14 @@ Row loadRow() {
   Row row;
   if (kind == QLatin1String("pinned")) {
     row.kind = Row::Kind::Pinned;
+  } else if (kind == QLatin1String("community")) {
+    row.kind = Row::Kind::Community;
+  } else if (kind == QLatin1String("cloud")) {
+    row.kind = Row::Kind::Cloud;
+    row.root = settings.value(rootKey()).toString();
+    if (row.root.isEmpty()) {
+      row = Row();
+    }
   } else if (kind == QLatin1String("project")) {
     row.kind = Row::Kind::Project;
     row.root = settings.value(rootKey()).toString();
@@ -67,6 +82,9 @@ void saveRow(const Row& row) {
   if (row.kind == Row::Kind::Project) {
     settings.setValue(rootKey(), row.root);
     settings.setValue(folderKey(), row.folder);
+  } else if (row.kind == Row::Kind::Cloud) {
+    settings.setValue(rootKey(), row.root);
+    settings.remove(folderKey());
   } else {
     settings.remove(rootKey());
     settings.remove(folderKey());
@@ -115,6 +133,12 @@ Row shownRow(const Row& row, const QVector<ProjectRow>& projects) {
   shown.root = project->root;
   shown.folder = placeExists(projects, {project->root, row.folder}) ? row.folder : QString();
   return shown;
+}
+
+bool communityShown(bool cloudOn, bool hasCloud) { return cloudOn && hasCloud; }
+
+Row shownRow(const Row& row, bool communityShown) {
+  return (row.kind == Row::Kind::Community || row.kind == Row::Kind::Cloud) && !communityShown ? Row() : row;
 }
 
 bool samePath(const QString& a, const QString& b) {

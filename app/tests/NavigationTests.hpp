@@ -19,7 +19,7 @@ inline void navigationSettingsTests(void (*verify)(bool, const char*, int)) {
             settings.trackpadSpeed == 1.0);
   NAV_CHECK(settings.turnStep == 15.0); // the arrow keys' step (mitcad#1211)
   NAV_CHECK(settings.orbitCenter == OrbitCenter::Model); // the orbit's center (mitcad#1791)
-  NAV_CHECK(!settings.keepZoomOnFaces); // face turns fit by default (mitcad#2684)
+  NAV_CHECK(!settings.keepZoomOnFaces); // cube and face turns fit by default (mitcad#2684, mitcad#3096)
   NAV_CHECK(orbitCenterFromId(QStringLiteral("cursor")) == OrbitCenter::Cursor &&
             orbitCenterFromId(QStringLiteral("model")) == OrbitCenter::Model &&
             orbitCenterFromId(QStringLiteral("other")) == OrbitCenter::Model);

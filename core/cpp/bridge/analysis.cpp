@@ -68,6 +68,7 @@
 #include "mitcad/geometry/guard.hpp"
 #include "mitcad/geometry/query.hpp"
 #include "mitcad/geometry/shape.hpp"
+#include "mitcad/io/mesh.hpp"
 #include "mitcad/io/step.hpp"
 #include "mitcad_bridge/kernel/analysis.h"
 
@@ -718,6 +719,32 @@ analysis::Section section_of(const geometry::Shape& shape, const analysis::Plane
   return guarded("section", [&] { return analysis::section(shape.occt(), plane); });
 }
 
+// A copy of `shape` that shares no face, edge or vertex with it
+// (geometry::independent_copy: the same names, the same order) with copies
+// of its meshes: its mesh faces' triangles (a mesh body has no surfaces to
+// mesh again) and the display meshes of its faces on surfaces
+// (io::reuse_triangulations, mitcad#3086), and its box. Only reads `shape`.
+std::shared_ptr<geometry::Shape> copy_with_meshes(const geometry::Shape& shape) {
+  const std::shared_ptr<geometry::Shape> copy = geometry::independent_copy(shape);
+  BRep_Builder builder;
+  for (int i = 0; i < shape.face_count() && i < copy->face_count(); ++i) {
+    TopLoc_Location location;
+    const TopoDS_Face& face = shape.face(i);
+    if (!BRep_Tool::Surface(face, location).IsNull()) {
+      continue;
+    }
+    const occ::handle<Poly_Triangulation>& triangles = BRep_Tool::Triangulation(face, location);
+    if (!triangles.IsNull()) {
+      builder.UpdateFace(copy->face(i), triangles->Copy());
+    }
+  }
+  io::reuse_triangulations(copy->occt(), {shape.occt()});
+  if (const auto bounds = shape.bounds()) {
+    copy->set_bounds(*bounds);
+  }
+  return copy;
+}
+
 // What Section Analysis' worker may read of a body on another thread
 // (mitcad#438), made on the thread that owns the body: null when the plane
 // passes it (plane_passes), its box now kept with it, so that its clip and
@@ -727,28 +754,27 @@ analysis::Section section_of(const geometry::Shape& shape, const analysis::Plane
 // copied (a mesh body has no surfaces to mesh again). Nothing the view or a
 // model job writes into the body (triangulations, polygons, flags) is then
 // read on the other thread.
+//
+// The copy is made once per body and kept with it (Shape::kept_section_copy,
+// mitcad#3086): a new distance, as each step of a drag, copied every body
+// the plane reached again on the UI thread. It takes copies of the body's
+// display meshes too (io::reuse_triangulations, read here on the thread
+// that owns the body), so that a round's clip keeps them for the faces the
+// plane leaves as they are, instead of meshing every face of each body cut
+// anew at every distance. Nothing writes into the kept copy after this:
+// a round clips a copy of its own of it (clip_in_round).
 std::shared_ptr<geometry::Shape> detached_of(const geometry::Shape& shape, const analysis::Plane& plane) {
   const std::optional<analysis::Bounds> box = kept_bounds(shape);
   if (box && plane_passes(shape, *box, plane)) {
     return nullptr;
   }
+  if (std::shared_ptr<geometry::Shape> kept = shape.kept_section_copy()) {
+    return kept;
+  }
   return guarded("copy", [&] {
-    const std::shared_ptr<geometry::Shape> copy = geometry::independent_copy(shape);
-    BRep_Builder builder;
-    for (int i = 0; i < shape.face_count() && i < copy->face_count(); ++i) {
-      TopLoc_Location location;
-      const TopoDS_Face& face = shape.face(i);
-      if (!BRep_Tool::Surface(face, location).IsNull()) {
-        continue;
-      }
-      const occ::handle<Poly_Triangulation>& triangles = BRep_Tool::Triangulation(face, location);
-      if (!triangles.IsNull()) {
-        builder.UpdateFace(copy->face(i), triangles->Copy());
-      }
-    }
-    if (const auto bounds = shape.bounds()) {
-      copy->set_bounds(*bounds);
-    }
+    const std::shared_ptr<geometry::Shape> copy = copy_with_meshes(shape);
+    copy->set_section_source();
+    shape.keep_section_copy(copy);
     return copy;
   });
 }
@@ -776,8 +802,11 @@ std::string clip_note(const analysis::ClipReport& report) {
 // the body's names, and so do the edges and vertices between them: picks
 // on the clipped view refer to the body (mitcad#233). The caps have none
 // and cannot be picked.
+// The body's kept box is the clip's (analysis::clip_in_box, mitcad#3086):
+// not measured again face by face at every distance.
 std::shared_ptr<geometry::Shape> clip_of(const geometry::Shape& shape, const analysis::Plane& plane) {
-  if (const std::optional<analysis::Bounds> box = kept_bounds(shape)) {
+  const std::optional<analysis::Bounds> box = kept_bounds(shape);
+  if (box) {
     switch (analysis::clip_side(*box, plane)) {
     case analysis::ClipSide::Kept:
       return nullptr;
@@ -793,7 +822,8 @@ std::shared_ptr<geometry::Shape> clip_of(const geometry::Shape& shape, const ana
   return guarded("clip", [&]() -> std::shared_ptr<geometry::Shape> {
     std::vector<analysis::ClippedFace> faces;
     analysis::ClipReport report;
-    TopoDS_Shape clipped = analysis::clip(shape.occt(), plane, &faces, &report);
+    TopoDS_Shape clipped = box ? analysis::clip_in_box(shape.occt(), *box, plane, &faces, &report)
+                               : analysis::clip(shape.occt(), plane, &faces, &report);
     if (clipped.IsEqual(shape.occt())) {
       return nullptr;
     }
@@ -813,6 +843,20 @@ std::shared_ptr<geometry::Shape> clip_of(const geometry::Shape& shape, const ana
     }
     return result;
   });
+}
+
+// clip_of of what a section round reads (mitcad#3086): a kept section copy
+// (detached_of) is clipped as a copy of the round's own with its meshes,
+// which the clip and the meshes made of it may share and write into while
+// later rounds and the view read the kept copy; that copy is what is left
+// when the plane leaves it whole. Any other shape as clip_of clips it.
+std::shared_ptr<geometry::Shape> clip_in_round(const geometry::Shape& shape, const analysis::Plane& plane) {
+  if (!shape.section_source()) {
+    return clip_of(shape, plane);
+  }
+  const std::shared_ptr<geometry::Shape> own = guarded("copy", [&] { return copy_with_meshes(shape); });
+  std::shared_ptr<geometry::Shape> clipped = clip_of(*own, plane);
+  return clipped ? clipped : own;
 }
 
 // Runs work(i) for each of `count` items on all cores (OCCT's thread
@@ -1040,7 +1084,7 @@ std::unique_ptr<AnalysisSection> analysis_section(const geometry::Shape& shape,
 
 std::shared_ptr<geometry::Shape> analysis_clip(const geometry::Shape& shape,
                                                const AnalysisPlane& plane) {
-  return clip_of(shape, plane_of(plane));
+  return clip_in_round(shape, plane_of(plane));
 }
 
 std::unique_ptr<AnalysisSection> AnalysisSections::section(std::size_t index) const {
@@ -1071,7 +1115,7 @@ std::unique_ptr<AnalysisClips> analysis_clip_all(const ShapeList& shapes,
     if (!shape) {
       throw std::invalid_argument("the body has no shape");
     }
-    clipped[k] = clip_of(*shape, each[k]);
+    clipped[k] = clip_in_round(*shape, each[k]);
   });
   return std::make_unique<AnalysisClips>(std::move(clipped), std::move(errors));
 }

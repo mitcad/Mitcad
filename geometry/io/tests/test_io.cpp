@@ -1887,6 +1887,70 @@ void test_abandoned_face() {
   CHECK(face_triangles(plain) == face_triangles(again));
 }
 
+// A meshing whose range is never stopped while a face's triangulation does
+// not end, with a time for each face (MeshOptions::face_seconds,
+// mitcad#3031: GitHub #1066's preview waited 78 s for such a face): it
+// returns as not stopped soon after that time, the face given up (counted
+// as overdue, not as abandoned) and left without a triangulation, the
+// other faces meshed. Once it ends, the face writes nothing into the shape.
+void test_overdue_face() {
+  mitcad::io::MeshOptions view{0.01, 5.0 * std::atan(1.0) / 45.0, false, 20000, false, false};
+  view.face_seconds = 0.5;
+  EndlessState state;
+  mitcad::io::use_face_algorithms_for_tests(new EndlessCylinders(state));
+  const TopoDS_Shape cylinder = BRepPrimAPI_MakeCylinder(10.0, 30.0).Shape();
+  const occ::handle<StopWhenStuck> never = new StopWhenStuck(state, 1000);
+  mitcad::io::MeshReport report;
+  const std::size_t abandonedBefore = mitcad::io::abandoned_faces();
+  const auto start = std::chrono::steady_clock::now();
+  const bool done = mitcad::io::mesh_in_place(cylinder, view, never->Start(), &report);
+  const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  std::printf("Endless face given up: %.2f s; %s\n", seconds, report.line().c_str());
+  CHECK(done);
+  CHECK(state.entered);
+  CHECK(mitcad::test_time::within(seconds, view.face_seconds + 3.0, "giving up the endless face"));
+  CHECK(report.overdue == 1);
+  CHECK(report.abandoned == 0);
+  CHECK(report.line().find("; overdue 1") != std::string::npos);
+  CHECK(mitcad::io::abandoned_faces() == abandonedBefore + 1);
+  int planes = 0;
+  TopoDS_Face round;
+  for (TopExp_Explorer it(cylinder, TopAbs_FACE); it.More(); it.Next()) {
+    const TopoDS_Face& face = TopoDS::Face(it.Current());
+    TopLoc_Location location;
+    if (BRepAdaptor_Surface(face, false).GetType() == GeomAbs_Cylinder) {
+      round = face;
+      CHECK(BRep_Tool::Triangulation(face, location).IsNull());
+    } else {
+      planes += BRep_Tool::Triangulation(face, location).IsNull() ? 0 : 1;
+    }
+  }
+  CHECK(planes == 2);
+  CHECK(!mitcad::io::has_triangulation(cylinder));
+  mitcad::io::use_face_algorithms_for_tests(occ::handle<IMeshTools_MeshAlgoFactory>());
+
+  state.release = true;
+  for (int i = 0; i < 2000 && !state.returned; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  CHECK(state.returned);
+  for (int i = 0; i < 2000 && mitcad::io::abandoned_faces() != abandonedBefore; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  CHECK(mitcad::io::abandoned_faces() == abandonedBefore);
+  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  TopLoc_Location location;
+  CHECK(!round.IsNull() && BRep_Tool::Triangulation(round, location).IsNull());
+
+  // Faces that end within their time are not affected: the same cylinder
+  // meshed whole, nothing overdue.
+  const TopoDS_Shape again = BRepPrimAPI_MakeCylinder(10.0, 30.0).Shape();
+  mitcad::io::MeshReport againReport;
+  CHECK(mitcad::io::mesh_in_place(again, view, never->Start(), &againReport));
+  CHECK(mitcad::io::has_triangulation(again));
+  CHECK(againReport.overdue == 0 && againReport.abandoned == 0);
+}
+
 // A stand-in for a face's triangulation that throws what OCCT's own
 // failures are not (use_face_algorithms_for_tests, mitcad#936): a
 // std::runtime_error, or std::bad_alloc as a plain allocation that fails.
@@ -2982,6 +3046,81 @@ void test_close_wires() {
   }
 }
 
+// Two edges of one wire closer than their chords sag (mitcad#2954): a ring
+// 0.18 µm wide (the helmet's) opened by a slanted slot, so that its outer
+// arc (radius 3.234579, from 0.3 to 2 pi - 0.3 radians) and its inner arc
+// (0.18 µm smaller, from 0.37 to 2 pi - 0.37) are edges of the plane's one
+// wire, joined by two short lines, nowhere touching; extruded 1 mm. The
+// arcs span different angles, so their polygons' points do not line up and
+// the chords of one cross the other's at less than the 5 degrees BRepMesh's
+// check of a wire's own crossings passes over: the plane was left without a
+// triangulation. Its arcs are cut finely enough that they do not cross:
+// every face is triangulated at Low, Medium and High, in the exports' mesh
+// and in the 3D view's, and the mesh is closed.
+TopoDS_Shape slotted_ring() {
+  const double kTwoPi = 8.0 * std::atan(1.0);
+  const double outer = 3.234579;
+  const double inner = outer - 1.8e-4;
+  const gp_Ax2 axis(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(0.0, 0.0, 1.0));
+  const gp_Circ big(axis, outer);
+  const gp_Circ small(axis, inner);
+  const auto at = [](double radius, double angle) {
+    return gp_Pnt(radius * std::cos(angle), radius * std::sin(angle), 0.0);
+  };
+  BRepBuilderAPI_MakeWire wire;
+  wire.Add(BRepBuilderAPI_MakeEdge(big, 0.3, kTwoPi - 0.3).Edge());
+  wire.Add(BRepBuilderAPI_MakeEdge(at(outer, kTwoPi - 0.3), at(inner, kTwoPi - 0.37)).Edge());
+  wire.Add(BRepBuilderAPI_MakeEdge(small, 0.37, kTwoPi - 0.37).Edge());
+  wire.Add(BRepBuilderAPI_MakeEdge(at(inner, 0.37), at(outer, 0.3)).Edge());
+  const TopoDS_Face face = BRepBuilderAPI_MakeFace(wire.Wire(), true).Face();
+  return BRepPrimAPI_MakePrism(face, gp_Vec(0.0, 0.0, 1.0)).Shape();
+}
+
+void test_close_edges_of_one_wire() {
+  using mitcad::io::MeshOptions;
+  using mitcad::io::Refinement;
+  const TopoDS_Shape shape = slotted_ring();
+  // The ring's two planes (the slot's walls are planes too, but 0.2 mm
+  // wide), each of one wire of its four edges.
+  int planes = 0;
+  for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next()) {
+    if (BRepAdaptor_Surface(TopoDS::Face(it.Current()), false).GetType() == GeomAbs_Plane &&
+        area(it.Current()) < 0.004) {
+      ++planes;
+      CHECK(count(it.Current(), TopAbs_WIRE) == 1);
+      CHECK(count(it.Current(), TopAbs_EDGE) == 4);
+    }
+  }
+  CHECK(planes == 2);
+  for (const Refinement refinement : {Refinement::Low, Refinement::Medium, Refinement::High}) {
+    const MeshOptions options = MeshOptions::from(refinement);
+    std::string error;
+    mitcad::io::IndexedMesh mesh;
+    try {
+      mesh = mitcad::io::indexed_mesh(shape, options);
+    } catch (const mitcad::io::Error& failure) {
+      error = failure.what();
+    }
+    std::fprintf(stderr, "slotted ring at %.3g mm: %zu triangles %s\n", options.linear_deflection,
+                 mesh.triangles.size(), error.c_str());
+    CHECK(error.empty());
+    CHECK(closed(mesh));
+    bool faces_meshed = true;
+    try {
+      const mitcad::io::FaceMeshes faces = mitcad::io::face_meshes(shape, options);
+      NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> all;
+      TopExp::MapShapes(shape, TopAbs_FACE, all);
+      faces_meshed = faces.face_triangles.size() == static_cast<std::size_t>(all.Extent()) &&
+                     std::all_of(faces.face_triangles.begin(), faces.face_triangles.end(),
+                                 [](std::uint32_t triangles) { return triangles > 0; });
+    } catch (const mitcad::io::Error& failure) {
+      std::fprintf(stderr, "slotted ring face meshes: %s\n", failure.what());
+      faces_meshed = false;
+    }
+    CHECK(faces_meshed);
+  }
+}
+
 // A face a meshing leaves without a triangulation is named in the error
 // (mitcad#1568): its index among the shape's faces and its surface's kind.
 void test_untriangulated_face_named() {
@@ -3369,8 +3508,11 @@ void test_face_colors(const std::string& dir) {
 // places. In a coordinate system's frame (each body at the same placement,
 // a quarter turn about z and 100 mm along x) they are moved within the
 // same product, their shapes as they were. One solid is one product named
-// after it, also when moved. A sheet beside a solid cannot share a part:
-// each is a top-level product of its own, as write_step writes them.
+// after it, also when moved. A sheet beside a solid shares the part
+// (mitcad#2897), and so does a body of two solids, read back as one body
+// (mitcad#2958), also alone. Two bodies of the same name are a top-level
+// product each (read back apart); a component's part of two bodies of
+// the same name still gives a body per solid.
 void test_step_tree_design_bodies(const std::string& dir) {
   using mitcad::io::Placement;
   using mitcad::io::StepTree;
@@ -3462,18 +3604,330 @@ void test_step_tree_design_bodies(const std::string& dir) {
     }
   }
 
-  // A sheet beside a solid: a top-level product each, as before.
+  // A sheet beside a solid (mitcad#2897): one product holding both; read
+  // back, the closed solid and the open sheet with their names and colours
+  // (the solid named by its shell, as the reader labels a lone solid of a
+  // part only through it).
   TopExp_Explorer faces(right, TopAbs_FACE);
   const TopoDS_Shape sheet = faces.Current();
+  const Box sheet_box = bbox(sheet);
   const std::string mixed = dir + "/sheet-and-solid.step";
-  mitcad::io::write_step_tree(mixed, design({Body{"Solid", left, std::nullopt, {}, {}},
-                                             Body{"Sheet", sheet, std::nullopt, {}, {}}}));
-  const std::string text = read_text(mixed);
-  CHECK(count(text, "PRODUCT('") == 2);
-  CHECK(count(text, "NEXT_ASSEMBLY_USAGE_OCCURRENCE") == 0);
-  const std::vector<Body> read = mitcad::io::read_step(mixed);
-  CHECK(read.size() == 2);
-  CHECK(with_box(read, left_box, 1e-6) != nullptr);
+  mitcad::io::write_step_tree(mixed,
+                              design({Body{"Solid", left, red, {}, {}}, Body{"Sheet", sheet, blue, {}, {}}}));
+  {
+    const std::string text = read_text(mixed);
+    CHECK(count(text, "PRODUCT('") == 1);
+    CHECK(count(text, "PRODUCT('sheet-and-solid'") == 1);
+    CHECK(count(text, "NEXT_ASSEMBLY_USAGE_OCCURRENCE") == 0);
+    const std::vector<Body> read = mitcad::io::read_step(mixed);
+    CHECK(read.size() == 2);
+    const Body* read_solid = with_box(read, left_box, 1e-6);
+    const Body* read_sheet = with_box(read, sheet_box, 1e-6);
+    CHECK(read_solid != nullptr && read_sheet != nullptr);
+    if (read_solid != nullptr && read_sheet != nullptr) {
+      CHECK(read_solid->name == "Solid" && read_sheet->name == "Sheet");
+      CHECK(TopExp_Explorer(read_solid->shape, TopAbs_SOLID).More());
+      CHECK(!TopExp_Explorer(read_sheet->shape, TopAbs_SOLID).More());
+      CHECK(same_color(read_solid->color, red, 1e-2) && same_color(read_sheet->color, blue, 1e-2));
+    }
+  }
+
+  // A body of two solids beside a solid (mitcad#2958): one product holding
+  // the three solids; read back, the solid and the pair as one body of two
+  // solids, with their names and colours.
+  BRep_Builder builder;
+  TopoDS_Compound pair;
+  builder.MakeCompound(pair);
+  builder.Add(pair, right);
+  builder.Add(pair, BRepPrimAPI_MakeBox(gp_Pnt(40.0, 0.0, 0.0), 5.0, 5.0, 5.0).Shape());
+  const Box pair_box = bbox(pair);
+  const std::string shared = dir + "/pair-and-solid.step";
+  mitcad::io::write_step_tree(shared, design({Body{"Solid", left, red, {}, {}}, Body{"Pair", pair, blue, {}, {}}}));
+  {
+    const std::string text = read_text(shared);
+    CHECK(count(text, "PRODUCT('") == 1);
+    CHECK(count(text, "PRODUCT('pair-and-solid'") == 1);
+    CHECK(count(text, "NEXT_ASSEMBLY_USAGE_OCCURRENCE") == 0);
+    const std::vector<Body> read = mitcad::io::read_step(shared);
+    CHECK(read.size() == 2);
+    const Body* read_solid = with_box(read, left_box, 1e-6);
+    const Body* read_pair = with_box(read, pair_box, 1e-6);
+    CHECK(read_solid != nullptr && read_pair != nullptr);
+    if (read_solid != nullptr && read_pair != nullptr) {
+      CHECK(read_solid->name == "Solid" && read_pair->name == "Pair");
+      CHECK(near(volume(read_solid->shape), 1000.0, 1e-6));
+      CHECK(near(volume(read_pair->shape), 625.0, 1e-6));
+      CHECK(::count(read_pair->shape, TopAbs_SOLID) == 2);
+      CHECK(same_color(read_solid->color, red, 1e-2) && same_color(read_pair->color, blue, 1e-2));
+    }
+  }
+
+  // The pair alone (mitcad#2958): one product named after it, read back as
+  // one body of two solids.
+  const std::string alone = dir + "/pair-alone.step";
+  mitcad::io::write_step_tree(alone, design({Body{"Pair", pair, blue, {}, {}}}));
+  {
+    const std::string text = read_text(alone);
+    CHECK(count(text, "PRODUCT('") == 1);
+    CHECK(count(text, "PRODUCT('Pair'") == 1);
+    CHECK(count(text, "NEXT_ASSEMBLY_USAGE_OCCURRENCE") == 0);
+    const std::vector<Body> read = mitcad::io::read_step(alone);
+    CHECK(read.size() == 1);
+    if (read.size() == 1) {
+      CHECK(read[0].name == "Pair");
+      CHECK(::count(read[0].shape, TopAbs_SOLID) == 2);
+      CHECK(box_near(bbox(read[0].shape), pair_box, 1e-6));
+      CHECK(same_color(read[0].color, blue, 1e-2));
+    }
+  }
+
+  // Two bodies of the same name cannot share the part (read back, its
+  // pieces of one name would be one body): a top-level product each, read
+  // back as two bodies.
+  const std::string same_names = dir + "/same-names.step";
+  mitcad::io::write_step_tree(same_names,
+                              design({Body{"Block", left, red, {}, {}}, Body{"Block", right, blue, {}, {}}}));
+  {
+    const std::string text = read_text(same_names);
+    CHECK(count(text, "PRODUCT('") == 2);
+    CHECK(count(text, "NEXT_ASSEMBLY_USAGE_OCCURRENCE") == 0);
+    const std::vector<Body> read = mitcad::io::read_step(same_names);
+    CHECK(read.size() == 2);
+    CHECK(with_box(read, left_box, 1e-6) != nullptr && with_box(read, right_box, 1e-6) != nullptr);
+  }
+
+  // A component's part of two bodies of the same name keeps them apart as
+  // before: read back, a body per solid.
+  StepTree component;
+  component.definitions.resize(2);
+  component.definitions[0].instances = {StepTree::Instance{1, Placement{}}};
+  component.definitions[1].name = "Twins";
+  component.definitions[1].bodies = {Body{"Block", left, red, {}, {}}, Body{"Block", right, blue, {}, {}}};
+  const std::string twins = dir + "/component-same-names.step";
+  mitcad::io::write_step_tree(twins, component);
+  {
+    const std::vector<Body> read = mitcad::io::read_step(twins);
+    CHECK(read.size() == 2);
+    CHECK(with_box(read, left_box, 1e-6) != nullptr && with_box(read, right_box, 1e-6) != nullptr);
+  }
+  // The shapes written stay as they were.
+  CHECK(box_near(bbox(pair), pair_box, 1e-9) && pair.Location().IsIdentity());
+}
+
+// A design of its own bodies only with sheets among them (mitcad#2897):
+// two solids (the first red with a green top face, the second blue), an
+// open shell (a box without its top, yellow) and a single face (cyan) are
+// one top-level product holding all four directly, without an assembly
+// usage, in AP214 and AP242, named after the file; read back, four bodies
+// at their places, the two solids closed and the two sheets open, with
+// their names, colours and the face colour. In a coordinate system's frame
+// (a quarter turn about z and 100 mm along x) the sheets move with the
+// solids within the same product. The two sheets alone are one product as
+// well, read back as two open bodies. The shapes written stay as they
+// were. Bodies of several pieces share the product too (mitcad#2958; see
+// the last case).
+void test_step_tree_design_sheets(const std::string& dir) {
+  using mitcad::io::Placement;
+  using mitcad::io::StepTree;
+  const TopoDS_Shape left = BRepPrimAPI_MakeBox(10.0, 10.0, 10.0).Shape();
+  const TopoDS_Shape right = BRepPrimAPI_MakeBox(gp_Pnt(20.0, 0.0, 0.0), 10.0, 10.0, 5.0).Shape();
+  const TopoDS_Shape cup_box = BRepPrimAPI_MakeBox(gp_Pnt(40.0, 0.0, 0.0), 10.0, 10.0, 10.0).Shape();
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> cup_faces;
+  TopExp::MapShapes(cup_box, TopAbs_FACE, cup_faces);
+  BRep_Builder builder;
+  TopoDS_Shell cup;
+  builder.MakeShell(cup);
+  // MakeBox's faces: x min and max, y min and max, z min and max; the
+  // shell leaves out the top.
+  for (int i = 1; i <= 5; ++i) {
+    builder.Add(cup, cup_faces(i));
+  }
+  cup.Closed(false);
+  const TopoDS_Shape patch = BRepBuilderAPI_MakeFace(gp_Pln(gp::XOY()), 0.0, 10.0, 30.0, 40.0).Face();
+  const Box left_box = bbox(left);
+  const Box right_box = bbox(right);
+  const Box cup_box_written = bbox(cup);
+  const Box patch_box = bbox(patch);
+  const Color red{1.0, 0.0, 0.0};
+  const Color blue{0.0, 0.0, 1.0};
+  const Color green{0.0, 1.0, 0.0};
+  const Color yellow{1.0, 1.0, 0.0};
+  const Color cyan{0.0, 1.0, 1.0};
+  const std::size_t top = 5;
+  const gp_Pnt top_center = face_center(left, top);
+  Placement frame;
+  frame.rotation = {{{0.0, -1.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 0.0, 1.0}}};
+  frame.translation = {100.0, 0.0, 0.0};
+  const gp_Trsf frame_trsf = transformation(frame);
+  const auto design = [](const std::vector<Body>& bodies) {
+    StepTree tree;
+    tree.definitions.resize(1);
+    tree.definitions[0].bodies = bodies;
+    return tree;
+  };
+  const auto occurrences = [](const std::string& text, const std::string& what) {
+    std::size_t n = 0;
+    for (std::size_t at = text.find(what); at != std::string::npos; at = text.find(what, at + 1)) {
+      ++n;
+    }
+    return n;
+  };
+  // The body read back at the box of `shape` (moved into the frame when
+  // `framed`), closed (a solid) or open as asked, named and coloured so.
+  const auto check_body = [&](const std::vector<Body>& read, const TopoDS_Shape& shape, bool framed,
+                              const std::string& name, bool closed, const Color& color,
+                              const std::string& file) -> const Body* {
+    const Box box = framed ? bbox(shape.Moved(TopLoc_Location(frame_trsf))) : bbox(shape);
+    const Body* found = with_box(read, box, 1e-6);
+    CHECK(found != nullptr);
+    if (found == nullptr) {
+      std::fprintf(stderr, "%s: %s is not where it was written\n", file.c_str(), name.c_str());
+      return nullptr;
+    }
+    CHECK(found->name == name);
+    CHECK(TopExp_Explorer(found->shape, TopAbs_SOLID).More() == closed);
+    CHECK(TopExp_Explorer(found->shape, TopAbs_FACE).More());
+    CHECK(same_color(found->color, color, 1e-2));
+    return found;
+  };
+
+  for (const bool framed : {false, true}) {
+    std::vector<Placement> placements;
+    if (framed) {
+      placements.push_back(frame);
+    }
+    const std::vector<Body> bodies = {Body{"Left", left, red, placements, {mitcad::io::FaceColor{top, green}}},
+                                      Body{"Right", right, blue, placements, {}},
+                                      Body{"Cup", cup, yellow, placements, {}},
+                                      Body{"Patch", patch, cyan, placements, {}}};
+    const std::vector<Body> sheets = {bodies[2], bodies[3]};
+    for (const mitcad::io::StepSchema schema : {mitcad::io::StepSchema::AP214, mitcad::io::StepSchema::AP242}) {
+      const bool ap242 = schema == mitcad::io::StepSchema::AP242;
+      const std::string name = std::string(framed ? "framed-mixed" : "mixed") + (ap242 ? "242" : "214");
+      const std::string path = dir + "/" + name + ".step";
+      mitcad::io::write_step_tree(path, design(bodies), {schema, mitcad::io::LengthUnit::Millimeter});
+      const std::string text = read_text(path);
+      CHECK(occurrences(text, "PRODUCT('") == 1);
+      CHECK(occurrences(text, "PRODUCT('" + name + "'") == 1);
+      CHECK(occurrences(text, "NEXT_ASSEMBLY_USAGE_OCCURRENCE") == 0);
+      CHECK(!mitcad::io::read_step_structured(path, true).assembly.has_value());
+      const std::vector<Body> read = mitcad::io::read_step(path);
+      CHECK(read.size() == 4);
+      const Body* read_left = check_body(read, left, framed, "Left", true, red, name);
+      const Body* read_right = check_body(read, right, framed, "Right", true, blue, name);
+      const Body* read_cup = check_body(read, cup, framed, "Cup", false, yellow, name);
+      const Body* read_patch = check_body(read, patch, framed, "Patch", false, cyan, name);
+      if (read_left != nullptr) {
+        CHECK(near(volume(read_left->shape), 1000.0, 1e-6));
+        check_face_color(*read_left, red, framed ? top_center.Transformed(frame_trsf) : top_center, green,
+                         "a solid beside sheets in one part");
+      }
+      if (read_right != nullptr) {
+        CHECK(near(volume(read_right->shape), 500.0, 1e-6));
+      }
+      if (read_cup != nullptr) {
+        CHECK(count(read_cup->shape, TopAbs_FACE) == 5);
+        CHECK(near(area(read_cup->shape), 500.0, 1e-6));
+      }
+      if (read_patch != nullptr) {
+        CHECK(count(read_patch->shape, TopAbs_FACE) == 1);
+        CHECK(near(area(read_patch->shape), 100.0, 1e-6));
+      }
+
+      // The sheets alone: one product, two open bodies.
+      const std::string sheets_name = std::string(framed ? "framed-sheets" : "sheets") + (ap242 ? "242" : "214");
+      const std::string sheets_path = dir + "/" + sheets_name + ".step";
+      mitcad::io::write_step_tree(sheets_path, design(sheets), {schema, mitcad::io::LengthUnit::Millimeter});
+      const std::string sheets_text = read_text(sheets_path);
+      CHECK(occurrences(sheets_text, "PRODUCT('") == 1);
+      CHECK(occurrences(sheets_text, "PRODUCT('" + sheets_name + "'") == 1);
+      CHECK(occurrences(sheets_text, "NEXT_ASSEMBLY_USAGE_OCCURRENCE") == 0);
+      const std::vector<Body> read_sheets = mitcad::io::read_step(sheets_path);
+      CHECK(read_sheets.size() == 2);
+      check_body(read_sheets, cup, framed, "Cup", false, yellow, sheets_name);
+      check_body(read_sheets, patch, framed, "Patch", false, cyan, sheets_name);
+    }
+  }
+  // The shapes written stay as they were.
+  CHECK(box_near(bbox(left), left_box, 1e-9) && box_near(bbox(right), right_box, 1e-9));
+  CHECK(box_near(bbox(cup), cup_box_written, 1e-9) && box_near(bbox(patch), patch_box, 1e-9));
+  CHECK(cup.Location().IsIdentity() && patch.Location().IsIdentity());
+  CHECK(patch.ShapeType() == TopAbs_FACE && count(cup, TopAbs_FACE) == 5);
+
+  // Bodies of several pieces among them (mitcad#2958): a single solid (red,
+  // its top face green), a body of two solids (blue, the top face of its
+  // second solid green), the open shell (yellow) and a sheet body of two
+  // separate shells (cyan) are one top-level product holding every piece
+  // directly, without an assembly usage, in AP214 and AP242, also in the
+  // frame; read back, four bodies at their places with their names,
+  // colours and face colours, each body of several pieces one body.
+  TopoDS_Compound pair;
+  builder.MakeCompound(pair);
+  builder.Add(pair, right);
+  builder.Add(pair, BRepPrimAPI_MakeBox(gp_Pnt(60.0, 0.0, 0.0), 5.0, 5.0, 5.0).Shape());
+  // MapShapes numbers the pair's faces: the first solid's six, then the
+  // second's, whose top is the last.
+  const std::size_t pair_top = 11;
+  const gp_Pnt pair_top_center = face_center(pair, pair_top);
+  TopoDS_Compound two_shells;
+  builder.MakeCompound(two_shells);
+  for (const double x : {20.0, 40.0}) {
+    TopoDS_Shell shell;
+    builder.MakeShell(shell);
+    builder.Add(shell, BRepBuilderAPI_MakeFace(gp_Pln(gp::XOY()), x, x + 10.0, 30.0, 40.0).Face());
+    shell.Closed(false);
+    builder.Add(two_shells, shell);
+  }
+  const Box pair_box = bbox(pair);
+  const Box two_shells_box = bbox(two_shells);
+  for (const bool framed : {false, true}) {
+    std::vector<Placement> placements;
+    if (framed) {
+      placements.push_back(frame);
+    }
+    const std::vector<Body> bodies = {
+        Body{"Single", left, red, placements, {mitcad::io::FaceColor{top, green}}},
+        Body{"Pair", pair, blue, placements, {mitcad::io::FaceColor{pair_top, green}}},
+        Body{"Cup", cup, yellow, placements, {}}, Body{"Sheets", two_shells, cyan, placements, {}}};
+    for (const mitcad::io::StepSchema schema : {mitcad::io::StepSchema::AP214, mitcad::io::StepSchema::AP242}) {
+      const bool ap242 = schema == mitcad::io::StepSchema::AP242;
+      const std::string name = std::string(framed ? "framed-pieces" : "pieces") + (ap242 ? "242" : "214");
+      const std::string path = dir + "/" + name + ".step";
+      mitcad::io::write_step_tree(path, design(bodies), {schema, mitcad::io::LengthUnit::Millimeter});
+      const std::string text = read_text(path);
+      CHECK(occurrences(text, "PRODUCT('") == 1);
+      CHECK(occurrences(text, "PRODUCT('" + name + "'") == 1);
+      CHECK(occurrences(text, "NEXT_ASSEMBLY_USAGE_OCCURRENCE") == 0);
+      CHECK(!mitcad::io::read_step_structured(path, true).assembly.has_value());
+      const std::vector<Body> read = mitcad::io::read_step(path);
+      CHECK(read.size() == 4);
+      const Body* read_single = check_body(read, left, framed, "Single", true, red, name);
+      const Body* read_pair = check_body(read, pair, framed, "Pair", true, blue, name);
+      const Body* read_cup = check_body(read, cup, framed, "Cup", false, yellow, name);
+      const Body* read_sheets = check_body(read, two_shells, framed, "Sheets", false, cyan, name);
+      if (read_single != nullptr) {
+        CHECK(near(volume(read_single->shape), 1000.0, 1e-6));
+        check_face_color(*read_single, red, framed ? top_center.Transformed(frame_trsf) : top_center, green,
+                         "a solid beside bodies of several pieces");
+      }
+      if (read_pair != nullptr) {
+        CHECK(count(read_pair->shape, TopAbs_SOLID) == 2);
+        CHECK(near(volume(read_pair->shape), 625.0, 1e-6));
+        check_face_color(*read_pair, blue, framed ? pair_top_center.Transformed(frame_trsf) : pair_top_center,
+                         green, "a body of two solids in one part");
+      }
+      if (read_cup != nullptr) {
+        CHECK(count(read_cup->shape, TopAbs_FACE) == 5);
+      }
+      if (read_sheets != nullptr) {
+        CHECK(count(read_sheets->shape, TopAbs_SHELL) == 2);
+        CHECK(count(read_sheets->shape, TopAbs_FACE) == 2);
+        CHECK(near(area(read_sheets->shape), 200.0, 1e-6));
+      }
+    }
+  }
+  CHECK(box_near(bbox(pair), pair_box, 1e-9) && box_near(bbox(two_shells), two_shells_box, 1e-9));
+  CHECK(pair.Location().IsIdentity() && two_shells.Location().IsIdentity());
 }
 
 // The cases by group (mitcad#2845): each ctest geometry.io.<group> runs one
@@ -3528,6 +3982,9 @@ const IoCase kIoCases[] = {
     {"placements", [](const std::string& dir) { test_dispatch(dir); }},
     {"face_colors", [](const std::string& dir) { test_face_colors(dir); }},
     {"step", [](const std::string& dir) { test_step_tree_design_bodies(dir); }},
+    {"step", [](const std::string& dir) { test_step_tree_design_sheets(dir); }},
+    {"mesh", [](const std::string&) { test_close_edges_of_one_wire(); }},
+    {"mesh_stopped", [](const std::string&) { test_overdue_face(); }},
 };
 
 } // namespace

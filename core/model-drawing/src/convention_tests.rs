@@ -1591,3 +1591,117 @@ fn hidden_lines_are_left_out_where_they_lie_on_visible_ones() {
     ];
     assert_eq!(simplified(&edges, 1.0), edges);
 }
+
+// --- Tangent edges and short pieces drawn whole (mitcad#2976) --------------
+
+fn smooth_arc(visible: bool, center: P2, radius: f64, start: f64, end: f64) -> ViewEdge {
+    ViewEdge {
+        visible,
+        kind: ViewEdgeKind::Smooth,
+        ..arc(center, radius, start, end)
+    }
+}
+
+/// A half circle of radius `radius` about the origin in four tangent edge
+/// pieces, as the quick path fits a fillet's boundary.
+fn tangent_pieces(visible: bool, radius: f64) -> Vec<ViewEdge> {
+    (0..4)
+        .map(|k| {
+            let step = FRAC_PI_2 / 2.0;
+            smooth_arc(
+                visible,
+                [0.0, 0.0],
+                radius,
+                f64::from(k) * step,
+                f64::from(k + 1) * step,
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_seen_tangent_edge_beside_a_hidden_line_stays() {
+    // Seen from above at 1:2 (the visible pen's 0.7 mm twice is 1.4 mm in
+    // the view): a tube's hidden end circle (R10) behind a fillet whose
+    // seen tangent edge runs 1 mm inside it, in pieces. A hidden line is
+    // drawn after a seen one by ISO 128: the tangent edge stays whole.
+    let mut edges = vec![hidden_arc([0.0, 0.0], 10.0, 0.0, TAU)];
+    edges.extend(tangent_pieces(true, 9.0));
+    let drawn = simplified(&edges, 0.5);
+    for kept in &edges {
+        assert!(drawn.contains(kept), "{kept:?} in {drawn:?}");
+    }
+    assert_eq!(drawn.len(), edges.len(), "{drawn:?}");
+    // Beside a seen circle all its pieces go: they would merge with it.
+    let mut edges = vec![arc([0.0, 0.0], 10.0, 0.0, TAU)];
+    edges.extend(tangent_pieces(true, 9.0));
+    assert_eq!(simplified(&edges, 0.5), vec![edges[0].clone()]);
+    // A hidden tangent edge beside a seen or a hidden circle goes.
+    for circle in [
+        arc([0.0, 0.0], 10.0, 0.0, TAU),
+        hidden_arc([0.0, 0.0], 10.0, 0.0, TAU),
+    ] {
+        let mut edges = vec![circle];
+        edges.extend(tangent_pieces(false, 9.0));
+        assert_eq!(simplified(&edges, 0.5), vec![edges[0].clone()]);
+    }
+}
+
+#[test]
+fn a_tangent_edge_running_into_an_outline_stays_whole() {
+    // An isometric view's tangent edge that runs into the outline (y 0) at
+    // a shallow angle, in four pieces: the last one lies within the pen
+    // of the outline all along, the others do not. It is drawn whole.
+    let outline = kind_line(ViewEdgeKind::Outline, true, [0.0, 0.0], [40.0, 0.0]);
+    let points = [
+        [0.0, 5.0],
+        [10.0, 10.0 / 3.0],
+        [20.0, 5.0 / 3.0],
+        [26.0, 2.0 / 3.0],
+        [30.0, 0.0],
+    ];
+    let mut edges = vec![outline.clone()];
+    for w in points.windows(2) {
+        edges.push(kind_line(ViewEdgeKind::Smooth, true, w[0], w[1]));
+    }
+    assert_eq!(simplified(&edges, 1.0), edges);
+    // One within half a millimetre of it all along goes, all its pieces.
+    let mut edges = vec![outline.clone()];
+    let close = [[0.0, 0.5], [10.0, 0.4], [20.0, 0.3], [30.0, 0.2]];
+    for w in close.windows(2) {
+        edges.push(kind_line(ViewEdgeKind::Smooth, true, w[0], w[1]));
+    }
+    assert_eq!(simplified(&edges, 1.0), vec![outline]);
+}
+
+#[test]
+fn a_run_of_short_pieces_stays_whole() {
+    // An outline drawn in pieces where it runs onto a fillet: a line, six
+    // pieces of 0.25 mm and a line. Each piece is shorter than the visible
+    // pen (0.35 mm); together they are 1.5 mm long, a gap the lines' round
+    // caps would not cover, and they stay.
+    let outline = |a: P2, b: P2| kind_line(ViewEdgeKind::Outline, true, a, b);
+    let mut edges = vec![outline([0.0, 0.0], [10.0, 0.0])];
+    for k in 0..6 {
+        let x = 10.0 + 0.25 * f64::from(k);
+        edges.push(outline([x, 0.0], [x + 0.25, 0.0]));
+    }
+    edges.push(outline([11.5, 0.0], [20.0, 0.0]));
+    assert_eq!(simplified(&edges, 1.0), edges);
+    // One short piece, or two together shorter than the pen, still go.
+    let one = vec![
+        outline([0.0, 0.0], [10.0, 0.0]),
+        outline([10.0, 0.0], [10.2, 0.0]),
+        outline([10.2, 0.0], [20.0, 0.0]),
+    ];
+    assert_eq!(simplified(&one, 1.0), vec![one[0].clone(), one[2].clone()]);
+    let two = vec![
+        outline([0.0, 0.0], [10.0, 0.0]),
+        outline([10.0, 0.0], [10.15, 0.0]),
+        outline([10.15, 0.0], [10.3, 0.0]),
+        outline([10.3, 0.0], [20.0, 0.0]),
+    ];
+    assert_eq!(simplified(&two, 1.0), vec![two[0].clone(), two[3].clone()]);
+    // At 1:2 the run is 0.75 mm on the sheet, longer than the pen too.
+    assert_eq!(simplified(&edges, 0.5), edges);
+}

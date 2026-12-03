@@ -60,10 +60,14 @@ namespace mitcad {
 // driver, but never through an X11 window's EGL surface, which the
 // reported NVIDIA drivers under XWayland did not give.
 //
-// The display is EGL's default one, else the first EGL device (the
-// graphics card), else Mesa's surfaceless platform; the context has the
-// viewport's version and profile, else the driver's highest compatibility
-// version. Under
+// The display is tried in this order: EGL's default one, every EGL
+// device, Mesa's surfaceless platform. A context on a graphics card wins
+// over one on a software renderer (llvmpipe, softpipe; mitcad#3052,
+// ViewRendererChoice.hpp): the first graphics card ends the search, and
+// where none answers the first software renderer draws. The startup check
+// and the viewport choose the same way, so they name the same renderer.
+// The context has the viewport's version and profile, else the driver's
+// highest compatibility version. Under
 // libglvnd an EGL context cannot be made current while a GLX one is:
 // Qt's context is released first (OcctViewer's ViewGlCurrent).
 class ViewEglContext {
@@ -84,7 +88,12 @@ public:
   void* display() const { return m_display; }
   void* context() const { return m_context; }
   // "GL 4.6.0 NVIDIA 580.95.05 on NVIDIA GeForce RTX 4070/PCIe/SSE2 through
-  // EGL 1.5, NVIDIA Corporation (the default display, without a surface)".
+  // EGL 1.5, NVIDIA Corporation (the default display, without a surface)";
+  // after a graphics card that won over a software default display
+  // "...(EGL device 1 of 2, without a surface); chosen over the software
+  // renderer of the default display: llvmpipe (...)", and for a software
+  // renderer "...; a software renderer, as no other EGL display gave a
+  // graphics card (...what each other one gave...)".
   const QString& description() const { return m_description; }
 
 private:

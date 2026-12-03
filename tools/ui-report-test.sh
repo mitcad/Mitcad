@@ -86,10 +86,24 @@ ui_mark
 ui_step "Send Feedback (command search)"   ui_command "Send Feedback"
 ui_focus_dialog '^Send Feedback$'
 ui_expect_new "Send Feedback: the form shows" "the form shows"
+# The kind's tiles (mitcad#2322): the description's label follows the kind.
+# The kinds Bug, Tweak and Feature (mitcad#2563).
+ui_step "Feature (Alt+U)"                  ui_key alt+u
+ui_expect_new "Feedback kind: feature, description 'What would help'" "Feature chosen, its label"
+ui_step "Tweak (Alt+T)"                    ui_key alt+t
+ui_expect_new "Feedback kind: tweak, description 'What should work differently'" "Tweak chosen, its label"
+ui_step "on to Feature (Right)"            ui_key Right
+ui_expect_new "Feedback kind: feature, description 'What would help'" "the arrow keys move the choice"
+# A question (mitcad#2725): its own label.
+ui_step "Question (Alt+Q)"                 ui_key alt+q
+ui_expect_new "Feedback kind: question, description 'What you want to know'" "Question chosen, its label"
+ui_step "Bug (Alt+B)"                      ui_key alt+b
+ui_expect_new "Feedback kind: bug, description 'What happened'" "Bug chosen, its label"
+ui_step "the summary (Alt+S)"              ui_key alt+s
 ui_step "summary"                          xdotool type --delay 20 "Fillet fails"
 ui_step "description"                      eval 'ui_key Tab; xdotool type --delay 10 "It failed on $SECRET at $HOST."'
 ui_step "contact"                          eval 'ui_key Tab; xdotool type --delay 10 "tester@example.org"'
-ui_step "the screenshot on"                ui_key Tab Tab space
+ui_step "the screenshot on (Alt+C)"        ui_key alt+c
 ui_expect_new "Feedback screenshot 1280x800" "the screenshot of the window"
 # Crop: a drag over the right half of the image.
 read -r IX IY <<< "$(ui_logged_at "Feedback screenshot image")"

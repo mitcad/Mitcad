@@ -1,0 +1,18 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Construction curves hovered with no command (mitcad#3075), tools/ui-construction-curve-hover-test.sh: HelixCurve1 (F1), one turn of radius 30 and pitch 20 about Z; Sketch2 (F2) on XZ, a half circle of radius 20 about x = 100 below XY; Sketch3 (F3) on XY, a line at y = 10; IntersectionCurve1 (F4) of the two, the half circle lifted to y = 10. Nothing lies at the middle of the fitted view, between them."},
+  {"comment":"A placed curve (mitcad#3147): Spring:1 (O1) placed at (45, 200, -10) with a Helix Curve (F5) of its own like HelixCurve1, so in the design it turns about x = 45, y = 200 from z = -10 to 10: behind the others along Y, within their X and Z, so the fitted view's middle (45, 100, 0) stays clear of every curve. The root is active again at the end."},
+  {"cmd": "add_feature", "def": {"type": "helix_curve", "axis": "z", "radius": 30, "pitch": 20,
+    "revolutions": 1}},
+  {"cmd": "sketch.create", "plane": "xz"},
+  {"cmd": "sketch.arc", "sketch": "F2", "mode": "center", "center": [100, 0], "start": [120, 0],
+   "end": [80, 0]},
+  {"cmd": "sketch.create", "plane": "xy"},
+  {"cmd": "sketch.add_line", "sketch": "F3", "start": [70, 10], "end": [130, 10]},
+  {"cmd": "add_feature", "def": {"type": "intersection_curve",
+    "first": {"sketch": "F2", "curves": ["c1"]}, "second": {"sketch": "F3", "curves": ["c1"]}}},
+  {"cmd": "create_component", "name": "Spring", "transform": {"translation": [45, 200, -10]}},
+  {"cmd": "add_feature", "def": {"type": "helix_curve", "axis": "z", "radius": 30, "pitch": 20,
+    "revolutions": 1}},
+  {"cmd": "activate_component", "component": "Root"}
+]

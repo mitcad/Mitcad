@@ -347,8 +347,10 @@ pub struct Candidate {
     pub predicted: Option<f64>,
     /// What a rule the learning dump proved reads from the item (the
     /// decoded profile regions, axis and operation of an extrusion or
-    /// revolution, mitcad#96): tried before the candidates ranked by
-    /// their volume, in its own order.
+    /// revolution, mitcad#96), or what the file's history shows (a
+    /// mirror's held object, mitcad#2711; the inner element a pattern of
+    /// a pattern copies alone, mitcad#3029): tried before the candidates
+    /// ranked by their volume, in its own order.
     pub first: bool,
 }
 
@@ -587,6 +589,9 @@ pub struct Importer<'a, K: Kernel> {
     /// ([`StoredMesh::id`]), for their materials and appearances
     /// (`meshes.rs`, mitcad#1376).
     pub mesh_bodies: Vec<(u64, BodyUid)>,
+    /// The mesh body records brought in where they stood before the moves
+    /// the replay makes of them (`meshes.rs`, mitcad#2899).
+    pub meshes_before_moves: Vec<u64>,
     /// The timeline index of the item being translated (mitcad#1808: a
     /// body's record is where a later cut and paste puts it, `records.rs`).
     pub translating: Option<i64>,
@@ -719,6 +724,7 @@ impl<'a, K: Kernel> Importer<'a, K> {
             deviated_log: Vec::new(),
             deviation_points: Vec::new(),
             mesh_bodies: Vec::new(),
+            meshes_before_moves: Vec::new(),
             translating: None,
             cut_sources: std::cell::OnceCell::new(),
             unchanged: Default::default(),
@@ -816,6 +822,8 @@ pub fn replay_design<K: ImportKernel>(
     importer.trace_states();
     importer.run();
     importer.light_bulbs();
+    // Mesh bodies converted where the file's bodies stood in (mitcad#2899).
+    importer.hide_converted_meshes();
     families.appearances(&mut importer);
     let dump = importer.dump;
     importer.report.set_body_entities(dump);
@@ -840,6 +848,10 @@ pub fn replay_design<K: ImportKernel>(
         interruptible(doc, monitor.as_ref(), |doc| {
             upright::stand_upright(doc, dump, &mut report);
         });
+    } else if options.upright {
+        // Stopped: not turned, and the report says so where the design
+        // needed the turn (mitcad#2898).
+        upright::report_stopped(dump, &mut report);
     }
     if let Some(label) = &options.undo_label {
         doc.merge_undo(depth, label);
@@ -1106,6 +1118,8 @@ pub mod unchanged;
 // Ribs and boundary patches of the `.ipt` import (mitcad#2790).
 mod patches;
 mod ribs;
+// Component mirrors: derived, mirrored and the copies taken out (mitcad#3002).
+pub mod mirror_component;
 
 fn item_name(item: &TimelineItem) -> String {
     item.name().unwrap_or("?").to_owned()
@@ -1340,7 +1354,8 @@ fn brief(c: &Candidate) -> String {
     }
     if let Some(profiles) = def["profiles"].as_array() {
         let n = profiles.len();
-        words.push(format!("{n} profile{}", if n == 1 { "" } else { "s" }));
+        // The count after a colon: no English plural ending (mitcad#3077).
+        words.push(format!("profiles: {n}"));
     }
     words.join(", ")
 }
@@ -3004,6 +3019,15 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
         {
             return;
         }
+        // A component mirror (mitcad#3002): the file keeps no state of its
+        // own for it; its new component's bodies are checked with the
+        // final bodies.
+        if item.object_type() == Some("MirrorComponent")
+            && self.halted(index).is_none()
+            && self.mirror_component(at, index, item)
+        {
+            return;
+        }
         if self.oracle.enabled {
             if item.object_type() == Some("ComponentFromBodies")
                 && self.component_from_bodies(at, index, item)
@@ -3104,8 +3128,9 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                 self.unchanged.keep_tool(first, index, def);
             }
         }
-        // All of a fillet's features (one per tangent chain), and a tapped
-        // hole's thread (mitcad#719), for patterns and mirrors of it
+        // All of a fillet's features (one per tangent chain), a tapped
+        // hole's thread (mitcad#719) and all of a draft's features (one per
+        // body of its faces, mitcad#3069), for patterns and mirrors of it
         // (mitcad#105).
         let dressups: Vec<FeatureUid> = uids
             .iter()
@@ -3113,7 +3138,12 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
             .filter(|u| {
                 matches!(
                     self.doc.feature(*u).map(|f| &f.def),
-                    Some(FeatureDef::Fillet(_) | FeatureDef::Chamfer(_) | FeatureDef::Thread(_))
+                    Some(
+                        FeatureDef::Fillet(_)
+                            | FeatureDef::Chamfer(_)
+                            | FeatureDef::Thread(_)
+                            | FeatureDef::Draft(_)
+                    )
                 )
             })
             .collect();

@@ -44,7 +44,8 @@ struct WorkFrame {
 enum class MoveStyle {
   Rapid, // through the air at the rapid rate (drawn dashed)
   Feed,  // a cut
-  Entry, // a cut going down: a plunge, a ramp or a helix
+  Entry, // a cut going straight down: a plunge
+  Ramp,  // a cut going down along the way: a ramp, a helix, a ramp down the contour (mitcad#3017)
 };
 
 // A toolpath's moves as segments (six numbers each: from x, y, z, to x, y,
@@ -53,17 +54,25 @@ struct PathLines {
   std::vector<float> rapids;
   std::vector<float> feeds;
   std::vector<float> entries;
+  // The cuts going down along the way (MoveStyle::Ramp), apart from the
+  // plunges only when asked (pathLines' `ramps`).
+  std::vector<float> ramps;
   int moves = 0;
   int rapidMoves = 0;
   int feedMoves = 0;
   int entryMoves = 0;
+  int rampMoves = 0;
 
-  int segments() const { return static_cast<int>((rapids.size() + feeds.size() + entries.size()) / 6); }
+  int segments() const {
+    return static_cast<int>((rapids.size() + feeds.size() + entries.size() + ramps.size()) / 6);
+  }
 };
 
 // The style of a move from `from` to `to` (work coordinates): a rapid
-// whatever its way, a cut that ends lower than it starts an entry, any
-// other cut a feed.
+// whatever its way, a cut that ends lower than it starts a ramp when it
+// goes along the way (an arc always: a whole turn of a helix ends over its
+// start) and
+// else an entry (a plunge), any other cut a feed.
 MoveStyle styleOf(const QString& kind, const Point3& from, const Point3& to);
 
 // The points of an arc move (work coordinates) after `from`, ending at
@@ -75,8 +84,10 @@ std::vector<Point3> arcPoints(const Point3& from, const Point3& to, const std::a
 // The segments of a toolpath's moves (`cam_toolpaths`' `toolpath.moves`),
 // starting where the tool is (`at`, work coordinates; none: the first
 // move's end, its way there not drawn), which is left where the last move
-// ends.
-PathLines pathLines(const QJsonArray& moves, const WorkFrame& frame, std::optional<Point3>& at);
+// ends. The ramps are drawn apart from the plunges only when `ramps` (a
+// milling setup's toolpaths, mitcad#3017); else they are entries, as a
+// lathe's toolpaths and the points profiles always were.
+PathLines pathLines(const QJsonArray& moves, const WorkFrame& frame, std::optional<Point3>& at, bool ramps = false);
 
 // A place of the tool tip along a setup's toolpaths, for Simulate: where
 // (design coordinates), in which operation (its index in the playback's
@@ -105,6 +116,7 @@ struct ToolpathScene {
     Current,      // the current operation's cuts: thicker, the selection's colour
     CurrentRapid, // its rapids
     Profile,      // a lathe setup's points profile shown (mitcad#2767): faint, dash-dot, geometry not a cut
+    Ramp,         // solid, the ramps' colour: cuts going down along the way (mitcad#3017)
   };
   struct Group {
     Look look = Look::Feed;

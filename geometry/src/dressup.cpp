@@ -118,6 +118,7 @@
 #include "node_dressup.hpp"
 #include "remnant_patch.hpp"
 #include "ring_dressup.hpp"
+#include "rolled_past.hpp"
 #include "runout_dressup.hpp"
 #include "util.hpp"
 #include "vanishing_split.hpp"
@@ -179,6 +180,45 @@ void require_closed(const TopoDS_Shape& input, const TopoDS_Shape& result, const
     throw std::runtime_error(std::string("the ") + role +
                              " would leave the body open: the geometry kernel's result is not a closed solid");
   }
+}
+
+// Whether a shell of `shape` has a gap that shape healing cannot close: an
+// edge that one face of the shell uses and no other, longer than the small
+// edges healing may take out (a hundred times its and its vertices'
+// tolerances, and a tenth of a micrometre). Healing reorients faces,
+// repairs their wires and adds p-curves; it joins no two faces and adds no
+// face, so it never closes such a shell (mitcad#3038: on a rounding of 90
+// over a three-walled notch the kernel's open shell took healing 20 to 70
+// seconds before the same refusal).
+bool has_open_gap(const TopoDS_Shape& shape) {
+  for (TopExp_Explorer shell(shape, TopAbs_SHELL); shell.More(); shell.Next()) {
+    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> single;
+    for (TopExp_Explorer it(shell.Current(), TopAbs_EDGE); it.More(); it.Next()) {
+      const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+      if (BRep_Tool::Degenerated(edge) || edge.Orientation() == TopAbs_INTERNAL ||
+          edge.Orientation() == TopAbs_EXTERNAL) {
+        continue;
+      }
+      if (!single.Add(edge)) {
+        single.Remove(edge);
+      }
+    }
+    for (NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>::Iterator it(single); it.More(); it.Next()) {
+      const TopoDS_Edge& edge = TopoDS::Edge(it.Key());
+      double tolerance = BRep_Tool::Tolerance(edge);
+      for (TopoDS_Iterator v(edge); v.More(); v.Next()) {
+        if (v.Value().ShapeType() == TopAbs_VERTEX) {
+          tolerance += BRep_Tool::Tolerance(TopoDS::Vertex(v.Value()));
+        }
+      }
+      GProp_GProps props;
+      BRepGProp::LinearProperties(edge, props);
+      if (props.Mass() > 100.0 * tolerance + 1.0e-4) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 // A dressup of a closed solid whose result the geometry kernel left open
@@ -927,6 +967,25 @@ private:
   bool m_previous;
 };
 
+// Set while a fillet with sets without a tangent chain is tried with the
+// geometry kernel's own ends (mitcad#2972): its contours stop at the ends
+// of those sets' edges also where the next edge continues them smoothly
+// (port patch 2972), and the rounding ends there, cut by the face beyond;
+// the build over the kernel's whole chain (over_partial_chains) is not
+// made inside it.
+thread_local bool t_kernel_ends = false;
+
+class KernelEndsScope {
+public:
+  KernelEndsScope() : m_previous(t_kernel_ends) { t_kernel_ends = true; }
+  ~KernelEndsScope() { t_kernel_ends = m_previous; }
+  KernelEndsScope(const KernelEndsScope&) = delete;
+  KernelEndsScope& operator=(const KernelEndsScope&) = delete;
+
+private:
+  bool m_previous;
+};
+
 // A fillet or chamfer of edges with a corner inside them (mitcad#2736,
 // edge_corner_split.hpp): `build` (the dressup itself) made on the body
 // whose creased faces are split there, each piece of such an edge in its
@@ -1223,7 +1282,9 @@ ShapePtr name_result(BRepFilletAPI_LocalOperation& maker, const std::string& fea
     // (detail::is_valid_where_changed).
     namer.set_valid(true);
   } else if (!inherited_faults_only(namer.result(), body.occt(), touched)) {
-    if (!t_retry) {
+    // (A result with a gap healing cannot close is refused at once, below,
+    // as left open.)
+    if (!t_retry && !(closed_solids(body.occt()) && has_open_gap(namer.result()))) {
       if (ShapePtr repaired = healed(*namer.shape(), body)) {
         return repaired;
       }
@@ -1422,19 +1483,30 @@ void check_fillet_set(const FilletSet& set) {
 // The radius at an abscissa of a smooth law through (abscissa, radius)
 // points, level at both ends: the interpolation OCCT makes of the radii
 // along a spine (ChFiDS_FilSpine with Law_Interpol), so that radii set at
-// further abscissae from it leave the law as it is.
+// further abscissae from it leave the law as it is. With a `period` (the
+// length of a closed chain, mitcad#2972) the law is periodic and C1 all
+// round, as OCCT's own law over a closed spine: the points, in increasing
+// abscissa within one period, go round to the first again a period on.
 class RadiusLaw {
 public:
-  explicit RadiusLaw(const std::vector<gp_Pnt2d>& points) {
+  explicit RadiusLaw(const std::vector<gp_Pnt2d>& points, double period = 0.0) : m_period(period) {
     const int n = static_cast<int>(points.size());
+    const bool periodic = period > 0.0;
     occ::handle<NCollection_HArray1<double>> values = new NCollection_HArray1<double>(1, n);
-    occ::handle<NCollection_HArray1<double>> parameters = new NCollection_HArray1<double>(1, n);
+    occ::handle<NCollection_HArray1<double>> parameters =
+        new NCollection_HArray1<double>(1, periodic ? n + 1 : n);
     for (int i = 0; i < n; ++i) {
       parameters->SetValue(i + 1, points[static_cast<std::size_t>(i)].X());
       values->SetValue(i + 1, points[static_cast<std::size_t>(i)].Y());
     }
-    Law_Interpolate interpolation(values, parameters, false, Precision::Confusion());
-    interpolation.Load(0.0, 0.0);
+    if (periodic) {
+      m_first = points.front().X();
+      parameters->SetValue(n + 1, m_first + period);
+    }
+    Law_Interpolate interpolation(values, parameters, periodic, Precision::Confusion());
+    if (!periodic) {
+      interpolation.Load(0.0, 0.0);
+    }
     interpolation.Perform();
     if (!interpolation.IsDone()) {
       throw std::runtime_error("the radii of a variable fillet could not be interpolated");
@@ -1442,11 +1514,111 @@ public:
     m_law = interpolation.Curve();
   }
 
-  double operator()(double abscissa) const { return m_law->Value(abscissa); }
+  double operator()(double abscissa) const {
+    if (m_period > 0.0) {
+      // Into the law's own period.
+      abscissa = m_first + std::fmod(std::fmod(abscissa - m_first, m_period) + m_period, m_period);
+    }
+    return m_law->Value(abscissa);
+  }
 
 private:
   occ::handle<Law_BSpline> m_law;
+  double m_period = 0.0;
+  double m_first = 0.0;
 };
+
+// The radii of a variable set's closed chain (mitcad#2972): the start and
+// the end radius meet at the start (the set's start vertex, else OCCT's
+// first vertex of the spine), the mid radii at their fractions of the
+// chain's length from there in the spine's direction; the law is periodic.
+// Its points are given to OCCT per edge, at the edge's ends and the radii
+// that fall on it: over a closed spine OCCT interpolates them periodically.
+void add_closed_variable(BRepFilletAPI_MakeFillet& maker, const Shape& body, const FilletSet& set, int ic,
+                         double scale) {
+  const double r1 = set.radius * scale;
+  const double r2 = set.radius2 * scale;
+  if (std::abs(r1 - r2) > Precision::Confusion() * std::max(1.0, scale)) {
+    if (set.mid.empty() && set.start_vertex.empty()) {
+      return; // (OCCT's law from the start round to it, as before)
+    }
+    throw std::invalid_argument("around a closed chain the start and end radii meet at the same point and "
+                                "must be equal");
+  }
+  const int edges = maker.NbEdges(ic);
+  const double length = maker.Length(ic);
+  if (!(length > Precision::Confusion())) {
+    throw std::invalid_argument("the edges' chain has no length");
+  }
+  // Each edge's abscissae along the spine: its start and end, the last
+  // edge's end the spine's length (its vertex is the spine's first).
+  std::vector<std::pair<double, double>> spans;
+  for (int j = 1; j <= edges; ++j) {
+    const TopoDS_Edge& edge = maker.Edge(ic, j);
+    double a = maker.Abscissa(ic, TopExp::FirstVertex(edge));
+    double b = maker.Abscissa(ic, TopExp::LastVertex(edge));
+    if (j == edges) {
+      a = std::max(a, b);
+      b = length;
+    } else if (a > b) {
+      std::swap(a, b);
+    }
+    spans.emplace_back(a, b);
+  }
+  double start = 0.0;
+  if (!set.start_vertex.empty()) {
+    const std::vector<int> found = body.find_vertices(set.start_vertex);
+    if (found.size() != 1) {
+      throw std::invalid_argument(placed_error("the body has no such start vertex",
+                                              "the body has no vertex " + set.start_vertex));
+    }
+    const TopoDS_Shape& vertex = body.vertex(found.front());
+    bool on_chain = false;
+    for (int j = 1; j <= edges && !on_chain; ++j) {
+      const TopoDS_Edge& edge = maker.Edge(ic, j);
+      if (TopExp::FirstVertex(edge).IsSame(vertex)) {
+        start = spans[static_cast<std::size_t>(j - 1)].first;
+        on_chain = true;
+      } else if (TopExp::LastVertex(edge).IsSame(vertex)) {
+        start = j == edges ? 0.0 : spans[static_cast<std::size_t>(j - 1)].second;
+        on_chain = true;
+      }
+    }
+    if (!on_chain) {
+      throw std::invalid_argument(placed_error("the start vertex is not on the edges' chain",
+                                              "vertex " + set.start_vertex + " is not on the edges' chain",
+                                              {vertex_place(set.start_vertex)}));
+    }
+  }
+  if (set.mid.empty()) {
+    return; // (one radius all round)
+  }
+  // The law's points within one period, in increasing abscissa.
+  std::vector<gp_Pnt2d> law{{start, r1}};
+  for (const auto& [position, radius] : set.mid) {
+    law.emplace_back(std::fmod(start + position * length, length), radius * scale);
+  }
+  std::sort(law.begin(), law.end(), [](const gp_Pnt2d& p, const gp_Pnt2d& q) { return p.X() < q.X(); });
+  const RadiusLaw radius(law, length);
+  for (int j = 1; j <= edges; ++j) {
+    const auto [a, b] = spans[static_cast<std::size_t>(j - 1)];
+    if (!(b - a > Precision::Confusion())) {
+      continue;
+    }
+    std::vector<gp_Pnt2d> points{{0.0, radius(a)}};
+    for (const gp_Pnt2d& point : law) {
+      if (point.X() > a + Precision::Confusion() && point.X() < b - Precision::Confusion()) {
+        points.emplace_back((point.X() - a) / (b - a), point.Y());
+      }
+    }
+    points.emplace_back(1.0, radius(b));
+    NCollection_Array1<gp_Pnt2d> array(1, static_cast<int>(points.size()));
+    for (std::size_t k = 0; k < points.size(); ++k) {
+      array(static_cast<int>(k) + 1) = points[k];
+    }
+    maker.SetRadius(array, ic, j);
+  }
+}
 
 // Adds a variable radius set's contour from edge `e`: the radius from the
 // start (the set's start vertex, else the spine's first vertex) to the end
@@ -1457,16 +1629,16 @@ void add_variable(BRepFilletAPI_MakeFillet& maker, const Shape& body, const Fill
   const double r2 = set.radius2 * scale;
   maker.Add(r1, r2, e);
   const int ic = maker.Contour(e);
-  const bool closed = maker.FirstVertex(ic).IsSame(maker.LastVertex(ic));
+  if (maker.FirstVertex(ic).IsSame(maker.LastVertex(ic))) {
+    add_closed_variable(maker, body, set, ic, scale);
+    return;
+  }
   bool reversed = false;
   if (!set.start_vertex.empty()) {
     const std::vector<int> start = body.find_vertices(set.start_vertex);
     if (start.size() != 1) {
       throw std::invalid_argument(placed_error("the body has no such start vertex",
                                               "the body has no vertex " + set.start_vertex));
-    }
-    if (closed) {
-      throw std::invalid_argument("unsupported: a variable radius around a closed chain");
     }
     const TopoDS_Shape& vertex = body.vertex(start.front());
     reversed = maker.LastVertex(ic).IsSame(vertex);
@@ -1475,12 +1647,6 @@ void add_variable(BRepFilletAPI_MakeFillet& maker, const Shape& body, const Fill
           "the start vertex is not an end of the edges' chain",
           "vertex " + set.start_vertex + " is not an end of the edges' chain", {vertex_place(set.start_vertex)}));
     }
-  }
-  if (closed) {
-    if (!set.mid.empty()) {
-      throw std::invalid_argument("unsupported: mid radii around a closed chain");
-    }
-    return; // from the start of OCCT's spine round to it
   }
   if (maker.NbEdges(ic) == 1 && set.mid.empty()) {
     if (reversed) {
@@ -2683,6 +2849,19 @@ ShapePtr round_edges(const std::string& feature, const Shape& body, const std::v
     }
   }
   maker.StopChainsAtTurns(selected);
+  // With the kernel's own ends (mitcad#2972): the contours also stop at the
+  // ends of the edges of sets without a tangent chain where the next edge
+  // is not selected, though it continues them smoothly (port patch 2972).
+  if (t_kernel_ends) {
+    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> ends;
+    for (int edge = 0; edge < body.edge_count(); ++edge) {
+      const int s = owner[static_cast<std::size_t>(edge)];
+      if (s >= 0 && !sets[static_cast<std::size_t>(s)].tangent_chain) {
+        ends.Add(body.edge(edge));
+      }
+    }
+    maker.StopChainsAtEndsOf(ends);
+  }
   // In the order the sets list their edges: where two roundings of a face
   // narrower than both cannot be one blend, the later one rolls on the
   // earlier one's contact line there (port patch 0016), and the bodies the
@@ -3050,6 +3229,8 @@ ShapePtr miter(const std::string& feature, const Shape& body, const std::vector<
       }
     }
     maker.StopChainsAtTurns(selected);
+    // (Edges whose faces meet tangentially taken too, as bevel's.)
+    maker.SetTangentEdges(true);
     add_chamfers(maker, *own, sets, owner, scale, &only);
     detail::build(maker);
     if (!maker.IsDone()) {
@@ -3686,6 +3867,12 @@ ShapePtr bevel(const std::string& feature, const Shape& body, const std::vector<
     }
   }
   maker.StopChainsAtTurns(selected);
+  // An edge whose faces meet tangentially (the edge between a rounding and
+  // the face it runs into) is chamfered too: the bevel joins the points at
+  // its distances on either face, over the rounding or past it onto the
+  // face beyond (port patch 3038, mitcad#3038). OCCT took no such edge:
+  // "There are no suitable edges for chamfer or fillet".
+  maker.SetTangentEdges(true);
   add_chamfers(maker, body, sets, owner, scale);
   const std::vector<int> contour_sets = check_contours(maker, body, sets, owner);
   const std::vector<TopoDS_Shape> corners =
@@ -5872,6 +6059,31 @@ ShapePtr over_rising_far_edges(const std::string& feature, const Shape& input, c
   }
 }
 
+// The rounding of the selected edges (`owner`) whose ball rolls off the
+// narrow face beside them onto a face further on (rolled_past.hpp,
+// mitcad#3106), where every selected edge's set is a constant one of one
+// radius; null otherwise or where it does not apply. `kernel_built`: in
+// place of the geometry kernel's rounding of the edge, only where the ball
+// rolling on the narrow face's far edge cuts into the face beyond.
+ShapePtr rolled_over(const std::string& feature, const Shape& body, const std::vector<FilletSet>& sets,
+                     const std::vector<int>& owner, double contact, bool kernel_built = false) {
+  double radius = 0.0;
+  for (const int s : owner) {
+    if (s < 0) {
+      continue;
+    }
+    const FilletSet& set = sets[static_cast<std::size_t>(s)];
+    if (set.size != FilletSize::Constant || set.curvature || (radius > 0.0 && set.radius != radius)) {
+      return nullptr;
+    }
+    radius = set.radius;
+  }
+  if (!(radius > 0.0)) {
+    return nullptr;
+  }
+  return detail::rolled_past_tangent_faces(feature, body, owner, radius, contact, kernel_built);
+}
+
 // A rounding of the selected edges (`owner`) that the geometry kernel
 // failed to build at its exact size, or left open (OpenResult); called
 // while that error is handled. Where a face beside the edges is narrower
@@ -5886,10 +6098,13 @@ ShapePtr over_rising_far_edges(const std::string& feature, const Shape& input, c
 // before it; where no face is narrower, the kernel's error stands (the
 // 0.1 % smaller retry follows, mitcad#1106). `ends` rounds the ends of
 // grooves the edges are (groove_end.hpp, mitcad#2154), null where they are
-// not.
-template <class Build, class Rings, class Ends>
+// not. `rolled(body, contact)` builds the rounding whose ball rolls off the
+// narrow face beside one closed convex edge, over the faces tangent beyond
+// it, onto a face further on (rolled_past.hpp, mitcad#3106), null where it
+// does not apply.
+template <class Build, class Rings, class Ends, class Rolled>
 ShapePtr past_narrow_faces(const std::string& feature, const Shape& input, const std::vector<int>& owner,
-                           double given_contact, Build&& build, Rings&& rings, Ends&& ends) {
+                           double given_contact, Build&& build, Rings&& rings, Ends&& ends, Rolled&& rolled) {
   std::string where;
   double contact = given_contact;
   try {
@@ -5931,6 +6146,17 @@ ShapePtr past_narrow_faces(const std::string& feature, const Shape& input, const
       return ended;
     }
     throw;
+  }
+  // A narrow face beside one closed convex edge whose far edges go on
+  // tangentially into faces beyond, which the ball rolls over onto a face
+  // further on (a ring's top between a hole's rounded rim and a groove,
+  // mitcad#3106): the rounding between the edge's other face and that face,
+  // the faces between taken away whole (rolled_past.hpp). Before the rings,
+  // which round each circle on its own neighbours (the narrow face's plane
+  // continued), and before the narrow face continued, whose plane would
+  // hold the ball.
+  if (ShapePtr rolled_on = rolled(input, contact)) {
+    return rolled_on;
   }
   // A rounding of whole circles that runs over a neighbouring face is built
   // as rings first, as before this path (`rings`, as or_rings builds them:
@@ -7185,9 +7411,20 @@ std::string with_cause(const std::string& error, const std::string& cause) {
 // there (runout_dressup.hpp). `size_of` gives a chain its set's size and
 // throws for sizes that cannot end so. Null when no set has such a chain;
 // throws the refusal, said in words, when no way builds.
-template <class Set, class Full, class SizeOf>
+//
+// Before those, `own` (a fillet's) builds the dressup with the geometry
+// kernel's own ends (mitcad#2972): the contours stopped at the selected
+// edges' ends (port patch 2972) and the dressup cut there by the face
+// beyond the vertex. It is taken when it is one closed solid that dresses
+// every selected edge and none of the edges no set selects; null when it
+// is not made.
+template <class Set, class Full, class SizeOf, class Own>
 ShapePtr over_partial_chains(const std::string& feature, const char* what, const Shape& body,
-                             const std::vector<Set>& sets, bool is_chamfer, Full&& full, SizeOf&& size_of) {
+                             const std::vector<Set>& sets, bool is_chamfer, Full&& full, SizeOf&& size_of,
+                             Own&& own) {
+  if (t_kernel_ends) {
+    return nullptr; // (the kernel's own ends being built)
+  }
   std::vector<char> off;
   bool any = false;
   for (const Set& set : sets) {
@@ -7225,6 +7462,84 @@ ShapePtr over_partial_chains(const std::string& feature, const char* what, const
   }
   if (seed < 0) {
     return nullptr; // (a chain of one edge: nothing runs on)
+  }
+  // The geometry kernel's own ends at the selected edges (mitcad#2972).
+  try {
+    OCC_CATCH_SIGNALS
+    if (ShapePtr result = own()) {
+      int solids = 0;
+      for (TopExp_Explorer it(result->occt(), TopAbs_SOLID); it.More(); it.Next()) {
+        ++solids;
+      }
+      // Each selected edge dressed, no edge the sets leave out.
+      const auto dressed = [&](int edge) {
+        const std::string name = body.edge_name(edge);
+        for (int f = 0; f < result->face_count(); ++f) {
+          for (const std::string& face : result->face_names(f)) {
+            for (const char* role : {":fillet(", ":chamfer("}) {
+              const std::string own_name = feature + role + name + ")";
+              if (face.compare(0, own_name.size(), own_name) == 0 &&
+                  (face.size() == own_name.size() || face[own_name.size()] == '#')) {
+                return true;
+              }
+            }
+          }
+        }
+        return false;
+      };
+      bool as_asked = solids == 1 && closed_solids(result->occt());
+      for (const detail::PartialChain& chain : chains) {
+        for (std::size_t i = 0; i < chain.edges.size() && as_asked; ++i) {
+          as_asked = dressed(chain.edges[i]) == (chain.selected[i] != 0);
+        }
+      }
+      if (as_asked) {
+        detail::runout_trace("the kernel's own ends: built");
+        // The rounding of a selected edge that meets an unselected one runs
+        // on past the vertex as the face end, on its own surface: its face
+        // holds that name too, as the booleans' face end does.
+        std::map<std::string, std::string> end_of; // dressup face -> face end
+        for (const detail::PartialChain& chain : chains) {
+          const std::size_t n = chain.edges.size();
+          for (std::size_t i = 0; i < n; ++i) {
+            if (chain.selected[i] == 0) {
+              continue;
+            }
+            const bool before = (i > 0 || chain.closed) && chain.selected[(i + n - 1) % n] == 0;
+            const bool after = (i + 1 < n || chain.closed) && chain.selected[(i + 1) % n] == 0;
+            if (before || after) {
+              const std::string name = body.edge_name(chain.edges[i]);
+              end_of[feature + ":fillet(" + name + ")"] = feature + ":face_end(" + name + ")";
+            }
+          }
+        }
+        std::vector<Shape::NamedFace> faces;
+        for (int f = 0; f < result->face_count(); ++f) {
+          NameList names = result->face_names(f);
+          for (const std::string& name : result->face_names(f)) {
+            const std::size_t hash = name.rfind('#');
+            const bool piece = hash != std::string::npos && name.rfind(')') < hash;
+            const auto found = end_of.find(piece ? name.substr(0, hash) : name);
+            if (found != end_of.end()) {
+              names.push_back(piece ? found->second + name.substr(hash) : found->second);
+            }
+          }
+          std::sort(names.begin(), names.end());
+          names.erase(std::unique(names.begin(), names.end()), names.end());
+          faces.push_back({result->face(f), names});
+        }
+        ShapePtr named = std::make_shared<Shape>(result->occt(), faces);
+        named->copy_notes(*result);
+        return named;
+      }
+      detail::runout_trace("the kernel's own ends: not one closed solid dressing the selected edges alone");
+    }
+  } catch (const Cancelled&) {
+    throw;
+  } catch (const Standard_Failure& failure) {
+    detail::runout_trace("the kernel's own ends: the geometry kernel failed: " + std::string(failure.what()));
+  } catch (const std::exception& error) {
+    detail::runout_trace(std::string("the kernel's own ends: ") + error.what());
   }
   std::vector<Set> whole = sets;
   for (detail::PartialChain& chain : chains) {
@@ -7886,6 +8201,11 @@ ShapePtr fillet(const std::string& feature, const Shape& given, const std::vecto
           [&](const std::vector<FilletSet>& whole) { return fillet(feature, given, whole, rolling_ball_corners); },
           [&](const detail::PartialChain& chain, int seed, int unselected) {
             return fillet_run_out_size(given, sets[static_cast<std::size_t>(chain.set)], seed, unselected);
+          },
+          [&] {
+            // (The contours stopped at the selected edges, mitcad#2972.)
+            const KernelEndsScope scope;
+            return fillet(feature, given, sets, rolling_ball_corners);
           })) {
     return partial;
   }
@@ -8045,6 +8365,13 @@ ShapePtr fillet(const std::string& feature, const Shape& given, const std::vecto
                   reach = 0.0;
                 }
                 if (reach > 0.0) {
+                  // (Where the kernel rolled the ball on a narrow face's far
+                  // edge although that ball cuts into a face beyond, which
+                  // stops it first: the ball resting on that face instead,
+                  // rolled_past.hpp, mitcad#3106.)
+                  if (ShapePtr rolled = rolled_over(feature, target, sets, own_edges, reach, true)) {
+                    return kept_closed(rolled);
+                  }
                   if (ShapePtr ended = ended_where_run_past(
                           target, own_edges, reach, feature + ":fillet(", *made,
                           [&](const Shape& on, const std::vector<int>& edges) -> ShapePtr {
@@ -8070,8 +8397,12 @@ ShapePtr fillet(const std::string& feature, const Shape& given, const std::vecto
               const auto ends = [&](const Shape& body) {
                 return groove_ends_rounded(feature, body, sets, own_edges);
               };
+              const auto rolled = [&](const Shape& body, double reach) {
+                return rolled_over(feature, body, sets, own_edges, reach);
+              };
               try {
-                return kept_closed(past_narrow_faces(feature, target, own_edges, contact(), rounded_on, rings, ends));
+                return kept_closed(
+                    past_narrow_faces(feature, target, own_edges, contact(), rounded_on, rings, ends, rolled));
               } catch (const std::invalid_argument&) {
                 throw;
               } catch (const Cancelled&) {
@@ -8097,8 +8428,11 @@ ShapePtr fillet(const std::string& feature, const Shape& given, const std::vecto
                     const auto ends_here = [&](const Shape& b) {
                       return groove_ends_rounded(feature, b, sets, edges);
                     };
+                    const auto rolled_here = [&](const Shape& b, double reach) {
+                      return rolled_over(feature, b, sets, edges, reach);
+                    };
                     return past_narrow_faces(feature, on, edges, largest_contact(on, sets, edges), rounded_on,
-                                             rings_here, ends_here);
+                                             rings_here, ends_here, rolled_here);
                   }
                 };
                 if (ShapePtr apart = groups_apart(target, own_edges, seed_order(target, sets, own_edges), contact(),
@@ -8364,7 +8698,8 @@ ShapePtr chamfer(const std::string& feature, const Shape& input, const std::vect
           [&](const std::vector<ChamferSet>& whole) { return chamfer(feature, input, whole, corner); },
           [&](const detail::PartialChain& chain, int, int) {
             return chamfer_run_out_size(input, sets[static_cast<std::size_t>(chain.set)], chain);
-          })) {
+          },
+          [] { return ShapePtr(); })) {
     return partial;
   }
   try {

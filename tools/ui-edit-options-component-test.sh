@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/library/EditOptionsDialog.cpp app/library/OptionChooser.cpp app/library/PartOptions.cpp
+# check-all sources: app/library/EditOptionsPanel.cpp app/library/OptionChooser.cpp app/library/PartOptions.cpp
+# check-all sources: app/commands/EditOptionsCommand.cpp app/MainWindowComponentOptions.cpp
 # check-all sources: app/browser/BrowserController.cpp core/model/src/document/component_options.rs
 # check-all sources: core/model-api/src/configurations.rs core/model-api/src/component_options.rs
 # check-all sources: core/vcs/src/library tools/cli

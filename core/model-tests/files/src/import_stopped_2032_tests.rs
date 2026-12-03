@@ -14,7 +14,7 @@ use serde_json::json;
 use mitcad_model::exchange::ImportBody;
 use mitcad_model::monitor::memory_guard::{self, GuardedWork, MemoryReading};
 use mitcad_model::test_support::block;
-use mitcad_model::testing::{MockKernel, MockShape};
+use mitcad_model::testing::{MockKernel, MockShape, ReadsBegun};
 use mitcad_model::{Cancelled, Document, RecomputeMonitor};
 use mitcad_model_api::DocumentApi;
 
@@ -58,13 +58,18 @@ fn import(doc: &mut Document<MockKernel>, path: &str) -> Result<String, String> 
         .map_err(|e| e.to_string())
 }
 
-/// The memory as the guard reads it: enough before the command, then 90 %
-/// of the limit while the import's read runs.
-fn rising_memory() -> impl FnMut() -> MemoryReading + Send + 'static {
-    let mut readings = 0;
+/// How long a test waits for the import's read to begin before it fails.
+const PATIENCE: Duration = Duration::from_secs(30);
+
+/// The memory as the guard reads it: enough before the command and until
+/// the import's read began its transfer (`reads`), then 90 % of the limit.
+/// Ordered by the read, not by time (mitcad#2977): rising at the guard's
+/// second reading, 20 ms after the command began, the guard stopped the
+/// import before its read when the test's thread took longer than that to
+/// reach the read under load, and the read was never run under the monitor.
+fn rising_memory(reads: Arc<ReadsBegun>) -> impl FnMut() -> MemoryReading + Send + 'static {
     move || {
-        readings += 1;
-        let share = if readings > 1 { 0.9 } else { 0.2 };
+        let share = if reads.count() > 0 { 0.9 } else { 0.2 };
         MemoryReading {
             share,
             text: format!("{share:.1} GiB of 1.0 GiB (memory the system has left)"),
@@ -85,11 +90,16 @@ fn memory_guard_stops_the_import_during_the_transfer() {
     b.doc.set_monitor(Some(Arc::clone(&monitor)));
     let before = state(&b.doc);
     let interruptible = b.doc.kernel().count("interruptible");
+    let reads = Arc::clone(&b.doc.kernel().reads_begun);
+    assert_eq!(reads.count(), 0);
 
     let doc = &mut b.doc;
-    let result = memory_guard::guarded_for(&monitor, GuardedWork::Import, rising_memory(), || {
-        import(doc, "bracket.step")
-    });
+    let result = memory_guard::guarded_for(
+        &monitor,
+        GuardedWork::Import,
+        rising_memory(Arc::clone(&reads)),
+        || import(doc, "bracket.step"),
+    );
 
     let error = result.expect_err("the guard stopped the import");
     assert!(
@@ -103,6 +113,7 @@ fn memory_guard_stops_the_import_during_the_transfer() {
     assert!(!error.contains("smaller steps"), "{error}");
     // The read ran under the monitor, which stopped it inside.
     assert_eq!(b.doc.kernel().count("interruptible"), interruptible + 1);
+    assert_eq!(reads.count(), 1);
     assert_eq!(state(&b.doc), before);
 }
 
@@ -115,16 +126,23 @@ fn users_cancel_stops_the_import_during_the_transfer() {
     let monitor = Arc::new(RecomputeMonitor::new());
     b.doc.set_monitor(Some(Arc::clone(&monitor)));
     let before = state(&b.doc);
+    let interruptible = b.doc.kernel().count("interruptible");
 
+    // The user cancels once the read runs (mitcad#2977), not after a time
+    // the read may not have begun by under load.
     let user = Arc::clone(&monitor);
+    let reads = Arc::clone(&b.doc.kernel().reads_begun);
     let cancel = std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(100));
+        let begun = reads.wait_for(1, PATIENCE);
         user.cancel();
+        begun
     });
     let error = import(&mut b.doc, "bracket.step").expect_err("the user cancelled the import");
-    cancel.join().unwrap();
+    assert!(cancel.join().unwrap(), "the read began");
 
     assert_eq!(error, Cancelled::MESSAGE);
+    // The read ran under the monitor, which stopped it inside.
+    assert_eq!(b.doc.kernel().count("interruptible"), interruptible + 1);
     assert_eq!(state(&b.doc), before);
 }
 

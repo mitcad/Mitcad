@@ -614,6 +614,11 @@ const DECODER_ONLY: &[&str] = &[
     // reference decoder did not read.
     ".document.default_length_units",
     ".document.named_views",
+    // A component mirror's plane, mirrored occurrences and new component
+    // (mitcad#3002), which the reference decoder did not read.
+    ".timeline.items[].detail.mirrorPlane",
+    ".timeline.items[].detail.mirroredOccurrences",
+    ".timeline.items[].detail.createdComponent",
 ];
 
 /// Fields this decoder fills where the reference decoder has an empty

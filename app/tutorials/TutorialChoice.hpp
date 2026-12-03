@@ -21,8 +21,19 @@
 // a picture is read from the fetched source (`tutorial_picture`) into
 // <tutorials folder>/.pictures, once per version.
 //
+// The courses from MitCad Cloud (mitcad#2401) are listed after the
+// sources' tutorials: each lesson of the courses installed in the tutorial
+// store (cloud/CloudCourses.hpp, the core's `tutorial_courses`, installed
+// by a `mitcad://cloud/tutorial` link; no network), its source "MitCad
+// Cloud: <course>" (the author and the service in its tooltip), its picture
+// from its installed folder. Start starts it from that folder
+// (Host::startLesson); Sources › Update brings the courses up to date too
+// (Host::cloudUpdate: a newer version installed, a course the service no
+// longer serves removed), its note in words under the cards.
+//
 // Logged for the UI tests: "Tutorials: listed <id> (<title>) from <url>:
-// <progress words>" (TutorialProgress::words) for each card, "Tutorials:
+// <progress words>" (TutorialProgress::words) for each card ("from MitCad
+// Cloud course <course id>: <progress words>" for a lesson), "Tutorials:
 // language <code|all>", "Tutorials: source added: <url>", "Tutorials:
 // chosen <id> (start|continue|start again|start over)", "Tutorials: none
 // listed (<why>)"; places "Start page tutorial <id> at x,y" and "Start page
@@ -56,6 +67,14 @@ public:
     std::function<void(const QString& url, const QJsonObject& tutorial)> start;
     // Back to the recent designs.
     std::function<void()> back;
+    // A lesson of a course from MitCad Cloud chosen: started from its
+    // installed folder. Null: no lessons listed.
+    std::function<void(const QString& folder, const QString& page, const QJsonObject& tutorial,
+                       const QString& course)>
+        startLesson;
+    // Update's part for the courses from MitCad Cloud: `done` with a note in
+    // words ("" none) once they are up to date. Null: the sources only.
+    std::function<void(const std::function<void(const QString& note)>& done)> cloudUpdate;
   };
 
   explicit TutorialChoice(Host host, QWidget* parent = nullptr);
@@ -75,6 +94,13 @@ private:
   void refresh();
   // Fetches `urls` (all the sources for Update) with the libraries' fetch.
   void fetch(const QStringList& urls);
+  // Update: the sources fetched and the courses from MitCad Cloud brought
+  // up to date.
+  void updateAll();
+  // The lessons of the courses from MitCad Cloud installed in the tutorial
+  // store, appended to m_listed (a lesson whose id is listed already left
+  // out).
+  void listCloudLessons();
   void addSource();
   void chooseLanguage(const QString& language);
   void startTutorial(const ListedTutorial& tutorial, bool over);
@@ -94,6 +120,7 @@ private:
   QLabel* m_note = nullptr;
   QList<QPointer<QWidget>> m_cardWidgets;
   QList<ListedTutorial> m_listed;
+  QString m_cloudNote;      // the last Update's note about the courses from MitCad Cloud
   QString m_chosenLanguage; // "" all
   bool m_languageChosen = false;
   bool m_fetchedAtShow = false;

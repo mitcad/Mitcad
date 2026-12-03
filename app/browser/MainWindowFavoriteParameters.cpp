@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: MIT
-// The Favorite Parameters panel in the window (mitcad#2203, GitHub
-// mitcad/Mitcad#547; app/COMMANDS.md "Favorite Parameters"): MANAGE ›
-// Parameters › Favorite Parameters shows or hides it, and so do its own ×
+// The Published Parameters panel in the window (mitcad#2203, GitHub
+// mitcad/Mitcad#547; app/COMMANDS.md "Favorite Parameters"; Favorite
+// Parameters until mitcad#2691 published them on the design's form, the
+// code keeps that name): MANAGE › Parameters › Published Parameters shows
+// or hides it, and so do its own ×
 // (the card's header, the dock's title); the choice is kept per user
 // (favoriteParameters/shown). Floating: a card in the left column between
 // the Configuration card and the browser's (its collapsed state kept),
 // sharing the column's height as they do; its header has the chevron, the
 // title, a button that opens the Parameters window and ×. Docked: a
-// movable dock of its own above the browser's. The content is
-// browser/FavoriteParametersCard, which follows the model.
+// movable dock of its own above the browser's, its title row with the same
+// button before the docks' float and close buttons, its content with the
+// card's margins. The content is browser/FavoriteParametersCard, the
+// design's form in its compact form, which follows the model.
 #include "../MainWindow.hpp"
 
 #include <algorithm>
@@ -24,6 +28,7 @@
 #include <QScrollArea>
 #include <QSettings>
 #include <QSignalBlocker>
+#include <QStyle>
 #include <QTimer>
 #include <QToolButton>
 #include <QtLogging>
@@ -35,6 +40,7 @@
 #include "../framework/PlaceWatcher.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/UiSizes.hpp"
+#include "../framework/WindowStyle.hpp"
 #include "BrowserController.hpp"
 #include "FavoriteParametersCard.hpp"
 
@@ -50,6 +56,14 @@ const QString kCollapsedKey = QStringLiteral("favoriteParameters/collapsed");
 
 // The card's rows in a scroll area of their own: the panel scrolls when
 // it is lower than its rows. `transparent`: on a card's material.
+// The room the card's rows need beside a vertical scroll bar: the compact
+// form's whole row (label, control, reset button, help mark), so that the
+// panel never clips the buttons' columns (mitcad#2691; the scroll area has
+// no horizontal scroll bar).
+int favoritesWidth(const FavoriteParametersCard* content) {
+  return content->minimumSizeHint().width() + content->style()->pixelMetric(QStyle::PM_ScrollBarExtent);
+}
+
 QScrollArea* favoritesScroll(FavoriteParametersCard* content, bool transparent) {
   auto* scroll = new QScrollArea;
   scroll->setObjectName(QStringLiteral("favoriteParametersScroll"));
@@ -58,6 +72,11 @@ QScrollArea* favoritesScroll(FavoriteParametersCard* content, bool transparent) 
   scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
   scroll->setWidget(content);
   content->show();
+  // As wide as the rows need at least (the Docked panel follows it; the
+  // Floating card's width asks favoritesWidth too).
+  const auto fit = [scroll, content] { scroll->setMinimumWidth(favoritesWidth(content)); };
+  fit();
+  QObject::connect(content, &FavoriteParametersCard::contentChanged, scroll, fit);
   if (transparent) {
     scroll->setAutoFillBackground(false);
     scroll->viewport()->setAutoFillBackground(false);
@@ -123,13 +142,14 @@ private:
 void MainWindow::registerFavoriteParametersCommands() {
   CommandDef panel;
   panel.id = kCommandId;
-  panel.name = tr("Favorite Parameters");
+  panel.name = tr("Published Parameters");
   panel.icon = QStringLiteral("favorite-parameters");
-  panel.tooltip = tr("Shows or hides a card that edits the starred parameters' values");
+  panel.tooltip = tr("Shows or hides a card that edits the published parameters' values");
   panel.kind = CommandDef::Kind::Action;
   panel.mode = CommandDef::Mode::Any;
   panel.duringCommands = true;
-  panel.keywords = {QStringLiteral("favorite"), QStringLiteral("favourite"), QStringLiteral("star"),
+  panel.keywords = {QStringLiteral("published"), QStringLiteral("form"), QStringLiteral("favorite"),
+                    QStringLiteral("favourite"), QStringLiteral("star"),
                     QStringLiteral("parameters"), QStringLiteral("slider"), QStringLiteral("quick edit")};
   panel.run = [this] { setFavoriteParametersShown(!m_favoriteParametersShown); };
   m_registry->add(panel);
@@ -161,7 +181,7 @@ void MainWindow::addFavoriteParametersCard() {
   }
   auto* card = new GlassCard;
   card->setObjectName(kPanelName);
-  card->setTitle(tr("Favorite Parameters"));
+  card->setTitle(tr("Published Parameters"));
   card->setCollapsible(true);
   QToolButton* window = headerButton(QStringLiteral("favoriteParametersWindow"), QStringLiteral("parameters"), 18,
                                      tr("Open the Parameters window"));
@@ -202,8 +222,13 @@ void MainWindow::addFavoriteParametersCard() {
   // Below the Configuration card and above the browser's (FloatingLayout
   // stacks the upper left cards in the order they were added), as high as
   // its rows, sharing the column's height with them.
+  // 250 px wide, or wider when the form's rows need it with the card's
+  // 8 px margins (mitcad#2691: the help marks were clipped).
+  // Not while the Configuration card shows the design's form (one card, not
+  // two; mitcad#2691).
   m_floating->addCard(card, FloatingLayout::Anchor::TopLeft,
-                      {250, [content] { return content->contentHeight(); }, 1.0, shown});
+                      {250, [content] { return content->contentHeight(); }, 1.0, shown && !m_configurationShowsForm,
+                       [content](int) { return std::max(250, favoritesWidth(content) + 16); }});
   m_floating->watchContent(content);
   connect(content, &FavoriteParametersCard::contentChanged, m_floating, &FloatingLayout::requestLayout);
   m_favoriteParametersContainer = card;
@@ -215,7 +240,7 @@ void MainWindow::dockFavoriteParametersPanel(QDockWidget* browserDock) {
   if (content == nullptr || browserDock == nullptr) {
     return;
   }
-  auto* dock = new QDockWidget(tr("Favorite Parameters"), this);
+  auto* dock = new QDockWidget(tr("Published Parameters"), this);
   dock->setObjectName(kPanelName);
   // Movable, and closed by its own × (the user's choice, as MANAGE's
   // toggle); not in the window's menu of its panels, whose entry would
@@ -223,6 +248,10 @@ void MainWindow::dockFavoriteParametersPanel(QDockWidget* browserDock) {
   dock->setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable |
                     QDockWidget::DockWidgetClosable);
   dock->toggleViewAction()->setVisible(false);
+  // The card's content margins (docs/ui-conventions.md, Spacing: 8 at the
+  // sides and the bottom, 4 under the title), as the Floating card has
+  // them: the dock's scroll area keeps none of its own.
+  content->setContentsMargins(8, 4, 8, 8);
   dock->setWidget(favoritesScroll(content, false));
   addDockWidget(Qt::LeftDockWidgetArea, dock);
   // Above the browser, below the Configuration dock (made before it), in
@@ -256,6 +285,23 @@ void MainWindow::dockFavoriteParametersPanel(QDockWidget* browserDock) {
       QTimer::singleShot(0, dock, fit);
     }
   });
+  // The title row's button that opens the Parameters window, as the
+  // Floating card's header has it, before the row's float and close
+  // buttons; the row is the window style's, made once the docks are.
+  QTimer::singleShot(0, dock, [this, dock] {
+    auto* bar = qobject_cast<PanelTitleBar*>(dock->titleBarWidget());
+    if (bar == nullptr || bar->findChild<QToolButton*>(QStringLiteral("favoriteParametersWindow")) != nullptr) {
+      return;
+    }
+    QToolButton* window = headerButton(QStringLiteral("favoriteParametersWindow"), QStringLiteral("parameters"), 14,
+                                       tr("Open the Parameters window"));
+    connect(window, &QToolButton::clicked, this, [this] {
+      qDebug().noquote() << QStringLiteral("Favorite parameters: the Parameters window from the header");
+      trigger(QStringLiteral("solid.parameters"));
+    });
+    bar->addButton(window);
+    logPlace(window, QStringLiteral("Favorite parameters window"));
+  });
   new DockClosed(dock, [this] {
     if (isVisible()) {
       qDebug().noquote() << QStringLiteral("Favorite parameters: closed by its button");
@@ -263,7 +309,7 @@ void MainWindow::dockFavoriteParametersPanel(QDockWidget* browserDock) {
     }
   });
   const bool shown = favoriteParametersShownAtStart();
-  dock->setVisible(shown);
+  dock->setVisible(shown && !m_configurationShowsForm); // one card, not two (mitcad#2691)
   followFavoriteParametersAction(shown);
 }
 
@@ -279,15 +325,40 @@ void MainWindow::setFavoriteParametersShown(bool shown) {
     return;
   }
   if (auto* card = qobject_cast<GlassCard*>(m_favoriteParametersContainer.data())) {
-    card->setVisible(shown);
     if (shown && card->isCollapsed()) {
       card->setCollapsed(false); // asked for: its rows in sight
     }
+  }
+  applyFavoriteParametersShown();
+  qInfo().noquote() << QStringLiteral("Favorite parameters panel: %1")
+                           .arg(shown ? QStringLiteral("shown") : QStringLiteral("hidden"));
+  if (shown && m_configurationShowsForm) {
+    showStatus(tr("The published parameters are in the Configuration panel"), NoticeLevel::Information);
+  }
+}
+
+void MainWindow::followConfigurationForm(bool shown) {
+  if (m_configurationShowsForm == shown) {
+    return;
+  }
+  m_configurationShowsForm = shown;
+  qInfo().noquote() << QStringLiteral("Favorite parameters panel: %1")
+                           .arg(shown ? QStringLiteral("in the Configuration panel")
+                                      : QStringLiteral("on its own again"));
+  applyFavoriteParametersShown();
+}
+
+void MainWindow::applyFavoriteParametersShown() {
+  // One card, not two (the owner, 29 November 2026): while the
+  // Configuration panel shows the design's form, the card is not shown.
+  const bool visible = m_favoriteParametersShown && !m_configurationShowsForm;
+  if (auto* card = qobject_cast<GlassCard*>(m_favoriteParametersContainer.data())) {
+    card->setVisible(visible);
     if (m_floating != nullptr) {
       m_floating->requestLayout();
     }
   } else if (auto* dock = qobject_cast<QDockWidget*>(m_favoriteParametersContainer.data())) {
-    if (shown) {
+    if (visible) {
       // Not over a page that hides the docks (the Start page, Render, a
       // drawing): shown again with them.
       showDocksAgain({kPanelName});
@@ -298,9 +369,7 @@ void MainWindow::setFavoriteParametersShown(bool shown) {
       dock->hide();
     }
   }
-  qInfo().noquote() << QStringLiteral("Favorite parameters panel: %1")
-                           .arg(shown ? QStringLiteral("shown") : QStringLiteral("hidden"));
-  if (shown && m_controller != nullptr) {
+  if (visible && m_controller != nullptr) {
     m_controller->favoriteParameters()->refresh();
   }
 }

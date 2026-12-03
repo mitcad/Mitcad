@@ -11,7 +11,8 @@
 # Both fall back: FreeCAD refines the intersection (Refine), which moves
 # its stored shape by about 1e-5 of the volume and 1e-4 of its size in
 # the centre from the plain intersection of its own helix and support
-# (measured in FreeCAD 1.1); 0.21's narrowing helix differs again.
+# (measured in FreeCAD 1.1); 0.21 (Refine off) builds its narrowing
+# helix by its own construction, which the import follows (mitcad#2818).
 
 
 def helix(container, name, profile, axis, **options):

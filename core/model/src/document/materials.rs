@@ -243,14 +243,19 @@ impl<K: Kernel> Document<K> {
     }
 
     /// The material a body's components give it, its own left out: the
-    /// nearest component's default up `path` (as [`Self::body_material`]
-    /// takes it), else the root's, else steel; what it is made of once its
-    /// own material is cleared.
+    /// material of the body it was made from (mitcad#3103, a pattern's
+    /// copy: its source's, `made_from.rs`), else the nearest component's
+    /// default up `path` (as [`Self::body_material`] takes it), else the
+    /// root's, else steel; what it is made of once its own material is
+    /// cleared.
     pub fn inherited_material(
         &self,
         uid: BodyUid,
         path: Option<&[OccurrenceUid]>,
     ) -> (&Material, MaterialSource) {
+        if let Some(found) = self.made_from_material(uid) {
+            return (found, MaterialSource::Body);
+        }
         let chain: Vec<ComponentUid> = match path {
             Some(path) => self.path_components_up(path),
             None => self
@@ -309,13 +314,10 @@ impl<K: Kernel> Document<K> {
         }
     }
 
-    /// The material a body names as its own, when it exists.
+    /// The material a body names as its own, when it exists, else that of
+    /// the nearest body it was made from that names one (mitcad#3103).
     fn own_material(&self, uid: BodyUid) -> Option<&Material> {
-        self.state
-            .body_attributes
-            .get(&uid)
-            .and_then(|a| a.material.as_deref())
-            .and_then(|id| self.material(id))
+        self.body_own_or_made_material(uid)
     }
 
     /// The components the occurrences of `path` place, nearest the body
@@ -356,12 +358,8 @@ impl<K: Kernel> Document<K> {
     /// none of the appearances the material it is made of offers
     /// (mitcad#1055: its default or one of its list).
     pub fn appearance_set_by_hand(&self, uid: BodyUid) -> bool {
-        let Some(own) = self
-            .state
-            .body_attributes
-            .get(&uid)
-            .and_then(|a| a.appearance.as_deref())
-        else {
+        // A copy's taken from its source too (mitcad#3103).
+        let Some(own) = self.body_appearance(uid) else {
             return false;
         };
         !self.body_material(uid, None).0.offers(own)
@@ -372,12 +370,8 @@ impl<K: Kernel> Document<K> {
     /// material, that component's appearance; else its material's
     /// default. `path` as `body_material`'s.
     pub fn body_look(&self, uid: BodyUid, path: Option<&[OccurrenceUid]>) -> Option<&str> {
-        if let Some(own) = self
-            .state
-            .body_attributes
-            .get(&uid)
-            .and_then(|a| a.appearance.as_deref())
-        {
+        // A copy's taken from its source too (mitcad#3103).
+        if let Some(own) = self.body_appearance(uid) {
             return Some(own);
         }
         let (material, source) = self.body_material(uid, path);
@@ -463,6 +457,10 @@ impl<K: Kernel> Document<K> {
         if let Some(look) = look {
             attributes.appearance = Some(look.to_owned());
             attributes.appearance_expr = None;
+        } else if replace && material.is_none() && self.made_from_material(uid).is_some() {
+            // A copy whose own material is cleared takes its source's
+            // material and look again (mitcad#3103).
+            attributes.appearance = None;
         } else if replace {
             // The appearance of the material it is made of now (its own,
             // else its components'): the body's when the material offers
@@ -558,11 +556,7 @@ impl<K: Kernel> Document<K> {
             .iter()
             .copied()
             .filter(|uid| {
-                let own = self
-                    .state
-                    .body_attributes
-                    .get(uid)
-                    .and_then(|a| a.appearance.as_deref());
+                let own = self.body_appearance(*uid);
                 let target = match new {
                     Some(m) => m,
                     None => self.inherited_material(*uid, None).0,
@@ -713,7 +707,14 @@ impl<K: Kernel> Document<K> {
         let (m, source) = self.body_material(uid, path);
         let mut value = serde_json::to_value(m).expect("materials serialize");
         match source {
-            MaterialSource::Body => value["source"] = json!("body"),
+            MaterialSource::Body => {
+                value["source"] = json!("body");
+                // A copy's, taken from the body it was made from
+                // (mitcad#3103).
+                if let Some(holder) = self.material_holder(uid).filter(|h| *h != uid) {
+                    value["made_from"] = json!(holder);
+                }
+            }
             MaterialSource::Component(c) => {
                 value["source"] = json!("component");
                 value["component"] = json!(c);

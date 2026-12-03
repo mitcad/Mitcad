@@ -141,6 +141,12 @@ public:
   void set_valid(bool valid) { m_valid = valid; }
   // The whole result with its names.
   ShapePtr shape() const;
+  // The same with its faces' names only: no names worked out for its edges
+  // and vertices, which measures each of them where faces share names. For
+  // a result that only goes on into another operation reading its faces'
+  // names (a modelled thread's batches of grooves before the last,
+  // mitcad#2973).
+  ShapePtr shape_with_face_names() const;
   // One shape per solid of the result, in geometric order, with the tags of
   // the inputs whose faces it contains.
   struct Piece {

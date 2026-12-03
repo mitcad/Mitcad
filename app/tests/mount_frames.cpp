@@ -60,6 +60,29 @@ int mountFramesTests() {
   CHECK(mountCellsText(parse("[[0, 0], [0, 1]]")) == QStringLiteral("(0, 0) and (0, 1)"));
   CHECK(mountCellsText(parse("[[0, 0], [1, 0], [2, 0]]")) == QStringLiteral("(0, 0), (1, 0) and (2, 0)"));
   CHECK(mountCellsText(QJsonArray()).isEmpty());
+  // The parts of a design of several parts (mitcad#2947): each id once,
+  // with its own frames; Place Part offers a part alone its own frames.
+  const QVector<DesignPartInfo> parts = designPartsOf(parse(
+      R"([{"id": "shell", "name": "Shell", "bodies": ["Shell"], "frames": ["foot"]},
+          {"id": "lid", "name": " Lid ", "bodies": ["Lid"], "mounts": ["handle"], "frames": ["hinge", "handle"]},
+          {"id": "lid", "name": "Lid again"},
+          {"name": "No id"},
+          {"id": "base"}])"));
+  CHECK(parts.size() == 3);
+  CHECK(parts.value(0).id == QStringLiteral("shell"));
+  CHECK(parts.value(1).name == QStringLiteral("Lid"));
+  CHECK(parts.value(1).frames == (QStringList{QStringLiteral("hinge"), QStringLiteral("handle")}));
+  CHECK(parts.value(2).name == QStringLiteral("base"));
+  CHECK(parts.value(2).frames.isEmpty());
+  const QJsonArray block = parse(R"([{"name": "foot", "kind": "face"}, {"name": "handle", "kind": "face"},
+                                     {"name": "hinge", "kind": "shaft", "joint": "revolute"}])");
+  const QJsonArray lid = partMounts(block, parts.value(1));
+  CHECK(lid.size() == 2);
+  CHECK(lid[0].toObject().value(QStringLiteral("name")).toString() == QStringLiteral("handle"));
+  CHECK(lid[1].toObject().value(QStringLiteral("name")).toString() == QStringLiteral("hinge"));
+  CHECK(mountFramesOf(partMounts(block, parts.value(0))).size() == 1);
+  CHECK(partMounts(block, parts.value(2)).isEmpty());
+  CHECK(designPartsOf(QJsonValue()).isEmpty());
   return failures;
 }
 MITCAD_UNIT_TEST(mountFramesTests);

@@ -31,6 +31,7 @@ mod faceted_tests;
 mod prism;
 #[cfg(test)]
 mod tests;
+mod validity;
 
 use serde::{Deserialize, Serialize};
 
@@ -202,8 +203,16 @@ impl<K: Kernel> Evaluate<K> for MeshConvertDef {
                 end: prism.height,
             })
             .map_err(|e| e.to_string())?;
-        if matches!(ctx.kernel.is_valid(&solid), Ok(false)) {
-            return Err("the rebuilt solid is not valid; no geometry was converted".to_owned());
+        match validity::invalid_reasons(ctx.kernel, &solid) {
+            None => {}
+            Some(reasons) if reasons.is_empty() => {
+                return Err("the rebuilt solid is not valid; no geometry was converted".to_owned());
+            }
+            Some(reasons) => {
+                return Err(format!(
+                    "the rebuilt solid is not valid ({reasons}); no geometry was converted"
+                ));
+            }
         }
         // The kernel's solid holds the section's volume (a kernel that does
         // not measure is trusted).
@@ -255,8 +264,16 @@ fn faceted_output<K: Kernel>(
         .kernel
         .adopt_shape(ctx.uid, &built, 0)
         .map_err(|e| format!("the faceted solid's faces: {e}"))?;
-    if matches!(ctx.kernel.is_valid(&solid), Ok(false)) {
-        return Err("the faceted solid is not valid; no geometry was converted".to_owned());
+    match validity::invalid_reasons(ctx.kernel, &solid) {
+        None => {}
+        Some(reasons) if reasons.is_empty() => {
+            return Err("the faceted solid is not valid; no geometry was converted".to_owned());
+        }
+        Some(reasons) => {
+            return Err(format!(
+                "the faceted solid is not valid ({reasons}); no geometry was converted"
+            ));
+        }
     }
     // The kernel's solid holds the mesh's volume (a kernel that does not
     // measure is trusted).

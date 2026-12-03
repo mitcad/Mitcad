@@ -59,7 +59,8 @@ libraries_menu() {
   count=$(grep -o "Browse Components…" <<< "$menu" | wc -l)
   [ "$count" -eq 1 ] || ui_fail "Browse Components… is $count times in the Libraries menu: '$menu'"
   [[ $menu == "Browse Components… | - | "* ]] || ui_fail "Browse Components… is not the menu's first entry: '$menu'"
-  [[ $menu != *"Insert from Library"* && $menu != *"Community Library"* ]] ||
+  # Submit to Community Library… (mitcad#2776) is another command.
+  [[ $menu != *"Insert from Library"* && $menu != *"| Community Library…"* ]] ||
     ui_fail "the Libraries menu still has Insert from Library or Community Library: '$menu'"
   echo "ok   Browse Components… once, first: $menu"
 }

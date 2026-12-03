@@ -265,6 +265,9 @@ pub fn validate_mcp_query(
             .map_err(crate::ApiError);
     }
     validate_query(&request).map_err(crate::ApiError)?;
+    // The live documents read library parts with the process's resolver.
+    library_installed(&request, mitcad_model::library::link_resolver().as_deref())
+        .map_err(crate::ApiError)?;
     Ok(request.to_string())
 }
 
@@ -320,6 +323,10 @@ fn validate_command_with(request: &Value, print_libraries: bool) -> Result<(), S
             return Err(format!(
                 "command {kind} is not available through MCP: it would read the file {path}; use embedded image data, stored text outlines or an installed font instead"
             ));
+        }
+        // A design file, not an installed library's component (mitcad#2691).
+        Some(ApiClass::FileIo) if kind == "insert_component" => {
+            return Err("command insert_component is not available through MCP with path, base, copy_into_project or parts: it would read a design file; insert a component of a library installed in MitCad with library ({\"id\", \"rev\", \"component\"}) instead".to_owned());
         }
         Some(class) => {
             return Err(format!(
@@ -681,7 +688,30 @@ fn opened_document_validation(
     if classes::command_class_in(document, request) != Some(ApiClass::Model) {
         return Err(crate::ApiError("command is not available through MCP: it would read a stored font file; use an installed font or stored outlines".to_owned()));
     }
-    Ok(())
+    // A library part is read only from the libraries on this computer
+    // (mitcad#2691): MCP cannot fetch one.
+    library_installed(request, document.link_resolver().as_deref()).map_err(crate::ApiError)
+}
+
+/// MCP's refusal of a library part that is not on this computer
+/// (mitcad#2691), the library as the client named it.
+fn not_installed(library: &str) -> String {
+    format!(
+        "the library {} is not installed: install it in MitCad first",
+        mitcad_mcp::echoed(library)
+    )
+}
+
+/// A library part a call reads is installed in `resolver`'s libraries
+/// (mitcad#2691); a call that reads none passes.
+fn library_installed(
+    request: &Value,
+    resolver: Option<&dyn mitcad_model::LinkResolver>,
+) -> Result<(), String> {
+    match classes::uninstalled_library(resolver, request) {
+        Some(library) => Err(not_installed(&library)),
+        None => Ok(()),
+    }
 }
 
 fn validate_query(request: &Value) -> Result<(), String> {
@@ -693,9 +723,10 @@ fn validate_query(request: &Value) -> Result<(), String> {
     if classes::query_class(kind).is_none() {
         return Err(mitcad_mcp::unknown_query(kind, vocabulary()));
     }
-    // By the query's class (mitcad#265); the result store's files are not
-    // read either.
-    if !classes::external_query_allowed(kind)
+    // By the query's class in its form (mitcad#265: a library's part, not
+    // a design file, mitcad#2691); the result store's files are not read
+    // either.
+    if classes::query_class_with(request) != Some(ApiClass::Model)
         || (kind == "cache" && request["disk"].as_bool() == Some(true))
     {
         return Err(format!(
@@ -905,8 +936,9 @@ impl Backend for CadBackend {
                 let id = string(arguments, "document")?;
                 let request = object(arguments, "query")?;
                 validate_query(request)?;
-                let result = self
-                    .document(id)?
+                let opened = self.document(id)?;
+                library_installed(request, opened.document.0.link_resolver().as_deref())?;
+                let result = opened
                     .document
                     .query(&request.to_string())
                     .map_err(|e| e.to_string())?;

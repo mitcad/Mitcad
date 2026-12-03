@@ -4,7 +4,8 @@
 // The ghosts a command draws (mitcad#147; OcctViewer::setGhosts, the
 // `withGhosts` hook of an input): which bodies an entry of the list covers,
 // and the ghost of a joint's side A before its other side is picked
-// (mitcad#2027). Plain Qt Core, header only.
+// (mitcad#2027), and what Joint's side B leaves out (mitcad#3033). Plain Qt
+// Core, header only.
 
 #include <optional>
 
@@ -66,6 +67,32 @@ inline QString jointSideGhost(const QString& pick, const std::optional<QString>&
   }
   const bool deeper = inComponent->contains(QLatin1Char('/'));
   return deeper || placesOccurrences ? ownBodiesGhost(pick) : top;
+}
+
+// Whether Joint's origin B takes a pick (mitcad#3033, GitHub
+// mitcad/Mitcad#1039): never one on the occurrence that origin A lies in,
+// matched by the whole path from the root (`pick` and `sideA`; empty: the
+// root's own geometry), so that where two occurrences coincide the hover
+// and a click take the other occurrence's geometry under A's. Another
+// occurrence of the same component, and one beside A's in the same
+// sub-assembly, stay pickable. `sideA` none: A is not picked. The same
+// rule keeps As-Built Joint's component B off component A's occurrence
+// and Constraint's and Constraint Set's geometry 2 and second face off
+// geometry 1's (mitcad#3067; `apartFrom` in JointCommands.cpp).
+inline bool jointSideBTakes(const QString& pick, const std::optional<QString>& sideA) {
+  return !sideA || pick != *sideA;
+}
+
+// Whether the first pick, picked again once the second is set, takes a pick
+// (mitcad#3082): Joint's origin A, As-Built Joint's component A and the
+// geometry 1 of Constraint and of each Constraint Set row never take one on
+// the occurrence the second pick (origin B, component B, geometry 2) lies
+// in, matched by its whole path as jointSideBTakes does the other way, so
+// that where two occurrences coincide the hover and a click take the
+// other's. Another copy of the same component stays pickable. `sideB` none:
+// the second is not picked yet, and the first takes anything.
+inline bool jointSideATakes(const QString& pick, const std::optional<QString>& sideB) {
+  return jointSideBTakes(pick, sideB);
 }
 
 } // namespace mitcad

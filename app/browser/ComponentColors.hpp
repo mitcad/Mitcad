@@ -19,10 +19,21 @@ inline QColor componentColor(int index) { return componentPaletteColor(index); }
 
 // A component's index into the palette: its position in the snapshot's
 // components minus one (the root is first); -1 for the root or an unknown
-// component.
+// component. A variant (mitcad#2691, BrowserVariants.hpp: one component to
+// the user) takes its family's first component's, so that a family has one
+// color everywhere.
 inline int componentColorIndex(const QVector<DocumentSnapshot::Component>& components, const QString& uid) {
+  QString own = uid;
   for (int i = 1; i < components.size(); ++i) {
     if (components[i].uid == uid) {
+      if (!components[i].variantsOf.isEmpty()) {
+        own = components[i].variantsOf;
+      }
+      break;
+    }
+  }
+  for (int i = 1; i < components.size(); ++i) {
+    if (components[i].uid == own) {
       return i - 1;
     }
   }

@@ -10,6 +10,7 @@
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 namespace mitcad {
@@ -44,5 +45,23 @@ bool mountTakesAxes(const QString& kind);
 
 // Cells as the answers give them ([[1, 0], [2, 0]]): "(1, 0) and (2, 0)".
 QString mountCellsText(const QJsonArray& cells);
+
+// A part of a library design of several parts (mitcad#2909, mitcad#2947;
+// docs/libraries.md, "Parts"), as library_show gives a component's
+// `parts`: its id (insert_component's `library.part`), its name and the
+// mount frames that are its own (`frames`, the names).
+struct DesignPartInfo {
+  QString id;
+  QString name;
+  QStringList frames;
+};
+
+// The parts of a component (library_show's `parts`), each id once; an
+// entry without an id is left out, one without a name is named by its id.
+QVector<DesignPartInfo> designPartsOf(const QJsonValue& parts);
+
+// The frames of a `mounts` block that are the part's own, in the block's
+// order: those Place Part offers when the part is inserted alone.
+QJsonArray partMounts(const QJsonArray& mounts, const DesignPartInfo& part);
 
 } // namespace mitcad

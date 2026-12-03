@@ -38,6 +38,8 @@ mod tests;
 // Display normals of a mesh that keep its sharp edges (mitcad#2795): the
 // view's shading of mesh bodies.
 pub mod shading;
-pub use shading::{CREASE_DEGREES, CreaseShading, crease_shading};
+pub use shading::{
+    CREASE_DEGREES, CreaseShading, FacesShading, crease_shading, crease_shading_by_face,
+};
 #[cfg(test)]
 mod shading_tests;

@@ -20,6 +20,7 @@
 #include <QMargins>
 #include <QScrollArea>
 #include <QSettings>
+#include <QStyle>
 #include <QTimer>
 #include <QToolButton>
 #include <QtLogging>
@@ -36,6 +37,17 @@ namespace {
 // The settings key of the Floating card's collapsed state.
 const QString kCollapsedKey = QStringLiteral("configuration/panelCollapsed");
 
+// The panel's width: `least`, or what the design's form needs beside a
+// vertical scroll bar while the bar shows it (mitcad#2691), so that its
+// buttons' columns are never clipped (the scroll area has no horizontal
+// scroll bar).
+int configurationWidth(const ConfigurationBar* bar, int least) {
+  if (!bar->showsForm()) {
+    return least;
+  }
+  return std::max(least, bar->minimumSizeHint().width() + bar->style()->pixelMetric(QStyle::PM_ScrollBarExtent) + 16);
+}
+
 // The bar in a scroll area of its own: the panel scrolls when it is lower
 // than the bar. `transparent`: on a card's material.
 QScrollArea* configurationScroll(ConfigurationBar* bar, bool transparent) {
@@ -48,6 +60,11 @@ QScrollArea* configurationScroll(ConfigurationBar* bar, bool transparent) {
   // while the design has no options, on the card's material.
   scroll->setWidget(bar);
   bar->setVisible(bar->isPresent());
+  // As wide as the design's form needs while the bar shows it (the Docked
+  // panel follows it).
+  QObject::connect(bar, &ConfigurationBar::formShownChanged, scroll, [scroll, bar](bool shown) {
+    scroll->setMinimumWidth(shown ? configurationWidth(bar, 0) - 16 : 0);
+  });
   if (transparent) {
     scroll->setAutoFillBackground(false);
     scroll->viewport()->setAutoFillBackground(false);
@@ -88,8 +105,8 @@ void MainWindow::addConfigurationCard() {
   if (bar == nullptr || m_floating == nullptr) {
     return;
   }
-  // The card's header reads "Configuration": the row combo's caption is
-  // "Row".
+  // The card's header reads "Configuration": the rows' chooser's caption
+  // is what it chooses, Preset or Row.
   bar->setHeaderTitled(true);
   auto* card = new GlassCard;
   card->setObjectName(QStringLiteral("configurationDock"));
@@ -127,14 +144,23 @@ void MainWindow::addConfigurationCard() {
   });
   // Between the Projects card and the browser's (FloatingLayout stacks the
   // upper left cards in the order they were added), as high as the bar.
+  // With the design's form (mitcad#2691), wider when its compact rows need
+  // it, as the Published Parameters card is.
   m_floating->addCard(card, FloatingLayout::Anchor::TopLeft,
                       {260, [bar] { return bar->isHidden() ? 0 : bar->sizeHint().height(); }, 1.0,
-                       bar->isPresent()});
+                       bar->isPresent(), [bar](int) { return configurationWidth(bar, 260); }});
   m_floating->watchContent(bar);
   connect(bar, &ConfigurationBar::presenceChanged, card, [card](bool present) {
     card->setVisible(present);
     logShown(present);
   });
+  // The design's form in it: the Published Parameters card is not shown
+  // (one card, not two; mitcad#2691).
+  connect(bar, &ConfigurationBar::formShownChanged, this, &MainWindow::followConfigurationForm);
+  // A bar that shows a form already (the signal came before the connection)
+  // counts too: the Published Parameters card, made after this one, is then
+  // not shown at its start.
+  followConfigurationForm(bar->showsForm());
   m_configurationContainer = card;
 }
 
@@ -181,6 +207,8 @@ QDockWidget* MainWindow::dockConfigurationPanel(QDockWidget* browserDock) {
     resizeDocks({dock, browserDock}, {wanted, total - wanted}, Qt::Vertical);
   };
   new LayoutFollower(bar, [dock, fit] { QTimer::singleShot(0, dock, fit); });
+  connect(bar, &ConfigurationBar::formShownChanged, this, &MainWindow::followConfigurationForm);
+  followConfigurationForm(bar->showsForm()); // as the Floating card does
   connect(bar, &ConfigurationBar::presenceChanged, dock, [dock, fit, fitted](bool present) {
     dock->setVisible(present);
     logShown(present);

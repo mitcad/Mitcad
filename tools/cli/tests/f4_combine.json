@@ -32,12 +32,14 @@
   {"expect": {"bodies": 1, "body": "Body1", "volume": 8000,
     "bbox": {"min": [20, 0, 0], "max": [40, 20, 20]}}},
 
-  {"comment": "B moved away first (Move1, inserted before the combine): a join of bodies that do not touch is one body of two solids (experiment K48); an intersection fails."},
+  {"comment": "B moved away first (Move1, inserted before the combine): a join of bodies that do not touch leaves them separate bodies, the target's block Body1 and the tool's a body of the combine, F5.b0 (mitcad#2986); an intersection fails."},
   {"cmd": "set_marker", "position": 4},
   {"cmd": "add_feature", "def": {"type": "move", "bodies": ["F4.b0"],
     "transform": {"type": "translate_xyz", "x": 100, "y": 0, "z": 0}}},
   {"cmd": "set_marker", "position": 6},
   {"expect": {"feature": "Combine1", "status": "error", "error_contains": "do not intersect", "bodies": 2}},
   {"cmd": "edit_feature", "uid": "F5", "def": {"type": "combine", "target": "F2.b0", "tools": ["F4.b0"], "operation": "join"}},
-  {"expect": {"feature": "Combine1", "status": "ok", "bodies": 1, "body": "Body1", "volume": 32000, "faces": 12}}
+  {"expect": {"feature": "Combine1", "status": "ok", "bodies": 2, "total_volume": 32000, "body": "Body1", "volume": 16000, "faces": 6,
+    "bbox": {"min": [0, 0, 0], "max": [40, 20, 20]}}},
+  {"expect": {"body": "F5.b0", "volume": 16000, "faces": 6, "bbox": {"min": [120, 0, 0], "max": [160, 20, 20]}}}
 ]

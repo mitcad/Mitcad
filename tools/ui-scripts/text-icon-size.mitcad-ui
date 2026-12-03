@@ -65,6 +65,13 @@ key Right
 expect-widget-property preferencesIconSizeValue text '${MITCAD_TEST_ICON_NEXT}%'
 key Return
 expect-dialog-gone '^Preferences$'
+# Read only at a start (mitcad#3008): one question whether to restart now;
+# Escape is Later.
+focus-dialog '^Restart MitCad$'
+expect-log '^Startup restart: asked for icon size$' 10
+key Escape
+expect-dialog-gone '^Restart MitCad$'
+expect-log '^Startup restart: later [(]icon size at the next start[)]$' 10
 focus-main
 expect-log '^Preferences: icon size ${MITCAD_TEST_ICON_NEXT}% [(]at the next start[)]$' 10
 expect-setting appearance/iconSize ${MITCAD_TEST_ICON_NEXT}

@@ -1,0 +1,11 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Place Component on a Gridfinity baseplate's grid (mitcad#2691), run in the folder where tools/libraries/script_designs.py put the library's designs (gridfinity-library-test.cmake): a 3 x 2 baseplate linked with its options, its base and grid frames the joint origins of its component (F2 and F3, on the part's frames); a 1x1x3 bin placed by its foot frame where the click is on cell (1, 0), then a 2x1x6 bin on cells (1, 1) and (2, 1). The bins seat in the sockets: nothing overlaps."},
+  {"cmd": "insert_component", "path": "gridfinity-baseplate.mitcad", "parameters": {"Width": "3", "Depth": "2"}},
+  {"cmd": "insert_component", "path": "gridfinity-bin.mitcad", "parameters": {"Width": "1", "Depth": "1", "Height": "3"},
+   "mount": {"frame": "foot", "at": {"occurrence": "gridfinity-baseplate:1", "geometry": "F3", "point": [63, 21, 5], "toward": [0, 0, 1]}}},
+  {"cmd": "insert_component", "path": "gridfinity-bin.mitcad", "parameters": {"Width": "2", "Depth": "1", "Height": "6"},
+   "mount": {"frame": "foot", "at": {"occurrence": "gridfinity-baseplate:1", "geometry": "F3", "point": [84, 63, 5], "toward": [0, 0, 1]}}},
+  {"expect": {"instances": 3}},
+  {"expect": {"query": {"query": "interference"}, "result": {"pairs": []}}}
+]

@@ -24,6 +24,7 @@
 #include <QByteArray>
 #include <QCoreApplication>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSettings>
@@ -47,6 +48,7 @@ void check(bool condition, const char* expression, int line) {
 
 using mitcad::CommandLayout;
 using mitcad::CommandLayoutStore;
+using mitcad::LayoutChange;
 using mitcad::LayoutEntry;
 using mitcad::LayoutUserLayer;
 
@@ -237,11 +239,15 @@ void shippedDefaultTests() {
   // Print on the drawing's toolbar (mitcad#1990), beside its exports.
   CHECK(home("file.print") == QStringLiteral("DRAWING/EXPORT"));
   // Every command of the Manage tab is a button of its own but Edit Sheet
-  // Rules, the same panel as Sheet Rules.
+  // Rules, the same panel as Sheet Rules, and the Share group's web viewer
+  // commands under Publish Design (mitcad#2777, checked below).
   for (const mitcad::LayoutGroup& group : layout.tab(QStringLiteral("MANAGE"))->groups) {
     for (const LayoutEntry& entry : group.entries) {
       if (entry.kind == LayoutEntry::Kind::Command) {
-        CHECK(entry.button == (entry.id != QStringLiteral("sheet.edit_rules")));
+        const bool small = entry.id == QStringLiteral("sheet.edit_rules") ||
+                           entry.id == QStringLiteral("file.web_viewer") ||
+                           entry.id == QStringLiteral("file.update_web_viewer");
+        CHECK(entry.button == !small);
       }
     }
   }
@@ -257,7 +263,10 @@ void shippedDefaultTests() {
     }
     CHECK(groups.indexOf(QStringLiteral("LIBRARIES")) == groups.indexOf(QStringLiteral("MATERIALS")) + 1);
   }
-  for (const char* id : {"tools.library_parts", "tools.publish_library"}) {
+  // The Library Manager after them (mitcad#2776): it reaches the user's
+  // libraries from the open design; Submit to Community Library acts on a
+  // library, so it is in the Tools menu (and the manager) only.
+  for (const char* id : {"tools.library_parts", "tools.publish_library", "tools.library_manager"}) {
     CHECK(home(id) == QStringLiteral("MANAGE/LIBRARIES"));
   }
   // Components in This Design… also in the Assembly tab's Insert
@@ -268,8 +277,30 @@ void shippedDefaultTests() {
   CHECK(layout.placesOf(QStringLiteral("tools.publish_library")) ==
         (QStringList{QStringLiteral("MANAGE/LIBRARIES"), QStringLiteral("menu/TOOLS/LIBRARIES")}));
   for (const char* id : {"tools.libraries", "tools.browse_components", "tools.material_library",
-                         "tools.printer_library", "tools.process_library"}) {
+                         "tools.printer_library", "tools.process_library", "tools.submit_community_library"}) {
     CHECK(home(id) == QStringLiteral("/"));
+  }
+  // Manage › Share after Libraries (mitcad#2777): publishing the open
+  // design, Publish Design to MitCad Cloud… its button, the web viewer's two
+  // rows of its menu (so that the tab keeps fitting a 1024 px window with
+  // labels); all three still in File › Share.
+  {
+    QStringList groups;
+    for (const mitcad::LayoutGroup& group : layout.tab(QStringLiteral("MANAGE"))->groups) {
+      groups << group.key;
+    }
+    CHECK(groups.indexOf(QStringLiteral("SHARE")) == groups.indexOf(QStringLiteral("LIBRARIES")) + 1);
+  }
+  CHECK(idsOf(layout.entries(QStringLiteral("MANAGE/SHARE"))) ==
+        (QStringList{QStringLiteral("cloud.publish_design"), QStringLiteral("file.web_viewer"),
+                     QStringLiteral("file.update_web_viewer")}));
+  CHECK(layout.hasButton(QStringLiteral("MANAGE/SHARE"), QStringLiteral("cloud.publish_design")));
+  CHECK(!layout.hasButton(QStringLiteral("MANAGE/SHARE"), QStringLiteral("file.web_viewer")));
+  CHECK(!layout.hasButton(QStringLiteral("MANAGE/SHARE"), QStringLiteral("file.update_web_viewer")));
+  for (const char* id : {"cloud.publish_design", "file.web_viewer", "file.update_web_viewer"}) {
+    CHECK(home(id) == QStringLiteral("MANAGE/SHARE"));
+    CHECK(layout.placesOf(QString::fromLatin1(id)) ==
+          (QStringList{QStringLiteral("MANAGE/SHARE"), QStringLiteral("menu/FILE/SHARE")}));
   }
   CHECK(home("sheet.export_dxf") == QStringLiteral("MAKE_LASER/EXPORT"));
   CHECK(home("inspect.print_analysis") == QStringLiteral("MAKE_PRINT/PREPARE"));
@@ -358,7 +389,8 @@ void shippedDefaultTests() {
   }
   // The menus of mitcad#1975 (P4, P7): the sketch's Cut, Copy, Paste and
   // Delete in the Edit menu; the panels and Comments… in View › Panels;
-  // Export Snapshot… in the File menu; Render Environment… once in View.
+  // Export Snapshot… through File › Export… (mitcad#2628), in no menu of
+  // its own; Render Environment… once in View.
   const QStringList edit = idsOf(layout.entries(QStringLiteral("menu/EDIT")));
   for (const char* id : {"sketch.cut", "sketch.copy", "sketch.paste", "sketch.delete"}) {
     CHECK(edit.contains(QString::fromLatin1(id)));
@@ -368,9 +400,10 @@ void shippedDefaultTests() {
   CHECK(layout.placesOf(QStringLiteral("edit.invert_selection")) == QStringList{QStringLiteral("menu/EDIT")});
   CHECK(idsOf(layout.entries(QStringLiteral("menu/VIEW/PANELS"))) == QStringList{QStringLiteral("view.comments")});
   CHECK(!idsOf(layout.entries(QStringLiteral("menu/VIEW"))).contains(QStringLiteral("view.export_snapshot")));
-  CHECK(idsOf(layout.entries(QStringLiteral("menu/FILE"))).contains(QStringLiteral("view.export_snapshot")));
-  // Export Turntable… beside it (mitcad#2523).
-  CHECK(idsOf(layout.entries(QStringLiteral("menu/FILE"))).contains(QStringLiteral("view.export_turntable")));
+  CHECK(layout.unplaced.contains(QStringLiteral("view.export_snapshot")));
+  // Export Turntable… beside it (mitcad#2523): offered by Export… as the
+  // snapshot is (MainWindow::otherExports).
+  CHECK(layout.unplaced.contains(QStringLiteral("view.export_turntable")));
   CHECK(layout.placesOf(QStringLiteral("view.render_environment")) ==
         (QStringList{QStringLiteral("RENDER/ENVIRONMENT"), QStringLiteral("menu/VIEW/VISUAL STYLE")}));
   // Message History at the end of the View menu, in either layout
@@ -836,6 +869,174 @@ void pinMigrationTests(const QTemporaryDir& directory) {
   CHECK(!QSettings().contains(CommandLayoutStore::settingsKey()));
 }
 
+// The entries of a place as written in the layout file: command ids, "-",
+// a submenu as "[KEY: …]" and an extra as "{key}".
+QString shape(const std::vector<LayoutEntry>* entries) {
+  QStringList parts;
+  if (entries == nullptr) {
+    return QString();
+  }
+  for (const LayoutEntry& entry : *entries) {
+    switch (entry.kind) {
+    case LayoutEntry::Kind::Command:
+      parts.append(entry.id);
+      break;
+    case LayoutEntry::Kind::Separator:
+      parts.append(QStringLiteral("-"));
+      break;
+    case LayoutEntry::Kind::Submenu:
+      parts.append(QStringLiteral("[%1: %2]").arg(entry.id, shape(&entry.entries)));
+      break;
+    case LayoutEntry::Kind::Extra:
+      parts.append(QStringLiteral("{%1}").arg(entry.id));
+      break;
+    }
+  }
+  return parts.join(QStringLiteral(", "));
+}
+
+CommandLayout shippedLayout() {
+  QFile file(QStringLiteral(":/layout/default.json"));
+  CHECK(file.open(QIODevice::ReadOnly));
+  QString error;
+  const CommandLayout layout = CommandLayout::fromJson(QJsonDocument::fromJson(file.readAll()).object(), &error);
+  CHECK(error.isEmpty());
+  return layout;
+}
+
+// The File menu of mitcad#2628: designs, projects and sharing apart; the
+// commands that left it are still commands (on no toolbar, by the command
+// search, MCP and their keys); New Design is the preset chooser and Quick
+// New (file.new_design) left the menu (mitcad#2781); Create Drawing… with
+// the drawing's commands.
+void fileMenuTests() {
+  const CommandLayout layout = shippedLayout();
+  CHECK(shape(layout.entries(QStringLiteral("menu/FILE"))) ==
+        QStringLiteral("file.new_with_preset, file.new_project, file.open, {recent}, file.close, -, file.save, "
+                       "file.save_as, file.save_version, file.version_history, file.design_properties, -, "
+                       "[PROJECT: file.sync, file.remote_browser, file.project_settings, file.close_project], "
+                       "[SHARE: cloud.publish_design, file.web_viewer, file.update_web_viewer], -, file.import, "
+                       "file.export, file.print, file.drawing_book, -, file.exit"));
+  for (const char* id :
+       {"file.new_design", "file.open_from_project", "file.open_read_only", "file.open_project", "file.open_remote",
+        "file.save_to_project", "file.check_remote", "file.export_script", "view.export_snapshot", "view.export_turntable",
+        "file.export_drawing", "file.recover", "cloud.sign_in", "cloud.sign_out", "cloud.turn_on", "cloud.open",
+        "cloud.new_project", "cloud.move_project", "cloud.retry", "cloud.pull", "cloud.rights"}) {
+    CHECK(layout.unplaced.contains(QString::fromLatin1(id)));
+  }
+  CHECK(layout.entries(QStringLiteral("menu/FILE/MITCAD CLOUD")) == nullptr);
+  // Create Drawing… is the Drawing tab's, in its Sheet group's menu.
+  CHECK(layout.placesOf(QStringLiteral("file.create_drawing")) == QStringList{QStringLiteral("DRAWING/SHEET")});
+  CHECK(!layout.hasButton(QStringLiteral("DRAWING/SHEET"), QStringLiteral("file.create_drawing")));
+}
+
+LayoutChange change(LayoutChange::Op op, const char* place, const char* id, const char* after = "") {
+  LayoutChange made;
+  made.op = op;
+  made.place = QString::fromLatin1(place);
+  made.id = QString::fromLatin1(id);
+  made.after = QString::fromLatin1(after);
+  return made;
+}
+
+// A layer of the File menu before mitcad#2628 moved to it once: what left
+// the menu goes, what moved follows, the user's own changes stay.
+void fileMenuMigrationTests(const QTemporaryDir& directory) {
+  const CommandLayout defaults = shippedLayout();
+  using Op = LayoutChange::Op;
+  LayoutUserLayer layer;
+  layer.version = 1;
+  // Moved about in the old menu, now gone from it: dropped.
+  layer.changes.push_back(change(Op::Hide, "menu/FILE", "file.export_script"));
+  layer.changes.push_back(change(Op::Add, "menu/FILE", "file.export_script", "file.import"));
+  layer.changes.push_back(change(Op::Hide, "menu/FILE/PROJECT", "file.check_remote"));
+  layer.changes.push_back(change(Op::Add, "menu/FILE", "file.check_remote"));
+  // A hide in the gone submenu: dropped; an order of it: dropped.
+  layer.changes.push_back(change(Op::Hide, "menu/FILE/MITCAD CLOUD", "cloud.pull"));
+  LayoutChange order;
+  order.op = Op::Order;
+  order.place = QStringLiteral("menu/FILE/MITCAD CLOUD");
+  order.ids = QStringList{QStringLiteral("cloud.pull"), QStringLiteral("cloud.retry")};
+  layer.changes.push_back(order);
+  // A hide of an entry the new menu has elsewhere: follows it.
+  layer.changes.push_back(change(Op::Hide, "menu/FILE/PROJECT", "file.web_viewer"));
+  layer.changes.push_back(change(Op::Hide, "menu/FILE/MITCAD CLOUD", "cloud.publish_design"));
+  // Still where it was: kept.
+  layer.changes.push_back(change(Op::Hide, "menu/FILE", "file.design_properties"));
+  // The user's own: kept, an addition to the gone submenu in File itself.
+  layer.changes.push_back(change(Op::Add, "menu/FILE", "solid.extrude", "file.save"));
+  layer.changes.push_back(change(Op::Add, "menu/FILE/MITCAD CLOUD", "tools.preferences"));
+  // Other places: untouched.
+  layer.changes.push_back(change(Op::Hide, "SOLID/CREATE", "solid.sweep"));
+  layer.pins.insert(QStringLiteral("SOLID"), {QStringLiteral("solid.loft")});
+
+  const int moved = layer.migrateFileMenu(defaults);
+  CHECK(layer.version == LayoutUserLayer::kVersion);
+  CHECK(moved == 9);
+  QStringList left;
+  for (const LayoutChange& kept : layer.changes) {
+    left.append(QStringLiteral("%1 %2 %3")
+                    .arg(kept.op == Op::Hide ? QStringLiteral("hide") : QStringLiteral("add"), kept.place, kept.id));
+  }
+  CHECK(left == (QStringList{QStringLiteral("hide menu/FILE/SHARE file.web_viewer"),
+                             QStringLiteral("hide menu/FILE/SHARE cloud.publish_design"),
+                             QStringLiteral("hide menu/FILE file.design_properties"),
+                             QStringLiteral("add menu/FILE solid.extrude"),
+                             QStringLiteral("add menu/FILE tools.preferences"),
+                             QStringLiteral("hide SOLID/CREATE solid.sweep")}));
+  CHECK(layer.pins.value(QStringLiteral("SOLID")) == QStringList{QStringLiteral("solid.loft")});
+  const CommandLayout applied = layer.applied(defaults);
+  const QStringList file = idsOf(applied.entries(QStringLiteral("menu/FILE")));
+  CHECK(!file.contains(QStringLiteral("file.export_script")) && !file.contains(QStringLiteral("file.check_remote")));
+  CHECK(!file.contains(QStringLiteral("file.web_viewer")) && !file.contains(QStringLiteral("file.design_properties")));
+  CHECK(file.contains(QStringLiteral("file.close_project")) && file.contains(QStringLiteral("solid.extrude")));
+  CHECK(file.contains(QStringLiteral("tools.preferences")));
+
+  // In the store: moved once at the start and saved as the new version; a
+  // second start leaves it.
+  QFile shipped(QStringLiteral(":/layout/default.json"));
+  CHECK(shipped.open(QIODevice::ReadOnly));
+  const QString path = directory.filePath(QStringLiteral("shipped.json"));
+  QFile copy(path);
+  CHECK(copy.open(QIODevice::WriteOnly | QIODevice::Truncate));
+  copy.write(shipped.readAll());
+  copy.close();
+  QJsonObject old{{QStringLiteral("version"), 1},
+                  {QStringLiteral("changes"),
+                   QJsonArray{QJsonObject{{QStringLiteral("op"), QStringLiteral("hide")},
+                                          {QStringLiteral("place"), QStringLiteral("menu/FILE/PROJECT")},
+                                          {QStringLiteral("id"), QStringLiteral("file.check_remote")}},
+                              QJsonObject{{QStringLiteral("op"), QStringLiteral("add")},
+                                          {QStringLiteral("place"), QStringLiteral("menu/FILE")},
+                                          {QStringLiteral("id"), QStringLiteral("file.check_remote")}},
+                              QJsonObject{{QStringLiteral("op"), QStringLiteral("add")},
+                                          {QStringLiteral("place"), QStringLiteral("menu/TOOLS")},
+                                          {QStringLiteral("id"), QStringLiteral("solid.extrude")}}}}};
+  QSettings().setValue(CommandLayoutStore::settingsKey(),
+                       QString::fromUtf8(QJsonDocument(old).toJson(QJsonDocument::Compact)));
+  logged.clear();
+  const QtMessageHandler previous = qInstallMessageHandler(collect);
+  {
+    CommandLayoutStore store(path);
+    CHECK(store.userLayer().changes.size() == 1);
+    CHECK(!idsOf(store.layout().entries(QStringLiteral("menu/FILE"))).contains(QStringLiteral("file.check_remote")));
+    CHECK(idsOf(store.layout().entries(QStringLiteral("menu/TOOLS"))).contains(QStringLiteral("solid.extrude")));
+  }
+  CHECK(logged.filter(QStringLiteral("Layout: the user's layer moved to the File menu of version 3 (2 changes"))
+            .size() == 1);
+  const QJsonObject saved =
+      QJsonDocument::fromJson(QSettings().value(CommandLayoutStore::settingsKey()).toString().toUtf8()).object();
+  CHECK(saved.value(QStringLiteral("version")).toInt() == LayoutUserLayer::kVersion);
+  logged.clear();
+  {
+    CommandLayoutStore again(path);
+    CHECK(again.userLayer().changes.size() == 1);
+  }
+  qInstallMessageHandler(previous);
+  CHECK(logged.filter(QStringLiteral("moved to the File menu")).isEmpty());
+  QSettings().remove(CommandLayoutStore::settingsKey());
+}
+
 int commandLayoutTests() {
   // The settings in a folder of the test's own, never the user's.
   QTemporaryDir directory;
@@ -856,6 +1057,8 @@ int commandLayoutTests() {
   movedGroupTests(directory);
   storeTests(directory);
   pinMigrationTests(directory);
+  fileMenuTests();
+  fileMenuMigrationTests(directory);
   QSettings::setDefaultFormat(format);
   QCoreApplication::setOrganizationName(organization);
   QCoreApplication::setApplicationName(application);

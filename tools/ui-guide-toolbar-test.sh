@@ -4,7 +4,7 @@
 # check-all sources: app/tutorials/TutorialGuide.hpp app/tutorials/MainWindowGuide.cpp
 # check-all sources: app/framework/Ribbon.cpp app/framework/Ribbon.hpp app/framework/TestDriverCommands.cpp
 # check-all sources: app/framework/TestDriver.cpp app/MainWindowMcp.cpp tools/cli
-# check-all sources: tools/ui-scripts/guide-toolbar.mitcad-ui tools/ui-scripts/workspaces.json
+# check-all sources: tools/ui-scripts/guide-toolbar.mitcad-ui tools/ui-scripts/workspaces.json tools/ui-guide-checks.sh
 # A tutorial's guide steps on the toolbar's own places (mitcad#2370, GitHub
 # mitcad/Mitcad#630; docs/tutorials.md "Guide steps") through the real UI,
 # the input script tools/ui-scripts/guide-toolbar.mitcad-ui, once in the
@@ -26,6 +26,8 @@ set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
+# shellcheck source=tools/ui-guide-checks.sh
+. "$here/ui-guide-checks.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-guide-toolbar.XXXXXX")
@@ -34,26 +36,6 @@ export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/guide-toolbar.mitcad-ui
 "$cli" run "$here/ui-scripts/workspaces.json" --save "$work/guide.mitcad" || exit 1
 ui_start_display
-
-# guide_covers <log> <step> <place regex>: "ok ..." when the first outline
-# the step logged in the top window's coordinates ("Guide: step <step>
-# outline at x,y wxh") holds the centre of the place logged last before it
-# ("... at cx,cy", the same coordinates). The lines' words come from
-# split($0) rather than $NF: mawk (the cluster nodes' awk, 1.3.4 20260129)
-# keeps the previous line's NF after a split() of a field, so $(NF - 1)
-# read the wrong word there (mitcad#2887).
-guide_covers() {
-  awk -v step="$2" -v place="$3" '
-    $0 ~ place { n = split($0, w, " "); split(w[n], c, ","); cx = c[1]; cy = c[2] }
-    index($0, "Guide: step " step " outline at ") == 1 && !found {
-      found = 1
-      n = split($0, w, " ")
-      split(w[n - 1], p, ","); split(w[n], s, "x")
-      ok = cx != "" && cx + 0 >= p[1] + 0 && cx + 0 <= p[1] + s[1] && cy + 0 >= p[2] + 0 && cy + 0 <= p[2] + s[2]
-      print (ok ? "ok" : "no") " centre " cx "," cy " in " w[n - 1] " " w[n]
-    }
-    END { if (!found) print "no outline logged" }' "$1"
-}
 
 for layout in floating docked; do
   ui_start_app --ui=qt --no-mcp --chrome=$layout --open "$work/guide.mitcad"
@@ -83,6 +65,9 @@ for layout in floating docked; do
   size=${timeline##* }
   [ -n "$timeline" ] && [ "${size%x*}" -gt "${size#*x}" ] || ui_fail "the timeline is not outlined as a bar ($layout): '$timeline'"
   echo "ok   the timeline outlined ($layout): ${timeline#*outline at }"
+  result=$(guide_clear "$UI_LOG" timeline)
+  [ "${result%% *}" = ok ] || ui_fail "the callout covers the timeline ($layout): $result"
+  echo "ok   the callout clear of the timeline ($layout): ${result#ok }"
   cp -f "$UI_LOG" "$work/$layout.log"
 done
 ui_finish 'UI guide steps on the toolbar'

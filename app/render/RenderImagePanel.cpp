@@ -370,8 +370,10 @@ RenderImagePanel::RenderImagePanel(DocumentHost& host, OcctViewer& viewer, QWidg
   m_cancel->setToolTip(tr("Stops the render"));
   m_save = new QPushButton(tr("Save…"));
   m_save->setToolTip(tr("Saves the rendered image"));
+  // Render and Cancel (which stops the render) in the platform's order
+  // (mitcad#3027); the box's rejected() closes nothing: Cancel only stops.
   m_buttons->addButton(m_render, QDialogButtonBox::AcceptRole);
-  m_buttons->addButton(m_cancel, QDialogButtonBox::ActionRole);
+  m_buttons->addButton(m_cancel, QDialogButtonBox::RejectRole);
   m_buttons->addButton(m_save, QDialogButtonBox::ActionRole);
   layout->addWidget(m_buttons);
   connect(m_render, &QPushButton::clicked, this, &RenderImagePanel::startRender);

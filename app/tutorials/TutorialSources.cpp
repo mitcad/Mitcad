@@ -8,6 +8,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -328,6 +329,20 @@ bool guideCommandOutward(const QString& id) {
   // file, export, step).
   const QStringList words = id.toLower().split(QRegularExpression(QStringLiteral("[._]")), Qt::SkipEmptyParts);
   return std::any_of(words.cbegin(), words.cend(), [](const QString& word) { return outward.contains(word); });
+}
+
+bool tutorialInCloudStore(const QString& root, const QString& folder) {
+  const QString store = QFileInfo(QDir(root).filePath(QStringLiteral("_cloud"))).canonicalFilePath();
+  const QString path = QFileInfo(folder).canonicalFilePath();
+  if (store.isEmpty() || path.isEmpty()) {
+    return false;
+  }
+#if defined(Q_OS_WIN)
+  const Qt::CaseSensitivity sensitivity = Qt::CaseInsensitive;
+#else
+  const Qt::CaseSensitivity sensitivity = Qt::CaseSensitive;
+#endif
+  return path.startsWith(store + QLatin1Char('/'), sensitivity);
 }
 
 } // namespace mitcad

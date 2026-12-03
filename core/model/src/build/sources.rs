@@ -223,6 +223,9 @@ impl LibrarySourceDef {
                 // Not for print services (mitcad#2214): every part made of
                 // the source records it.
                 non_printable: source.non_printable,
+                // Each component made of the source records its own part
+                // (mitcad#2909).
+                part: None,
             },
             name: source.name.clone(),
             standard: source.standard.clone(),

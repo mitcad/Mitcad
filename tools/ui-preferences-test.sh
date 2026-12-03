@@ -70,18 +70,18 @@ expect_cloud() {
 preferences_fit() {
   local width height x y screen_width screen_height screen_x screen_y state list entries
   ui_mark
-  ui_step "Preferences: Cloud (search)"      ui_command "Preferences: Cloud"
-  ui_expect_new "Preferences opened: Cloud, " "Preferences on its Cloud page"
+  ui_step "Preferences: Git (search)"      ui_command "Preferences: Git"
+  ui_expect_new "Preferences opened: Git, " "Preferences on its Cloud page"
   expect_cloud "$1" "$2"
   ui_expect_new "Preferences page list " "Preferences shown"
-  read -r width _ height <<< "$(since 's/^Preferences opened: Cloud, \([0-9]* x [0-9]*\)$/\1/p')"
+  read -r width _ height <<< "$(since 's/^Preferences opened: Git, \([0-9]* x [0-9]*\)$/\1/p')"
   fits "the size asked for" "$width" "$height"
   # Each page's own size is logged (mitcad#1751), so a failure of the
   # check above names the page; the dialog itself sizes by its largest page.
   local sizes
   sizes=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" |
     sed -n 's/^Preferences page size: \(.*\), \([0-9]*\) x \([0-9]*\)$/\2 \3 \1/p')
-  grep -qE '^[0-9]+ [0-9]+ Cloud$' <<< "$sizes" ||
+  grep -qE '^[0-9]+ [0-9]+ Git$' <<< "$sizes" ||
     ui_fail "the size Preferences asks for with its Cloud page is not logged"
   read -r width height state <<< "$(since 's/^Preferences minimum \([0-9]*\) x \([0-9]*\), \([a-z]*\)$/\1 \2 \3/p')"
   fits "the minimum size" "$width" "$height"
@@ -190,7 +190,7 @@ ui_start_app
 unset MITCAD_TEST_PREFERENCES_SHOTS
 preferences_fit "git [0-9][^ ]* at " "the Cloud page names the git program found"
 page_fills Navigation "Navigation page: bindings table" navigation 138
-page_fills Cloud "Cloud page: known brokers list" cloud 110
+page_fills Git "Cloud page: known brokers list" cloud 110
 ui_stop_app
 
 echo "--- 2. MITCAD_GIT naming a file that is not there"

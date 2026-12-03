@@ -32,12 +32,11 @@ use crate::cam::library::{self, CamLibrary};
 use crate::cam::outline::{self, Chain, Seg, WorkFrame};
 use crate::cam::{
     CamBody, CamInput, CamMachine, CamOperation, CamOperationInput, CamSetup, CamSetupInput,
-    CamState, CamToolInput, CamValue, Entry, MAX_OPERATIONS, MAX_SETUPS, MachineOrigin,
+    CamState, CamToolInput, CamValue, Entry, LATHE_AXES, MAX_OPERATIONS, MAX_SETUPS, MachineOrigin,
     OperationKind, SetupRef, Stock, StockPoint, ValueKind, WcsOrigin, check_operation, check_setup,
 };
 // Rest machining from earlier operations' cut (mitcad#2821).
 use crate::cam::RestSource;
-use crate::datum::DatumPlane;
 use crate::features::OccurrencePath;
 use crate::features::geom_ref::GeomRef;
 use crate::fingerprint::Fingerprint;
@@ -54,7 +53,7 @@ use mitcad_cam::stock::{self as sim, HeightMap, MAX_NODES, MIN_STEP, NODES_ACROS
 use crate::exchange::MeshTolerance;
 use mitcad_cam::TriMesh;
 use mitcad_cam::ops::{RasterOp, Roughing3dOp, Surface, WaterlineOp};
-use mitcad_vec3::{cross, norm, scale, sub};
+use mitcad_vec3::{cross, sub};
 
 mod depths;
 use depths::{BottomSource, ResolvedBottom};
@@ -74,6 +73,19 @@ use crate::cam::{LiveMount, LivePlace};
 // Posts of the user's own and the program last posted (mitcad#2838).
 mod my_post;
 use my_post::PostRecordFields;
+// A Contour's outlines each cut on its own side (mitcad#3018).
+mod contour_sides;
+// Post Process of some of a setup's operations (mitcad#2806).
+mod post_selection;
+use post_selection::PostSelection;
+// Select Chain: the loop of edges round the level face beside an edge
+// (mitcad#3013).
+mod chain;
+// A mill setup's orientation, Y pick and flips (mitcad#3012).
+mod work_axes;
+// The part's bodies cut at a Contour's depths, for its leads and
+// tangential extension (mitcad#3079).
+mod contour_part;
 
 /// A setup's work coordinates and stock at the timeline marker.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -166,6 +178,27 @@ fn level_loops(chains: Vec<Chain>, not_level: &str) -> Result<(Vec<Contour>, f64
 }
 
 /// The fingerprint as the file records it.
+/// The name of a duplicated operation (mitcad#3019): its name, without a
+/// copy's number of its own, with the next number no operation of the
+/// design has (" (2)", then " (3)"…).
+fn duplicate_name(cam: &CamState, name: &str) -> String {
+    let base = name
+        .strip_suffix(')')
+        .and_then(|rest| rest.rsplit_once(" ("))
+        .filter(|(_, n)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        .map_or(name, |(base, _)| base);
+    let taken = |candidate: &str| {
+        cam.setups
+            .iter()
+            .flat_map(|s| &s.operations)
+            .any(|o| o.name.trim().eq_ignore_ascii_case(candidate))
+    };
+    (2..)
+        .map(|n| format!("{base} ({n})"))
+        .find(|candidate| !taken(candidate))
+        .unwrap_or_else(|| format!("{base} (2)"))
+}
+
 fn hex(fingerprint: u128) -> String {
     format!("{fingerprint:032x}")
 }
@@ -222,8 +255,21 @@ impl CamFailures {
 /// An engine operation read from its JSON with the extra options, and
 /// computed.
 fn run<T: DeserializeOwned>(
+    value: Value,
+    extra: &Map<String, Value>,
+    compute: impl FnOnce(&T) -> Result<Toolpath, CamError>,
+) -> Result<Toolpath, String> {
+    run_placed(value, extra, None, compute)
+}
+
+/// [`run`], a refusal about a place (the engine's `at`, work coordinates)
+/// given with that place where `frame` puts it in the model (mitcad#3079):
+/// the person reads the message, the place is painted, and the detail for
+/// agents says where it is in work coordinates.
+fn run_placed<T: DeserializeOwned>(
     mut value: Value,
     extra: &Map<String, Value>,
+    frame: Option<&WorkFrame>,
     compute: impl FnOnce(&T) -> Result<Toolpath, CamError>,
 ) -> Result<Toolpath, String> {
     if let Value::Object(map) = &mut value {
@@ -233,7 +279,20 @@ fn run<T: DeserializeOwned>(
     }
     let op: T = serde_json::from_value(value)
         .map_err(|_| "The operation's values cannot be read.".to_owned())?;
-    compute(&op).map_err(|e| e.message)
+    compute(&op).map_err(|e| match (e.at, frame) {
+        (Some(at), Some(frame)) => {
+            let detail = format!(
+                "{} At work X {:.3}, Y {:.3}, Z {:.3}.",
+                e.message, at[0], at[1], at[2]
+            );
+            crate::notice::placed(
+                e.message,
+                crate::notice::NoticePlace::point(frame.to_model(at)),
+                detail,
+            )
+        }
+        _ => e.message,
+    })
 }
 
 /// The operation before `op` in its setup that cut with the tool a rest
@@ -439,6 +498,55 @@ fn contour_outlines(outlines: &Outlines, side: Side) -> &[(Contour, f64)] {
         &outlines.all
     } else {
         &outlines.contours
+    }
+}
+
+/// A flipped outline past a Contour's outlines (mitcad#3018).
+const FLIPPED_PAST: &str =
+    "A flipped outline is not one of the contour's outlines: take it out of Flipped Outlines.";
+
+/// Whether a Contour's outline `k` (from 0, in the order of
+/// [`contour_outlines`] beside the line) is flipped (mitcad#3018).
+fn outline_flipped(op: &CamOperation, k: usize) -> bool {
+    u32::try_from(k + 1).is_ok_and(|n| op.flipped_outlines.contains(&n))
+}
+
+/// The side a Contour cuts its outline `k` on: the other one from `side`
+/// when it is flipped; every outline on the line with `side` On.
+fn outline_side(op: &CamOperation, side: Side, k: usize) -> Side {
+    match side {
+        Side::Outside if outline_flipped(op, k) => Side::Inside,
+        Side::Inside if outline_flipped(op, k) => Side::Outside,
+        _ => side,
+    }
+}
+
+/// A Contour's sides for the engine, one for each of its `count`
+/// outlines (mitcad#3018); none on the line or with none flipped, so that
+/// such an operation cuts as before. A flipped outline past them is
+/// refused.
+fn contour_sides(op: &CamOperation, side: Side, count: usize) -> Result<Vec<Side>, String> {
+    if side == Side::On || op.flipped_outlines.is_empty() {
+        return Ok(Vec::new());
+    }
+    if op
+        .flipped_outlines
+        .iter()
+        .any(|&n| usize::try_from(n).unwrap_or(usize::MAX) > count)
+    {
+        return Err(FLIPPED_PAST.to_owned());
+    }
+    Ok((0..count).map(|k| outline_side(op, side, k)).collect())
+}
+
+/// The one side a Contour cuts all its `count` outlines on, for what
+/// needs one (a cut-out's Bottom): the operation's when they differ.
+fn uniform_side(op: &CamOperation, side: Side, count: usize) -> Side {
+    let first = outline_side(op, side, 0);
+    if (1..count).all(|k| outline_side(op, side, k) == first) {
+        first
+    } else {
+        side
     }
 }
 
@@ -747,36 +855,18 @@ impl<K: Kernel> Document<K> {
     /// A setup's work coordinates and stock at the marker.
     fn cam_setup_frame(&self, setup: &CamSetup) -> Result<SetupFrame, String> {
         let params = self.parameters();
-        let (z, plane_x) = match &setup.wcs.z {
-            None => ([0.0, 0.0, 1.0], None),
-            Some(reference) => self
-                .cam_direction(reference, &setup.wcs.z_occurrence, true)
-                .ok_or_else(|| {
-                    "The work Z cannot be found: pick a planar face, a plane or an axis.".to_owned()
-                })?,
-        };
-        let length = norm(z);
-        if length < 1e-12 {
-            return Err(
-                "The work Z cannot be found: pick a planar face, a plane or an axis.".to_owned(),
-            );
+        // A lathe's setup keeps its own axes (mitcad#3012).
+        let on_lathe = self.cam_on_lathe(setup);
+        if on_lathe && setup.wcs.mill_axes_set() {
+            return Err(LATHE_AXES.to_owned());
         }
-        let z = scale(z, 1.0 / length);
-        let hint = match &setup.wcs.x {
-            Some(reference) => Some(
-                self.cam_direction(reference, &setup.wcs.x_occurrence, false)
-                    .ok_or_else(|| {
-                        "The work X cannot be found: pick a straight edge or an axis.".to_owned()
-                    })?
-                    .0,
-            ),
-            None => plane_x.or(Some([1.0, 0.0, 0.0])),
-        };
-        let plane = DatumPlane::from_normal([0.0; 3], z, hint);
+        // The work axes by the orientation, picks and flips (mitcad#3012):
+        // the same frame for the stock, the work zero and the moves.
+        let [x, y, z] = self.cam_work_axes(&setup.wcs)?;
         let axes = WorkFrame {
             origin: [0.0; 3],
-            x: plane.x_axis,
-            y: plane.y_axis,
+            x,
+            y,
             z,
         };
         let parts = self.cam_box(&self.cam_setup_bodies(setup)?, &axes);
@@ -810,7 +900,6 @@ impl<K: Kernel> Document<K> {
         // (the turning has its own, `turn_frame`): the stock's top middle,
         // or the picked face's or plane's origin, so a change of the stock
         // or of the plane still counts.
-        let on_lathe = self.cam_on_lathe(setup);
         let origin = match &setup.wcs.origin {
             WcsOrigin::Stock { corner } => corner.of(min, max),
             WcsOrigin::Point { at, occurrence } => match self.cam_point(at, occurrence) {
@@ -1067,7 +1156,129 @@ impl<K: Kernel> Document<K> {
         if let Some(lead) = &op.lead {
             out.insert("lead".to_owned(), json!({"radius": length(&lead.radius)?}));
         }
+        if let Some(extension) = &op.tangential_extension {
+            out.insert("extension".to_owned(), json!(length(extension)?));
+        }
+        // A Contour's finishing (the Passes heading); left out unused, so
+        // that the toolpath is the one made before them.
+        if let Some(passes) = &op.finishing_passes {
+            out.insert(
+                "finishing".to_owned(),
+                json!({"passes": passes.count, "stepover": length(&passes.stepover)?}),
+            );
+        }
+        if let Some(feed) = &op.finish_feedrate {
+            out.insert("finish_feed".to_owned(), json!(length(feed)?));
+        }
+        if op.repeat_finishing_pass {
+            out.insert("repeat_finishing".to_owned(), json!(true));
+        }
+        if let Some(overlap) = &op.finishing_overlap {
+            out.insert("finishing_overlap".to_owned(), json!(length(overlap)?));
+        }
+        // A Contour's ramp down the contour (mitcad#3017): the engine's
+        // `ramp` `{angle (degrees), max_stepdown, feed}`, left out ones
+        // null (the step down, the cutting feed).
+        if let (Some(ramp), OperationKind::Contour { .. }) = (&op.contour_ramp, &op.kind) {
+            let max_stepdown = ramp.max_stepdown.as_ref().map(length).transpose()?;
+            let feed = ramp.feed.as_ref().map(length).transpose()?;
+            out.insert(
+                "ramp".to_owned(),
+                json!({"angle": angle(&ramp.angle)?, "max_stepdown": max_stepdown, "feed": feed}),
+            );
+        }
         Ok(out)
+    }
+
+    /// Whether the part lies on the left of an open outline at work height
+    /// `z` (else on its right): beside the middle of its longest piece,
+    /// just above it, straight down one side meets the setup's bodies at
+    /// once (the part) and the other does not (the opening, the waste).
+    /// Neither or both: refused in words.
+    fn cam_part_on_left(
+        &self,
+        setup: &CamSetup,
+        sf: &SetupFrame,
+        c: &Contour,
+        z: f64,
+    ) -> Result<bool, String> {
+        const UNTOLD: &str = "Which side of an open outline the part is on cannot be told: pick edges of the part, or cut it on the line.";
+        const STEP: f64 = 0.05;
+        let piece = c
+            .segments()
+            .into_iter()
+            .max_by(|a, b| {
+                let len = |s: &engine::geom::Segment| {
+                    (s.end[0] - s.start[0]).hypot(s.end[1] - s.start[1])
+                };
+                len(a).total_cmp(&len(b))
+            })
+            .ok_or_else(|| UNTOLD.to_owned())?;
+        // The middle and the direction there (an arc's at its middle).
+        let (middle, tangent) = match piece.arc {
+            None => (
+                [
+                    (piece.start[0] + piece.end[0]) / 2.0,
+                    (piece.start[1] + piece.end[1]) / 2.0,
+                ],
+                [piece.end[0] - piece.start[0], piece.end[1] - piece.start[1]],
+            ),
+            Some((center, ccw)) => {
+                let sweep = engine::toolpath::arc_sweep(piece.start, piece.end, center, ccw);
+                let a0 = (piece.start[1] - center[1]).atan2(piece.start[0] - center[0]);
+                let r = (piece.start[0] - center[0]).hypot(piece.start[1] - center[1]);
+                let a = a0 + sweep / 2.0;
+                let sign = if sweep >= 0.0 { 1.0 } else { -1.0 };
+                (
+                    [center[0] + r * a.cos(), center[1] + r * a.sin()],
+                    [-sign * a.sin(), sign * a.cos()],
+                )
+            }
+        };
+        let length = tangent[0].hypot(tangent[1]);
+        if length < 1e-9 {
+            return Err(UNTOLD.to_owned());
+        }
+        let left = [-tangent[1] / length, tangent[0] / length];
+        let bodies = self.cam_setup_bodies(setup)?;
+        // Whether straight down from beside the middle on `sign`'s side
+        // meets a body at once.
+        let part = |sign: f64| -> Result<bool, String> {
+            let x = middle[0] + sign * STEP * left[0];
+            let y = middle[1] + sign * STEP * left[1];
+            let to_z = sf.stock_min[2] - 1.0;
+            for (body, placement) in &bodies {
+                let Some(shape) = self.body_shape(*body) else {
+                    continue;
+                };
+                if !placement.is_orthogonal() {
+                    return Err(UNTOLD.to_owned());
+                }
+                let local = |w: [f64; 3]| -> [f64; 3] {
+                    let d = mitcad_vec3::sub(sf.frame.to_model(w), placement.translation);
+                    let m = &placement.linear;
+                    std::array::from_fn(|c| (0..3).map(|r| m[r][c] * d[r]).sum::<f64>())
+                };
+                let crossings = self
+                    .kernel()
+                    .segment_crossings(shape, local([x, y, z + STEP]), local([x, y, to_z]))
+                    .map_err(|_| UNTOLD.to_owned())?;
+                let met = match crossings.first() {
+                    Some((_, false)) => true,
+                    Some((t, true)) => z + STEP + t * (to_z - z - STEP) >= z - STEP,
+                    None => false,
+                };
+                if met {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        };
+        match (part(1.0)?, part(-1.0)?) {
+            (true, false) => Ok(true),
+            (false, true) => Ok(false),
+            _ => Err(UNTOLD.to_owned()),
+        }
     }
 
     /// One operation's toolpath with its tool and speeds; `done` the
@@ -1298,15 +1509,43 @@ impl<K: Kernel> Document<K> {
                 if source.is_empty() {
                     return Err(NO_OUTLINES.to_owned());
                 }
-                let contours: Vec<&Contour> = source.iter().map(|(c, _)| c).collect();
+                // Each outline's own side where some are flipped
+                // (mitcad#3018).
+                let sides = contour_sides(op, *side, source.len())?;
+                // Beside the line an open outline runs with the part on its
+                // left (the engine's rule), as the part lies beside it,
+                // whichever side it is cut on (mitcad#3016).
+                let mut contours: Vec<Contour> = Vec::new();
+                for (c, z) in source {
+                    let keep =
+                        c.closed || *side == Side::On || self.cam_part_on_left(setup, sf, c, *z)?;
+                    contours.push(if keep { c.clone() } else { c.reversed() });
+                }
                 let bottom =
                     resolve_bottom(&|| self.cam_contour_bottom(op, sf, source, *side, top))?;
-                run::<ContourOp>(
-                    json!({"contours": contours, "side": side, "direction": op.direction,
+                // The leads and the extension beside an open outline cut
+                // outside are checked against the part's bodies at the
+                // cut's depths (mitcad#3079), a refusal with its place.
+                let part = self.cam_contour_part(
+                    setup,
+                    sf,
+                    op,
+                    *side,
+                    source,
+                    engine::ops::Depths {
+                        top,
+                        bottom,
+                        step_down,
+                    },
+                )?;
+                run_placed::<ContourOp>(
+                    json!({"contours": contours, "side": side, "sides": sides,
+                           "direction": op.direction,
                            "depths": depths(bottom), "heights": heights,
                            "stock_to_leave": stock_to_leave, "cutting": cutting}),
                     &extra,
-                    |o| engine::ops::contour(o, &engine_tool),
+                    Some(&sf.frame),
+                    |o| engine::ops::contour_with_part(o, &engine_tool, &part),
                 )?
             }
             OperationKind::Pocket | OperationKind::Adaptive { .. } | OperationKind::Rest { .. } => {
@@ -1621,8 +1860,14 @@ impl<K: Kernel> Document<K> {
         // setup's: their versions and placements.
         // So does an operation on a lathe: the turned part is the bodies'.
         let on_lathe = machine.is_some_and(|m| m.machine.lathe.is_some());
-        if (op.kind.machines_surfaces() || op.kind.is_turning() || on_lathe)
-            && !op.inputs.iter().any(|i| matches!(i, CamInput::Body { .. }))
+        // So does a Contour beside the line with a lead or a tangential
+        // extension: they are checked against the setup's bodies
+        // (mitcad#3079).
+        let contour_checked = matches!(op.kind, OperationKind::Contour { side } if side != Side::On)
+            && (op.lead.is_some() || op.tangential_extension.is_some());
+        if ((op.kind.machines_surfaces() || op.kind.is_turning() || on_lathe)
+            && !op.inputs.iter().any(|i| matches!(i, CamInput::Body { .. })))
+            || contour_checked
         {
             match self.cam_setup_bodies(setup) {
                 Ok(bodies) => {
@@ -1853,6 +2098,26 @@ impl<K: Kernel> Document<K> {
         for (value, kind) in setup.values() {
             value.evaluate(self.parameters(), kind).map_err(invalid)?;
         }
+        let on_lathe = setup
+            .machine
+            .as_ref()
+            .and_then(|m| cam.machine(m))
+            .is_some_and(|m| m.machine.lathe.is_some());
+        // A mill's orientation, Y pick and flips (mitcad#3012): none on a
+        // lathe, and neither a pick nor a flip of the axis that follows.
+        if on_lathe && setup.wcs.mill_axes_set() {
+            return Err(invalid(LATHE_AXES));
+        }
+        setup.wcs.check_axes().map_err(invalid)?;
+        if let Some(y) = &setup.wcs.y {
+            self.cam_placement(self.cam_ref_owner(y), &setup.wcs.y_occurrence)
+                .map_err(invalid)?;
+            if self.resolve_axis(y).is_err() {
+                return Err(invalid(
+                    "The work Y cannot be found: pick a straight edge or an axis.",
+                ));
+            }
+        }
         if let Some(z) = &setup.wcs.z {
             self.cam_placement(self.cam_ref_owner(z), &setup.wcs.z_occurrence)
                 .map_err(invalid)?;
@@ -1871,13 +2136,13 @@ impl<K: Kernel> Document<K> {
                 ));
             }
         }
+        // A mill's work axes as its frame takes them: picks along each
+        // other are refused here too (mitcad#3012). A lathe has its own.
+        if !on_lathe {
+            self.cam_work_axes(&setup.wcs).map_err(invalid)?;
+        }
         // A lathe's own work zeros, and a flat face across the spindle
         // axis as the point (its Z), only on a lathe.
-        let on_lathe = setup
-            .machine
-            .as_ref()
-            .and_then(|m| cam.machine(m))
-            .is_some_and(|m| m.machine.lathe.is_some());
         if setup.wcs.origin.lathe_only() && !on_lathe {
             return Err(invalid(LATHE_ZERO_ON_MILL));
         }
@@ -2066,6 +2331,22 @@ impl<K: Kernel> Document<K> {
         if op.tabs.is_some() && !matches!(op.kind, OperationKind::Contour { .. }) {
             return Err(invalid("Holding tabs are for contours."));
         }
+        let finishing = op.finishing_passes.is_some()
+            || op.finish_feedrate.is_some()
+            || op.repeat_finishing_pass
+            || op.finishing_overlap.is_some();
+        if finishing && !matches!(op.kind, OperationKind::Contour { .. }) {
+            return Err(invalid(
+                "Finishing passes, the finish feedrate, the repeated finishing pass and the finishing overlap are for contours.",
+            ));
+        }
+        if op
+            .finishing_passes
+            .as_ref()
+            .is_some_and(|p| !(1..=100).contains(&p.count))
+        {
+            return Err(invalid("A contour has 1 to 100 finishing passes."));
+        }
         Ok(())
     }
 
@@ -2243,6 +2524,7 @@ impl<K: Kernel> Document<K> {
         let mut op = self.new_cam_operation(&cam.setups[s], id, name, kind, tool);
         input.apply(&mut op);
         self.check_cam_operation(&cam, &cam.setups[s], &op)?;
+        self.cam_check_flips(&cam.setups[s], &op)?;
         let operations = &mut cam.setups[s].operations;
         let at = index.unwrap_or(operations.len()).min(operations.len());
         operations.insert(at, op);
@@ -2283,6 +2565,13 @@ impl<K: Kernel> Document<K> {
             entry: None,
             tabs: None,
             lead: None,
+            tangential_extension: None,
+            finishing_passes: None,
+            finish_feedrate: None,
+            repeat_finishing_pass: false,
+            finishing_overlap: None,
+            contour_ramp: None,
+            flipped_outlines: Vec::new(),
             suppressed: false,
             generated: None,
             turning: None,
@@ -2309,8 +2598,18 @@ impl<K: Kernel> Document<K> {
         let (s, o) = self.cam_operation_index(operation)?;
         let mut cam = self.state.cam.clone();
         let mut edited = cam.setups[s].operations[o].clone();
+        // A Contour's flipped outlines follow their outlines through a
+        // change of the picks (mitcad#3018, `contour_sides`).
+        let flips_given = input.flipped_outlines.is_some();
         input.apply(&mut edited);
+        self.cam_edited_flips(
+            &cam.setups[s],
+            &cam.setups[s].operations[o],
+            &mut edited,
+            flips_given,
+        )?;
         self.check_cam_operation(&cam, &cam.setups[s], &edited)?;
+        self.cam_check_flips(&cam.setups[s], &edited)?;
         cam.setups[s].operations[o] = edited;
         self.commit_cam(cam, "Edit CAM Operation", ())
     }
@@ -2352,11 +2651,35 @@ impl<K: Kernel> Document<K> {
                 )));
             }
             self.check_cam_operation(&cam, &cam.setups[target], &moved)?;
+            self.cam_check_flips(&cam.setups[target], &moved)?;
         }
         let operations = &mut cam.setups[target].operations;
         let to = index.min(operations.len());
         operations.insert(to, moved);
         self.commit_cam(cam, "Move CAM Operation", ())
+    }
+
+    /// A copy of an operation right after it in its setup
+    /// (`cam_operation_duplicate`, mitcad#3019): its saved values and
+    /// references, a new id, the name with the next free number (" (2)",
+    /// " (3)" when that is taken; a copy of a copy numbers from the same
+    /// name), not generated yet. Returns the copy's id.
+    pub fn duplicate_cam_operation(&mut self, operation: u32) -> Result<u32, ModelError> {
+        let (s, o) = self.cam_operation_index(operation)?;
+        let mut cam = self.state.cam.clone();
+        if cam.setups[s].operations.len() >= MAX_OPERATIONS {
+            return Err(invalid(format!(
+                "A setup has at most {MAX_OPERATIONS} operations."
+            )));
+        }
+        let mut copy = cam.setups[s].operations[o].clone();
+        let name = duplicate_name(&cam, &copy.name);
+        copy.id = cam.take_id();
+        copy.name = name;
+        copy.generated = None;
+        let id = copy.id;
+        cam.setups[s].operations.insert(o + 1, copy);
+        self.commit_cam(cam, "Duplicate CAM Operation", id)
     }
 
     /// Puts a machine with its tool library into the design
@@ -2587,6 +2910,18 @@ impl<K: Kernel> Document<K> {
         } else {
             value["work"] = Self::cam_frame_json(&frame);
         }
+        // The setup's own error (mitcad#2891), as Generate gives it: what
+        // keeps the whole setup from being computed, its work's error, or
+        // no machine while it has an operation to compute. The Browser
+        // marks the setup's row with it.
+        let needs_machine = setup.operations.iter().any(|op| !op.suppressed);
+        let error = value["work"]["error"]
+            .as_str()
+            .map(str::to_owned)
+            .or_else(|| (machine.is_none() && needs_machine).then(|| NO_MACHINE.to_owned()));
+        if let Some(error) = error {
+            value["error"] = json!(error);
+        }
         let dialect = setup
             .dialect
             .clone()
@@ -2694,18 +3029,29 @@ impl<K: Kernel> Document<K> {
     /// `cam_post_record` keeps when it is written (mitcad#2838). A post of
     /// the user's own (`my:<id>`) writes as the design keeps it. Refused
     /// while an operation fails.
+    ///
+    /// With `operations` (mitcad#2806), only those of the setup, in its
+    /// order: each computed as in the whole setup (after the setup's
+    /// earlier operations), so with the moves it has in the whole
+    /// program; the program named for them ([`PostSelection`]), with
+    /// `selection` in the result and no `compare` or `record` (the
+    /// setup's program last posted is the whole one). Every operation
+    /// named is the whole program.
     pub fn cam_post_json(
         &self,
         setup: &SetupRef,
         dialect: Option<&str>,
         units: Option<engine::Units>,
+        operations: Option<&[u32]>,
     ) -> Result<Value, ModelError> {
         let index = self.cam_setup_index(setup)?;
+        let selection = PostSelection::of(&self.state.cam.setups[index], operations)?;
         if self.cam_on_lathe(&self.state.cam.setups[index]) {
-            return self.turning_post_json(index, dialect, units);
+            return self.turning_post_json(index, dialect, units, selection.as_ref());
         }
         let setup = &self.state.cam.setups[index];
-        let run = self.compute_cam_setup(index, None);
+        let only = selection.as_ref().map(|s| s.ids.as_slice());
+        let run = self.compute_cam_setup(index, only);
         let machine = run.machine.ok_or_else(|| invalid(NO_MACHINE))?;
         let id = dialect
             .map(str::to_owned)
@@ -2721,7 +3067,10 @@ impl<K: Kernel> Document<K> {
                     .ok_or_else(|| invalid("MitCad does not write G-code for that controller."))?,
             ),
         };
-        let program = Self::cam_program(setup, &run).map_err(invalid)?;
+        let mut program = Self::cam_program(setup, &run).map_err(invalid)?;
+        if let Some(selection) = &selection {
+            program.name = selection.name.clone();
+        }
         let mut settings = Self::cam_post_settings(setup);
         if let Some(units) = units {
             settings.units = units;
@@ -2777,6 +3126,9 @@ impl<K: Kernel> Document<K> {
         if let Some((post, _)) = &mine {
             value["my_post"] = json!({"name": post.name, "version": post.version,
                                       "base": post.base});
+        }
+        if let Some(selection) = &selection {
+            selection.mark(&mut value);
         }
         Ok(value)
     }
@@ -2846,10 +3198,77 @@ impl<K: Kernel> Document<K> {
                 }));
             }
         }
+        // MitCad's example machines (mitcad#2901), after the libraries'.
+        for (version, m) in library::example_machines() {
+            let in_design = self
+                .state
+                .cam
+                .machines
+                .iter()
+                .find(|d| {
+                    d.origin
+                        .as_ref()
+                        .is_some_and(|o| o.library == library::EXAMPLES && o.id == m.id)
+                })
+                .map(|d| d.id.clone());
+            machines.push(json!({
+                "library": library::EXAMPLES,
+                "id": m.id,
+                "name": m.machine.name,
+                "controller": m.machine.controller,
+                "version": version,
+                "tools": m.tools.tools.len(),
+                "path": Value::Null,
+                "in_design": in_design,
+            }));
+        }
         // The posts of the user's own (mitcad#2838).
         let (posts, trouble) = self.cam_library_posts(project);
         problems.extend(trouble);
         json!({"machines": machines, "posts": posts, "folders": folders, "problems": problems})
+    }
+
+    /// Copies one of MitCad's example machines with its tools into the
+    /// design (`cam_machine_from_library` with `library` `examples`,
+    /// mitcad#2901), as `id` there unless `as_id` is given; replaces the
+    /// design's machine of that id. The copy is the design's to edit, its
+    /// origin the example. Returns the id.
+    pub fn copy_cam_example_machine(
+        &mut self,
+        id: &str,
+        as_id: Option<&str>,
+    ) -> Result<String, ModelError> {
+        let (version, mut copy) = library::example_machines()
+            .into_iter()
+            .find(|(_, m)| m.id == id)
+            .ok_or_else(|| invalid("MitCad has no example machine of that id."))?;
+        copy.origin = Some(MachineOrigin {
+            library: library::EXAMPLES.to_owned(),
+            id: id.to_owned(),
+            version,
+        });
+        if let Some(as_id) = as_id {
+            copy.id = as_id.to_owned();
+        }
+        let kept = copy.id.clone();
+        self.put_cam_machine(copy)?;
+        Ok(kept)
+    }
+
+    /// The `cam_library_machine` query of an example machine
+    /// (mitcad#2901): `{library, id, version, path (none), machine}`.
+    pub fn cam_example_machine_json(&self, id: &str) -> Result<Value, ModelError> {
+        let (version, m) = library::example_machines()
+            .into_iter()
+            .find(|(_, m)| m.id == id)
+            .ok_or_else(|| invalid("MitCad has no example machine of that id."))?;
+        Ok(json!({
+            "library": library::EXAMPLES,
+            "id": m.id,
+            "version": version,
+            "path": Value::Null,
+            "machine": {"id": m.id, "machine": m.machine, "tools": m.tools},
+        }))
     }
 
     /// Copies a library's machine with its tools into the design

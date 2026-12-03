@@ -74,8 +74,8 @@ void styleTests() {
   using mitcad::cam::styleOf;
   CHECK(styleOf(QStringLiteral("rapid"), {0, 0, 5}, {0, 0, -5}) == MoveStyle::Rapid);
   CHECK(styleOf(QStringLiteral("line"), {0, 0, 5}, {0, 0, -1}) == MoveStyle::Entry);  // a plunge
-  CHECK(styleOf(QStringLiteral("line"), {0, 0, 0}, {10, 0, -1}) == MoveStyle::Entry); // a ramp
-  CHECK(styleOf(QStringLiteral("arc"), {5, 0, 0}, {5, 0, -1}) == MoveStyle::Entry);   // a helix
+  CHECK(styleOf(QStringLiteral("line"), {0, 0, 0}, {10, 0, -1}) == MoveStyle::Ramp); // a ramp (mitcad#3017)
+  CHECK(styleOf(QStringLiteral("arc"), {5, 0, 0}, {5, 0, -1}) == MoveStyle::Ramp);   // a whole turn of a helix
   CHECK(styleOf(QStringLiteral("line"), {0, 0, -1}, {10, 0, -1}) == MoveStyle::Feed);
   CHECK(styleOf(QStringLiteral("line"), {0, 0, -1}, {0, 0, 2}) == MoveStyle::Feed); // up at the feed
 }
@@ -129,6 +129,29 @@ void linesTests() {
   CHECK(more.rapidMoves == 1 && more.rapids.size() == 6);
 }
 
+void rampLinesTests() {
+  // A ramp down the contour (mitcad#3017): a plunge to the top, a line and
+  // a helix going down along the way, a level line at the bottom.
+  const QJsonArray moves{rapid(0, 0, 5), line(0, 0, 0), line(10, 0, -1), arc(10, 10, -2, 10, 5, true),
+                         line(0, 10, -2)};
+  // A milling setup's: the two going down along the way apart from the plunge.
+  std::optional<Point3> at;
+  const mitcad::cam::PathLines milled = mitcad::cam::pathLines(moves, turned(), at, true);
+  CHECK(milled.entryMoves == 1 && milled.rampMoves == 2 && milled.feedMoves == 1);
+  CHECK(milled.entries.size() == 6);
+  CHECK(milled.ramps.size() == 6 + 36 * 6);
+  CHECK(milled.segments() == 1 + 1 + 36 + 1);
+  // The log counts them with the entries, as before.
+  CHECK(mitcad::cam::pathLinesLog(QStringLiteral("Contour 2"), milled) ==
+        QStringLiteral("Contour 2: 5 moves (rapid 1, feed 1, entry 3), 39 segments"));
+  // A lathe's (and a points profile's): all entries, as before.
+  std::optional<Point3> again;
+  const mitcad::cam::PathLines turnedLines = mitcad::cam::pathLines(moves, turned(), again);
+  CHECK(turnedLines.entryMoves == 3 && turnedLines.rampMoves == 0 && turnedLines.ramps.empty());
+  CHECK(turnedLines.entries.size() == milled.entries.size() + milled.ramps.size());
+  CHECK(turnedLines.segments() == milled.segments());
+}
+
 void playbackTests() {
   const QJsonArray moves{rapid(0, 0, 5), line(0, 0, -1), arc(10, 0, -1, 5, 0, true)};
   std::optional<Point3> at;
@@ -165,6 +188,7 @@ int camToolpathsTests() {
   styleTests();
   arcTests();
   linesTests();
+  rampLinesTests();
   playbackTests();
   sceneTests();
   return failures;

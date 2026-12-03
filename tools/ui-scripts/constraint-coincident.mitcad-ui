@@ -1,0 +1,154 @@
+# SPDX-License-Identifier: MIT
+# As-Built Joint's component B and Constraint's and Constraint Set's
+# geometry 2 beside the first pick's occurrence (mitcad#3067, after Joint's
+# origin B in mitcad#3033), on joint-coincident.json: Bar:1 (O1) and
+# Bar:2 (O2), two occurrences of one component at the same place, so that
+# every body, face, edge and corner of one lies on the other's.
+#   1. As-Built Joint: component A the body of one bar (whichever the click
+#      takes); component B at the same place takes the other bar. The
+#      preview is good. Component B activated again, when A is no ghost:
+#      the view offers it nothing of A's bar (its pick places name only the
+#      other one). OK adds the joint; undo takes it back.
+#   2. Constraint (Align, Same Way): geometry 1 the top face of one bar,
+#      geometry 2 at the same place takes the other bar's top face; the
+#      preview is good. Geometry 2 activated again is offered nothing of
+#      geometry 1's bar. OK adds the constraint.
+#   3. Constraint Set, its first row the same way, read in the row: geometry
+#      2 takes the other bar's top face and, activated again, is offered
+#      nothing of geometry 1's bar. Escape cancels.
+# The other way (mitcad#3082): in each, the first input (component A,
+# geometry 1) activated again once the second is set is offered nothing of
+# the second's bar; the row's geometry 1 picked again on a side face takes
+# its own bar's, not the second's under it.
+# Run by tools/ui-constraint-coincident-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+window-resize 1400 990
+set-setting assembly/jointComponent holder
+command view.fit
+wait-idle
+# The two bars coincide.
+expect-shown-body F1.b0 O1 3000 0 0 0 30 10 10
+expect-shown-body F1.b0 O2 3000 0 0 0 30 10 10
+capture-undo-depth start
+
+# 1. As-Built Joint: component B is the other bar, also when picked again.
+mark
+command assemble.as_built_joint
+wait-log '^Command As-Built Joint started' 30
+wait-idle 30
+click-pick 'occurrence body F1[.]b0/ in O[12] at '
+wait-log '^As-Built Joint Component A: 1 component \[component .*in O[12]\]$' 30
+capture aocc '^As-Built Joint Component A: 1 component \[component .*in (O[12])\]$'
+wait-idle 30
+mark
+click-pick 'occurrence body F1[.]b0/ in O[12] at '
+wait-log '^As-Built Joint Component B: 1 component \[component .*in O[12]\]$' 30
+capture bocc '^As-Built Joint Component B: 1 component \[component .*in (O[12])\]$'
+expect-no-log '^As-Built Joint Component B: .* in ${aocc:re}\]$'
+wait-log '^Preview As-Built Joint: ok' 60
+wait-idle 30
+expect-no-log 'Select two different components'
+mark
+click-logged '^Panel As-Built Joint input b at '
+wait-log '^Pick occurrence body F1[.]b0/ in O[12] at ' 30
+wait-idle 30
+expect-no-log '^Pick occurrence [a-z]+ F1[.]b0/.* in ${aocc:re} at '
+# Component A activated again (mitcad#3082): its own bar is offered, B's
+# not.
+mark
+click-logged '^Panel As-Built Joint input a at '
+wait-log '^Pick occurrence body F1[.]b0/ in ${aocc:re} at ' 30
+wait-idle 30
+expect-no-log '^Pick occurrence [a-z]+ F1[.]b0/.* in ${bocc:re} at '
+mark
+button '^OK$'
+wait-log '^Added as-built joint ' 60
+wait-idle 30
+expect-undo-depth ${start} 1
+mark
+command edit.undo
+expect-log '^Undo: '
+wait-idle 30
+expect-undo-depth ${start} 0
+
+# 2. Constraint: geometry 2 is the other bar's face, also when picked again.
+mark
+command assemble.constraint_one
+wait-log '^Command Constraint started' 30
+wait-log '^Pick places:' 20
+wait-idle 30
+qt-choice input_type 'Align'
+wait-log '^Constraint: Type = Align'
+qt-choice input_orientation 'Same Way'
+wait-log '^Constraint: Orientation = Same Way'
+wait-idle 30
+click-pick 'occurrence face F1[.]b0/F1:top[^ ]* in O[12] at '
+wait-log '^Constraint Geometry 1: 1 face \[face F1:top[^ ]* of F1[.]b0 in O[12]\]$' 30
+capture gocc '^Constraint Geometry 1: 1 face \[face F1:top[^ ]* of F1[.]b0 in (O[12])\]$'
+wait-idle 30
+mark
+click-pick 'occurrence face F1[.]b0/F1:top[^ ]* in O[12] at '
+wait-log '^Constraint Geometry 2: 1 face \[face F1:top[^ ]* of F1[.]b0 in O[12]\]$' 30
+capture g2occ '^Constraint Geometry 2: 1 face \[face F1:top[^ ]* of F1[.]b0 in (O[12])\]$'
+expect-no-log '^Constraint Geometry 2: .* in ${gocc:re}\]$'
+wait-log '^Preview Constraint: ok' 60
+wait-idle 30
+mark
+click-logged '^Panel Constraint input b at '
+wait-log '^Pick occurrence face F1[.]b0/F1:top[^ ]* in O[12] at ' 30
+wait-idle 30
+expect-no-log '^Pick occurrence [a-z]+ F1[.]b0/.* in ${gocc:re} at '
+# Geometry 1 activated again (mitcad#3082): its own bar is offered,
+# geometry 2's not.
+mark
+click-logged '^Panel Constraint input a at '
+wait-log '^Pick occurrence face F1[.]b0/F1:top[^ ]* in ${gocc:re} at ' 30
+wait-idle 30
+expect-no-log '^Pick occurrence [a-z]+ F1[.]b0/.* in ${g2occ:re} at '
+mark
+button '^OK$'
+wait-log '^Added constraint Constraint[0-9]+: align' 60
+wait-idle 30
+expect-undo-depth ${start} 1
+
+# 3. Constraint Set: a row's geometry 2 kept apart from its own geometry 1.
+mark
+command assemble.constraint
+wait-log '^Command Constraint Set started' 30
+wait-log '^Pick places:' 20
+wait-idle 30
+click-pick 'occurrence face F1[.]b0/F1:top[^ ]* in O[12] at '
+wait-log '^Constraint Set Geometry 1: 1 face \[face F1:top[^ ]* of F1[.]b0 in O[12]\]$' 30
+capture rocc '^Constraint Set Geometry 1: 1 face \[face F1:top[^ ]* of F1[.]b0 in (O[12])\]$'
+wait-idle 30
+mark
+click-pick 'occurrence face F1[.]b0/F1:top[^ ]* in O[12] at '
+wait-log '^Constraint Set Geometry 2: 1 face \[face F1:top[^ ]* of F1[.]b0 in O[12]\]$' 30
+capture r2occ '^Constraint Set Geometry 2: 1 face \[face F1:top[^ ]* of F1[.]b0 in (O[12])\]$'
+expect-no-log '^Constraint Set Geometry 2: .* in ${rocc:re}\]$'
+wait-idle 30
+mark
+click-logged '^Panel Constraint Set input rows[.]0[.]b at '
+wait-log '^Pick occurrence face F1[.]b0/F1:top[^ ]* in O[12] at ' 30
+wait-idle 30
+expect-no-log '^Pick occurrence [a-z]+ F1[.]b0/.* in ${rocc:re} at '
+# The row's geometry 1 picked again (mitcad#3082): offered nothing of
+# geometry 2's bar, and a side face picked where the bars coincide is
+# geometry 1's bar's.
+mark
+click-logged '^Panel Constraint Set input rows[.]0[.]a at '
+wait-log '^Pick occurrence face F1[.]b0/F1:top[^ ]* in ${rocc:re} at ' 30
+wait-idle 30
+expect-no-log '^Pick occurrence [a-z]+ F1[.]b0/.* in ${r2occ:re} at '
+mark
+click-pick 'occurrence face F1[.]b0/F1:side[^ ]* in O[12] at '
+wait-log '^Constraint Set Geometry 1: 1 face \[face F1:side[^ ]* of F1[.]b0 in ${rocc:re}\]$' 30
+expect-no-log '^Constraint Set Geometry 1: .* in ${r2occ:re}\]$'
+wait-idle 30
+mark
+key Escape
+wait-log '^Command Constraint Set cancelled'
+wait-idle
+expect-undo-depth ${start} 1
+expect-never 'TestDriver: FAIL'

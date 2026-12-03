@@ -1,0 +1,20 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#3038: a closed spline outline extruded 1000, a square notch of 150 by 150 and 500 deep cut with its centre on the top's outer edge, and the top's outer loop with the notch's three walls rounded with 90. The roundings cannot join over the notch: the geometry kernel's result is an open shell, which shape healing cannot close (it joins no faces). Since port patch 2970 the healing of that shell took 20 to 70 seconds before the refusal; it is refused at once now, in words (the test's time limit is 60 seconds)."},
+  {"cmd": "add_feature", "uid": "F1", "def": {"type": "sketch", "plane": "xy", "entities": [
+    {"type": "point", "at": [1200.0, 0.0], "fixed": true, "id": "p1"},
+    {"type": "point", "at": [909.0, 606.0], "fixed": true, "id": "p2"},
+    {"type": "point", "at": [0.0, 720.0], "fixed": true, "id": "p3"},
+    {"type": "point", "at": [-909.0, 606.0], "fixed": true, "id": "p4"},
+    {"type": "point", "at": [-1200.0, 0.0], "fixed": true, "id": "p5"},
+    {"type": "point", "at": [-789.0, -526.0], "fixed": true, "id": "p6"},
+    {"type": "point", "at": [0.0, -880.0], "fixed": true, "id": "p7"},
+    {"type": "point", "at": [789.0, -526.0], "fixed": true, "id": "p8"},
+    {"type": "fitted_spline", "points": ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"], "closed": true, "id": "c9"}]}},
+  {"cmd": "add_feature", "uid": "F2", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c9}"}], "extent": {"type": "distance", "distance": 1000.0}, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F3", "def": {"type": "box", "plane": {"origin": [0.0, 0.0, 500.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "corner": [-75.0, 645.0], "length": 150.0, "width": 150.0, "height": 500.0, "operation": "cut", "participants": ["F2.b0"]}},
+  {"expect": {"feature": "F3", "status": "ok", "bodies": 1}},
+  {"cmd": "add_feature", "uid": "F4", "def": {"type": "fillet", "body": "F2.b0", "edges": ["E{F2:end(r{c9})|F2:side(c9)}#0", "E{F2:end(r{c9})|F3:side0}", "E{F2:end(r{c9})|F3:side3}", "E{F2:end(r{c9})|F3:side1}"], "radius": 90.0}},
+  {"comment": "The refusal names the cause in words: the corner the kernel leaves open, the face the rounding is wider than."},
+  {"expect": {"feature": "F4", "status": "error", "error_contains": "wider than", "bodies": 1}}
+]

@@ -44,7 +44,17 @@ pub(super) const COMMANDS: &[&str] = &[
     "rename_body_folder",
     // An occurrence's place among its siblings (mitcad#2104).
     "reorder_occurrence",
+    // A library's component in its model form (mitcad#2691).
+    "insert_component",
+    // Values an occurrence of an inserted component keeps of its own
+    // (mitcad#2691).
+    "set_occurrence_parameters",
 ];
+
+/// MCP's form of `insert_component` (`command_class_with` in
+/// `core/model-api/src/classes.rs`, mitcad#2691): a component of a library
+/// installed on this computer, no design file.
+const INSTALLED_LIBRARY_ONLY: &str = "MCP runs it only with library, a component of a library installed in MitCad (read from this computer, never fetched); path, base, copy_into_project and parts read a design file and are refused, and a library that is not installed is refused: install it in MitCad first.";
 
 /// The design policy's settings (`Setting::key`).
 const POLICY_SETTINGS: &str = "sketches, features, components, attach_to_others, attachments_from_others, first_sketch_attaches, first_sketch_attachments_from_others, reference_others, references_from_others";
@@ -228,14 +238,23 @@ fn components(name: &str) -> Option<Value> {
                          {"cmd": "reparent_occurrence", "occurrence": "O1/O4", "with": ["O1/O5"]}]
         }),
         "set_component_parameters" => json!({
-            "description": "Sets an inserted (library or linked) component's options. Result: component, name, part, moves, refused and its options as the library_parts query gives them.",
+            "description": "Sets an inserted (library or linked) component's options, in all its occurrences (and its variants, which differ only in values kept per occurrence), or with occurrence in that one only: it moves to the component of those values, one the design has or a new one, and a component left without occurrences goes. Result: component, name, part, moves, refused and its options as the library_parts query gives them; with occurrence also occurrence, reused and removed.",
             "properties": {
                 "component": component(),
-                "parameters": {"type": "object", "default": {}, "additionalProperties": {"type": ["number", "string", "null"]}, "description": "{option: an expression of this design's parameters or a number}; null removes the component's own value, so the configuration row's holds"},
-                "config": text("Another configuration row to start from (not for a BUILD part: build_edit sets its row)")
+                "parameters": {"type": "object", "default": {}, "additionalProperties": {"type": ["number", "string", "boolean", "null"]}, "description": "{option: an expression of this design's parameters or a number; true or false for a boolean option}; null removes the component's own value, so the configuration row's holds"},
+                "config": text("Another configuration row to start from (not for a BUILD part: build_edit sets its row)"),
+                "occurrence": text("One occurrence of the component only (uid, name or path); component may then be left out")
             },
-            "required": ["component"],
-            "examples": [{"cmd": "set_component_parameters", "component": "Shelf board", "parameters": {"length": "600 mm", "holes": null}}]
+            "examples": [{"cmd": "set_component_parameters", "component": "Shelf board", "parameters": {"length": "600 mm", "holes": null}}, {"cmd": "set_component_parameters", "occurrence": "Shelf board:2", "parameters": {"length": "800 mm"}}]
+        }),
+        "set_occurrence_parameters" => json!({
+            "description": "Sets the values an occurrence of an inserted component keeps of its own: its source's user parameters marked per_occurrence (a label's text). The occurrence moves to the variant of its component in those values (one the design has, else a new one named after them); a component left without occurrences goes. Result: as set_component_parameters' with occurrence.",
+            "properties": {
+                "occurrence": occurrence(),
+                "parameters": {"type": "object", "additionalProperties": {"type": ["number", "string", "boolean", "null"]}, "description": "{per-occurrence option: an expression of this design's parameters or a number (a text as 'Shelf A'); true or false for a boolean}; null gives it the component's row's value"}
+            },
+            "required": ["occurrence", "parameters"],
+            "examples": [{"cmd": "set_occurrence_parameters", "occurrence": "Cable box:2", "parameters": {"Label": "'Shelf A'"}}]
         }),
         "set_occurrence_transparent" => json!({
             "description": "Draws an occurrence, with what it contains, see-through or opaque.",
@@ -307,6 +326,41 @@ fn components(name: &str) -> Option<Value> {
             "required": ["occurrence", "index"],
             "examples": [{"cmd": "reorder_occurrence", "occurrence": "Arm:2", "index": 0},
                          {"cmd": "reorder_occurrence", "occurrence": "O3", "with": ["O4"], "index": 1}]
+        }),
+        "insert_component" => json!({
+            "description": "Inserts a library's component into the active component, linked (read only, default) or as an editable copy, with its options set by parameters and placed by transform or on a mount frame. One undo step, Insert <name>. The installed_libraries query lists the libraries and components it can name. Result: component, occurrence, name, bodies, frames, joint and joint_name (a mount placement's), mount; with parameters also moves and refused. The configure query with library reads its options before; after it, set_component_parameters changes them and configure with component reads them.",
+            "properties": {
+                "library": {
+                    "type": "object",
+                    "description": "The library's component: the library's id, its version and the component's id (as the library lists them), and a configuration row",
+                    "properties": {
+                        "id": text("The library's id"),
+                        "url": text("The library's address; left out: any installed library of that id"),
+                        "rev": text("A version: a tag or a commit; left out: the newest installed"),
+                        "component": text("The component's id in the library"),
+                        "config": text("The configuration row to start from; left out: the design's default row"),
+                        "standard": text("The standard the part is named by when its row names several")
+                    },
+                    "required": ["id", "component"],
+                    "additionalProperties": false
+                },
+                "parameters": {"type": "object", "additionalProperties": {"type": ["number", "string", "boolean"]}, "description": "Its options by name: a number (mm or rad), true or false for a boolean, a text option's text, or an expression of this design's parameters, so that the component follows them; {} still makes a component whose options can be set later"},
+                "link": flag(true, "Linked (read only, its bodies read again from the version recorded); false: a copy of its design with its history"),
+                "transform": transform("Where it is placed; default at the origin"),
+                "name": text("The component's name; default its designation"),
+                "mount": {"type": "object", "description": "Placed by one of its mount frames instead of transform: {\"frame\", \"at\": {\"occurrence\", \"geometry\", \"point\", \"toward\"}, \"rotate\", \"offset\", \"flip\"}; model_reference {\"section\": \"Mount frames\"}. The mount_preview query with the same fields shows the placement first"},
+                "path": text("A design file instead of library (refused through MCP)"),
+                "base": text("The folder of a relative path (refused through MCP)"),
+                "copy_into_project": flag(false, "A design file copied into the project first (refused through MCP)"),
+                "parts": {"type": "object", "description": "Chosen parts of a linked design file (refused through MCP)"},
+                "config": text("The configuration row of a linked design file (path) to start from (refused through MCP); a library's row is library.config")
+            },
+            "required": [],
+            "examples": [
+                {"cmd": "insert_component", "library": {"id": "example-boxes", "rev": "v1.0.0", "component": "cable-box"}, "parameters": {"Width": "120 mm", "Lid": true}},
+                {"cmd": "insert_component", "library": {"id": "example-boxes", "component": "cable-box", "config": "Small"}, "link": false, "name": "Spare box", "transform": {"translation": [0, 0, 100]}}
+            ],
+            "restrictions": [INSTALLED_LIBRARY_ONLY]
         }),
         _ => return None,
     };

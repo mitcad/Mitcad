@@ -16,6 +16,15 @@
 //! without a result line (ssh could not connect, the connection was lost,
 //! the node could not start the command) is a lost node, never a result
 //! of the test (`End::Lost`).
+//!
+//! Files the runner's machine has just written (a crate's test binaries
+//! linked a moment ago, its table) may be absent on a node for a while: its
+//! NFS client keeps an earlier lookup's absence cached. The job names the
+//! files its command reads that the runner sees (`Job::needs`); the node's
+//! side waits until it sees them too, reading their folders again (which
+//! drops the cached absence), for at most `VISIBLE_WAIT` (`wait_visible`,
+//! mitcad#2906). A file the runner does not see is not named, so a file
+//! that is really missing still fails the test at once.
 
 use std::fs::{self, File};
 use std::io::{self, BufRead, Read, Write};
@@ -40,6 +49,12 @@ pub const LOST_EXIT: u8 = 75;
 const HARD_KILL_AFTER: Duration = Duration::from_secs(15);
 /// How often the node's side polls its test.
 const POLL: Duration = Duration::from_millis(100);
+/// How long the node's side waits for the files a job needs to become
+/// visible: beyond the NFS attribute cache's longest default (60 s), after
+/// which even a cached absence is looked up again.
+pub const VISIBLE_WAIT: Duration = Duration::from_secs(90);
+/// How often the node's side reads the folders of files not yet visible.
+const VISIBLE_POLL: Duration = Duration::from_millis(500);
 
 /// Variables of the runner's environment that a node does not take: the
 /// node's own session has its own (display, session bus, runtime folder,
@@ -89,6 +104,18 @@ pub struct Job {
     pub limit: Option<u64>,
     pub seq: u64,
     pub cgroup: bool,
+    /// Files the command reads that the runner's machine sees when it
+    /// sends the job; the node waits until it sees them (`wait_visible`).
+    #[serde(default)]
+    pub needs: Vec<PathBuf>,
+    /// The modification times the runner saw of the files in `needs`, by
+    /// index (milliseconds since the epoch; none where it could not read
+    /// one): the node waits until each file it sees is that new too
+    /// (`wait_visible`, mitcad#3021), so that a binary an earlier build
+    /// left there, still in the node's cache, does not count as the one
+    /// linked a moment ago.
+    #[serde(default)]
+    pub modified: Vec<Option<u64>>,
 }
 
 impl Job {
@@ -106,7 +133,16 @@ impl Job {
             limit: spec.limit,
             seq: spec.seq,
             cgroup: spec.cgroup,
+            needs: Vec::new(),
+            modified: Vec::new(),
         }
+    }
+
+    /// Names a file the command reads, with its modification time as this
+    /// machine sees it now (`needs`, `modified`).
+    pub fn need(&mut self, path: PathBuf) {
+        self.modified.push(modified_ms(&path));
+        self.needs.push(path);
     }
 
     pub fn line(&self) -> String {
@@ -355,6 +391,32 @@ fn watch_input() -> Arc<AtomicBool> {
 }
 
 fn run_job(job: &Job, ended: Arc<AtomicBool>) -> Answer {
+    match wait_visible(
+        &job.needs,
+        &job.modified,
+        VISIBLE_WAIT,
+        VISIBLE_POLL,
+        &ended,
+    ) {
+        Visible::All => {}
+        // The runner stopped the test before it began.
+        Visible::Stopped => {
+            return Answer {
+                stopped: true,
+                ..Answer::default()
+            };
+        }
+        // The runner's machine sees it, this node does not: the node's
+        // fault (it is lost, the test runs again elsewhere), never the
+        // test's.
+        Visible::Missing(path) => {
+            return Answer::error(format!(
+                "{} is not visible on the node, or older there than the runner saw it, after {} s",
+                path.display(),
+                VISIBLE_WAIT.as_secs()
+            ));
+        }
+    }
     if let Err(e) = std::env::set_current_dir(&job.cwd) {
         return Answer::error(format!("cannot enter {}: {e}", job.cwd.display()));
     }
@@ -384,6 +446,108 @@ fn run_job(job: &Job, ended: Arc<AtomicBool>) -> Answer {
         tree: usage.tree,
         stopped,
         error: None,
+    }
+}
+
+/// Whether the files a job needs became visible (`wait_visible`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Visible {
+    All,
+    /// The runner closed the input while the node waited.
+    Stopped,
+    /// Still not visible when the wait ended: the first such file.
+    Missing(PathBuf),
+}
+
+/// How much older than the runner saw it a file may look here and still
+/// count as the same (`wait_visible`): file systems keep modification
+/// times at different precisions (a second at the coarsest), while a
+/// binary of an earlier build is minutes or hours older.
+pub const MODIFIED_SLACK_MS: u64 = 2000;
+
+/// A file's modification time in milliseconds since the epoch, None when
+/// it cannot be read.
+pub fn modified_ms(path: &Path) -> Option<u64> {
+    let modified = fs::metadata(path).ok()?.modified().ok()?;
+    let since = modified.duration_since(std::time::UNIX_EPOCH).ok()?;
+    u64::try_from(since.as_millis()).ok()
+}
+
+/// Whether `path` is visible here and, with `modified` (the time the
+/// runner saw), not older than that (within `MODIFIED_SLACK_MS`).
+fn ready(path: &Path, modified: Option<u64>) -> bool {
+    match modified {
+        None => path.exists(),
+        Some(wanted) => {
+            modified_ms(path).is_some_and(|here| here.saturating_add(MODIFIED_SLACK_MS) >= wanted)
+        }
+    }
+}
+
+/// Waits until each of `paths` is visible here, for at most `wait`, and,
+/// where `modified` gives the time the runner saw (by index), as new as
+/// that (mitcad#3021: an earlier build's binary at the same path is not
+/// the one linked a moment ago): while one is not, the nearest folder of
+/// it that exists is opened and read whole each `every` (an NFS client then
+/// checks the folder's attributes with the server again and drops the
+/// absences it had cached, mitcad#2906), and the files are looked up again.
+/// Stops early when `stop` is set.
+pub fn wait_visible(
+    paths: &[PathBuf],
+    modified: &[Option<u64>],
+    wait: Duration,
+    every: Duration,
+    stop: &AtomicBool,
+) -> Visible {
+    let deadline = Instant::now() + wait;
+    let when = |i: usize| modified.get(i).copied().flatten();
+    let pending = || -> Vec<&PathBuf> {
+        paths
+            .iter()
+            .enumerate()
+            .filter(|&(i, p)| !ready(p, when(i)))
+            .map(|(_, p)| p)
+            .collect()
+    };
+    loop {
+        let missing = pending();
+        let Some(first) = missing.first() else {
+            return Visible::All;
+        };
+        let mut read = Vec::new();
+        for path in &missing {
+            revalidate(path, &mut read);
+            // An open of the file itself checks its attributes with the
+            // server again (close-to-open), where it is there but older.
+            if path.exists() {
+                let _ = File::open(path);
+            }
+        }
+        if pending().is_empty() {
+            return Visible::All;
+        }
+        if stop.load(Ordering::SeqCst) {
+            return Visible::Stopped;
+        }
+        if Instant::now() >= deadline {
+            return Visible::Missing((*first).clone());
+        }
+        thread::sleep(every);
+    }
+}
+
+/// Opens and reads whole the nearest folder of `path` that exists (each
+/// folder once a round: `read` holds those read already).
+fn revalidate(path: &Path, read: &mut Vec<PathBuf>) {
+    for dir in path.ancestors().skip(1) {
+        if read.iter().any(|d| d == dir) {
+            return;
+        }
+        if let Ok(entries) = fs::read_dir(dir) {
+            for _entry in entries {}
+            read.push(dir.to_owned());
+            return;
+        }
     }
 }
 
@@ -537,11 +701,187 @@ mod tests {
             limit: Some(4 << 30),
             seq: 7,
             cgroup: true,
+            needs: vec![PathBuf::from("/work/tree/target/debug/deps/a-0123")],
+            modified: vec![Some(1_764_660_000_123)],
         };
         let line = job.line();
         assert!(!line.contains('\n'), "{line}");
-        assert_eq!(Job::parse(&line), Ok(job));
+        assert_eq!(Job::parse(&line), Ok(job.clone()));
         assert!(Job::parse("{").is_err());
+        // A runner of before mitcad#2906 sends no files to wait for.
+        let older = line.replace(r#","needs":["/work/tree/target/debug/deps/a-0123"]"#, "");
+        assert_ne!(older, line);
+        assert_eq!(Job::parse(&older).unwrap().needs, Vec::<PathBuf>::new());
+        // Nor, before mitcad#3021, their modification times.
+        let older = line.replace(r#","modified":[1764660000123]"#, "");
+        assert_ne!(older, line);
+        assert_eq!(
+            Job::parse(&older).unwrap().modified,
+            Vec::<Option<u64>>::new()
+        );
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "mitcad-testrun-remote-{name}-{}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_node_waits_for_the_files_a_job_needs() {
+        let dir = scratch("visible");
+        let stop = AtomicBool::new(false);
+        let short = Duration::from_millis(10);
+        // Nothing to wait for, and files that are there: at once.
+        assert_eq!(wait_visible(&[], &[], short, short, &stop), Visible::All);
+        let table = dir.join("table.tsv");
+        fs::write(&table, "x\n").unwrap();
+        assert_eq!(
+            wait_visible(std::slice::from_ref(&table), &[], short, short, &stop),
+            Visible::All
+        );
+        // A binary in a folder written later (as the build links it): the
+        // wait sees it once it is there.
+        let binary = dir.join("deps").join("a-0123");
+        let later = binary.clone();
+        let writer = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(150));
+            fs::create_dir_all(later.parent().unwrap()).unwrap();
+            fs::write(&later, "").unwrap();
+        });
+        let needs = [table.clone(), binary.clone()];
+        let seen = wait_visible(
+            &needs,
+            &[],
+            Duration::from_secs(30),
+            Duration::from_millis(20),
+            &stop,
+        );
+        writer.join().unwrap();
+        assert_eq!(seen, Visible::All);
+        // A file that does not come: the first missing one, after the wait.
+        let never = dir.join("deps").join("never");
+        let start = Instant::now();
+        let needs = [binary, never.clone()];
+        assert_eq!(
+            wait_visible(&needs, &[], Duration::from_millis(100), short, &stop),
+            Visible::Missing(never.clone())
+        );
+        assert!(start.elapsed() >= Duration::from_millis(100));
+        // The runner stopped the test: no further wait.
+        stop.store(true, Ordering::SeqCst);
+        assert_eq!(
+            wait_visible(&[never], &[], Duration::from_secs(30), short, &stop),
+            Visible::Stopped
+        );
+    }
+
+    #[test]
+    fn a_node_waits_for_the_binary_the_runner_saw_not_an_earlier_one() {
+        // mitcad#3021: the runner sees the binary linked a moment ago; the
+        // node still sees the one an earlier build left at the same path,
+        // an hour older.
+        let dir = scratch("modified");
+        let stop = AtomicBool::new(false);
+        let short = Duration::from_millis(10);
+        let binary = dir.join("a-0123");
+        fs::write(&binary, "this build's").unwrap();
+        let mut job = Job {
+            cwd: dir.clone(),
+            program: "true".to_owned(),
+            args: Vec::new(),
+            env: Vec::new(),
+            log: dir.join("t.log"),
+            limit: None,
+            seq: 1,
+            cgroup: false,
+            needs: Vec::new(),
+            modified: Vec::new(),
+        };
+        job.need(binary.clone());
+        let seen = job.modified[0].expect("the binary's time");
+        assert_eq!(modified_ms(&binary), Some(seen));
+        let hour_ago = std::time::SystemTime::now() - Duration::from_secs(3600);
+        let old = fs::OpenOptions::new().write(true).open(&binary).unwrap();
+        old.set_modified(hour_ago).unwrap();
+        drop(old);
+        // There, but older than the runner saw it: not yet.
+        assert_eq!(
+            wait_visible(
+                &job.needs,
+                &job.modified,
+                Duration::from_millis(100),
+                short,
+                &stop
+            ),
+            Visible::Missing(binary.clone())
+        );
+        // Without a time (an older runner), being there is enough.
+        assert_eq!(
+            wait_visible(&job.needs, &[None], short, short, &stop),
+            Visible::All
+        );
+        // This build's binary shows up: it starts.
+        let later = binary.clone();
+        let writer = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(150));
+            fs::write(&later, "this build's").unwrap();
+        });
+        let waited = wait_visible(
+            &job.needs,
+            &job.modified,
+            Duration::from_secs(30),
+            Duration::from_millis(20),
+            &stop,
+        );
+        writer.join().unwrap();
+        assert_eq!(waited, Visible::All);
+        // No binary yet at all: waits as for any missing file.
+        let absent = dir.join("b-4567");
+        assert_eq!(
+            wait_visible(
+                std::slice::from_ref(&absent),
+                &[Some(seen)],
+                short,
+                short,
+                &stop
+            ),
+            Visible::Missing(absent)
+        );
+    }
+
+    #[test]
+    fn a_job_stopped_while_it_waits_never_starts() {
+        let dir = scratch("missing");
+        let job = Job {
+            cwd: dir.clone(),
+            program: "true".to_owned(),
+            args: Vec::new(),
+            env: Vec::new(),
+            log: dir.join("t.log"),
+            limit: None,
+            seq: 1,
+            cgroup: false,
+            needs: vec![dir.join("gone")],
+            modified: vec![None],
+        };
+        let waited = wait_visible(
+            &job.needs,
+            &job.modified,
+            Duration::from_millis(50),
+            Duration::from_millis(10),
+            &AtomicBool::new(false),
+        );
+        assert_eq!(waited, Visible::Missing(dir.join("gone")));
+        // Stopped while it waits: an answer of a stopped test, not an error,
+        // and the command never started (no log).
+        let stopped = run_job(&job, Arc::new(AtomicBool::new(true)));
+        assert!(stopped.stopped && stopped.error.is_none(), "{stopped:?}");
+        assert!(!stopped.success);
+        assert!(!job.log.exists());
     }
 
     #[test]

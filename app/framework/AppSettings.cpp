@@ -106,6 +106,7 @@ RemoteSettings RemoteSettings::load() {
   remote.checkMinutes = std::clamp(settings.value(QStringLiteral("remote/checkMinutes"), remote.checkMinutes).toInt(),
                                    0, kMaxCheckMinutes);
   remote.autoPush = settings.value(QStringLiteral("remote/autoPush"), remote.autoPush).toBool();
+  remote.takeNewer = settings.value(QStringLiteral("remote/takeNewer"), remote.takeNewer).toBool();
   remote.allowLive = settings.value(QStringLiteral("remote/allowLive"), remote.allowLive).toBool();
   remote.defaultBroker = settings.value(QStringLiteral("remote/defaultBroker")).toString().trimmed();
   return remote;
@@ -116,6 +117,7 @@ void RemoteSettings::save() const {
   settings.setValue(QStringLiteral("remote/git"), git.trimmed());
   settings.setValue(QStringLiteral("remote/checkMinutes"), checkMinutes);
   settings.setValue(QStringLiteral("remote/autoPush"), autoPush);
+  settings.setValue(QStringLiteral("remote/takeNewer"), takeNewer);
   settings.setValue(QStringLiteral("remote/allowLive"), allowLive);
   settings.setValue(QStringLiteral("remote/defaultBroker"), defaultBroker.trimmed());
 }

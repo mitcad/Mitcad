@@ -303,3 +303,49 @@ fn a_design_never_saved_and_wrong_extra_names() {
     assert!(mitcad_zip::Archive::open(&zip).is_ok());
     remove_temp(&dir);
 }
+
+/// A report made while an edit has rolled the timeline back (mitcad#2853):
+/// the zip's design keeps the marker the edit restores, the open design
+/// keeps its own; a marker past the end of the timeline is refused.
+#[test]
+fn the_zip_keeps_the_marker_an_open_edit_restores() {
+    let dir = unique_temp_dir("2853-marker");
+    // Three blocks: a sketch and an extrusion each, six features.
+    let mut doc = design(3);
+    let end = 6;
+    assert_eq!(doc.marker(), end, "the marker at the end of the timeline");
+    command(&mut doc, json!({"cmd": "set_marker", "position": 1}));
+    assert_eq!(doc.marker(), 1);
+    let zip = dir.join("feedback.zip");
+    let answer = query(
+        &doc,
+        json!({"query": "design_package", "zip": zip.to_string_lossy(), "marker": end}),
+    )
+    .unwrap();
+    let archive = mitcad_zip::Archive::open(&zip).unwrap();
+    let packed = String::from_utf8(archive.read_by_name("design.mitcad").unwrap()).unwrap();
+    assert_eq!(packed, doc.to_json_with_marker(end), "{answer}");
+    let opened = Document::from_json(&packed, MockKernel::default()).unwrap();
+    assert_eq!(opened.marker(), end, "the features after the edited one");
+    assert_eq!(doc.marker(), 1, "the open design does not change");
+
+    // Without a marker: the open one.
+    query(
+        &doc,
+        json!({"query": "design_package", "zip": zip.to_string_lossy()}),
+    )
+    .unwrap();
+    let archive = mitcad_zip::Archive::open(&zip).unwrap();
+    let packed = String::from_utf8(archive.read_by_name("design.mitcad").unwrap()).unwrap();
+    assert_eq!(packed, doc.to_json());
+    let opened = Document::from_json(&packed, MockKernel::default()).unwrap();
+    assert_eq!(opened.marker(), 1);
+
+    let error = query(
+        &doc,
+        json!({"query": "design_package", "zip": zip.to_string_lossy(), "marker": end + 1}),
+    )
+    .unwrap_err();
+    assert!(error.contains("past the end of the timeline"), "{error}");
+    remove_temp(&dir);
+}

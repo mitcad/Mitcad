@@ -18,6 +18,7 @@
 #include <string>
 #include <vector>
 
+#include <QAction>
 #include <QApplication>
 #include <QBuffer>
 #include <QColor>
@@ -34,6 +35,7 @@
 #include <QStandardItemModel>
 #include <QString>
 #include <QTemporaryDir>
+#include <QWidget>
 
 #include "browser/DocumentSnapshot.hpp"
 #include "browser/TimelineSearch.hpp"
@@ -645,6 +647,44 @@ void shortcutContextTests() {
     settings.clear();
     settings.sync();
   }
+  {
+    // A Model command that also runs in a sketch (inSketch: the Manage
+    // tab's Edit Parameters, mitcad#2951) keeps its keys' contexts; in a
+    // sketch its enabled action installs none, so the sketch's Edit
+    // Parameters keeps the same key alone.
+    QSettings settings;
+    settings.clear();
+    settings.sync();
+    CommandRegistry registry;
+    CommandDef manage = command("solid.parameters", CommandDef::Mode::Model, f3, true);
+    manage.inSketch = true;
+    manage.icon = QStringLiteral("parameters");
+    registry.add(manage);
+    CommandDef sketchOwn = command("sketch.parameters", CommandDef::Mode::Sketch, f3, false);
+    sketchOwn.icon = manage.icon;
+    registry.add(sketchOwn);
+    // The actions are made for a window (createActions), as MainWindow does.
+    QWidget owner;
+    registry.createActions(&owner, [](const QString&) {});
+    const QString model = QStringLiteral("solid.parameters");
+    const QString own = QStringLiteral("sketch.parameters");
+    const QAction* modelAction = registry.action(model);
+    const QAction* ownAction = registry.action(own);
+    CHECK(modelAction != nullptr && ownAction != nullptr);
+    if (modelAction != nullptr && ownAction != nullptr) {
+      CHECK(registry.shortcutContexts(model) == unsigned(ModelShortcutContext | CommandShortcutContext));
+      CHECK(registry.defaultShortcutConflicts().isEmpty());
+      CHECK(modelAction->shortcuts() == QList<QKeySequence>{f3});
+      registry.setShortcutContext(SketchShortcutContext);
+      CHECK(modelAction->shortcuts().isEmpty());
+      CHECK(ownAction->shortcuts() == QList<QKeySequence>{f3});
+      CHECK(registry.shortcut(model) == f3); // its tooltip still names it
+      registry.setShortcutContext(CommandShortcutContext);
+      CHECK(modelAction->shortcuts() == QList<QKeySequence>{f3});
+      registry.setShortcutContext(ModelShortcutContext);
+      CHECK(modelAction->shortcuts() == QList<QKeySequence>{f3});
+    }
+  }
   QCoreApplication::setOrganizationName(organization);
   QCoreApplication::setApplicationName(application);
   QSettings::setDefaultFormat(format);
@@ -1039,6 +1079,112 @@ void printTests() {
   }
   CHECK(found.isEmpty() || found[0].location() == found[0].program);
 
+#ifndef _WIN32
+  // OrcaSlicer's Flatpak by its current app ID and its older one
+  // (mitcad#3004), each run with the files forwarded into the sandbox; its
+  // exported launcher, picked by hand or saved, runs the same, and so STL
+  // and 3MF files reach the slicer; other scripts and programs are left as
+  // they are.
+  {
+    // `flatpak` alone on this PATH (the other bin folder has orca-slicer).
+    const QString flatpakProgram = dir + QStringLiteral("/orca-bin/flatpak");
+    touch(flatpakProgram);
+    const QString orcaId = QStringLiteral("com.orcaslicer.OrcaSlicer");
+    const QString olderId = QStringLiteral("io.github.softfever.OrcaSlicer");
+    const auto forwarding = [&flatpakProgram](const QString& id) {
+      return Slicer{QStringLiteral("OrcaSlicer (Flatpak)"), flatpakProgram,
+                    {QStringLiteral("run"), QStringLiteral("--file-forwarding"), id, QStringLiteral("@@")},
+                    {QStringLiteral("@@")}};
+    };
+    QDir().mkpath(dir + QStringLiteral("/orca-flatpaks/system/") + orcaId + QStringLiteral("/current"));
+    QDir().mkpath(dir + QStringLiteral("/orca-flatpaks/user/") + olderId + QStringLiteral("/current"));
+    mitcad::SlicerSearch flatpaks;
+    flatpaks.path = {dir + QStringLiteral("/orca-bin")};
+    flatpaks.flatpakDirectories = {dir + QStringLiteral("/orca-flatpaks/system"),
+                                   dir + QStringLiteral("/orca-flatpaks/user")};
+    const QVector<Slicer> orcas = mitcad::findSlicers(flatpaks);
+    CHECK(orcas.size() == 2);
+    CHECK(orcas.value(0) == forwarding(orcaId));
+    CHECK(orcas.value(0).name == QStringLiteral("OrcaSlicer (Flatpak)"));
+    CHECK(orcas.value(1) == forwarding(olderId));
+    CHECK(mitcad::slicerDialect(orcas.value(0)) == QStringLiteral("orcaslicer"));
+    CHECK(mitcad::slicerHandOver(orcas.value(0)) == mitcad::SlicerHandOver::OwnPreference);
+    const QStringList orcaSettings = mitcad::slicerSettingsFiles(orcas.value(0));
+    CHECK(!orcaSettings.isEmpty() &&
+          orcaSettings.first().endsWith(
+              QStringLiteral("/.var/app/com.orcaslicer.OrcaSlicer/config/OrcaSlicer/OrcaSlicer.conf")));
+
+    // The launchers Flatpak exports (exports/bin/<id>).
+    const auto writeScript = [](const QString& path, const QString& text) {
+      QDir().mkpath(QFileInfo(path).path());
+      QFile file(path);
+      CHECK(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+      file.write(text.toUtf8());
+      file.close();
+      file.setPermissions(file.permissions() | QFile::ExeOwner | QFile::ExeUser);
+    };
+    const QString exports = dir + QStringLiteral("/orca-flatpaks/exports/bin/");
+    const auto launcherText = [&flatpakProgram](const QString& options, const QString& id) {
+      return QStringLiteral("#!/bin/sh\nexec %1 run %2%3 \"$@\"\n").arg(flatpakProgram, options, id);
+    };
+    const QString launcher = exports + orcaId;
+    writeScript(launcher, launcherText(QStringLiteral("--branch=stable --arch=x86_64 "), orcaId));
+    const QString olderLauncher = exports + olderId;
+    writeScript(olderLauncher, launcherText(QStringLiteral("--branch=stable --arch=x86_64 "), olderId));
+    // Picked by hand: the Flatpak with the files forwarded, the found one.
+    const Slicer picked = mitcad::slicerForChosenProgram(launcher);
+    CHECK(picked == forwarding(orcaId));
+    CHECK(picked.name == QStringLiteral("OrcaSlicer (Flatpak)"));
+    CHECK(mitcad::installedSlicer(picked, orcas) == orcas.value(0));
+    CHECK(mitcad::slicerForChosenProgram(olderLauncher) == forwarding(olderId));
+    CHECK(mitcad::slicerForProgram(QStringLiteral("My Orca"), launcher) == forwarding(orcaId));
+    // The picker remembers the launcher's folder, not flatpak's.
+    CHECK(mitcad::slicerPickedFolderPath(launcher, picked) == launcher);
+    // STL files and a 3MF file between the forwarding's "@@".
+    const QString stl = QDir::toNativeSeparators(QStringLiteral("/t/mitcad-print/Test/Test.stl"));
+    const QString lid = QDir::toNativeSeparators(QStringLiteral("/t/mitcad-print/Test/Lid.stl"));
+    const QString threeMf = QDir::toNativeSeparators(QStringLiteral("/t/mitcad-print/Test/Test.3mf"));
+    CHECK(mitcad::slicerArguments(picked, {stl, lid}, false) ==
+          QStringList({QStringLiteral("run"), QStringLiteral("--file-forwarding"), orcaId, QStringLiteral("@@"), stl,
+                       lid, QStringLiteral("@@")}));
+    CHECK(mitcad::slicerArguments(picked, {threeMf}, false) ==
+          QStringList({QStringLiteral("run"), QStringLiteral("--file-forwarding"), orcaId, QStringLiteral("@@"),
+                       threeMf, QStringLiteral("@@")}));
+    // Saved by an earlier version as the launcher itself (named by its
+    // file): forwarded after a restart, and unchanged when saved again.
+    const Slicer saved{QStringLiteral("com.orcaslicer"), launcher, {}, {}};
+    const Slicer upgraded = mitcad::upgradedSavedSlicer(saved);
+    CHECK(upgraded == forwarding(orcaId));
+    CHECK(upgraded.name == QStringLiteral("OrcaSlicer (Flatpak)"));
+    CHECK(mitcad::upgradedSavedSlicer(upgraded) == upgraded);
+    CHECK(mitcad::upgradedSavedSlicer(Slicer{QString(), olderLauncher, {}, {}}) == forwarding(olderId));
+    // A launcher whose `flatpak` is not there is left as it is.
+    const QString noFlatpak = dir + QStringLiteral("/scripts/orca-no-flatpak");
+    writeScript(noFlatpak, QStringLiteral("#!/bin/sh\nexec %1 run %2 \"$@\"\n")
+                               .arg(dir + QStringLiteral("/none/flatpak"), orcaId));
+    CHECK(mitcad::slicerForChosenProgram(noFlatpak).arguments.isEmpty());
+    // Left as they are: a script of the user's that already forwards the
+    // files, another app's launcher, a launcher with another command, and
+    // an ordinary program.
+    const QString ownScript = dir + QStringLiteral("/scripts/orca-forwarding");
+    writeScript(ownScript, QStringLiteral("#!/bin/sh\nexec %1 run --branch=stable --arch=x86_64 --command=entrypoint "
+                                          "--file-forwarding %2 @@ \"$@\" @@\n")
+                               .arg(flatpakProgram, orcaId));
+    const QString otherApp = exports + QStringLiteral("org.example.Viewer");
+    writeScript(otherApp, launcherText(QStringLiteral("--branch=stable "), QStringLiteral("org.example.Viewer")));
+    const QString otherCommand = dir + QStringLiteral("/scripts/orca-shell");
+    writeScript(otherCommand, launcherText(QStringLiteral("--command=sh "), orcaId));
+    for (const QString& program : {ownScript, otherApp, otherCommand, dir + QStringLiteral("/bin/orca-slicer")}) {
+      const Slicer chosen = mitcad::slicerForChosenProgram(program);
+      CHECK(chosen.program == program && chosen.arguments.isEmpty() && chosen.argumentsAfter.isEmpty());
+      CHECK(mitcad::slicerPickedFolderPath(program, chosen) == program);
+      const Slicer kept{QStringLiteral("kept"), program, {}, {}};
+      CHECK(mitcad::upgradedSavedSlicer(kept) == kept);
+      CHECK(mitcad::slicerArguments(chosen, {stl}, false) == QStringList{stl});
+    }
+  }
+#endif
+
   CHECK(mitcad::safeFileName(QStringLiteral("Body1")) == QStringLiteral("Body1"));
   CHECK(mitcad::safeFileName(QStringLiteral("a/b\\c:d*e?\"<>|")) == QStringLiteral("a_b_c_d_e_____"));
   CHECK(mitcad::safeFileName(QStringLiteral(" Lid. ")) == QStringLiteral("Lid"));
@@ -1374,6 +1520,11 @@ void desktopEntryTests() {
   CHECK(mitcad::desktopEntryFor(bundled, QStringLiteral("/x/$a\"b"), QString(), QString()) ==
         QStringLiteral("[Desktop Entry]\nName=Mitcad\nExec=\"/x/\\\\$a\\\\\"b\"\nTryExec=/x/$a\"b\nIcon=mitcad\n"
                        "X-AppImage-Name=Mitcad\n"));
+  // The links' arguments stay (mitcad#2403).
+  CHECK(mitcad::desktopEntryFor(QStringLiteral("[Desktop Entry]\nExec=mitcad -- %u\n"),
+                                QStringLiteral("/a/MitCad.AppImage"), QString(), QString()) ==
+        QStringLiteral("[Desktop Entry]\nExec=\"/a/MitCad.AppImage\" -- %u\nTryExec=/a/MitCad.AppImage\n"
+                       "X-AppImage-Name=MitCad\n"));
 
   // An entry an AppImage manager wrote for the same AppImage: its own keys
   // (TryExec, X-AppImage-Name, a key of its own) and groups stay, the
@@ -2293,6 +2444,35 @@ void designZipLogMaskTests() {
   CHECK(masked("command solid.extrude on test-workstation") == QStringLiteral("command solid.extrude on <host>"));
   CHECK(masked("MitCad 0.1.0: and/or 1/2 mm/s, https://example.com/a/b") ==
         QStringLiteral("MitCad 0.1.0: and/or 1/2 mm/s, https://example.com/a/b"));
+
+  // The projects' names (mitcad#3072): wherever a line lists them, after
+  // its label; a project named like a label word or a placeholder leaves
+  // those alone.
+  CHECK(loggedProjectName(QStringLiteral("Project: no versions Private Shop at /tmp/Private Shop (inside /tmp)")) ==
+        QStringLiteral("Private Shop"));
+  CHECK(loggedProjectName(QStringLiteral("Project: cloud Garden at /tmp/Garden (origin /tmp/g.git)")) ==
+        QStringLiteral("Garden"));
+  CHECK(loggedProjectName(QStringLiteral("Project: MitCad Cloud Robot arm at /tmp/r (Team in Space)")) ==
+        QStringLiteral("Robot arm"));
+  CHECK(loggedProjectName(QStringLiteral("Project indicator: Garden, cloud")).isEmpty());
+  const DesignZipLogMasker projects({QStringLiteral("/tmp/Private Shop/Open.mitcad")},
+                                    {QStringLiteral("Private Shop"), QStringLiteral("Garden"),
+                                     QStringLiteral("Project"), QStringLiteral("path")});
+  const auto projectMasked = [&context, &projects](const char* text) {
+    return mask(projects.maskMessage(QString::fromUtf8(text)), context);
+  };
+  CHECK(projectMasked("Open dialog projects: Private Shop (no versions): Open.mitcad, parts/a.mitcad | garden (git): ") ==
+        QStringLiteral("Open dialog projects: <project> (no versions): <file>.mitcad, parts/a.mitcad | <project> (git): "));
+  CHECK(projectMasked("Project menu: Project: Private Shop (No versions)") ==
+        QStringLiteral("Project menu: <project>: <project> (No versions)"));
+  CHECK(projectMasked("Open Recent: design Open.mitcad — Private Shop | local Private Shop | Recover Designs") ==
+        QStringLiteral("Open Recent: design <file>.mitcad — <project> | local <project> | Recover Designs"));
+  CHECK(projectMasked("Open projects: /tmp/Private Shop") == QStringLiteral("Open projects: <path>"));
+  CHECK(projectMasked("Background sync: Garden took 1 version (open)") ==
+        QStringLiteral("Background sync: <project> took 1 version (open)"));
+  CHECK(projectMasked("Tools: Gardening, Private Shops") == QStringLiteral("Tools: Gardening, Private Shops"));
+  CHECK(projectMasked("Project: MitCad Cloud Garden at /tmp/Garden (Team in Space)") ==
+        QStringLiteral("Project: MitCad Cloud <redacted>"));
 }
 
 void reportCrashTests() {
@@ -2382,6 +2562,21 @@ void reportCrashTests() {
   CHECK(!isKernelCrashMessage(QStringLiteral("MitCad crashed: SIGSEGV; crash report: /tmp/x.crash")));
   CHECK(errorKey(QStringLiteral("recompute"), QStringLiteral("fillet: SIGSEGV")) !=
         errorKey(QStringLiteral("recompute"), QStringLiteral("chamfer: SIGSEGV")));
+  // OCCT's handler prints the address in hex without 0x, and a raised
+  // signal's "address" is its sender's ids, other in every run (mitcad#1961).
+  const QString kernel = QStringLiteral("geometry kernel");
+  const QString crashed =
+      QStringLiteral("Recompute failed: Fillet1: fillet: SIGSEGV 'segmentation violation' detected. Address %1.");
+  CHECK(errorKey(kernel, crashed.arg(QStringLiteral("3ea000dc3da"))) ==
+        errorKey(kernel, crashed.arg(QStringLiteral("3ea000e602c"))));
+  CHECK(errorKey(kernel, crashed.arg(QStringLiteral("3ea000dc3da"))) ==
+        errorKey(kernel, crashed.arg(QStringLiteral("0"))));
+  CHECK(errorKey(kernel, crashed.arg(QStringLiteral("3ea000dc3da"))) !=
+        errorKey(kernel, QStringLiteral("Recompute failed: Chamfer1: chamfer: SIGSEGV 'segmentation violation' "
+                                         "detected. Address 3ea000dc3da.")));
+  // A word made of hex letters stays a word.
+  CHECK(errorKey(kernel, QStringLiteral("fillet: no face added")) !=
+        errorKey(kernel, QStringLiteral("fillet: no edge added")));
 }
 
 void reportLinkTests() {
@@ -2963,6 +3158,33 @@ void selectionEntryTests() {
   CHECK(mitcad::selectionMeasurementText(QJsonObject{{QStringLiteral("area"), 0.000025}})
             .contains(QStringLiteral("2.5e-05 mm²")));
   CHECK(mitcad::selectionMeasurementText(QJsonObject()).isEmpty());
+  {
+    // In the design's unit (mitcad#2787): a 1 in radius circular edge is
+    // radius 1 in, diameter 2 in, about 6.283 in round, as Measure shows
+    // it; mm the same values in mm; areas and volumes in the square and
+    // the cube of the unit; an unknown unit is mm.
+    const double inch = 25.4;
+    const QJsonObject rim{{QStringLiteral("length"), 2.0 * std::acos(-1.0) * inch},
+                          {QStringLiteral("circle"), QJsonObject{{QStringLiteral("radius"), inch}}}};
+    const QString inches = mitcad::selectionMeasurementText(rim, QStringLiteral("in"));
+    CHECK(inches.contains(QStringLiteral("Length: <b>6.28319 in</b>")));
+    CHECK(inches.contains(QStringLiteral("Radius: <b>1 in</b>")));
+    CHECK(inches.contains(QStringLiteral("Diameter: <b>2 in</b>")));
+    CHECK(!inches.contains(QStringLiteral("mm")));
+    const QString metric = mitcad::selectionMeasurementText(rim, QStringLiteral("mm"));
+    CHECK(metric.contains(QStringLiteral("Length: <b>159.593 mm</b>")));
+    CHECK(metric.contains(QStringLiteral("Radius: <b>25.4 mm</b>")));
+    CHECK(metric.contains(QStringLiteral("Diameter: <b>50.8 mm</b>")));
+    CHECK(mitcad::selectionMeasurementText(rim, QStringLiteral("cm"))
+              .contains(QStringLiteral("Radius: <b>2.54 cm</b>")));
+    const QString block = mitcad::selectionMeasurementText(
+        QJsonObject{{QStringLiteral("area"), inch * inch * 6.0}, {QStringLiteral("volume"), inch * inch * inch}},
+        QStringLiteral("in"));
+    CHECK(block.contains(QStringLiteral("Area: <b>6 in²</b>")));
+    CHECK(block.contains(QStringLiteral("Volume: <b>1 in³</b>")));
+    CHECK(mitcad::selectionMeasurementText(QJsonObject{{QStringLiteral("length"), 12.5}}, QStringLiteral("parsec"))
+              .contains(QStringLiteral("12.5 mm")));
+  }
   using mitcad::Selection;
   using mitcad::SelectionItem;
   using mitcad::SelectKind;
@@ -3272,7 +3494,13 @@ int main(int argc, char* argv[]) {
                 return std::strcmp(a.name, b.name) < 0;
               });
     for (const mitcad::tests::UnitTest& test : registered) {
-      failures += test.run();
+      // The entry point is named with its count, so that a failure whose
+      // own line is missing or unclear still leads to its file.
+      const int failed = test.run();
+      if (failed != 0) {
+        std::fprintf(stderr, "%s: %d check(s) failed\n", test.name, failed);
+      }
+      failures += failed;
     }
     mitcad::tests::navigationSettingsTests(check);
   }

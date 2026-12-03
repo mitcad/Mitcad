@@ -1,0 +1,100 @@
+# SPDX-License-Identifier: MIT
+# Edit Parameters of the Manage tab and of Quick Access in an open sketch
+# (mitcad#2951, GitHub mitcad/Mitcad#954) on parameters-in-sketch.json (the
+# user parameter gap = 40 mm, Sketch1's rectangle as wide as gap), with
+# Edit Parameters (solid.parameters) added to Quick Access by the runner, in
+# the layout the runner chose (Floating, Docked):
+#   1. Outside a sketch the Quick Access button is enabled.
+#   2. Editing Sketch1 it stays enabled (no "finish the sketch first"): a
+#      click opens the table beside the sketch; gap = 50 mm reshapes the
+#      sketch at once; OK goes back to the sketch, which stays open.
+#   3. With the Line tool active, the Manage tab's Edit Parameters button
+#      opens the same table beside the sketch; gap = 45 mm reshapes it; OK
+#      goes back to the sketch. The navigation bar's pin is still the
+#      sketch's entry (sketch.parameters), which opens the table too.
+#   4. Finish Sketch: the Quick Access button stays enabled in the model.
+# Run by tools/ui-parameters-in-sketch-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+workspace DESIGN
+wait-idle
+expect-ever '^Quick access solid[.]parameters at ' 30
+expect-ever '^Quick access solid[.]parameters enabled$'
+
+# 2. Quick Access in Sketch1.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+wait-log '^Navigation bar Edit Parameters button: sketch[.]parameters [(]1 action[(]s[)][)]$'
+wait-idle
+expect-no-log '^Quick access solid[.]parameters disabled'
+mark
+click-logged '^Quick access solid[.]parameters at '
+wait-log '^Parameters dialog opened$'
+wait-log '^Parameters during sketch Sketch1'
+focus-dialog '^Parameters$'
+expect-parameter-cell gap 2 '^40$' visible
+click-parameter gap 2
+key F2
+wait-log '^Editing parameter gap expression$'
+key ctrl+a
+type '50 mm'
+key Return
+wait-log '^Parameter gap expression: 50 mm = '
+wait-log '^Sketch Sketch1 dimensions after the parameter change: .*\bd1 50[.]000\b'
+button '^OK$'
+focus-main
+wait-log '^Parameters closed: back to Sketch1$'
+expect-no-log '^Sketch finished'
+wait-idle
+
+# 3. The Manage tab's button with the Line tool active.
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+wait-idle
+expect-no-log '^Quick access solid[.]parameters disabled'
+mark
+click-logged '^Ribbon tab MANAGE at '
+wait-log '^Ribbon tab shown: MANAGE$'
+wait-log '^Ribbon button solid[.]parameters at '
+wait-idle
+mark
+click-logged '^Ribbon button solid[.]parameters at '
+wait-log '^Parameters dialog opened$'
+focus-dialog '^Parameters$'
+expect-parameter-cell gap 2 '^50$' visible
+click-parameter gap 2
+key F2
+wait-log '^Editing parameter gap expression$'
+key ctrl+a
+type '45 mm'
+key Return
+wait-log '^Parameter gap expression: 45 mm = '
+wait-log '^Sketch Sketch1 dimensions after the parameter change: .*\bd1 45[.]000\b'
+button '^OK$'
+focus-main
+wait-log '^Parameters closed: back to Sketch1$'
+expect-no-log '^Sketch finished'
+wait-idle
+# The sketch's own entry still opens it (the navigation bar's pin).
+mark
+click-logged '^Navigation bar Edit Parameters at '
+wait-log '^Navigation bar: Edit Parameters$'
+wait-log '^Parameters dialog opened$'
+focus-dialog '^Parameters$'
+expect-parameter-cell gap 2 '^45$' visible
+button '^OK$'
+focus-main
+wait-log '^Parameters closed: back to Sketch1$'
+expect-no-log '^Sketch finished'
+wait-idle
+
+# 4. In the model again.
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-log '^Navigation bar Edit Parameters button: solid[.]parameters [(]1 action[(]s[)][)]$'
+wait-idle
+expect-no-log '^Quick access solid[.]parameters disabled'
+expect-never 'TestDriver: FAIL'

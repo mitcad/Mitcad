@@ -354,7 +354,7 @@ fn a_definition_that_takes_longer_than_its_item_is_cut_short() {
     // It says which definition the time went to (mitcad#78).
     assert!(
         note(1).contains("; cut short after 0.")
-            && note(1).ends_with(" s: definition 1 of 1 (extrude, new_body, 1 profile)"),
+            && note(1).ends_with(" s: definition 1 of 1 (extrude, new_body, profiles: 1)"),
         "{}",
         report.text()
     );
@@ -538,7 +538,7 @@ fn definitions_that_gave_way_wait_for_the_rest_of_the_time() {
     assert_eq!(seconds, 19.0);
     assert_eq!(
         note,
-        "cut short after 19.0 s: definition 2 of 3 (extrude, join, 1 profile) (and 1 other)"
+        "cut short after 19.0 s: definition 2 of 3 (extrude, join, profiles: 1) (and 1 other)"
     );
 }
 
@@ -627,7 +627,7 @@ fn an_item_out_of_time_names_the_definition_its_time_went_to() {
         let note = report.items[1].note.clone().unwrap_or_default();
         assert!(
             note.contains(&format!("{OUT_OF_TIME}; cut short after 0."))
-                && note.contains(" (extrude, new_body, 2 profiles)"),
+                && note.contains(" (extrude, new_body, profiles: 2)"),
             "{}",
             report.text()
         );

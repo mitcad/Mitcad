@@ -4,7 +4,8 @@
 #   2. the command search finds a command by its English name
 #      (Preferences, Asetukset… in Finnish);
 #   3. Preferences (Asetukset) › General › Language set to English: saved
-#      for the next start, this run stays Finnish;
+#      for the next start, this run stays Finnish; one question whether to
+#      restart now (mitcad#3008), answered Later;
 #   4. a model message (mitcad#1284), the model's refusal of a feature that
 #      does not exist, shown in Finnish (model_fi.ts) in plain words;
 #   5. the command search outside a sketch: the sketch tools that match best
@@ -37,6 +38,12 @@ focus-dialog '^Asetukset$'
 qt-choice preferencesLanguage 'English'
 key Return
 expect-dialog-gone '^Asetukset$'
+# The language is read only at a start (mitcad#3008): one question whether
+# to restart now (Restart MitCad in Finnish); Escape is Later.
+focus-dialog 'MitCad uudelleen$'
+expect-log '^Startup restart: asked for language$' 10
+key Escape
+expect-log '^Startup restart: later [(]language at the next start[)]$' 10
 focus-main
 expect-log '^Preferences: language en [(]at the next start; this run: fi[)]$' 10
 expect-setting interface/language en

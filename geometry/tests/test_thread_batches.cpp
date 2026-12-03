@@ -1,0 +1,231 @@
+// SPDX-License-Identifier: MIT
+// Modelled threads of many turns cut in batches of whole turns
+// (mitcad#2973): an M1x0.25 thread over the whole side of a 1 mm rod a
+// metre long (4000 turns) ran out of memory, every boolean keeping a
+// projection grid of each groove face it touched. Consecutive batches meet
+// in the groove's section where the one sweep's turns meet: grooves cut in
+// small batches give the faces and names of the grooves in one piece and
+// their volume within the sweeps' accuracy (right- and left-hand, two
+// starts; the faces planned and face by face), and a rod 250 mm long
+// ("long", 8 batches) gets its thread within the memory of a few batches,
+// with as many faces a turn as a short rod and the exact profile's volume.
+
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <cstring>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <BRepAdaptor_Surface.hxx>
+#include <BRepCheck_Analyzer.hxx>
+#include <BRepPrimAPI_MakeCylinder.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopoDS.hxx>
+#include <gp_Ax2.hxx>
+
+#include "../src/thread_options.hpp"
+#include "check.hpp"
+#include "bundled_test.hpp"
+#include "mitcad/geometry/persist.hpp"
+
+namespace test {
+namespace {
+
+using namespace mitcad::geometry;
+
+constexpr double kTan30 = 0.57735026918962576451;
+constexpr double kH = 0.8660254037844386; // H / P
+constexpr double kPitch = 0.25;
+
+struct Diameters {
+  double major;
+  double minor;
+  double pitch;
+};
+
+// M1x0.25's basic profile (ISO 68-1) moved 0.01 mm into the rod, as a
+// class's diameters lie below the basic ones: the rod's side (1 mm) lies
+// outside the crest.
+Diameters m1() {
+  const double shift = 0.02;
+  return {1.0 - shift, 1.0 - 1.25 * kH * kPitch - shift, 1.0 - 0.75 * kH * kPitch - shift};
+}
+
+// An external thread's section per millimetre of its length: the core and
+// the teeth (each P/2 wide at the pitch diameter, its flanks at 30 degrees
+// to the radius) swept round the axis, integrated exactly.
+double bolt_per_mm(const Diameters& d) {
+  const double rp = d.pitch / 2.0;
+  const double a = d.minor / 2.0;
+  const double b = d.major / 2.0;
+  const double c1 = -2.0 * kTan30;
+  const double c0 = kPitch / 2.0 - c1 * rp;
+  const auto integral = [&](double r) { return c0 * r * r / 2.0 + c1 * r * r * r / 3.0; };
+  return kPi * d.minor * d.minor / 4.0 + 2.0 * kPi / kPitch * (integral(b) - integral(a));
+}
+
+// A rod of 1 mm diameter standing on XY, `length` long, its side named
+// R:side(c1): both its ends are free, so the thread runs out through them.
+ShapePtr rod(double length) {
+  const TopoDS_Shape cylinder = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), 0.5, length).Shape();
+  std::vector<Shape::NamedFace> names;
+  int caps = 0;
+  for (TopExp_Explorer f(cylinder, TopAbs_FACE); f.More(); f.Next()) {
+    const bool side = BRepAdaptor_Surface(TopoDS::Face(f.Current())).GetType() == GeomAbs_Cylinder;
+    names.push_back({f.Current(), {side ? std::string("R:side(c1)") : "R:cap" + std::to_string(caps++)}});
+  }
+  return std::make_shared<Shape>(cylinder, names);
+}
+
+ThreadSpec m1_thread(bool right_handed = true, int starts = 1) {
+  const Diameters d = m1();
+  ThreadSpec spec;
+  spec.feature = "T";
+  spec.faces = {"R:side(c1)"};
+  spec.pitch = kPitch;
+  spec.starts = starts;
+  spec.major = d.major;
+  spec.minor = d.minor;
+  spec.pitch_diameter = d.pitch;
+  spec.right_handed = right_handed;
+  return spec;
+}
+
+// The faces' name lists, each sorted, in order.
+std::vector<std::string> name_lists(const Shape& shape) {
+  std::vector<std::string> lists;
+  for (int i = 0; i < shape.face_count(); ++i) {
+    NameList names = shape.face_names(i);
+    std::sort(names.begin(), names.end());
+    std::string joined;
+    for (const std::string& name : names) {
+      joined += name + ";";
+    }
+    lists.push_back(joined);
+  }
+  std::sort(lists.begin(), lists.end());
+  return lists;
+}
+
+int solid_count(const Shape& shape) {
+  int count = 0;
+  for (TopExp_Explorer s(shape.occt(), TopAbs_SOLID); s.More(); s.Next()) {
+    ++count;
+  }
+  return count;
+}
+
+double ms_since(std::chrono::steady_clock::time_point start) {
+  return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+}
+
+// The thread made with batches of at most `batch_turns` turns, planned or
+// face by face.
+ShapePtr threaded(const Shape& body, const ThreadSpec& spec, int batch_turns, bool planned) {
+  detail::ThreadOptions options;
+  options.planned = planned;
+  options.parallel = planned;
+  options.merged = planned;
+  options.batch_turns = batch_turns;
+  const detail::ThreadOptionsScope scope(options);
+  return modeled_thread(body, spec);
+}
+
+void test_batches_as_one_sweep() {
+  // A rod 20 mm long: 85 turns of the helix (the grooves run out a pitch
+  // past both free ends), one batch by default, three (28, 28 and 29 turns)
+  // with batches of 32 turns. Two starts (a lead of two pitches, 44 turns):
+  // batches of 16 turns of each start, three.
+  struct Case {
+    const char* name;
+    bool right_handed;
+    int starts;
+    std::size_t later_batches;
+  };
+  const Case cases[] = {{"right-hand", true, 1, 2}, {"left-hand", false, 1, 2}, {"two starts", true, 2, 2}};
+  const double length = 20.0;
+  const ShapePtr body = rod(length);
+  for (const Case& c : cases) {
+    const ThreadSpec spec = m1_thread(c.right_handed, c.starts);
+    for (const bool planned : {true, false}) {
+      const auto start = std::chrono::steady_clock::now();
+      const ShapePtr whole = threaded(*body, spec, 128, planned);
+      const double whole_ms = ms_since(start);
+      const detail::ThreadCounts before = detail::thread_counts();
+      const auto batched_start = std::chrono::steady_clock::now();
+      const ShapePtr batched = threaded(*body, spec, 32, planned);
+      const double batched_ms = ms_since(batched_start);
+      const detail::ThreadCounts after = detail::thread_counts();
+      std::printf("thread batches: %s, %s: %d faces in one piece (%.0f ms), %d in batches (%.0f ms)\n", c.name,
+                  planned ? "planned" : "face by face", whole->face_count(), whole_ms, batched->face_count(),
+                  batched_ms);
+      CHECK(after.batched_cuts - before.batched_cuts == c.later_batches);
+      CHECK(solid_count(*batched) == 1);
+      CHECK(batched->face_count() == whole->face_count());
+      CHECK(name_lists(*batched) == name_lists(*whole));
+      // (Each batch's sweep approximates its turns within 1e-6 mm of the
+      // helix, as the one piece's does, but apart from it: the volumes
+      // differed by 2.5e-7 of the volume, 3e-6 mm3, where that accuracy
+      // over the grooves' 100 mm2 of faces allows 1e-4 mm3.)
+      CHECK_NEAR_TOL(volume(*batched), volume(*whole), 2e-6);
+      CHECK(BRepCheck_Analyzer(batched->occt()).IsValid());
+      if (c.starts == 1) {
+        // (Two starts of the same pitch take the same material.)
+        CHECK_NEAR_TOL(volume(*batched), length * bolt_per_mm(m1()), 2e-5);
+      }
+      CHECK(!batched->find_faces("T:thread(R:side(c1))").empty());
+    }
+  }
+}
+
+void test_long_rod() {
+  // The reported case's thread, M1x0.25 over the whole side of a 1 mm rod,
+  // on a rod 250 mm long: 1005 turns of the helix in 8 batches (the
+  // reported rod, a metre long, has 4005 in 32; this one keeps the bundle
+  // check's time within minutes). Short rods of 10 and 20 mm (one batch
+  // each) give the faces a turn: the long rod has as many (its ends are
+  // those of the short ones, its length a whole number of turns), the
+  // exact profile's volume, and the process's memory stays within a few
+  // GiB (the metre ran out at 4.9 GiB in one cut).
+  const ThreadSpec spec = m1_thread();
+  const ShapePtr ten = modeled_thread(*rod(10.0), spec);
+  const ShapePtr twenty = modeled_thread(*rod(20.0), spec);
+  const int per_turn_times_40 = twenty->face_count() - ten->face_count();
+  CHECK(per_turn_times_40 > 0 && per_turn_times_40 % 40 == 0);
+
+  const double length = 250.0;
+  const detail::ThreadCounts before = detail::thread_counts();
+  const auto start = std::chrono::steady_clock::now();
+  const ShapePtr long_rod = modeled_thread(*rod(length), spec);
+  const double took = ms_since(start);
+  const detail::ThreadCounts after = detail::thread_counts();
+  const ProcessMemory memory = process_memory();
+  std::printf("thread batches: the rod 250 mm long, %d faces in %.1f s, %zu later batches, peak %.2f GiB\n",
+              long_rod->face_count(), took / 1000.0, after.batched_cuts - before.batched_cuts,
+              static_cast<double>(memory.peak_resident) / (1024.0 * 1024.0 * 1024.0));
+  CHECK(after.batched_cuts - before.batched_cuts == 7);
+  CHECK(solid_count(*long_rod) == 1);
+  CHECK(long_rod->face_count() == twenty->face_count() + (250 - 20) / 10 * per_turn_times_40);
+  CHECK_NEAR_TOL(volume(*long_rod), length * bolt_per_mm(m1()), 2e-5);
+  CHECK(!long_rod->find_faces("T:thread(R:side(c1))").empty());
+  if (memory.peak_resident > 0) {
+    CHECK(memory.peak_resident < std::size_t{4} * 1024 * 1024 * 1024);
+  }
+}
+
+} // namespace
+} // namespace test
+
+MITCAD_BUNDLED_TEST_ARGS(thread_batches) {
+  if (argc > 1 && std::strcmp(argv[1], "long") == 0) {
+    test::guarded("test_long_rod", test::test_long_rod);
+  } else {
+    test::guarded("test_batches_as_one_sweep", test::test_batches_as_one_sweep);
+  }
+  if (test::failures == 0) {
+    std::puts("test_thread_batches: all checks passed");
+  }
+  return test::failures == 0 ? 0 : 1;
+}

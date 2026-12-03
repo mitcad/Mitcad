@@ -277,6 +277,7 @@ release carries these assets:
 | `Mitcad-<version>-x86_64.AppImage` | the Linux AppImage (`appimage`) |
 | `Mitcad-<version>-aarch64.AppImage` | the Linux AppImage for 64-bit ARM (`appimage` on an aarch64 machine) |
 | `Mitcad-<version>-macos-arm64.dmg` | the macOS application disk image (`dmg`) |
+| `Mitcad-<version>-macos-x64.dmg` | the disk image of the separate Intel Mac build, once a release carries it (mitcad#2994; `tools/package-macos.sh` on an Intel Mac or `.github/workflows/macos-intel.yml`) |
 | `update-manifest.json` | the signed manifest (`update-manifest`) |
 
 The tag is `v<version>`. The version is a semantic version, for example
@@ -378,8 +379,12 @@ folders stay the system's.
   releases before mitcad#938 have none and never expire. Older MitCad
   versions ignore the field.
 - `assets`: one entry per platform. `windows-x64` is the installer,
-  `linux-x64` is the AppImage, `linux-arm64` is the aarch64 AppImage and
-  `macos-arm64` is the disk image. Each
+  `linux-x64` is the AppImage, `linux-arm64` is the aarch64 AppImage,
+  `macos-arm64` is the disk image and `macos-x64` the Intel Mac build's
+  disk image. A build takes the asset of the system and architecture it
+  was compiled for (`app/update/UpdatePlatform.hpp`, mitcad#2994): the
+  Apple Silicon build `macos-arm64`, the Intel build `macos-x64` (also
+  under Rosetta), and a release without its asset is announced only. Each
   entry gives the HTTPS address of the download, its size, its SHA-256
   and the Ed25519 signature of its statement:
 

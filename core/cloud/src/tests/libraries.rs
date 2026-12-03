@@ -1,0 +1,227 @@
+// SPDX-License-Identifier: MIT
+//! The Community library (mitcad#2776) against the fake service: the
+//! curated tree and its search by name and synonyms without a sign-in;
+//! a library of one's own sent as a version (in review, invisible to
+//! others and to the catalogue), refused before anything is sent while
+//! the Community library still needs something or without an account;
+//! rejected with the curator's reason, also per component, the answer in
+//! the publisher's activity; sent again, approved with a group renamed
+//! by the curator; the placement offered back; the catalogue listing the
+//! component in its curated group; what a next version changes; and a
+//! version fetched into the library cache as the commit a design pins.
+
+use std::path::Path;
+
+use serde_json::{Value, json};
+
+use super::feedback::control;
+use super::{cmd, ok, scratch, sign_in};
+use crate::fake::{FakeService, seeded_libraries};
+
+fn names(answer: &Value, field: &str) -> Vec<String> {
+    answer["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .map(|item| item[field].as_str().unwrap_or_default().to_owned())
+        .collect()
+}
+
+/// A library of one's own on this computer: the manifest, its licence,
+/// one design and its preview.
+fn write_library(dir: &Path, version: &str, place: &str) {
+    std::fs::create_dir_all(dir.join("brackets")).expect("folder");
+    std::fs::create_dir_all(dir.join("previews")).expect("folder");
+    let manifest = json!({"format": "mitcad-library", "version": 1, "id": "ada-brackets",
+        "name": "Ada's brackets", "license": "MIT", "library_version": version,
+        "description": "Brackets for shelves",
+        "categories": [{"id": "angles", "name": place}],
+        "components": [{"id": "angle", "path": "brackets/angle.mitcad", "name": "Angle bracket",
+                        "category": "angles", "preview": "previews/angle.png"}]});
+    std::fs::write(dir.join("mitcad-library.json"), manifest.to_string()).expect("manifest");
+    std::fs::write(dir.join("LICENSE"), "MIT\n").expect("licence");
+    std::fs::write(
+        dir.join("brackets/angle.mitcad"),
+        mitcad_model::file::empty_design(),
+    )
+    .expect("design");
+    std::fs::write(dir.join("previews/angle.png"), b"\x89PNG\r\n\x1a\nfake").expect("preview");
+}
+
+#[test]
+fn the_tree_and_the_catalogue_answer_without_a_sign_in() {
+    let fake = FakeService::start(seeded_libraries());
+    let tree = ok(json!({"cmd": "community_groups", "service": fake.address}));
+    assert_eq!(
+        names(&tree, "path"),
+        [
+            "Bearings",
+            "Brackets",
+            "Fasteners",
+            "Fasteners/Nuts",
+            "Fasteners/Screws"
+        ]
+    );
+    let screws = tree["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|g| g["path"] == "Fasteners/Screws")
+        .unwrap()
+        .clone();
+    assert_eq!(screws["components"], 1, "{screws}");
+    // Similar names before a new group: by name and by synonym.
+    let bolts = ok(json!({"cmd": "community_groups", "service": fake.address, "q": "Bolt"}));
+    assert_eq!(names(&bolts, "path"), ["Fasteners/Screws"]);
+    let mounts = ok(json!({"cmd": "community_groups", "service": fake.address, "q": "mount"}));
+    assert_eq!(names(&mounts, "path"), ["Brackets"]);
+    // The catalogue by group (a parent lists its subgroups' components),
+    // by words, and a group that does not exist finds nothing.
+    let fasteners =
+        ok(json!({"cmd": "library_components", "service": fake.address, "category": "fasteners"}));
+    assert_eq!(names(&fasteners, "name"), ["Hex bolt"]);
+    assert_eq!(fasteners["items"][0]["library"]["name"], "Example bolts");
+    assert_eq!(fasteners["items"][0]["group"]["path"], "Fasteners/Screws");
+    let words = ok(json!({"cmd": "library_components", "service": fake.address, "q": "hexagon"}));
+    assert_eq!(names(&words, "name"), ["Hex bolt"]);
+    let none =
+        ok(json!({"cmd": "library_components", "service": fake.address, "category": "Bearings"}));
+    assert_eq!(names(&none, "name"), Vec::<String>::new());
+    let info = ok(json!({"cmd": "library_info", "service": fake.address,
+                         "library": "example-bolts"}));
+    assert_eq!(info["review"]["state"], "approved", "{info}");
+    assert_eq!(info["approved"], "1.0.0");
+}
+
+#[test]
+fn a_library_goes_through_review_and_comes_back_placed() {
+    let fake = FakeService::start(seeded_libraries());
+    let base = scratch("library-review");
+    let dir = base.join("ada-brackets");
+    let stage = base.join("stage");
+    write_library(&dir, "", "Shelf hardware/Angles");
+
+    // What the Community library still needs, before anything is sent.
+    let changes = ok(json!({"cmd": "library_changes", "service": fake.address,
+                            "dir": dir.to_string_lossy()}));
+    assert_eq!(changes["added"], json!(["angle"]), "{changes}");
+    assert_eq!(changes["published"], false);
+    assert_eq!(
+        changes["missing"],
+        json!(["The library needs a version, such as 1.0.0."])
+    );
+    let refused = cmd(json!({"cmd": "library_submit", "service": fake.address,
+                             "dir": dir.to_string_lossy(), "stage": stage.to_string_lossy()}));
+    assert_eq!(refused["error"]["class"], "invalid", "{refused}");
+    assert!(!stage.exists(), "nothing made before the library is ready");
+    write_library(&dir, "1.0.0", "Shelf hardware/Angles");
+    // Without an account: refused before anything is sent.
+    let signed_out = cmd(json!({"cmd": "library_submit", "service": fake.address,
+                                "dir": dir.to_string_lossy(), "stage": stage.to_string_lossy()}));
+    assert_eq!(signed_out["error"]["class"], "signed_out", "{signed_out}");
+
+    sign_in(&fake);
+    let sent = ok(json!({"cmd": "library_submit", "service": fake.address,
+                         "dir": dir.to_string_lossy(), "stage": stage.to_string_lossy(),
+                         "notes": "First version"}));
+    assert_eq!(sent["review"]["state"], "in_review", "{sent}");
+    assert_eq!(sent["review"]["version"], "1.0.0");
+    assert!(stage.join("brackets/angle.mitcad").is_file());
+    // In review: not in the catalogue; the publisher sees its state.
+    let listed = ok(json!({"cmd": "library_components", "service": fake.address,
+                           "q": "angle"}));
+    assert_eq!(names(&listed, "name"), Vec::<String>::new());
+    let mine = ok(json!({"cmd": "my_libraries", "service": fake.address}));
+    assert_eq!(mine["items"][0]["newest_state"], "in_review", "{mine}");
+    // The same version again: the service's words.
+    let twice = cmd(json!({"cmd": "library_submit", "service": fake.address,
+                           "dir": dir.to_string_lossy(), "stage": stage.to_string_lossy()}));
+    assert!(
+        twice["error"]["message"]
+            .as_str()
+            .is_some_and(|m| m.contains("sent before")),
+        "{twice}"
+    );
+
+    // Rejected with a reason, one component named; the answer in the
+    // publisher's activity.
+    let rejected = control(
+        &fake,
+        "library-review",
+        &json!({"library": "ada-brackets", "decision": "reject",
+                "reason": "The preview is not a picture of the bracket.",
+                "components": [{"component": "angle", "reason": "Show the bracket itself."}]}),
+    );
+    assert_eq!(rejected["state"], "rejected", "{rejected}");
+    let info = ok(json!({"cmd": "library_info", "service": fake.address,
+                         "library": "ada-brackets"}));
+    assert_eq!(info["review"]["state"], "rejected", "{info}");
+    assert_eq!(
+        info["review"]["reason"],
+        "The preview is not a picture of the bracket."
+    );
+    assert_eq!(info["review"]["rejected"][0]["component"], "angle");
+    let activity = ok(json!({"cmd": "activity", "service": fake.address}));
+    assert!(
+        activity.to_string().contains("was not approved"),
+        "{activity}"
+    );
+
+    // Sent again with a new version; approved with the group renamed by
+    // the curator.
+    write_library(&dir, "1.0.1", "Shelf hardware/Angles");
+    let again = ok(json!({"cmd": "library_submit", "service": fake.address,
+                          "dir": dir.to_string_lossy(), "stage": stage.to_string_lossy()}));
+    assert_eq!(again["review"]["state"], "in_review", "{again}");
+    let approved = control(
+        &fake,
+        "library-review",
+        &json!({"library": "ada-brackets", "decision": "approve",
+                "groups": {"Shelf hardware/Angles": "Brackets/Angles"}}),
+    );
+    assert_eq!(approved["state"], "approved", "{approved}");
+    let placement = ok(json!({"cmd": "library_placement", "service": fake.address,
+                              "library": "ada-brackets"}));
+    assert_eq!(placement["items"][0]["category"], "angles", "{placement}");
+    assert_eq!(placement["items"][0]["group"]["path"], "Brackets/Angles");
+    // The catalogue lists it in the curated group, under its parent too.
+    let brackets =
+        ok(json!({"cmd": "library_components", "service": fake.address, "category": "Brackets"}));
+    assert_eq!(names(&brackets, "name"), ["Angle bracket"]);
+
+    // The next version: nothing changed yet but the version; then the
+    // design changes.
+    write_library(&dir, "1.1.0", "Shelf hardware/Angles");
+    let next = ok(json!({"cmd": "library_changes", "service": fake.address,
+                         "dir": dir.to_string_lossy()}));
+    assert_eq!(next["base_version"], "1.0.1", "{next}");
+    assert_eq!(next["added"], json!([]));
+    assert_eq!(next["changed"], json!([]));
+    assert_eq!(next["missing"], json!([]));
+    std::fs::write(dir.join("brackets/angle.mitcad"), "{}").expect("design");
+    let next = ok(json!({"cmd": "library_changes", "service": fake.address,
+                         "dir": dir.to_string_lossy()}));
+    assert_eq!(next["changed"], json!(["angle"]), "{next}");
+
+    // Fetched when a component is inserted: kept as the commit a design
+    // pins, at the library's address.
+    let cache = base.join("libraries");
+    let fetched = ok(
+        json!({"cmd": "community_library_fetch", "service": fake.address,
+                            "library": "ada-brackets", "cache": cache.to_string_lossy()}),
+    );
+    assert_eq!(fetched["version"], "1.0.1", "{fetched}");
+    assert_eq!(
+        fetched["url"],
+        format!("{}/libraries/ada-brackets", fake.address)
+    );
+    let library_cache = mitcad_vcs::library::LibraryCache::new(cache.clone());
+    let (repo, commit) = library_cache
+        .find(
+            "ada-brackets",
+            fetched["url"].as_str().unwrap(),
+            fetched["rev"].as_str().unwrap(),
+        )
+        .expect("the fetched version");
+    assert_eq!(repo.manifest(commit).unwrap().name, "Ada's brackets");
+}

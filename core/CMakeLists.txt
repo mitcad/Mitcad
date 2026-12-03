@@ -425,8 +425,39 @@ target_sources(mitcad_bridge PRIVATE
 target_include_directories(mitcad_bridge PUBLIC cpp)
 # What corrosion_add_cxxbridge links for a CRATE that Corrosion imported
 # (mitcad#792): the bridge with the Rust library, both ways.
-target_link_libraries(mitcad_bridge PRIVATE mitcad_ffi-static)
-target_link_libraries(mitcad_ffi-static INTERFACE mitcad_bridge)
+if(MITCAD_RUST_LINK_ONLY)
+  # The Rust library by its file at the links only (2.12.2026, the check
+  # pipeline's R6; with mold and Ninja, the top-level CMakeLists.txt):
+  # linked as Corrosion's imported target, every C++ object of the bridge,
+  # the application, mitcad-cli and ten test programs waited for the whole
+  # cargo build (an order-only dependency on cargo-build_mitcad_ffi), though
+  # they need only the cxxbridge headers. Here only the link edges depend on
+  # the library's file (INTERFACE_LINK_DEPENDS; Ninja builds it through the
+  # cargo build that produces it), so the objects compile beside the cargo
+  # build. mold resolves the bridge and the library in any order.
+  # Corrosion sets the location at the end of this directory (deferred):
+  # read at generation.
+  set(mitcad_ffi_file "$<TARGET_PROPERTY:mitcad_ffi-static,IMPORTED_LOCATION>")
+  get_target_property(mitcad_ffi_native mitcad_ffi-static INTERFACE_LINK_LIBRARIES)
+  get_target_property(mitcad_ffi_options mitcad_ffi-static INTERFACE_LINK_OPTIONS)
+  add_library(mitcad_ffi_archive INTERFACE)
+  target_link_libraries(mitcad_ffi_archive INTERFACE "${mitcad_ffi_file}" mitcad_bridge)
+  if(mitcad_ffi_native)
+    target_link_libraries(mitcad_ffi_archive INTERFACE ${mitcad_ffi_native})
+  endif()
+  if(mitcad_ffi_options)
+    target_link_options(mitcad_ffi_archive INTERFACE ${mitcad_ffi_options})
+  endif()
+  set_property(TARGET mitcad_ffi_archive PROPERTY INTERFACE_LINK_DEPENDS "${mitcad_ffi_file}")
+  target_link_libraries(mitcad_bridge PRIVATE mitcad_ffi_archive)
+  get_target_property(mitcad_ffi_links mitcad_ffi INTERFACE_LINK_LIBRARIES)
+  list(TRANSFORM mitcad_ffi_links REPLACE "^mitcad_ffi-static$" mitcad_ffi_archive)
+  set_property(TARGET mitcad_ffi PROPERTY INTERFACE_LINK_LIBRARIES ${mitcad_ffi_links})
+  message(STATUS "The Rust library is linked by its file; the C++ objects compile beside its cargo build")
+else()
+  target_link_libraries(mitcad_bridge PRIVATE mitcad_ffi-static)
+  target_link_libraries(mitcad_ffi-static INTERFACE mitcad_bridge)
+endif()
 target_link_libraries(mitcad_bridge PUBLIC mitcad_geometry)
 # The bridge and the Rust library call each other, and a single-pass
 # linker takes from each archive only what the archives before it asked
@@ -894,6 +925,9 @@ if(BUILD_TESTING)
   # both forms and every version, a newer one, meshes, layers, colours and
   # blocks, damaged and cut-short files.
   mitcad_cargo_test(core.serp mitcad-serp)
+  # MitCad Cloud projects (mitcad#1957; no OCCT): the client against the
+  # in-process stand-in for the service, on 127.0.0.1.
+  mitcad_cargo_test(core.cloud mitcad-cloud)
   # The time scale of a slower machine for the tests that check their own
   # speed (mitcad#2683; MITCAD_TEST_TIME_SCALE, set and unset).
   mitcad_cargo_test(core.test_time mitcad-test-time)
@@ -932,10 +966,6 @@ if(BUILD_TESTING)
       list(APPEND cargo_build_environment "CARGO_INCREMENTAL=${incremental}")
     endif()
     list(APPEND cargo_build_environment ${MITCAD_RUST_CACHE_ENVIRONMENT})
-    set(selected)
-    foreach(package IN LISTS packages)
-      list(APPEND selected -p ${package})
-    endforeach()
     add_test(NAME core.cargo_build${suffix}
       COMMAND "${CMAKE_COMMAND}" "-DCARGO=${Rust_CARGO_CACHED}" "-DMANIFEST=${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml"
               "-DLIST=${CMAKE_CURRENT_BINARY_DIR}/cargo-test/tests-${profile}.tsv"
@@ -959,14 +989,27 @@ if(BUILD_TESTING)
     else()
       set(cargo_build_alone RUN_SERIAL TRUE)
     endif()
+    # 7200 s, not 3600 (2.12.2026, check pipeline plan R3): on a machine with a compile gate each rustc
+    # first waits for its memory at the compile gate (check-all.sh,
+    # MITCAD_COMPILE_GATE), and that wait is inside this test's time.
     set_tests_properties(core.cargo_build${suffix} PROPERTIES FIXTURES_SETUP cargo_tests_${profile}
-      ENVIRONMENT "${cargo_build_environment}" TIMEOUT 3600 ${cargo_build_alone})
+      ENVIRONMENT "${cargo_build_environment}" TIMEOUT 7200 ${cargo_build_alone})
     include("${CMAKE_SOURCE_DIR}/cmake/MacTestScheduling.cmake")
     mitcad_macos_cargo_build(core.cargo_build${suffix})
+    # Through cargo-tests.cmake (2.12.2026, check pipeline plan D3): only
+    # the crates a scoped check changes (MITCAD_DOCTEST_PACKAGES), under the
+    # build's lock of its folder.
+    # 7200 s like core.cargo_build, not ctest's default 1500 (mitcad#3149):
+    # the doctests compile too, each rustc and rustdoc first waiting for its
+    # memory at the compile gate (check-all.sh, MITCAD_COMPILE_GATE) while
+    # the check's own build runs beside them, and those waits are inside
+    # this test's time. The other rows of cargo-tests.cmake ("run",
+    # "parts") only run the binaries the fixture built and compile nothing.
     add_test(NAME core.doctests${suffix}
-      COMMAND "${Rust_CARGO_CACHED}" test --doc --manifest-path "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml"
-              --quiet ${release} ${selected})
+      COMMAND "${CMAKE_COMMAND}" "-DCARGO=${Rust_CARGO_CACHED}" "-DMANIFEST=${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml"
+              "-DLIST=${CMAKE_CURRENT_BINARY_DIR}/cargo-test/tests-${profile}.tsv"
+              -P "${CMAKE_CURRENT_SOURCE_DIR}/cargo-tests.cmake" -- doc ${release} ${packages})
     set_tests_properties(core.doctests${suffix} PROPERTIES FIXTURES_REQUIRED cargo_tests_${profile}
-      ENVIRONMENT "${cargo_build_environment}" RESOURCE_LOCK cargo_build)
+      ENVIRONMENT "${cargo_build_environment}" RESOURCE_LOCK cargo_build TIMEOUT 7200)
   endforeach()
 endif()

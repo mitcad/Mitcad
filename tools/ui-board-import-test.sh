@@ -8,7 +8,8 @@
 # tools/ui-macos-board-import-test.sh) on the reader's sample board (written
 # for the tests): File › Import of it into a new design asks Insert Board,
 # whose defaults link the board with its three parts, boxes standing for
-# their models, which are not there; one undo step takes it back.
+# their models, which are not there; Board Options… on its Browser row
+# reads it again with its silkscreen (mitcad#2847); undo takes both back.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-board-import-test.sh

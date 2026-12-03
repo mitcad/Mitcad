@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: MIT
+# Whether MitCad Cloud links reach this MitCad (mitcad#2450), the first
+# start: MitCad Cloud on, and the wrapper's scheme location
+# (MITCAD_TEST_LINK_SCHEME: a scratch registry key on Windows, scratch XDG
+# folders on Linux, a file in place of NSWorkspace on macOS) gives the links
+# to another MitCad. The question "MitCad Cloud links open another MitCad.
+# Open them in this one?"; Don't ask again ticked (saved at once), Not Now:
+# nothing registered. Then Preferences › Links: the status line says
+# another MitCad; Make This MitCad Open Links registers this one (the
+# wrapper checks its location) and the line says this MitCad.
+# The scripts of tools/ui-link-scheme-test.sh (Linux), tools/ui-windows-
+# link-scheme-test.ps1 (Windows) and tools/ui-macos-link-scheme-test.sh
+# (macOS), after which link-scheme-kept, link-scheme-register and
+# link-scheme-cloud-off run.
+wait-idle
+wait-log '^Links: scheme opens another MitCad$' 60
+wait-log '^Links: scheme question: MitCad Cloud links open another MitCad[.] Open them in this one[?]$' 60
+focus-dialog '^MitCad Cloud Links$|^MitCad Cloud links open another MitCad'
+focus-widget linkSchemeDontAsk
+key space
+wait-log '^Links: don.t ask again on$'
+expect-setting links/askScheme false
+button '^Not Now$'
+focus-main
+wait-log '^Links: answer: not now$'
+expect-no-log '^Links: registered$'
+wait-idle
+
+# Preferences › Links: where the links open, and registering on request.
+mark
+command tools.preferences.links
+focus-dialog '^(Preferences|Settings)$'
+wait-log '^Links: scheme opens another MitCad$'
+expect-widget-property preferencesLinksScheme text 'MitCad Cloud links open in another MitCad.'
+button '^Make This MitCad Open Links$' preferencesLinksRegister
+wait-log '^Preferences: make this MitCad open links$'
+wait-log '^Links: registered$'
+expect-widget-property preferencesLinksScheme text 'MitCad Cloud links open in this MitCad.'
+# OK by Return from the empty search field (mitcad#2187).
+focus-widget preferencesSearch
+key Return
+focus-main
+# Registering changed nothing of the question's Don't ask again.
+expect-setting links/askScheme false
+expect-never 'TestDriver: FAIL'

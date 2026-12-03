@@ -2158,9 +2158,11 @@ CommandDef MainWindow::print3dCommand() {
                 dialogOpenFileName(this, tr("Slicer Program"), dialogStartFolder(DialogGroup::Program, QString()));
             if (!program.isEmpty()) {
               // A bundle may come as "Name.app/" (mitcad#2925); its folder
-              // is remembered, not its inside.
+              // is remembered, not its inside. A slicer's exported Flatpak
+              // launcher runs the Flatpak with the files forwarded
+              // (mitcad#3004); the launcher's folder is remembered.
               panel->other = slicerForChosenProgram(program);
-              rememberDialogFolder(DialogGroup::Program, panel->other.location());
+              rememberDialogFolder(DialogGroup::Program, slicerPickedFolderPath(program, panel->other));
               panel->previous = slicerChoice(panel->other);
             }
             state.setChoice(QStringLiteral("slicer"), panel->previous);

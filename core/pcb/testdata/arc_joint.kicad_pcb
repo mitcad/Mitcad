@@ -1,0 +1,30 @@
+(kicad_pcb
+	(version 20240108)
+	(generator "mitcad-test")
+	(general
+		(thickness 1.6)
+	)
+	(paper "A4")
+	(title_block
+		(title "Arc joint")
+		(comment 1 "Synthetic test board written for MitCad; MIT licence")
+		(comment 2 "A straight track, an arc track bending it by 60 degrees, a straight track after it")
+	)
+	(layers
+		(0 "F.Cu" signal)
+		(31 "B.Cu" signal)
+		(44 "Edge.Cuts" user)
+	)
+	(net 0 "")
+	(net 1 "/BEND")
+	(gr_rect
+		(start 21 20)
+		(end 29 25)
+		(stroke (width 0.1) (type default))
+		(fill no)
+		(layer "Edge.Cuts")
+	)
+	(segment (start 24 21) (end 28 21) (width 0.2) (layer "F.Cu") (net 1))
+	(arc (start 24 21) (mid 23.6 21.10718) (end 23.30718 21.4) (width 0.2) (layer "F.Cu") (net 1))
+	(segment (start 22.05718 23.565064) (end 23.30718 21.4) (width 0.2) (layer "F.Cu") (net 1))
+)

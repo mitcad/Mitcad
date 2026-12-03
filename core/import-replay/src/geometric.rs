@@ -72,6 +72,13 @@ const ALL_POINTS: usize = 3000;
 /// The fewest points measured on a new face.
 const FEWEST: usize = 4;
 
+std::thread_local! {
+    /// For the trace: the farthest points of the faces a check found off
+    /// ([`measure`] says how far the bodies before the item lie from them).
+    static OFF_POINTS: std::cell::RefCell<Vec<[f64; 3]>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
 /// A face one side made or changed: its area (mm²) and the largest
 /// distance (mm) of its points from the other side's faces; None when it
 /// is too thin to place points on. `alone`: the face is on a body whose
@@ -272,12 +279,33 @@ impl<'s, S> NewFaces<'s, S> {
             let take = n.min(each);
             let points: Vec<[f64; 3]> = (0..take).map(|k| f.points[k * n / take]).collect();
             // (A distance that could not be measured is infinite.)
-            let largest = kernel
-                .boundary_distances(other, &points)?
-                .into_iter()
-                .map(|d| if d.is_nan() { f64::INFINITY } else { d })
+            let distances = kernel.boundary_distances(other, &points)?;
+            let largest = distances
+                .iter()
+                .map(|d| if d.is_nan() { f64::INFINITY } else { *d })
                 .fold(0.0, f64::max);
             crate::tick();
+            if tracing() && largest > tolerance() {
+                // Where a face lies off: its farthest point, and its box.
+                let at = distances
+                    .iter()
+                    .position(|d| d.is_nan() || *d >= largest)
+                    .map(|k| points[k]);
+                let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+                for p in &f.points {
+                    for k in 0..3 {
+                        lo[k] = lo[k].min(p[k]);
+                        hi[k] = hi[k].max(p[k]);
+                    }
+                }
+                trace!(
+                    "  geometric check: a new face of {:.4} mm² {largest:.4} mm off at {at:?}, within {lo:?} to {hi:?}",
+                    f.area
+                );
+                if let Some(p) = at {
+                    OFF_POINTS.with(|o| o.borrow_mut().push(p));
+                }
+            }
             let face = Deviation {
                 area: f.area,
                 largest: Some(largest),
@@ -422,7 +450,28 @@ pub(crate) fn measure<K: Kernel>(
     let replaced = changed(reference, target);
     let all_after: Vec<&Body<K::Shape>> = after.iter().collect();
     let all_target: Vec<&Body<K::Shape>> = target.iter().collect();
+    OFF_POINTS.with(|o| o.borrow_mut().clear());
     let a = side(kernel, &ours, &gone, &theirs, &all_target)?;
+    if tracing() {
+        // Where the result's faces lie off the file's: whether the bodies
+        // before the item were already apart there (the replay's and the
+        // file's state they stand for).
+        let points = OFF_POINTS.with(|o| std::mem::take(&mut *o.borrow_mut()));
+        let nearest = |bodies: &[Body<K::Shape>], p: [f64; 3]| {
+            bodies
+                .iter()
+                .filter_map(|b| kernel.boundary_distances(&b.2, &[p]).ok()?.first().copied())
+                .fold(f64::INFINITY, f64::min)
+        };
+        for p in points {
+            trace!(
+                "  geometric check: at {p:?} the replay's bodies before lie {:.4} mm off, the file's state before {:.4} mm, after {:.4} mm",
+                nearest(before, p),
+                nearest(reference, p),
+                nearest(target, p)
+            );
+        }
+    }
     // (Not the file's faces when a main face of the result is off.)
     if !Side::of(&a).corners_only() {
         return Ok((a, Vec::new()));

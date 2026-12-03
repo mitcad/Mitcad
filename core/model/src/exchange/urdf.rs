@@ -940,9 +940,7 @@ impl<K: Kernel> Document<K> {
                     .get(&instance.body)
                     .copied()
                     .or_else(|| {
-                        self.body_attributes(instance.body)
-                            .appearance
-                            .as_deref()
+                        self.body_appearance(instance.body)
                             .and_then(|id| self.appearance(id))
                             .map(|a| a.base_color)
                     })

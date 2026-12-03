@@ -48,6 +48,10 @@ mod derive;
 mod drafts;
 // The design's length unit and named views (mitcad#1937).
 pub(crate) mod settings;
+// Electronics boards as their boards' extrusions (mitcad#3002).
+mod boards;
+// Component mirrors: plane, mirrored occurrences, new component (mitcad#3002).
+mod mirror_component;
 
 /// Helpers for the decoder's tests.
 #[cfg(test)]
@@ -1592,14 +1596,23 @@ impl Builder<'_> {
     /// before the sketch's GUID text): no sketch item and no feature names
     /// it; the extrusion's profile source names it by its id. (The sketch
     /// item that follows the extrusion there is another sketch, on its
-    /// face.)
-    fn loose_sketches(&self, items: &[TimelineEntry]) -> Vec<(u64, u64)> {
+    /// face.) So is the outline sketch of a board's extrusion (`boards`,
+    /// mitcad#3002), whose sketch feature no timeline item lists.
+    fn loose_sketches(
+        &self,
+        items: &[TimelineEntry],
+        boards: &HashMap<u64, u64>,
+    ) -> Vec<(u64, u64)> {
         let mut out: Vec<(u64, u64)> = Vec::new();
         for it in items {
             let Some(s) = self.profile_sketch(it.id) else {
                 continue;
             };
-            if !self.feat_of_sk.contains_key(&s) && !out.iter().any(|&(_, o)| o == s) {
+            let held = self
+                .feat_of_sk
+                .get(&s)
+                .is_some_and(|f| !boards.contains_key(&it.id) || items.iter().any(|t| t.id == *f));
+            if !held && !out.iter().any(|&(_, o)| o == s) {
                 out.push((it.id, s));
             }
         }
@@ -3500,6 +3513,8 @@ impl Builder<'_> {
             _ if matches!(it.class.as_str(), sheet::UNFOLD | sheet::REFOLD) => {
                 self.unfold_refold(it)
             }
+            // Component mirrors (mitcad#3002).
+            _ if it.class == MIRROR_COMPONENT => mirror_component::mirror_component(seg, fid),
             _ => Detail::empty(),
         }
     }
@@ -3517,7 +3532,9 @@ struct DimensionOwner {
 /// Builds the SCHEMA.md dump of a decoded design segment. `file` and
 /// `segment_dir` go to `source`.
 pub fn build(seg: &Segment, dec: &Decoded, file: &str, segment_dir: &str) -> Dump {
-    let items = &dec.timeline;
+    // Board items as their boards' extrusions (mitcad#3002).
+    let (items, boards) = boards::with_boards(seg, &dec.timeline);
+    let items = &items;
     let mut b = Builder {
         seg,
         dec,
@@ -3574,7 +3591,7 @@ pub fn build(seg: &Segment, dec: &Decoded, file: &str, segment_dir: &str) -> Dum
     // Sketches no sketch item holds that an item's profile names
     // (mitcad#2493): each stands for its own item (the sketch object's id
     // as the feature's), given before the first item that names it.
-    let loose = b.loose_sketches(items);
+    let loose = b.loose_sketches(items, &boards);
     for &(_, s) in &loose {
         b.sk_of_feat.insert(s, s);
         b.feat_of_sk.insert(s, s);
@@ -3686,7 +3703,13 @@ pub fn build(seg: &Segment, dec: &Decoded, file: &str, segment_dir: &str) -> Dum
                 .or_insert_with(|| format!("Component{}", t.index));
         }
     }
-    let owners = item_owners(seg);
+    let mut owners = item_owners(seg);
+    // A board's extrusion is in its board item's component (mitcad#3002).
+    for (&extrusion, item) in &boards {
+        if let Some(&component) = owners.get(item) {
+            owners.entry(extrusion).or_insert(component);
+        }
+    }
     let item_parts = parts::item_parts(seg);
     let mut tl_items = Vec::new();
     // The parts of items in other components follow their items, numbered
@@ -4023,6 +4046,31 @@ pub fn build(seg: &Segment, dec: &Decoded, file: &str, segment_dir: &str) -> Dum
                     name: m.name.clone(),
                     transform: m.transform,
                     error: m.error.clone(),
+                    // The steps on it and the containers they made
+                    // (mitcad#2899).
+                    steps: (!m.steps.is_empty()).then(|| m.steps.clone()),
+                    versions: (!m.versions.is_empty()).then(|| {
+                        m.versions
+                            .iter()
+                            .map(|v| MeshVersion {
+                                item: Some(v.item),
+                                file: v.file.clone(),
+                                key: v.key.clone(),
+                                ..MeshVersion::default()
+                            })
+                            .collect()
+                    }),
+                    // The steps that moved it (mitcad#2899).
+                    moves: (!m.moves.is_empty()).then(|| {
+                        m.moves
+                            .iter()
+                            .map(|v| MeshMove {
+                                item: Some(v.item),
+                                transform: Some(v.transform),
+                                ..MeshMove::default()
+                            })
+                            .collect()
+                    }),
                     ..MeshBody::default()
                 })
                 .collect()
@@ -4231,6 +4279,22 @@ fn hidden_paths(seg: &Segment) -> Vec<Vec<u64>> {
                 .iter()
                 .any(|(_, r)| r.guid == OCCURRENCE)
         };
+        // What a path into another document ends at (mitcad#2966: whether
+        // a design hides the sketches of the documents it links), for the
+        // import's trace.
+        if std::env::var_os("MITCAD_IMPORT_TRACE").is_some() {
+            let inside: Vec<String> = seg
+                .context_refs_in(d, start, d.len())
+                .iter()
+                .map(|(_, r)| format!("{} {}", r.id, r.guid))
+                .collect();
+            if !inside.is_empty() {
+                eprintln!(
+                    "decode: hidden path (object {}) into another document: {inside:?}",
+                    o.id
+                );
+            }
+        }
         if found.is_none() && !inside_other_document() {
             // An occurrence of a component of another document at the top
             // level keeps its path list empty: the one occurrence of this

@@ -114,10 +114,12 @@ Ui-Mark
 Ui-Step 'the File menu (Alt+F)'          { Ui-Key 'alt+f' }
 Ui-ExpectNew 'File menu: ' 'the File menu opened'
 $menu = Ui-LastMatch 'File menu: (.*)$'
-if ($null -eq $menu -or -not $menu.Contains('Open | Open from Project | Open Recent >')) {
-  Ui-Fail "Open from Project is not between Open and Open Recent: $menu"
+# Open from Project left the File menu (mitcad#2628: Open... has the
+# projects as a place); the command search and its shortcut keep it.
+if ($null -eq $menu -or -not $menu.Contains('Open | Open Recent >') -or $menu.Contains('Open from Project')) {
+  Ui-Fail "Open Recent does not follow Open, or Open from Project is still there: $menu"
 }
-Write-Host 'ok   Open from Project after Open, before Open Recent'
+Write-Host 'ok   Open Recent right after Open, no Open from Project'
 Ui-Step 'close the menu (Escape)'        { Ui-Key 'Escape' }
 Open-Browser
 Ui-ExpectNew 'Project browser starts at Shop (current project)' 'it starts in the current project'

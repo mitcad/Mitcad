@@ -13,7 +13,8 @@
 //!   (`O1/O4`, or by names `Arm:1/Pin:2`: what it places), or a body's name.
 //! - Each body is meshed once per picture, within a thousandth of its
 //!   box's diagonal (0.01 to 0.5 mm) and 12 degrees, as the 3D view meshes
-//!   it, on a copy of its shape.
+//!   it, on a copy of its shape. A mesh body is shaded with its sharp
+//!   edges kept, as the 3D view draws it (mitcad#2852, `crease_shaded`).
 //! - `colors`, `highlight`, `section` and `explode` (mitcad#1487):
 //!   [`inspect`].
 //! - `overlay` (mitcad#1488, `preview/overlay.rs`): what Print Analysis'
@@ -48,6 +49,10 @@ mod overlay;
 
 // Line art as SVG (mitcad#1736): the edges seen, hidden lines removed.
 mod lines;
+
+// Mesh bodies shaded with their sharp edges kept (mitcad#2852).
+#[cfg(test)]
+mod shading_tests;
 pub use lines::LineArt;
 pub use mitcad_preview::Format;
 
@@ -512,17 +517,17 @@ impl<K: Kernel> Document<K> {
             max_edge: 0.0,
         };
         let faces = match self.kernel().face_meshes(shape, &tolerance) {
+            // A mesh body shaded with its sharp edges kept, as the 3D view
+            // draws it (mitcad#2852).
+            Ok(faces) if kind == BodyKind::Mesh => crease_shaded(faces),
             Ok(faces) => faces,
             Err(e) => {
                 warnings.push(format!("{name} ({uid}) is not drawn: {e}"));
                 return None;
             }
         };
-        let attributes = self.body_attributes(uid);
-        let look = attributes
-            .appearance
-            .as_deref()
-            .and_then(|id| self.appearance(id));
+        // A copy's appearance is its source's too (mitcad#3103).
+        let look = self.body_appearance(uid).and_then(|id| self.appearance(id));
         let see_through = look.is_some_and(|a| a.opacity < 1.0 || a.transmission > 0.5);
         let (base, own) = self.body_display_colors(uid);
         let count = faces.face_triangles.len().max(1);
@@ -542,9 +547,7 @@ impl<K: Kernel> Document<K> {
     /// [`Kernel::faces`]' order, in theirs.
     pub fn body_display_colors(&self, uid: BodyUid) -> ([f64; 3], BTreeMap<usize, [f64; 3]>) {
         let look = self
-            .body_attributes(uid)
-            .appearance
-            .as_deref()
+            .body_appearance(uid)
             .and_then(|id| self.appearance(id))
             .map(|a| a.display_color());
         let base = look.unwrap_or_else(|| self.imported_color(uid).unwrap_or(raster::BODY_COLOR));
@@ -686,6 +689,43 @@ fn display_deviation(diagonal: f64) -> f64 {
 
 fn elapsed(start: Instant) -> f64 {
     (start.elapsed().as_secs_f64() * 1e6).round() / 1e3
+}
+
+/// A mesh body's display mesh with its sharp edges kept (mitcad#2852), as
+/// the 3D view shades mesh bodies (mitcad#2795): each face's nodes copied
+/// once per smooth group of its triangles (neighbors parting by less than
+/// [`mitcad_preview::CREASE_DEGREES`]) with a normal each, the triangles
+/// without area left out. The kernel's normals of a face without a surface
+/// are the averages of the triangles around each shared node, which round
+/// off every hard edge and streak flat faces. Texture coordinates go with
+/// the nodes they are copies of.
+fn crease_shaded(faces: FaceMeshes) -> FaceMeshes {
+    let shading = mitcad_preview::crease_shading_by_face(
+        &faces.vertices,
+        &faces.triangles,
+        &faces.face_triangles,
+        mitcad_preview::CREASE_DEGREES,
+    );
+    let uvs = if faces.uvs.is_empty() {
+        Vec::new()
+    } else {
+        shading
+            .sources
+            .iter()
+            .map(|&s| faces.uvs.get(s as usize).copied().unwrap_or_default())
+            .collect()
+    };
+    FaceMeshes {
+        vertices: shading
+            .sources
+            .iter()
+            .map(|&s| faces.vertices[s as usize])
+            .collect(),
+        normals: shading.normals,
+        triangles: shading.triangles,
+        face_triangles: shading.face_triangles,
+        uvs,
+    }
 }
 
 /// A body's faces placed by `transform`, into `mesh` (its colours and

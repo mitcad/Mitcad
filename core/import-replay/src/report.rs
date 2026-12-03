@@ -418,6 +418,36 @@ pub struct ReferenceReport {
     /// import had imported it before, for another reference.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub seconds: Option<f64>,
+    /// The solids its file stores, which its own import compares its
+    /// bodies with (mitcad#2966: a package's top design stores none of
+    /// its own, so the Import Report's volume line sums these, each
+    /// document once).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub stored_bodies: usize,
+    /// Of them, those a body of its import matches by volume
+    /// ([`BodyReport::matches_by_volume`]).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub matching_bodies: usize,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
+}
+
+impl BodyReport {
+    /// How far (relative) a body's volume may be from the stored one's for
+    /// the Import Report's volume line to count it as matching
+    /// (`app/files/FileDialogs.cpp`, `showImportReport`).
+    pub const VOLUME_LINE_TOLERANCE: f64 = 1e-3;
+
+    /// Whether a body of the import matches it by volume, as the Import
+    /// Report's volume line counts it.
+    pub fn matches_by_volume(&self) -> bool {
+        self.mitcad.is_some()
+            && self
+                .volume_difference
+                .is_some_and(|d| d.abs() < Self::VOLUME_LINE_TOLERANCE)
+    }
 }
 
 impl ReferenceReport {
@@ -455,9 +485,17 @@ impl ReferenceReport {
         let seconds = self
             .seconds
             .map_or(String::new(), |s| format!(", imported in {s:.1} s"));
+        let solids = if self.stored_bodies == 0 {
+            String::new()
+        } else {
+            format!(
+                "; {} of its {} stored solids match by volume",
+                self.matching_bodies, self.stored_bodies
+            )
+        };
         let _ = writeln!(
             out,
-            "{indent}{}: {}, occurrences: {}{}{}{items}{seconds}{}",
+            "{indent}{}: {}, occurrences: {}{}{}{items}{solids}{seconds}{}",
             self.title(),
             self.status,
             self.occurrences,
@@ -1200,5 +1238,57 @@ mod notice_tests {
                 .unwrap()
                 .ends_with("Extra0 is not in the file; and 3 more")
         );
+    }
+
+    /// (mitcad#2966) A package's top design stores no solids of its own:
+    /// each linked document carries the solids its file stores and those
+    /// its import's bodies match by volume (within 0.1 %, as the Import
+    /// Report's volume line counts them), in its report entry and its
+    /// line of the text; a document that stores none says nothing.
+    #[test]
+    fn linked_documents_carry_their_stored_and_matching_solids() {
+        let body = |mitcad: Option<&str>, dv: Option<f64>| BodyReport {
+            file: "Body1".to_owned(),
+            file_volume: 1000.0,
+            mitcad: mitcad.map(str::to_owned),
+            volume_difference: dv,
+            ..BodyReport::default()
+        };
+        assert!(body(Some("F2.b0 Body1"), Some(5e-4)).matches_by_volume());
+        assert!(body(Some("F2.b0 Body1"), Some(-9.9e-4)).matches_by_volume());
+        assert!(!body(Some("F2.b0 Body1"), Some(2e-3)).matches_by_volume());
+        assert!(!body(Some("F2.b0 Body1"), None).matches_by_volume());
+        assert!(!body(None, None).matches_by_volume());
+
+        let entry = |stored: usize, matching: usize| ReferenceReport {
+            document: "urn:document:1".to_owned(),
+            name: Some("Plate".to_owned()),
+            status: "linked".to_owned(),
+            occurrences: 2,
+            stored_bodies: stored,
+            matching_bodies: matching,
+            ..ReferenceReport::default()
+        };
+        let report = DesignReport {
+            references: vec![entry(3, 2), entry(0, 0)],
+            ..DesignReport::default()
+        };
+        let text = report.text();
+        let lines: Vec<&str> = text
+            .lines()
+            .filter(|l| l.contains("Plate: linked"))
+            .collect();
+        assert_eq!(lines.len(), 2, "{text}");
+        assert!(
+            lines[0].contains("; 2 of its 3 stored solids match by volume"),
+            "{}",
+            lines[0]
+        );
+        assert!(!lines[1].contains("stored solids"), "{}", lines[1]);
+        let json = serde_json::to_value(&report.references).unwrap();
+        assert_eq!(json[0]["stored_bodies"], 3);
+        assert_eq!(json[0]["matching_bodies"], 2);
+        assert!(json[1].get("stored_bodies").is_none());
+        assert!(json[1].get("matching_bodies").is_none());
     }
 }

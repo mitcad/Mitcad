@@ -22,6 +22,7 @@
 #include <QPainterPath>
 #include <QPolygonF>
 #include <QSvgRenderer>
+#include <QTimer>
 #include <QWheelEvent>
 #include <QtLogging>
 
@@ -1957,6 +1958,11 @@ void DrawingSheetView::paintItems(QPainter& painter, const QJsonArray& groups, c
 void DrawingSheetView::hideEvent(QHideEvent* event) {
   QWidget::hideEvent(event);
   setDraggedCallout({});
+  // A 3D mouse motion stops with the sheet (mitcad#3132).
+  if (m_spaceMouse.moving()) {
+    m_spaceMouse = SpaceMouseRates();
+    endSpaceMouse();
+  }
   m_loggedPlaces.clear();
 }
 
@@ -2512,6 +2518,19 @@ void DrawingSheetView::wheelEvent(QWheelEvent* event) {
   if (steps == 0.0) {
     return;
   }
+  // A wheel during a 3D mouse motion on the sheet, or just after it, is
+  // taken for the vendor driver's emulated input and ignored, as in the 3D
+  // view (mitcad#1981, mitcad#3132): it would zoom against the motion.
+  const std::int64_t now = spaceMouseNow();
+  if (!m_spaceMouseWheel.allowWheel(now)) {
+    event->accept();
+    int skipped = 0;
+    if (m_spaceMouseWheel.logIgnored(now, skipped)) {
+      qDebug().noquote() << QStringLiteral("3D mouse: wheel ignored on the sheet during a motion%1")
+                                .arg(skipped > 0 ? QStringLiteral(", %1 more not logged").arg(skipped) : QString());
+    }
+    return;
+  }
   // About the point under the pointer.
   const QPointF under = toSheet(event->position());
   m_zoom = std::clamp(m_zoom * std::pow(1.15, steps), 0.05, 200.0);
@@ -2609,6 +2628,110 @@ void DrawingSheetView::keyPressEvent(QKeyEvent* event) {
     break;
   }
   QWidget::keyPressEvent(event);
+}
+
+void DrawingSheetView::setSpaceMouseRates(const SpaceMouseRates& rates, SpaceMouseMode mode) {
+  // The pan and the zoom only: the sheet does not turn. A hidden sheet
+  // keeps still.
+  SpaceMouseRates next;
+  if (isVisible()) {
+    next.panX = rates.panX;
+    next.panY = rates.panY;
+    next.zoom = rates.zoom;
+  }
+  const bool wasMoving = m_spaceMouse.moving();
+  m_spaceMouse = next;
+  m_spaceMouseMode = mode;
+  if (!next.moving()) {
+    if (wasMoving) {
+      endSpaceMouse();
+    }
+    return;
+  }
+  if (!wasMoving) {
+    m_spaceMouseClock.invalidate();
+    m_spaceMousePacer.reset();
+    m_spaceMouseFrames = 0;
+    m_spaceMousePanned = 0.0;
+    m_spaceMouseStartZoom = m_zoom;
+  }
+  if (m_spaceMouseTimer == nullptr) {
+    // A frame about every display refresh; each one moves the sheet by the
+    // mean of the last frames' times, so that frames that come unevenly
+    // move it by even amounts (SpaceMouseFramePacer, mitcad#1023).
+    m_spaceMouseTimer = new QTimer(this);
+    m_spaceMouseTimer->setTimerType(Qt::PreciseTimer);
+    m_spaceMouseTimer->setInterval(16);
+    connect(m_spaceMouseTimer, &QTimer::timeout, this, [this] {
+      double interval = -1.0;
+      if (m_spaceMouseClock.isValid()) {
+        interval = std::max(static_cast<double>(m_spaceMouseClock.nsecsElapsed()) / 1.0e9, 0.0);
+      }
+      m_spaceMouseClock.start();
+      stepSpaceMouse(m_spaceMousePacer.step(interval));
+    });
+  }
+  if (!m_spaceMouseTimer->isActive()) {
+    m_spaceMouseTimer->start();
+  }
+}
+
+void DrawingSheetView::stepSpaceMouse(double seconds) {
+  if (!m_spaceMouse.moving()) {
+    return;
+  }
+  // About the middle of what the sheet shows: beside what covers it, as
+  // fit() takes it, unless that leaves too little.
+  QRect room = rect().marginsRemoved(m_fitMargins);
+  if (room.width() < width() / 2 || room.height() < height() / 2) {
+    room = rect();
+  }
+  const QPointF centre(room.left() + room.width() / 2.0, room.top() + room.height() / 2.0);
+  // The zoom kept within the wheel's limits.
+  const SpaceMouseSheetPlace moved =
+      spaceMouseSheetStep({m_zoom, m_origin}, centre, std::max(1, height()), m_spaceMouse, seconds,
+                          m_spaceMouseMode, 0.05, 200.0);
+  ++m_spaceMouseFrames;
+  m_spaceMousePanned += std::hypot(m_spaceMouse.panX, m_spaceMouse.panY) * std::max(seconds, 0.0);
+  if (moved.zoom == m_zoom && moved.origin == m_origin) {
+    return;
+  }
+  m_zoom = moved.zoom;
+  m_origin = moved.origin;
+  m_fitted = false;
+  sheetMoved();
+}
+
+void DrawingSheetView::endSpaceMouse() {
+  if (m_spaceMouseTimer != nullptr) {
+    m_spaceMouseTimer->stop();
+  }
+  m_spaceMouseClock.invalidate();
+  if (m_spaceMouseFrames > 0) {
+    // For UI tests and support (app/COMMANDS.md, "Logs that UI tests
+    // read"): what the motion did, the zoom as the sheet's scale now over
+    // its scale before.
+    const double zoom = m_spaceMouseStartZoom > 0.0 ? m_zoom / m_spaceMouseStartZoom : 1.0;
+    qDebug().noquote() << QStringLiteral("Drawing sheet 3D mouse motion: %1 frame(s), panned %2 view heights, "
+                                         "zoom %3x, %4 mode")
+                              .arg(m_spaceMouseFrames)
+                              .arg(m_spaceMousePanned, 0, 'f', 2)
+                              .arg(zoom, 0, 'f', 2)
+                              .arg(QLatin1String(spaceMouseModeId(m_spaceMouseMode)));
+    logPlaces();
+  }
+  m_spaceMouseFrames = 0;
+}
+
+std::int64_t DrawingSheetView::spaceMouseNow() {
+  if (!m_spaceMouseWheelClock.isValid()) {
+    m_spaceMouseWheelClock.start();
+  }
+  return static_cast<std::int64_t>(m_spaceMouseWheelClock.elapsed());
+}
+
+void DrawingSheetView::spaceMouseInput(bool deflected) {
+  m_spaceMouseWheel.motion(spaceMouseNow(), deflected);
 }
 
 } // namespace mitcad::drawings

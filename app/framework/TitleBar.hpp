@@ -57,6 +57,9 @@ public:
   void setIndicator(QWidget* indicator);
   // The agent indicator (mitcad#710), right of the project indicator.
   void setAgentIndicator(QWidget* indicator);
+  // The MitCad Cloud account indicator (mitcad#2628, AccountIndicator),
+  // right after the project indicator; the part "titleAccount".
+  void setAccountIndicator(QWidget* indicator);
   // The chat panel's button (mitcad#947), right of the agent indicator.
   void setChatButton(QWidget* button);
   // The macro recording indicator (mitcad#2245), left of the project
@@ -148,7 +151,8 @@ public:
   // setFloatingRow: the controls shown, named ("titleQuickAccess", the
   // left group, and "titleMenu", its ☰ inside it (mitcad#2129);
   // "titleTabs", "titleBoost", "titleDiscord", "titleIndicator",
-  // "titleAgent", "titleChat", "titleSettings", "titleVersion"), in the
+  // "titleAccount", "titleAgent", "titleChat", "titleSettings",
+  // "titleVersion"), in the
   // row's coordinates, left to right.
   std::vector<std::pair<QString, QRect>> rowParts() const;
 
@@ -219,6 +223,7 @@ private:
   QWidget* m_search = nullptr;
   QPointer<QWidget> m_indicator;
   QPointer<QWidget> m_agentIndicator;
+  QPointer<QWidget> m_accountIndicator; // setAccountIndicator
   QPointer<QWidget> m_macroIndicator; // setMacroIndicator
   QPointer<QWidget> m_chatButton;
   QPointer<QWidget> m_boost; // setBoostButton

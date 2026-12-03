@@ -2142,8 +2142,18 @@ namespace {
 // the profile plane's normal), a hundred times as far, so that following
 // its Frenet frame moves the profiles nearly as a screw motion widening by
 // the growth.
-TopoDS_Wire widening_path(const HelixSweepSpec& spec, const gp_Pnt& center) {
-  const double period = 1000.0;
+//
+// FreeCAD 0.21's (HelixSweepSpec::freecad_0_21, mitcad#2818) is the same
+// spiral in one edge per turn, raised by 10000 times the profiles' centre's
+// offset along the reference axis from its base less `lowered` (the
+// auxiliary spine is that spiral with `lowered` 1, so 10000 lower: with
+// the same fraction of its length taken, only the direction along the
+// axis counts), where 1.0's is
+// raised by 10000 times the base's offset (a narrowing helix's: the centre's
+// from the base) and in one piece.
+TopoDS_Wire widening_path(const HelixSweepSpec& spec, const gp_Pnt& center, double lowered = 0.0) {
+  const bool old = spec.freecad_0_21;
+  const double period = old ? 1.0 : 1000.0;
   const gp_Dir travel = spec.axis.Direction();
   const gp_Dir axis = spec.flip ? travel.Reversed() : travel;
   const gp_Pnt base = spec.axis.Location();
@@ -2163,7 +2173,8 @@ TopoDS_Wire widening_path(const HelixSweepSpec& spec, const gp_Pnt& center) {
   const bool turned = offset < 0.0;
   const double height = spec.pitch * spec.revolutions;
   const double shift =
-      10000.0 * std::abs((spec.growth <= 0.0 ? 1.0 : 0.0) * center.XYZ().Dot(a) - base.XYZ().Dot(a));
+      old ? 10000.0 * (center.XYZ().Dot(a) - base.XYZ().Dot(a) - lowered)
+          : 10000.0 * std::abs((spec.growth <= 0.0 ? 1.0 : 0.0) * center.XYZ().Dot(a) - base.XYZ().Dot(a));
   if (radius < Precision::Confusion()) {
     radius = 1000.0;
   }
@@ -2199,7 +2210,7 @@ TopoDS_Wire widening_path(const HelixSweepSpec& spec, const gp_Pnt& center) {
   // half round when the profiles are on the other side, then onto the axis.
   const gp_Pnt origin(0.0, 0.0, 0.0);
   gp_Trsf move;
-  if (shift > 0.0) {
+  if (shift != 0.0) {
     move.SetTranslation(gp_Vec(0.0, 0.0, shift));
     path.Move(TopLoc_Location(move));
   }
@@ -2240,6 +2251,48 @@ ShapePtr frenet_pipe(const detail::SweepFace& face, const TopoDS_Wire& path, con
   detail::name_caps(namer, pipe.FirstShape(), first);
   detail::name_caps(namer, pipe.LastShape(), last);
   return namer.shape();
+}
+
+// A region's face swept along the path with the auxiliary spine `guide`
+// taken at the same fraction of its length (FreeCAD 0.21's helices,
+// mitcad#2818: the frame's normal towards the spiral lowered along the
+// axis), as FreeCAD sweeps them: each loop on its own at a tolerance of
+// 1e-7 with transformed transitions, the holes then cut from the outer
+// loop's solid. Sides named after the face's edges, caps `first` and `last`.
+ShapePtr guided_pipe(const detail::SweepFace& face, const TopoDS_Wire& path, const TopoDS_Wire& guide,
+                     const NameList& first, const NameList& last) {
+  const std::vector<detail::NamedWire> loops = detail::face_loops(face.face, face.edges);
+  if (loops.empty()) {
+    throw std::runtime_error("the profile has no outline to sweep along the helix");
+  }
+  ShapePtr outer;
+  std::vector<ShapePtr> holes;
+  for (std::size_t i = 0; i < loops.size(); ++i) {
+    BRepOffsetAPI_MakePipeShell pipe(path);
+    pipe.SetTolerance(Precision::Confusion());
+    pipe.SetTransitionMode(BRepBuilderAPI_Transformed);
+    pipe.SetMode(guide, true, BRepFill_NoContact);
+    pipe.Add(loops[i].wire, false, false);
+    detail::build(pipe);
+    if (!pipe.IsDone()) {
+      throw std::runtime_error("the profile could not be swept along the helix");
+    }
+    if (!pipe.MakeSolid()) {
+      throw std::runtime_error("the profile swept along the helix does not close into a solid");
+    }
+    detail::FaceNamer namer(detail::oriented_solid(pipe.Shape(), "the helix"));
+    for (const auto& [edge, name] : loops[i].edges) {
+      namer.generated(pipe, edge, name);
+    }
+    if (i == 0) {
+      detail::name_caps(namer, pipe.FirstShape(), first);
+      detail::name_caps(namer, pipe.LastShape(), last);
+      outer = namer.shape();
+    } else {
+      holes.push_back(namer.shape());
+    }
+  }
+  return holes.empty() ? outer : detail::with_holes(outer, holes, "the helix");
 }
 
 // The motion of Mitcad's widening helix (HelixSweepSpec::growth, mitcad#83):
@@ -3502,11 +3555,22 @@ ShapePtr helix_sweep(const HelixSweepSpec& spec) {
       return growing_helix(spec, faces);
     }
     if (spec.growth != 0.0) {
-      const TopoDS_Wire spine = widening_path(spec, center_of(box_of(faces)));
+      const gp_Pnt center = center_of(box_of(faces));
+      const TopoDS_Wire spine = widening_path(spec, center);
       std::vector<ShapePtr> parts;
-      for (const detail::SweepFace& face : faces) {
-        parts.push_back(frenet_pipe(face, spine, detail::cap_names(spec.feature, "start", face),
-                                    detail::cap_names(spec.feature, "end", face)));
+      if (spec.freecad_0_21) {
+        // FreeCAD 0.21 (mitcad#2818): along the spiral, its frame's normal
+        // towards the same spiral lowered along the axis.
+        const TopoDS_Wire guide = widening_path(spec, center, 1.0);
+        for (const detail::SweepFace& face : faces) {
+          parts.push_back(guided_pipe(face, spine, guide, detail::cap_names(spec.feature, "start", face),
+                                      detail::cap_names(spec.feature, "end", face)));
+        }
+      } else {
+        for (const detail::SweepFace& face : faces) {
+          parts.push_back(frenet_pipe(face, spine, detail::cap_names(spec.feature, "start", face),
+                                      detail::cap_names(spec.feature, "end", face)));
+        }
       }
       return detail::finished(*detail::fused(parts, "the helix"), "the helix");
     }

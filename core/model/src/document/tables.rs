@@ -9,11 +9,13 @@
 //! deleted.
 
 use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 
 use super::configuration_tables::move_off_removed_values;
 use super::{DocState, Document, ModelError, invalid};
 use crate::configurations::ConfigurationMove;
 use crate::expr::{Expr, replace_table_references};
+use crate::features::FeatureDef;
 use crate::kernel::Kernel;
 use crate::parameters::{ChangeSet, ParamId};
 use crate::tables::{Table, Tables, is_column_name};
@@ -39,13 +41,39 @@ impl DocState {
     }
 
     /// The names of the parameters whose expressions or limits use the
-    /// table `name`, in creation order.
+    /// table `name`, in creation order, then of the table patterns that
+    /// read it (mitcad#2691), in timeline order.
     pub fn table_users(&self, name: &str) -> Vec<String> {
-        self.parameters
+        let mut users: Vec<String> = self
+            .parameters
             .table_users(name)
             .into_iter()
             .map(|id| self.parameters.name(id))
-            .collect()
+            .collect();
+        users.extend(self.table_patterns(name).map(|entry| entry.name.clone()));
+        users
+    }
+
+    /// The table patterns that read the table `name` (mitcad#2691).
+    pub(crate) fn table_patterns<'a>(
+        &'a self,
+        name: &'a str,
+    ) -> impl Iterator<Item = &'a crate::features::FeatureEntry> + 'a {
+        self.features.iter().map(|entry| &**entry).filter(
+            move |entry| matches!(&entry.def, FeatureDef::TablePattern(p) if p.uses_table(name)),
+        )
+    }
+
+    /// The table patterns that read the table `table` follow its rename
+    /// (`column` None) or the rename of one of its columns (mitcad#2691).
+    fn rename_in_table_patterns(&mut self, table: &str, column: Option<&str>, new: &str) {
+        for entry in &mut self.features {
+            if matches!(&entry.def, FeatureDef::TablePattern(p) if p.uses_table(table))
+                && let FeatureDef::TablePattern(p) = &mut Arc::make_mut(entry).def
+            {
+                p.rename_table(table, column, new);
+            }
+        }
     }
 
     /// The configuration rows whose values use the table `name`.
@@ -98,6 +126,23 @@ impl DocState {
                 }
             }
         }
+        // So does a column a table pattern reads (mitcad#2691).
+        let before = self.tables.get(&name);
+        for entry in self.table_patterns(&name) {
+            let FeatureDef::TablePattern(pattern) = &entry.def else {
+                continue;
+            };
+            for column in pattern.columns() {
+                if table.column(column).is_none()
+                    && before.is_some_and(|t| t.column(column).is_some())
+                {
+                    let users = gone.entry(column.to_owned()).or_default();
+                    if !users.contains(&entry.name) {
+                        users.push(entry.name.clone());
+                    }
+                }
+            }
+        }
         if let Some((column, users)) = gone.into_iter().next() {
             return Err(invalid(format!(
                 "column {name}.{column} is used by {}",
@@ -134,6 +179,7 @@ impl DocState {
             .rename_table_references(tables.source(), old, None, new)?;
         self.tables = tables;
         self.rename_in_table_expressions(old, None, new);
+        self.rename_in_table_patterns(old, None, new);
         Ok(rewritten)
     }
 
@@ -169,6 +215,7 @@ impl DocState {
                 .rename_table_references(tables.source(), table, Some(old), new)?;
         self.tables = tables;
         self.rename_in_table_expressions(table, Some(old), new);
+        self.rename_in_table_patterns(table, Some(old), new);
         Ok(rewritten)
     }
 
@@ -209,6 +256,12 @@ impl DocState {
     /// (`column` None) or its column renamed.
     fn rename_in_table_expressions(&mut self, table: &str, column: Option<&str>, new: &str) {
         self.edit_binding_texts(|expression| {
+            if let Ok(expr) = Expr::parse(expression) {
+                *expression = replace_table_references(expression, &expr, table, column, new);
+            }
+        });
+        // The form's conditions and formulas (mitcad#2691).
+        self.edit_form_texts(|expression| {
             if let Ok(expr) = Expr::parse(expression) {
                 *expression = replace_table_references(expression, &expr, table, column, new);
             }
@@ -321,13 +374,16 @@ impl<K: Kernel> Document<K> {
         if self.state.tables.get(&table.name) == Some(&table) {
             return Ok(Vec::new());
         }
+        let name = table.name.clone();
         let (names, moves) = self.apply_with(|state| {
             let (changed, moves) = state.set_table_moving(table)?;
             let names: Vec<String> = changed
                 .iter()
                 .map(|id| state.parameters.name(*id))
                 .collect();
-            let recompute = !names.is_empty();
+            // A table pattern reads the table's cells themselves
+            // (mitcad#2691).
+            let recompute = !names.is_empty() || state.table_patterns(&name).next().is_some();
             Ok((label.to_owned(), (names, moves), recompute))
         })?;
         // The options the edit moved off removed values (mitcad#806) come
@@ -360,7 +416,10 @@ impl<K: Kernel> Document<K> {
         }
         self.apply_with(|state| {
             state.rename_table(name, new_name)?;
-            Ok((format!("Rename Table {name} to {new_name}"), (), false))
+            // Table patterns that follow it are evaluated by their new
+            // definitions (mitcad#2691).
+            let follows = state.table_patterns(new_name).next().is_some();
+            Ok((format!("Rename Table {name} to {new_name}"), (), follows))
         })
     }
 
@@ -377,10 +436,11 @@ impl<K: Kernel> Document<K> {
         }
         self.apply_with(|state| {
             state.rename_table_column(table, name, new_name)?;
+            let follows = state.table_patterns(table).next().is_some();
             Ok((
                 format!("Rename Column {table}.{name} to {new_name}"),
                 (),
-                false,
+                follows,
             ))
         })
     }

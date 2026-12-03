@@ -13,8 +13,12 @@
 //! [`snap_linked`] puts each linked line, circle, arc and ellipse that an
 //! edge of the replay's bodies projects onto, within [`SNAP`], on that
 //! projection: the edge the projection rule picks for it (`linked.rs`,
-//! mitcad#225) where there is one, else the first found. What is not
-//! found stays as it was.
+//! mitcad#225) where there is one, else the first found. A curve no edge
+//! projects onto within [`SNAP`] is looked for again within the import's
+//! geometric tolerance ([`widened`], mitcad#224, mitcad#2921): an earlier
+//! feature the replay builds a few micrometres otherwise (a sweep's exact
+//! union) moves every edge on it as far, and the curve still follows that
+//! edge. What is not found stays as it was.
 //!
 //! A snap must not change the sketch's regions (mitcad#227): a curve is
 //! moved only when the curves it meets, and how (a crossing, an end on a
@@ -45,6 +49,21 @@ use crate::sketch::SketchParts;
 /// projection to be that edge's: far above the stored numbers' rounding,
 /// far below any distance a design means.
 pub(crate) const SNAP: f64 = 2e-3;
+
+/// How far (mm) a linked curve may lie from an edge's projection in the
+/// second pass, for the curves no edge projects onto within [`SNAP`]: the
+/// import's geometric tolerance (mitcad#224), None where it is not wider
+/// than [`SNAP`].
+fn widened() -> Option<f64> {
+    let tolerance = crate::refs::geometric_tolerance();
+    (tolerance > SNAP).then_some(tolerance)
+}
+
+/// The farthest (mm) a linked curve may lie from the projection it is put
+/// on, in either pass.
+fn farthest() -> f64 {
+    widened().unwrap_or(SNAP)
+}
 
 /// How far (mm) two curves may lie apart to meet, in the file's numbers
 /// and after a snap: above the stored numbers' rounding, well below
@@ -288,9 +307,10 @@ impl<'a> View<'a> {
 }
 
 /// The curve a round or straight linked entity stands for, and what to
-/// change for the projection `to` it matches; None where it does not.
-fn fit(entity: &Value, view: &View, projected: &[Curve2]) -> Option<Change> {
-    let near = |a: P, b: P| dist(a, b) <= SNAP;
+/// change for a projection of `projected` it matches within `tolerance`
+/// (mm); None where it matches none.
+fn fit(entity: &Value, view: &View, projected: &[Curve2], tolerance: f64) -> Option<Change> {
+    let near = |a: P, b: P| dist(a, b) <= tolerance;
     let id = |key: &str| entity[key].as_str().map(str::to_owned);
     match entity["type"].as_str()? {
         "line" => {
@@ -317,7 +337,7 @@ fn fit(entity: &Value, view: &View, projected: &[Curve2]) -> Option<Change> {
                     center: x,
                     radius: r,
                     ..
-                } if near(center, *x) && (radius - r).abs() <= SNAP => Some(Change {
+                } if near(center, *x) && (radius - r).abs() <= tolerance => Some(Change {
                     points: vec![(id("center")?, *x)],
                     radius: Some(*r),
                     edge: 0,
@@ -339,7 +359,11 @@ fn fit(entity: &Value, view: &View, projected: &[Curve2]) -> Option<Change> {
                 };
                 let (s, e) = c.ends()?;
                 let radius = dist(center, a);
-                if !(near(center, *x) && (radius - r).abs() <= SNAP && near(a, s) && near(b, e)) {
+                if !(near(center, *x)
+                    && (radius - r).abs() <= tolerance
+                    && near(a, s)
+                    && near(b, e))
+                {
                     return None;
                 }
                 Some(Change {
@@ -378,15 +402,17 @@ fn fit(entity: &Value, view: &View, projected: &[Curve2]) -> Option<Change> {
                 // The major axis points either way along the line.
                 let axis = [rotation.cos(), rotation.sin()];
                 let along = direction[0] * axis[0] + direction[1] * axis[1];
+                let sign = along.signum();
+                let tip = [x[0] + sign * axis[0] * big, x[1] + sign * axis[1] * big];
+                // Along the axis: by the angle, or (a curve a few
+                // micrometres off, the wider pass) by the major point.
                 if !(near(center, x)
-                    && (length - big).abs() <= SNAP
-                    && (minor - small).abs() <= SNAP
-                    && (along.abs() - 1.0).abs() <= 1e-6)
+                    && (length - big).abs() <= tolerance
+                    && (minor - small).abs() <= tolerance
+                    && ((along.abs() - 1.0).abs() <= 1e-6 || near(major, tip)))
                 {
                     return None;
                 }
-                let sign = along.signum();
-                let tip = [x[0] + sign * axis[0] * big, x[1] + sign * axis[1] * big];
                 let mut points = vec![(id("center")?, x), (id("major")?, tip)];
                 if kind == "elliptical_arc" {
                     let (s, e) = c.ends()?;
@@ -452,8 +478,9 @@ fn points_box(entities: &[Value], view: &View) -> Option<(P, P)> {
 
 /// For each linked curve of `parts` (its index in the entities), every
 /// edge (an index into `edges`, in the space of the sketch's `frame`)
-/// whose projection it lies on within [`SNAP`]: the geometry the curve may
-/// follow (mitcad#225). Curves no edge projects onto are left out.
+/// whose projection it lies on within [`SNAP`], else within the wider
+/// pass's tolerance ([`widened`]): the geometry the curve may follow
+/// (mitcad#225). Curves no edge projects onto are left out.
 pub(crate) fn sources(
     parts: &SketchParts,
     frame: &SketchFrame,
@@ -472,7 +499,8 @@ pub(crate) fn sources(
     // found in the same order.
     let mut projector = Projector::new(edges, frame, low, high, margin);
     let mut all: Option<Vec<(usize, Curve2)>> = None;
-    let pad = 2.0 * SNAP;
+    let pad = 2.0 * farthest();
+    let wide = widened();
     let mut out = Vec::new();
     for (i, e) in parts.entities.iter().enumerate() {
         if e["reference"] != json!(true) || e["type"].as_str().is_none_or(|t| t == "point") {
@@ -484,12 +512,23 @@ pub(crate) fn sources(
                 .get_or_insert_with(|| projections(edges, frame, low, high, margin))
                 .clone(),
         };
-        let mut found: Vec<usize> = near
-            .iter()
-            .filter(|(_, c)| fit(e, &view, std::slice::from_ref(c)).is_some())
-            .map(|(edge, _)| *edge)
-            .collect();
-        found.dedup();
+        let within = |tolerance: f64| -> Vec<usize> {
+            let mut found: Vec<usize> = near
+                .iter()
+                .filter(|(_, c)| fit(e, &view, std::slice::from_ref(c), tolerance).is_some())
+                .map(|(edge, _)| *edge)
+                .collect();
+            found.dedup();
+            found
+        };
+        // The second pass only where the first finds none, so a curve on
+        // an edge to the stored numbers' rounding keeps that edge.
+        let mut found = within(SNAP);
+        if found.is_empty()
+            && let Some(tolerance) = wide
+        {
+            found = within(tolerance);
+        }
         if !found.is_empty() {
             out.push((i, found));
         }
@@ -615,7 +654,9 @@ pub(crate) fn snap_linked_keeping(
     let mut all: Option<Vec<(usize, Curve2)>> = None;
     // Each linked curve's fits, the projection rule's edge first: the first
     // one that keeps the points already placed and the regions is taken.
-    let mut changes: Vec<(usize, Option<usize>, Vec<Change>)> = Vec::new();
+    // (With the tolerance the fits were found within.)
+    let mut changes: Vec<(usize, Option<usize>, Vec<Change>, f64)> = Vec::new();
+    let wide = widened();
     for &i in &linked {
         let first = preferred
             .iter()
@@ -623,27 +664,46 @@ pub(crate) fn snap_linked_keeping(
             .map(|(_, edge)| *edge);
         // Only the projections that come near the curve's points.
         let near = match entity_box(&parts.entities[i], &view) {
-            Some((lo, hi)) => projector.near(lo, hi, SNAP),
+            Some((lo, hi)) => projector.near(lo, hi, farthest()),
             None => all
                 .get_or_insert_with(|| projections(edges, frame, low, high, extent + 1.0))
                 .clone(),
         };
-        let order = near
-            .iter()
-            .filter(|(k, _)| Some(*k) == first)
-            .chain(near.iter().filter(|(k, _)| Some(*k) != first));
         // (Two edges' projections may differ by nanometres: each is an
         // option of its own, since the points already placed are matched
         // to that closeness.)
-        let mut options: Vec<Change> = Vec::new();
-        for (k, c) in order {
-            if let Some(mut change) = fit(&parts.entities[i], &view, std::slice::from_ref(c)) {
-                change.edge = *k;
-                options.push(change);
+        let options_within = |tolerance: f64| -> Vec<Change> {
+            let order = near
+                .iter()
+                .filter(|(k, _)| Some(*k) == first)
+                .chain(near.iter().filter(|(k, _)| Some(*k) != first));
+            let mut options: Vec<Change> = Vec::new();
+            for (k, c) in order {
+                if let Some(mut change) = fit(
+                    &parts.entities[i],
+                    &view,
+                    std::slice::from_ref(c),
+                    tolerance,
+                ) {
+                    change.edge = *k;
+                    options.push(change);
+                }
             }
+            options
+        };
+        // Within the stored numbers' rounding first; within the import's
+        // geometric tolerance only where no edge is that close (as the
+        // projection rule, [`sources`]).
+        let mut tolerance = SNAP;
+        let mut options = options_within(SNAP);
+        if options.is_empty()
+            && let Some(t) = wide
+        {
+            tolerance = t;
+            options = options_within(t);
         }
         if !options.is_empty() {
-            changes.push((i, first, options));
+            changes.push((i, first, options, tolerance));
         } else if crate::tracing() {
             let projected: Vec<Curve2> = all
                 .get_or_insert_with(|| projections(edges, frame, low, high, extent + 1.0))
@@ -671,14 +731,22 @@ pub(crate) fn snap_linked_keeping(
     let started = std::time::Instant::now();
     let contacts = Contacts::new(parts, &view);
     let mut checking = std::time::Duration::ZERO;
-    for (i, first, options) in changes {
+    for (i, first, options, tolerance) in changes {
         let mut why_left: Option<String> = None;
         for change in options {
-            if change
+            if let Some((id, at)) = change
                 .points
                 .iter()
-                .any(|(id, at)| placed.get(id).is_some_and(|p| dist(*p, *at) > 1e-9))
+                .find(|(id, at)| placed.get(id).is_some_and(|p| dist(*p, *at) > 1e-9))
             {
+                if crate::tracing() {
+                    eprintln!(
+                        "import:   snap: {} onto edge {}: its point {id} would go {:.1e} mm from where it is placed",
+                        parts.entities[i]["id"],
+                        change.edge,
+                        placed.get(id).map_or(f64::NAN, |p| dist(*p, *at))
+                    );
+                }
                 continue;
             }
             // The move, with the points the file holds coincident with the
@@ -726,7 +794,7 @@ pub(crate) fn snap_linked_keeping(
                     if let Some(was) = view.point(&json!(point)) {
                         let (t, _) = curve.closest(was);
                         let to = curve.point(t);
-                        if dist(was, to) <= SNAP + CONTACT {
+                        if dist(was, to) <= tolerance + CONTACT {
                             after.insert(point.clone(), to);
                             follows.push((point, to));
                         }
@@ -749,12 +817,25 @@ pub(crate) fn snap_linked_keeping(
             for (id, at) in follows {
                 followed.insert(id, at);
             }
+            // How far the curve moved: its points, and its radius.
+            let far = change
+                .points
+                .iter()
+                .filter_map(|(id, at)| Some(dist(*at, view.point(&json!(id))?)))
+                .chain(radius.and_then(|(_, r)| {
+                    let e = &parts.entities[i];
+                    let was = e["radius"]
+                        .as_f64()
+                        .or_else(|| e["minor_radius"].as_f64())?;
+                    Some((r - was).abs())
+                }))
+                .fold(0.0, f64::max);
+            // A curve put on an edge beyond the exact matches' reach: the
+            // item's report gives the deviation (mitcad#224).
+            if tolerance > SNAP && far > crate::refs::EXACT {
+                crate::refs::note_deviation(far);
+            }
             if crate::tracing() {
-                let far = change
-                    .points
-                    .iter()
-                    .filter_map(|(id, at)| Some(dist(*at, view.point(&json!(id))?)))
-                    .fold(0.0, f64::max);
                 eprintln!(
                     "import:   snap: {} onto edge {}{} (moved {:.1e} mm)",
                     parts.entities[i]["id"],
@@ -1065,7 +1146,7 @@ impl<'a> Contacts<'a> {
         let Some((a, (alo, ahi))) = self.curve(i, at, radius(i), moved) else {
             return Vec::new();
         };
-        let reach = CONTACT + SNAP;
+        let reach = CONTACT + farthest();
         let mut out = Vec::new();
         for &j in &self.curves {
             if j == i {
@@ -1258,15 +1339,16 @@ mod tests {
         assert_eq!(p.entities[0]["at"], json!([0.0, 65.000_001_2]));
     }
 
+    /// 0.02 mm off: beyond the import's geometric tolerance too.
     #[test]
     fn a_circle_apart_from_every_edge_stays() {
         let mut p = parts(vec![
             json!({"id": "p1", "type": "point", "at": [0.0, 0.0], "reference": true}),
-            json!({"id": "c2", "type": "circle", "center": "p1", "radius": 7.01, "reference": true}),
+            json!({"id": "c2", "type": "circle", "center": "p1", "radius": 7.02, "reference": true}),
         ]);
         let edges = vec![circle_edge([0.0, 0.0, 0.0], 7.0)];
         assert_eq!(snap_linked(&mut p, &SketchFrame::XY, &edges), 0);
-        assert_eq!(p.entities[1]["radius"], json!(7.01));
+        assert_eq!(p.entities[1]["radius"], json!(7.02));
     }
 
     #[test]
@@ -1392,5 +1474,74 @@ mod tests {
             snap_linked_keeping(&mut p, &SketchFrame::XY, &edges, &HashMap::new(), &[(2, 1)]);
         assert_eq!(done.moved, 1);
         assert_eq!(p.entities[0]["at"], json!([0.0, -0.001]));
+    }
+
+    fn linked_line() -> SketchParts {
+        parts(vec![
+            json!({"id": "p1", "type": "point", "at": [0.0, 0.0], "reference": true}),
+            json!({"id": "p2", "type": "point", "at": [20.0, 0.0], "reference": true}),
+            json!({"id": "c3", "type": "line", "start": "p1", "end": "p2", "reference": true}),
+        ])
+    }
+
+    /// mitcad#2921: an earlier feature the replay builds a few micrometres
+    /// otherwise (a sweep's exact union, 8.3 µm) moves the edge a linked
+    /// line follows beyond the snap's 2 µm. Within the import's geometric
+    /// tolerance the line still goes onto it, and the item's report gets
+    /// the deviation; beyond a smaller tolerance it stays.
+    #[test]
+    fn a_linked_line_micrometres_off_goes_to_its_edge_within_the_tolerance() {
+        let edges = vec![line_edge([0.0, 0.0083, 0.0], [20.0, 0.0083, 0.0])];
+        let mut p = linked_line();
+        assert_eq!(
+            sources(&p, &SketchFrame::XY, &edges),
+            vec![(2, vec![0])],
+            "the projection rule finds the edge too"
+        );
+        crate::refs::take_deviation();
+        let done = snap_linked_keeping(&mut p, &SketchFrame::XY, &edges, &HashMap::new(), &[]);
+        assert_eq!((done.moved, done.left), (1, 0));
+        assert_eq!(p.entities[0]["at"], json!([0.0, 0.0083]));
+        assert_eq!(p.entities[1]["at"], json!([20.0, 0.0083]));
+        let deviation = crate::refs::take_deviation().expect("the deviation is noted");
+        assert!((deviation - 0.0083).abs() < 1e-9, "{deviation}");
+
+        let _tolerance = crate::refs::GeometricTolerance::set(0.005);
+        let mut p = linked_line();
+        assert!(sources(&p, &SketchFrame::XY, &edges).is_empty());
+        let done = snap_linked_keeping(&mut p, &SketchFrame::XY, &edges, &HashMap::new(), &[]);
+        assert_eq!((done.moved, done.left), (0, 0));
+        assert_eq!(p.entities[0]["at"], json!([0.0, 0.0]));
+    }
+
+    /// The wider pass is only for a curve no edge projects onto within the
+    /// snap's distance: an edge 1 µm away is taken before one 6 µm away,
+    /// whichever comes first.
+    #[test]
+    fn a_close_edge_is_taken_before_one_within_the_tolerance() {
+        let edges = vec![
+            line_edge([0.0, 0.006, 0.0], [20.0, 0.006, 0.0]),
+            line_edge([0.0, -0.001, 0.0], [20.0, -0.001, 0.0]),
+        ];
+        let mut p = linked_line();
+        assert_eq!(sources(&p, &SketchFrame::XY, &edges), vec![(2, vec![1])]);
+        crate::refs::take_deviation();
+        let done = snap_linked_keeping(&mut p, &SketchFrame::XY, &edges, &HashMap::new(), &[]);
+        assert_eq!(done.moved, 1);
+        assert_eq!(p.entities[0]["at"], json!([0.0, -0.001]));
+        assert_eq!(crate::refs::take_deviation(), None);
+    }
+
+    /// A linked circle whose edge's radius and centre are 5 µm off.
+    #[test]
+    fn a_linked_circle_micrometres_off_goes_to_its_edge() {
+        let mut p = parts(vec![
+            json!({"id": "p1", "type": "point", "at": [0.0, 0.0], "reference": true}),
+            json!({"id": "c2", "type": "circle", "center": "p1", "radius": 7.0, "reference": true}),
+        ]);
+        let edges = vec![circle_edge([0.005, 0.0, 0.0], 7.005)];
+        assert_eq!(snap_linked(&mut p, &SketchFrame::XY, &edges), 1);
+        assert_eq!(p.entities[1]["radius"], json!(7.005));
+        assert_eq!(p.entities[0]["at"], json!([0.005, 0.0]));
     }
 }

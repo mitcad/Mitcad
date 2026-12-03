@@ -1,0 +1,319 @@
+// SPDX-License-Identifier: MIT
+// Insert from Community (mitcad#2360, cloud/CommunityPart.hpp,
+// cloud/CommunityData.hpp, cloud/CloudCommunity.hpp): Show drafts passed to
+// the search (mitcad-cloud#54) and drafts read from the cards and the
+// publication; the part's command with the cache of Community parts and
+// its answer read; nothing sent while MitCad Cloud is off; the design
+// chosen in a publication with several; the component's Community
+// properties, with the attribution only where the license asks for it;
+// their set_property commands; the undo step's label; the logs' line of
+// the cards.
+#include "UnitTests.hpp"
+#include "cloud/CloudCommunity.hpp"
+#include "cloud/CommunityData.hpp"
+#include "cloud/CommunityPart.hpp"
+
+#include <cstdio>
+
+#include <QByteArray>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonValue>
+#include <QList>
+#include <QString>
+#include <QStringList>
+
+namespace {
+
+int failures = 0;
+
+void check(bool condition, const char* expression, int line) {
+  if (!condition) {
+    std::fprintf(stderr, "insert_community.cpp:%d: check failed: %s\n", line, expression);
+    ++failures;
+  }
+}
+
+#define CHECK(expr) check((expr), #expr, __LINE__)
+
+using namespace mitcad;
+
+QJsonObject parse(const char* json) { return QJsonDocument::fromJson(QByteArray(json)).object(); }
+
+// CC BY 4.0 asks for attribution, CC0 does not.
+community::Meta meta() {
+  return community::readMeta(parse(R"({"categories": ["Mechanical"], "licences": [
+      {"id": "CC-BY-4.0", "name": "CC BY 4.0", "attribution": true, "fork_to": ["CC-BY-4.0"], "rule": "Credit."},
+      {"id": "CC0-1.0", "name": "CC0 1.0", "attribution": false, "fork_to": ["CC0-1.0"], "rule": "Free."}],
+      "error": null, "session": null})"));
+}
+
+// The core's answer of publication_part for a part with two designs.
+const char* kPart = R"json({"root": "/cache/0123456789abcdef/pub-1",
+    "designs": ["/cache/0123456789abcdef/pub-1/gear.mitcad", "/cache/0123456789abcdef/pub-1/parts/ring.mitcad"],
+    "cached": false,
+    "part": {"format": "mitcad-community-part", "version": 1, "service": "https://cloud.example",
+             "publication": {"id": "pub-1", "short_id": "p1", "url": "https://cloud.example/m/p1",
+                             "title": "Planetary gear set", "licence": "CC-BY-4.0", "author": "Cleo Example",
+                             "project_id": "proj-9", "created_at": "2026-11-20T10:00:00Z",
+                             "attribution_line": "Planetary gear set by Cleo Example (CC-BY-4.0)",
+                             "state": "published"},
+             "fork": {"project_id": "fork-1", "licence": "CC-BY-4.0", "reused": false},
+             "designs": [{"path": "gear.mitcad"}, {"path": "parts/ring.mitcad"}]},
+    "error": null, "session": null})json";
+
+void searchTests() {
+  const QString service = QStringLiteral("https://cloud.example");
+  community::Query query;
+  QJsonObject cmd = community::projectsCommand(service, query);
+  CHECK(cmd.value(QStringLiteral("cmd")).toString() == QLatin1String("community_projects"));
+  CHECK(!cmd.contains(QStringLiteral("include_drafts"))); // published only by default
+  query.includeDrafts = true;
+  query.text = QStringLiteral(" hex ");
+  cmd = community::projectsCommand(service, query);
+  CHECK(cmd.value(QStringLiteral("include_drafts")).toBool());
+  CHECK(cmd.value(QStringLiteral("q")).toString() == QLatin1String("hex"));
+  // The publications' search has no drafts.
+  CHECK(!community::searchCommand(service, query).contains(QStringLiteral("include_drafts")));
+  cmd = community::draftCommand(service, QStringLiteral("proj-6"));
+  CHECK(cmd.value(QStringLiteral("cmd")).toString() == QLatin1String("project_public"));
+  CHECK(cmd.value(QStringLiteral("project_id")).toString() == QLatin1String("proj-6"));
+
+  // Explore over projects' cards: a published one by its publication, a
+  // draft by its project.
+  const community::Page page = community::readProjectPage(parse(R"({"items": [
+      {"id": "proj-1", "name": "Planetary gears", "title": "Planetary gear set", "state": "published",
+       "licence": "CC-BY-4.0", "publication_short_id": "p1", "owner": {"name": "Cleo Example"},
+       "thumbnail_ord": 0},
+      {"id": "proj-6", "name": "Desk organizer", "title": "", "state": "draft", "licence": "CC-BY-4.0",
+       "publication_short_id": null, "owner": {"name": "Cleo Example"}, "thumbnail_ord": 2}],
+      "total": 6, "next_cursor": null, "error": null, "session": null})"));
+  CHECK(page.cards.size() == 2);
+  CHECK(!page.cards.at(0).draft);
+  CHECK(page.cards.at(0).shortId == QLatin1String("p1"));
+  CHECK(page.cards.at(0).publicationRef == QLatin1String("p1"));
+  CHECK(page.cards.at(0).projectId == QLatin1String("proj-1"));
+  CHECK(page.cards.at(0).author == QLatin1String("Cleo Example"));
+  CHECK(page.cards.at(0).thumbnailOrd == 0);
+  CHECK(page.cards.at(1).draft);
+  CHECK(page.cards.at(1).shortId == QLatin1String("proj-6"));
+  CHECK(page.cards.at(1).publicationRef.isEmpty());
+  CHECK(page.cards.at(1).title == QLatin1String("Desk organizer")); // its name without a title
+  CHECK(page.cards.at(1).thumbnailOrd == -1); // no publication to fetch it from
+  CHECK(page.total == 6);
+  CHECK(community::insertCardsLine(page.cards, page.total) ==
+        QLatin1String("Insert from Community cards: 2 of 6 (p1 Planetary gear set | proj-6 Desk organizer (draft))"));
+  CHECK(community::insertCardsLine({}, 0) == QLatin1String("Insert from Community cards: 0 of 0"));
+
+  // A draft's page: no publication, its project the key.
+  const community::Publication d = community::readDraft(parse(R"({"project": {
+      "id": "proj-6", "name": "Desk organizer", "title": "Desk organizer", "licence": "CC-BY-4.0",
+      "state": "draft", "owner": {"name": "Cleo Example"}, "newest_at": "2026-11-21T08:00:00Z",
+      "files": [{"file_id": "f1", "path": "desk-organizer.mitcad"}, {"file_id": "f2", "path": "notes.txt"}]},
+      "error": null, "session": null})"));
+  CHECK(d.draft);
+  CHECK(d.projectId == QLatin1String("proj-6"));
+  CHECK(d.shortId == QLatin1String("proj-6"));
+  CHECK(d.designs == 2);
+  CHECK(d.designPaths == QStringList({QStringLiteral("desk-organizer.mitcad"), QStringLiteral("notes.txt")}));
+  CHECK(d.attributionLine == QLatin1String("Desk organizer by Cleo Example (CC-BY-4.0)"));
+  CHECK(!community::readDraft(community::offAnswer()).draft);
+
+  const community::Publication p = community::readPublication(parse(R"({"publication": {
+      "id": "pub-1", "short_id": "p1", "title": "Planetary gear set", "licence": "CC-BY-4.0",
+      "project_id": "proj-1", "created_at": "2026-11-21T08:00:00Z",
+      "designs": [{"file_id": "f1", "path": "gear.mitcad"}]}, "error": null, "session": null})"));
+  CHECK(!p.draft);
+  CHECK(p.projectId == QLatin1String("proj-1"));
+  CHECK(p.designPaths == QStringList({QStringLiteral("gear.mitcad")}));
+}
+
+void partTests() {
+  community::Publication published;
+  published.shortId = QStringLiteral("p1");
+  published.projectId = QStringLiteral("proj-1");
+  const QJsonObject cmd = community::partCommand(QStringLiteral("https://cloud.example"), published,
+                                                 QStringLiteral("CC-BY-4.0"), QStringLiteral("/cache"));
+  CHECK(cmd.value(QStringLiteral("cmd")).toString() == QLatin1String("publication_part"));
+  CHECK(cmd.value(QStringLiteral("ref")).toString() == QLatin1String("p1"));
+  CHECK(!cmd.contains(QStringLiteral("project")));
+  CHECK(cmd.value(QStringLiteral("dir")).toString() == QLatin1String("/cache"));
+  CHECK(cmd.value(QStringLiteral("licence")).toString() == QLatin1String("CC-BY-4.0"));
+  CHECK(!community::partCommand(QStringLiteral("https://cloud.example"), published, QString(),
+                                QStringLiteral("/cache"))
+             .contains(QStringLiteral("licence")));
+  // A draft by its project (mitcad-cloud#54: no publication).
+  community::Publication draft;
+  draft.draft = true;
+  draft.projectId = QStringLiteral("proj-6");
+  draft.shortId = draft.projectId;
+  const QJsonObject draftCmd =
+      community::partCommand(QStringLiteral("https://cloud.example"), draft, QString(), QStringLiteral("/cache"));
+  CHECK(draftCmd.value(QStringLiteral("project")).toString() == QLatin1String("proj-6"));
+  CHECK(!draftCmd.contains(QStringLiteral("ref")));
+
+  const community::Part part = community::readPart(parse(kPart));
+  CHECK(part.read);
+  CHECK(!part.cached);
+  CHECK(part.designs.size() == 2);
+  CHECK(part.shortId == QLatin1String("p1"));
+  CHECK(part.publicationId == QLatin1String("pub-1"));
+  CHECK(part.projectId == QLatin1String("proj-9"));
+  CHECK(part.author == QLatin1String("Cleo Example"));
+  CHECK(part.url == QLatin1String("https://cloud.example/m/p1"));
+  CHECK(!part.draft);
+  // The design chosen, else the first.
+  CHECK(community::partDesign(part, QString()) == part.designs.at(0));
+  CHECK(community::partDesign(part, QStringLiteral("parts/ring.mitcad")) == part.designs.at(1));
+  CHECK(community::partDesign(part, QStringLiteral("gone.mitcad")) == part.designs.at(0));
+  CHECK(community::partDesign(community::Part(), QString()).isEmpty());
+  // A failure reads as no part.
+  CHECK(!community::readPart(community::offAnswer()).read);
+
+  // The cache of Community parts: the tests' folder when given.
+  qputenv("MITCAD_COMMUNITY_PARTS_DIR", QByteArray("/somewhere/parts/"));
+  CHECK(community::partsFolder() == QLatin1String("/somewhere/parts"));
+  qunsetenv("MITCAD_COMMUNITY_PARTS_DIR");
+  CHECK(community::partsFolder().endsWith(QLatin1String("community-parts")) || community::partsFolder().isEmpty());
+}
+
+QString valueOf(const QVector<community::PartProperty>& properties, const char* key) {
+  for (const community::PartProperty& property : properties) {
+    if (property.key == QLatin1String(key)) {
+      return property.value;
+    }
+  }
+  return QStringLiteral("<none>");
+}
+
+void propertyTests() {
+  const community::Meta m = meta();
+  community::Part part = community::readPart(parse(kPart));
+  QVector<community::PartProperty> properties = community::partProperties(part, m);
+  QStringList keys;
+  for (const community::PartProperty& property : properties) {
+    keys << property.key;
+  }
+  CHECK(keys == QStringList({QStringLiteral("Title"), QStringLiteral("Author"), QStringLiteral("License"),
+                             QStringLiteral("Attribution"), QStringLiteral("Page"), QStringLiteral("Publication"),
+                             QStringLiteral("Project"), QStringLiteral("Published"), QStringLiteral("State")}));
+  CHECK(valueOf(properties, "License") == QLatin1String("CC-BY-4.0"));
+  CHECK(valueOf(properties, "Attribution") == QLatin1String("Planetary gear set by Cleo Example (CC-BY-4.0)"));
+  CHECK(valueOf(properties, "Published") == QLatin1String("2026-11-20"));
+  CHECK(valueOf(properties, "State") == QLatin1String("Published"));
+  CHECK(valueOf(properties, "Project") == QLatin1String("proj-9"));
+  // A license without attribution keeps no attribution line.
+  part.licence = QStringLiteral("CC0-1.0");
+  CHECK(valueOf(community::partProperties(part, m), "Attribution") == QLatin1String("<none>"));
+  // A license the gallery does not name keeps it, to be safe.
+  part.licence = QStringLiteral("LicenseRef-Own");
+  CHECK(valueOf(community::partProperties(part, m), "Attribution") != QLatin1String("<none>"));
+  // A draft says so; empty values are left out.
+  part.draft = true;
+  part.url.clear();
+  properties = community::partProperties(part, m);
+  CHECK(valueOf(properties, "State") == QLatin1String("Draft"));
+  CHECK(valueOf(properties, "Page") == QLatin1String("<none>"));
+
+  const QJsonArray commands = community::propertyCommands(QStringLiteral("C3"), community::readPart(parse(kPart)), m);
+  CHECK(commands.size() == 9);
+  const QJsonObject first = commands.at(0).toObject();
+  CHECK(first.value(QStringLiteral("cmd")).toString() == QLatin1String("set_property"));
+  CHECK(first.value(QStringLiteral("owner")).toString() == QLatin1String("C3"));
+  CHECK(first.value(QStringLiteral("set")).toString() == community::propertySet());
+  CHECK(community::propertySet() == QLatin1String("Community"));
+  CHECK(first.value(QStringLiteral("key")).toString() == QLatin1String("Title"));
+  CHECK(first.value(QStringLiteral("type")).toString() == QLatin1String("text"));
+  CHECK(first.value(QStringLiteral("value")).toString() == QLatin1String("Planetary gear set"));
+  CHECK(community::insertLabel(community::readPart(parse(kPart))) ==
+        QLatin1String("Insert Planetary gear set from the Community"));
+}
+
+// A CloudCommunity whose commands are recorded and answered at once.
+struct Recorder {
+  bool on = true;
+  QList<QJsonObject> sent;
+  QList<QJsonObject> answers;
+
+  CloudCommunity::Host host() {
+    CloudCommunity::Host host;
+    host.enabled = [this] { return on; };
+    host.service = [] { return QStringLiteral("https://cloud.example"); };
+    host.run = [this](const QJsonObject& command, CloudCommunity::Answer done) {
+      sent << command;
+      done(answers.isEmpty() ? QJsonObject{{QStringLiteral("error"), QJsonValue()}} : answers.takeFirst());
+    };
+    host.account = [] { return true; };
+    return host;
+  }
+};
+
+void fetchTests() {
+  community::Publication publication;
+  publication.id = QStringLiteral("pub-1");
+  publication.shortId = QStringLiteral("p1");
+  publication.title = QStringLiteral("Planetary gear set");
+  publication.licence = QStringLiteral("CC-BY-4.0");
+  qputenv("MITCAD_COMMUNITY_PARTS_DIR", QByteArray("/cache"));
+
+  // Off: nothing sent, the failure in words.
+  Recorder recorder;
+  recorder.on = false;
+  CloudCommunity cloud(recorder.host());
+  QString error;
+  community::Part got;
+  cloud.fetchPart(publication, QStringLiteral("CC-BY-4.0"), [&](const community::Part& part, const QString& text) {
+    got = part;
+    error = text;
+  });
+  CHECK(recorder.sent.isEmpty());
+  CHECK(!got.read);
+  CHECK(error.contains(QLatin1String("off")));
+  // Searching with Show drafts while off sends nothing either.
+  community::Query drafts;
+  drafts.includeDrafts = true;
+  cloud.projects(drafts, [](const community::Page&, const QString&) {});
+  CHECK(recorder.sent.isEmpty());
+
+  // On: the part's command with the cache, and its answer.
+  recorder.on = true;
+  recorder.answers = {parse(kPart)};
+  cloud.fetchPart(publication, QStringLiteral("CC-BY-4.0"), [&](const community::Part& part, const QString& text) {
+    got = part;
+    error = text;
+  });
+  CHECK(recorder.sent.size() == 1);
+  CHECK(recorder.sent.last().value(QStringLiteral("cmd")).toString() == QLatin1String("publication_part"));
+  CHECK(recorder.sent.last().value(QStringLiteral("ref")).toString() == QLatin1String("p1"));
+  CHECK(recorder.sent.last().value(QStringLiteral("dir")).toString() == QLatin1String("/cache"));
+  CHECK(recorder.sent.last().value(QStringLiteral("licence")).toString() == QLatin1String("CC-BY-4.0"));
+  CHECK(error.isEmpty());
+  CHECK(got.read && got.designs.size() == 2);
+  // Show drafts goes with the search.
+  cloud.projects(drafts, [](const community::Page&, const QString&) {});
+  CHECK(recorder.sent.last().value(QStringLiteral("cmd")).toString() == QLatin1String("community_projects"));
+  CHECK(recorder.sent.last().value(QStringLiteral("include_drafts")).toBool());
+
+  // A refusal: no part, the reason in words.
+  recorder.answers = {parse(R"({"error": {"class": "signed_out", "message": "x", "detail": null}})")};
+  cloud.fetchPart(publication, QString(), [&](const community::Part& part, const QString& text) {
+    got = part;
+    error = text;
+  });
+  CHECK(!got.read);
+  CHECK(!error.isEmpty());
+  CHECK(!error.contains(QLatin1String("_")));
+  qunsetenv("MITCAD_COMMUNITY_PARTS_DIR");
+}
+
+} // namespace
+
+int insertCommunityTests() {
+  searchTests();
+  partTests();
+  propertyTests();
+  fetchTests();
+  return failures;
+}
+MITCAD_UNIT_TEST(insertCommunityTests);

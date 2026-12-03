@@ -13,6 +13,8 @@
 #include <string>
 
 #include <BRepAdaptor_Curve.hxx>
+#include <BRepAlgoAPI_Common.hxx>
+#include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
@@ -741,6 +743,69 @@ std::optional<gp_Pnt> face_center(const Shape& shape, const std::string& prefix)
     }
   }
   return std::nullopt;
+}
+
+// FreeCAD 0.21's growing helices (`freecad_0_21`, mitcad#2818), which it
+// sweeps along a far spiral of one piece per turn with an auxiliary spine:
+// the volumes and the end caps' centres FreeCAD 0.21.2 stores for circles
+// in planes through the axis (on XZ, the axis Z). The end caps lie a
+// fraction of a micrometre off the planes through the axis (the far
+// frame's slight turn), which 1.0's construction does not give.
+void test_freecad_0_21_helices() {
+  HelixSweepSpec spec;
+  spec.feature = "F1";
+  spec.frame.x_axis = gp_Dir(1, 0, 0);
+  spec.frame.y_axis = gp_Dir(0, 0, 1);
+  spec.freecad = true;
+  spec.freecad_0_21 = true;
+  const auto check = [&](double volume, const gp_Pnt& end) {
+    const ShapePtr helix = helix_sweep(spec);
+    CHECK(BRepCheck_Analyzer(helix->occt()).IsValid());
+    CHECK_NEAR_TOL(precise_volume(*helix), volume, 1e-7);
+    CHECK(faces_with(*helix, "F1:start(") == 1 && faces_with(*helix, "F1:end(") == 1);
+    CHECK(faces_with(*helix, "F1:side(") >= 1);
+    const std::optional<gp_Pnt> cap = face_center(*helix, "F1:end(");
+    CHECK(cap && cap->Distance(end) < 1e-6);
+    return helix;
+  };
+  // Narrowing at 8 degrees, reversed: a circle of radius 1 ten out and 80
+  // up, pitch 4, 3 turns down the axis.
+  spec.regions = {circle(1, 10, 80, 1)};
+  spec.axis = gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, -1));
+  spec.flip = true;
+  spec.pitch = 4;
+  spec.revolutions = 3;
+  spec.growth = 4 * std::tan(-8.0 * kPi / 180.0);
+  check(542.2408097090844, gp_Pnt(8.313509980, 0.000149635, 68));
+  // Growing 0.5 a turn, left-handed: eight out and 120 up, 3 turns in 15
+  // (1.0 and 1.1 hold 429 mm3 here).
+  spec.regions = {circle(1, 8, 120, 1)};
+  spec.axis = gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1));
+  spec.flip = false;
+  spec.left_handed = true;
+  spec.pitch = 5;
+  spec.growth = 0.5;
+  check(518.1537540059933, gp_Pnt(9.499999996, 0.000147438, 135));
+  // Outside a cone: a circle of radius 1.5 at (50, 0, 1) about an axis at
+  // x = 40, pitch 6, 3 turns narrowing at 5 degrees; FreeCAD keeps what it
+  // sweeps through of a rod of radius 10 and length 20 about the axis.
+  spec.regions = {circle(1, 50, 1, 1.5)};
+  spec.axis = gp_Ax1(gp_Pnt(40, 0, 0), gp_Dir(0, 0, 1));
+  spec.left_handed = false;
+  spec.pitch = 6;
+  spec.growth = 6 * std::tan(-5.0 * kPi / 180.0);
+  const ShapePtr tool = check(1227.4829973394892, gp_Pnt(48.425204051, -0.000130457, 19));
+  const TopoDS_Shape rod = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(40, 0, 0), gp::DZ()), 10, 20).Shape();
+  BRepAlgoAPI_Common common(rod, tool->occt());
+  CHECK(common.IsDone());
+  if (common.IsDone()) {
+    // (FreeCAD's stored result measures 943.846 by its default volume
+    // integration and 944.069 by the import's; the tool's checks above are
+    // the exact ones.)
+    GProp_GProps props;
+    BRepGProp::VolumeProperties(common.Shape(), props, 1e-10);
+    CHECK_NEAR_TOL(props.Mass(), 943.8459348086607, 5e-4);
+  }
 }
 
 // Mitcad's growing helices (mitcad#83): the profile, a circle of radius 1
@@ -3152,6 +3217,7 @@ void sweeps_tests_2() {
   guarded("web corners", test_web_corners);
   guarded("rib draft", test_rib_draft);
   guarded("web curves", test_web_curves);
+  guarded("freecad 0.21 helices", test_freecad_0_21_helices);
 }
 
 void sweeps_tests_3() {

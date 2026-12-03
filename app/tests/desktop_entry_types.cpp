@@ -2,12 +2,12 @@
 // The packaging's file types against fileKind() (mitcad#2527), read from
 // the source tree:
 // - the Linux desktop entry, as MitCad started as the AppImage installs it
-//   (desktopEntryFor), runs MitCad with the file (%f, also over an earlier
-//   MitCad's entry without it), and its MimeType lists a type for every
-//   extension fileKind() takes but .sc (Scala source's glob): the system's
-//   type where shared-mime-info has one (the table below), else one that
-//   packaging/linux/mitcad-mime.xml declares with that glob; no other
-//   types;
+//   (desktopEntryFor), runs MitCad with the file or link (-- %u, also
+//   over an earlier MitCad's entry without it), and its MimeType lists a
+//   type for every extension fileKind() takes but .sc (Scala source's
+//   glob): the system's type where shared-mime-info has one (the table
+//   below), else one that packaging/linux/mitcad-mime.xml declares with
+//   that glob; no other types but the links' scheme (mitcad#2403);
 // - the MIME package declares only types the entry lists, none of the
 //   system's again, globs only of extensions fileKind() takes, and no
 //   *.sc;
@@ -116,18 +116,19 @@ Types packageTypes(const QString& xml) {
 void linuxTests() {
   const QString bundled = readText(packagingFile("linux/mitcad.desktop"));
   CHECK_FOR(!bundled.isEmpty(), packagingFile("linux/mitcad.desktop"));
-  CHECK(valueOf(bundled, QStringLiteral("Exec")) == QStringLiteral("mitcad %f"));
+  // A file or a mitcad:// link (mitcad#2403) after "--".
+  CHECK(valueOf(bundled, QStringLiteral("Exec")) == QStringLiteral("mitcad -- %u"));
 
   // As the AppImage installs it: the file after the AppImage, also over
   // the entry an earlier MitCad wrote (Exec only the AppImage).
   const QString program = QStringLiteral("/apps/MitCad.AppImage");
   const QString installed = mitcad::desktopEntryFor(bundled, program, QStringLiteral("1.2.3"), QString());
-  CHECK_FOR(valueOf(installed, QStringLiteral("Exec")) == QStringLiteral("\"/apps/MitCad.AppImage\" %f"),
+  CHECK_FOR(valueOf(installed, QStringLiteral("Exec")) == QStringLiteral("\"/apps/MitCad.AppImage\" -- %u"),
             valueOf(installed, QStringLiteral("Exec")));
   const QString updated = mitcad::desktopEntryFor(
       bundled, program, QStringLiteral("1.2.3"),
       QStringLiteral("[Desktop Entry]\nName=MitCad\nExec=\"/apps/MitCad.AppImage\"\nIcon=mitcad\n"));
-  CHECK_FOR(valueOf(updated, QStringLiteral("Exec")) == QStringLiteral("\"/apps/MitCad.AppImage\" %f"),
+  CHECK_FOR(valueOf(updated, QStringLiteral("Exec")) == QStringLiteral("\"/apps/MitCad.AppImage\" -- %u"),
             valueOf(updated, QStringLiteral("Exec")));
   CHECK(valueOf(updated, QStringLiteral("MimeType")) == valueOf(bundled, QStringLiteral("MimeType")));
 
@@ -135,6 +136,8 @@ void linuxTests() {
   CHECK(mimeType.endsWith(QLatin1Char(';')));
   const QStringList listed = mimeType.split(QLatin1Char(';'), Qt::SkipEmptyParts);
   CHECK(listed.contains(QStringLiteral("application/x-mitcad")));
+  // The scheme of MitCad links (mitcad#2403) is no file type.
+  CHECK(listed.contains(QStringLiteral("x-scheme-handler/mitcad")));
 
   const QString xml = readText(packagingFile("linux/mitcad-mime.xml"));
   CHECK_FOR(!xml.isEmpty(), packagingFile("linux/mitcad-mime.xml"));
@@ -146,6 +149,9 @@ void linuxTests() {
   // only listed types, none of the system's, and no glob MitCad does not
   // open, nor .sc.
   for (const QString& type : listed) {
+    if (type == QLatin1String("x-scheme-handler/mitcad")) {
+      continue;
+    }
     CHECK_FOR(system.count(type) + declared.count(type) == 1U, type);
     CHECK_FOR(listed.count(type) == 1, type);
   }

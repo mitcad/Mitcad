@@ -1,0 +1,223 @@
+# SPDX-License-Identifier: MIT
+# The Start page's Community row (mitcad#2335) against the stand-in service
+# (mitcad-cli cloud test-server --scenario community: Cleo Example's five
+# publications in the categories Mechanical, Household, Tools and
+# Enclosures; MITCAD_CLOUD_SERVICE, MITCAD_TEST_CLOUD_BROWSER,
+# MITCAD_TEST_KEYCHAIN=off, MITCAD_TEST_LOG_URLS=1 and MITCAD_START_PAGE=1
+# set by the wrapper, fresh preferences: MitCad Cloud off):
+#   1. MitCad starts on the Start page with the cloud off: no Community
+#      row, nothing asked of the community.
+#   2. Turn on MitCad Cloud on the cloud card: the sign-in as Ada Example
+#      turns it on, and the Community row appears; nothing is fetched yet.
+#   3. The row: the categories as chips and the five publications as
+#      cards, with their thumbnails; the row is remembered.
+#   4. The chip Tools narrows the cards to two; All shows the five again.
+#  4b. A card's tag (case) narrows them to the one that carries it, its
+#      chip takes it away (mitcad#2386).
+#  4c. Every tag is reachable (mitcad#2484): the ones a card has no room
+#      for are behind its "+N" pill, which opens the details as the card
+#      does; the details' printable narrows them to the two that carry it.
+#   5. The browser's search box searches the community: "gear" leaves the
+#      planetary gear set alone.
+#   6. Its card opens the details in place: CC BY 4.0, Copy to My Projects
+#      offered; View on the Web opens its page (logged, not opened).
+#  6b. A tag of the details (gears) goes back to the gallery narrowed to
+#      it; the card opens the details again.
+#   7. Copy to My Projects forks it into Ada's space: the new project opens
+#      with its design on the Solid tab.
+#   8. The Start tab again: the new project is in My public projects
+#      (mitcad#2336), its working copy on its row.
+#   9. Sign Out turns the cloud off: the row goes, the browser falls back
+#      to Recent and nothing more is asked of the community.
+# Run by tools/ui-start-community-test.sh (Linux),
+# tools/ui-windows-start-community-test.ps1 (Windows) and
+# tools/ui-macos-start-community-test.sh (macOS).
+expect-ever '^Start page at launch: shown$' 30
+expect-ever '^Start page shown$' 30
+wait-idle
+sleep 500
+
+# 1. Off: no row, nothing asked.
+expect-ever '^Start page cloud: off' 10
+expect-ever '^Start page cloud turn on at ' 10
+expect-never '^Start page community row at '
+expect-never '^Cloud community: '
+
+# 2. Turned on: the sign-in, then the row.
+mark
+click-logged '^Start page cloud turn on at '
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as Ada Example$' 60
+focus-main
+wait-log '^Cloud: turned on$' 30
+wait-log '^Start page community row: shown$' 10
+wait-log '^Start page community row at ' 10
+expect-never '^Cloud community: search'
+
+# 3. The categories and the cards.
+wait-idle
+sleep 300
+mark
+click-logged '^Start page community row at '
+expect-log '^Start page filter: community$'
+wait-log '^Cloud community: search all$' 10
+wait-log '^Start page community: categories Mechanical \| Household \| Tools \| Enclosures$' 30
+wait-log '^Start page community cards: 5 of 5 \(p5 Single-board computer case \| p4 Hex key holder \| p3 Bench vise jaw pads \| p2 Cable clip \| p1 Planetary gear set\)$' 30
+wait-log '^Start page community picture: p1$' 30
+# The first card's place: the cards are as many across as the column's
+# width holds (one at 1280 px since the Start page uses the screen,
+# mitcad#2344), so the last ones may be below the page's fold; a place is
+# logged only for a card in sight.
+wait-log '^Start page community card p5 at ' 10
+expect-setting start/browseRow community
+
+# 4. A category chip, then All.
+wait-log '^Start page community chip Tools at ' 10
+wait-idle
+sleep 300
+mark
+click-logged '^Start page community chip Tools at '
+expect-log '^Start page community chip: Tools$'
+wait-log '^Cloud community: search all in Tools$' 10
+wait-log '^Start page community cards: 2 of 2 \(p4 Hex key holder \| p3 Bench vise jaw pads\)$' 30
+wait-idle
+sleep 300
+mark
+click-logged '^Start page community chip All at '
+expect-log '^Start page community chip: All$'
+wait-log '^Start page community cards: 5 of 5 ' 30
+
+# 4b. A card's tag narrows the gallery to it (mitcad#2386): case, the
+#     single-board computer case's first tag (on its card at any width),
+#     leaves the case alone, without opening its details; the tag's chip
+#     after the categories takes it away again.
+wait-log '^Start page community card p5 tag case at ' 10
+wait-idle
+sleep 300
+mark
+click-logged '^Start page community card p5 tag case at '
+wait-log '^Start page community tag: case$' 10
+wait-log '^Cloud community: search all tagged case$' 10
+wait-log '^Start page community cards: 1 of 1 \(p5 Single-board computer case\)$' 30
+expect-no-log '^Start page community: card p5$'
+wait-log '^Start page community tag chip case at ' 10
+wait-idle
+sleep 300
+mark
+click-logged '^Start page community tag chip case at '
+expect-log '^Start page community tag removed: case$'
+wait-log '^Cloud community: search all$' 10
+wait-log '^Start page community cards: 5 of 5 ' 30
+
+# 4c. No tag is dropped (mitcad#2484): the case's three tags are on its
+#     card as far as its width holds (at 1024 x 737 not all of them), the
+#     rest behind its "+N" pill, which opens the details as the card does.
+#     Its details show every tag as a button: printable narrows the gallery
+#     to the case and the gear set; its chip takes it away again.
+wait-log '^Start page community card p5 tags: (case \| electronics \| printable|case \| electronics; more printable|case; more electronics \| printable|more case \| electronics \| printable)$' 10
+wait-idle
+sleep 300
+mark
+click-logged '^Start page community card p5 at '
+expect-log '^Start page community: card p5$'
+wait-log '^Start page community details: p5 Single-board computer case; license ' 30
+wait-log '^Start page community details tag printable at ' 10
+wait-idle
+sleep 300
+mark
+click-logged '^Start page community details tag printable at '
+wait-log '^Start page community tag: printable$' 10
+wait-log '^Cloud community: search all tagged printable$' 10
+wait-log '^Start page community cards: 2 of 2 \(p5 Single-board computer case \| p1 Planetary gear set\)$' 30
+wait-log '^Start page community tag chip printable at ' 10
+wait-idle
+sleep 300
+mark
+click-logged '^Start page community tag chip printable at '
+expect-log '^Start page community tag removed: printable$'
+wait-log '^Cloud community: search all$' 10
+wait-log '^Start page community cards: 5 of 5 ' 30
+
+# 5. The search box searches the community.
+wait-idle
+sleep 300
+mark
+click-logged '^Start page search at '
+type gear
+wait-log '^Cloud community: search "gear"$' 10
+wait-log '^Start page community cards: 1 of 1 \(p1 Planetary gear set\)$' 30
+expect-no-log '^Start page search results'
+
+# 6. The details.
+wait-idle
+sleep 300
+mark
+click-logged '^Start page community card p1 at '
+expect-log '^Start page community: card p1$'
+wait-log '^Start page community details: p1 Planetary gear set; license CC BY 4\.0; copy$' 30
+wait-log '^Start page community copy at ' 10
+wait-log '^Start page community web at ' 10
+wait-log '^Start page community crumb at ' 10
+# The details' tags as buttons (mitcad#2386), logged with the details'
+# places when they are laid out (before the next mark; click-logged below
+# reads the whole log).
+wait-log '^Start page community details tag gears at ' 10
+wait-idle
+sleep 300
+mark
+click-logged '^Start page community web at '
+wait-log '^Open URL \(test, not opened\): http://127\.0\.0\.1:[0-9]+/m/p1$' 10
+
+# 6b. A tag of the details goes back to the gallery narrowed to it, the
+#     search kept (mitcad#2386); the card opens the details again.
+wait-idle
+sleep 300
+mark
+click-logged '^Start page community details tag gears at '
+wait-log '^Start page community tag: gears$' 10
+wait-log '^Cloud community: search "gear" tagged gears$' 10
+wait-log '^Start page community cards: 1 of 1 \(p1 Planetary gear set\)$' 30
+wait-log '^Start page community tag chip gears at ' 10
+wait-log '^Start page community card p1 at ' 10
+wait-idle
+sleep 300
+mark
+click-logged '^Start page community card p1 at '
+expect-log '^Start page community: card p1$'
+wait-log '^Start page community details: p1 Planetary gear set; license CC BY 4\.0; copy$' 30
+wait-log '^Start page community copy at ' 10
+
+# 7. Copy to My Projects.
+wait-idle
+sleep 300
+mark
+click-logged '^Start page community copy at '
+expect-log '^Start page community copy: p1$'
+wait-log '^Cloud community: copied p1 into Planetary gears$' 60
+wait-log '^Open Project: planetary-gear-set\.mitcad ' 60
+wait-log '^Ribbon tab shown: SOLID$' 10
+wait-idle
+
+# 8. The new project in My public projects (mitcad#2336): the cloud group
+# lists it, with its working copy here.
+mark
+click-logged '^Ribbon tab START at '
+expect-log '^Start page shown$'
+wait-log '^Start page projects: .*Planetary gears' 30
+wait-log '^Start page group public: .*Planetary gears \(here\)' 30
+wait-log '^Start page cloud project Planetary gears at ' 10
+wait-idle
+
+# 9. Off: the row goes, Recent again, nothing more asked.
+sleep 300
+mark
+command cloud.sign_out
+wait-log '^Cloud: signed out$' 10
+wait-log '^Start page community row: hidden$' 10
+wait-log '^Start page recent designs \(all\): ' 10
+expect-setting start/browseRow recent
+sleep 500
+expect-no-log '^Cloud community: (search|publication|copying)'
+expect-never 'TestDriver: FAIL'

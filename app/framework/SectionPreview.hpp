@@ -26,6 +26,7 @@
 #include <TopLoc_Location.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Shape.hxx>
+#include <gp_Ax3.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
 
@@ -109,6 +110,29 @@ std::vector<TopoDS_Face> sectionCapFaces(const TopoDS_Shape& cut, const TopoDS_S
 
 // The faces' area together (mm²).
 double facesArea(const std::vector<TopoDS_Face>& faces);
+
+// A body's caps worked out with its clip on the section worker's thread
+// (mitcad#3086) and kept with the clip, so that the view's update after a
+// round, and any later drawing of the section at that plane (a body shown
+// or hidden, the visual style), reads them instead of working them out on
+// the UI thread: the faces (sectionCapFaces, in the body's coordinates),
+// their area (facesArea) and their hatch in design coordinates at 45
+// degrees and at 135 (sectionHatch of the body's caps), for the placement
+// they were worked out at (a body the view places elsewhere, as an explode
+// view does, has its caps worked out as it is drawn).
+struct SectionCaps {
+  TopLoc_Location placement;
+  std::vector<TopoDS_Face> faces;
+  double area = 0.0;
+  TopoDS_Shape hatch;
+  TopoDS_Shape mirroredHatch;
+};
+
+// The caps of a body's clip `cut` of `uncut` (as sectionCapFaces takes
+// them, `placement` putting the body in the design) at the plane `axes`
+// (design coordinates; the hatch runs along its axes). Never null.
+std::shared_ptr<const SectionCaps> sectionCapsOf(const TopoDS_Shape& cut, const TopoDS_Shape& uncut,
+                                                 const TopLoc_Location& placement, const gp_Ax3& axes);
 
 // MITCAD_TEST_SECTION_CLIP_FAIL=<uid>[,<uid>...] (mitcad#1230): for UI
 // tests, the clips that cut these bodies fail, wherever a section clips

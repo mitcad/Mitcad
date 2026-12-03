@@ -3902,6 +3902,12 @@ impl Kernel for OcctKernel {
             solid_offset::ffi::offset_solid(&feature, occt(&body)?, distance).map_err(failed)
         })
     }
+
+    // What a shape's validity check finds (Convert Mesh's refusal of an
+    // invalid solid, mitcad#3085).
+    fn validity_problems(&self, shape: &Self::Shape) -> Result<Vec<String>, KernelError> {
+        exchange::ffi::shape_validity_problems(occt(shape)?).map_err(failed)
+    }
 }
 
 /// Face or edge indices for the bridge (mitcad#714).

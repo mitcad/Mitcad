@@ -856,7 +856,7 @@ fn only_links_in_the_design_project_are_followed() {
         messages[1],
         "far: the file is outside the project, so the link is not followed and it keeps the \
          bodies saved with the project; to follow it, move the file into the project, or make \
-         the folder that holds both a project (File › Project › New Project…), then Update Link"
+         the folder that holds both a project (File › New Project…), then Update Link"
     );
     assert!(!messages[1].contains(far.to_str().unwrap()), "{messages:?}");
     reopened.recompute();

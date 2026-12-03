@@ -91,7 +91,9 @@ contiguous block, appended at the end:
   block per family; new families in new files.
 - `core/model-api/src/commands.md` and README sections: a section of
   your own (a new one at the end of `commands.md`; older sections
-  continue in `commands-2.md`, read with it as one text).
+  continue in `commands-2.md`, read with it as one text). The same for
+  `app/COMMANDS.md`: a new section at its end, older ones continue in
+  `app/COMMANDS-2.md`.
 - `tools/dev-env/versions.sh`: tool pins shared by `setup-user.sh` and
   `setup-macos.sh` (`setup-windows.ps1` mirrors them by hand).
 

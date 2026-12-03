@@ -45,6 +45,7 @@ void registerCreateCommands(CommandRegistry& registry, const CommandContext& con
   registry.add(circularPatternCommand(context));
   registry.add(pathPatternCommand(context));
   registry.add(pointPatternCommand(context));
+  registry.add(tablePatternCommand(context)); // mitcad#2691
   registry.add(mirrorCommand(context));
   registry.add(envelopeCommand(context));
   // Form (mitcad#1757): a section of its own before the Machine Elements.
@@ -54,6 +55,9 @@ void registerCreateCommands(CommandRegistry& registry, const CommandContext& con
   registry.add(boundaryFillCommand(context));
   // Cell Grid (mitcad#2238): its place is the layout's (after Hole).
   registry.add(cellGridCommand(context));
+  // Split for Print Bed (mitcad#2691): its place is the layout's (3D
+  // Print's Prepare group, after Print Analysis).
+  registry.add(splitForBedCommand(context));
 }
 
 } // namespace mitcad

@@ -11,9 +11,26 @@
 //! each host's memory, processors and UI entries (`MITCAD_UI_JOBS` and the
 //! rooms) counted over all the checks. The older check's entries are
 //! placed first, so that it ends and publishes first; a newer check fills
-//! what is left. UI entries and timing-sensitive tests never share a node,
-//! and a UI entry sensitive to load runs only on the machine of the runs
-//! (mitcad#2886's rules, here as rules of the queue).
+//! what is left. UI entries and timing-sensitive tests never share a node
+//! (mitcad#2886's rule, here as a rule of the queue). A timing-sensitive
+//! entry goes, before its client's other entries, to the least loaded node
+//! whose load is below the sensitive threshold, and nothing else is placed
+//! on that node while it runs; at most `SENSITIVE_NODES` (2) nodes hold one
+//! at once over all the checks, and a further one waits for one of them or
+//! starts on the machine of the runs when it is calm (mitcad#2984); a UI
+//! entry with a
+//! room below the cap goes to a node that then holds at most its room of UI
+//! entries, itself counted; a UI rerun runs only on the machine of the runs
+//! (mitcad#2953). A UI entry whose room is 0 is never started among other UI
+//! entries: it goes, before its client's other entries, to a node with no
+//! UI entry and no timing-sensitive entry running, and none joins it there
+//! while it runs; while every node it may use has one, the node with the
+//! fewest of them is held for it (it takes nothing else, of any check) and
+//! the entry waits; only a client without a node to use starts it on the
+//! machine of the runs, with no other UI entry there (mitcad#2965,
+//! `Entry::lonely`).
+//! The queue tells each UI entry how many UI entries run beside it on its
+//! host over all the checks, which its room's update counts.
 //!
 //! Each client runs what it is given itself (its logs, timeouts, memory
 //! limits and fixtures stay its own), so a check writes the same files as
@@ -79,6 +96,15 @@ const UI_MEMORY: u64 = 1 << 30;
 const UI_CORES: f64 = 1.0;
 /// A UI entry without a last time is ranked as a long one.
 const UI_UNKNOWN_WALL: f64 = 600.0;
+/// At most this many nodes hold a timing-sensitive entry at once, counted
+/// over every check (mitcad#2984). A node running one takes nothing else
+/// (`World::node_host`, mitcad#2953), so each such entry keeps a whole
+/// node's threads to itself: on 1.12.2026 four of the nine nodes ran one
+/// entry each while 982 entries waited. Two nodes keep the timing-sensitive
+/// entries moving and leave the other nodes to the rest; a further one
+/// waits until one of those two is free again, or starts on the machine of
+/// the runs when it is calm there (`World::here`), never on a third node.
+const SENSITIVE_NODES: usize = 2;
 
 fn unix_now() -> u64 {
     SystemTime::now()
@@ -114,8 +140,9 @@ pub struct Entry {
     pub fixture: bool,
     pub lost: bool,
     pub rerun: bool,
-    /// Only the machine of the runs: a UI entry sensitive to load (its
-    /// room below the cap, or a rerun; mitcad#2886).
+    /// Only the machine of the runs: a UI rerun (after failing among the
+    /// others; mitcad#2886). A UI entry with a room below the cap may go
+    /// to a node since mitcad#2953 (`Entry::node_candidate`).
     pub here: bool,
     /// A running entry's host (`LOCAL`, or a node as the client names it)
     /// and its working set now, where the client knows it.
@@ -159,6 +186,38 @@ impl Entry {
             locks: &[],
             ..self.candidate()
         }
+    }
+
+    /// As a node takes it (mitcad#2953): a UI entry with a room starts on
+    /// a node only when the node then holds at most its room of UI entries,
+    /// itself counted, so with one fewer beside it than its room allows on
+    /// the machine of the runs (its room was learnt mostly there). The UI
+    /// entries placed beside it later keep its room as on any host
+    /// (`concurrency::admits`), so that a run on a node can still have its
+    /// room beside it and the room can rise. (A room of 0 goes only to an
+    /// idle node, `Entry::lonely`.)
+    fn node_candidate(&self) -> Candidate<'_> {
+        Candidate {
+            ui_room: self.ui_room.map(|room| room.saturating_sub(1)),
+            ..self.candidate()
+        }
+    }
+
+    /// A UI entry whose room is 0 (mitcad#2965): no other UI entry may run
+    /// beside it. Until then it stayed on the machine of the runs, where
+    /// the check's tests and corpus run, and the step that runs the failed
+    /// UI entries again ran it there once more at the end while the nodes
+    /// idled. Now its client places it before its other entries on a node
+    /// with no UI entry and no timing-sensitive entry running
+    /// (`World::place_client`); while it waits, a node is held for it
+    /// (`World::reserve`) and the machine of the runs does not take it; only
+    /// a client without a node to use starts it on the machine of the runs.
+    /// Its room keeps every other UI entry off its host while it runs
+    /// (`concurrency::admits`), and a UI entry there keeps the
+    /// timing-sensitive entries off (`keep_apart`). A UI rerun (`here`)
+    /// stays on the machine of the runs as before.
+    pub fn lonely(&self) -> bool {
+        self.ui && self.ui_room == Some(0) && !self.here
     }
 
     pub fn movable(&self) -> Movable {
@@ -301,6 +360,12 @@ pub struct Reply {
     pub note: String,
     pub error: Option<String>,
     pub state: Option<Value>,
+    /// The client's running UI entries (with those it starts now) and the
+    /// UI entries beside each on its host now, over every check
+    /// (mitcad#2953): the check script keeps the most for its room's
+    /// update (`concurrency::update_room`), which so counts the other
+    /// checks' UI entries on a node or on the machine of the runs too.
+    pub beside: BTreeMap<String, usize>,
 }
 
 /// A cluster node as the service sees it: its agent's last reading (None
@@ -342,6 +407,9 @@ struct World<'a> {
     /// The memory the older checks' first claims hold on the machine of
     /// the runs (`schedule::claimant`): the newer ones leave it free.
     held: u64,
+    /// The nodes held for the UI entries whose room is 0 (mitcad#2965,
+    /// `reserve`): (the client, the node).
+    reserved: Vec<(usize, usize)>,
 }
 
 /// Which ready entries of all the clients start now, and where: the
@@ -364,6 +432,7 @@ pub fn decide(asks: &[Ask], nodes: &[NodeView]) -> Vec<Placed> {
         nodes,
         running: Vec::new(),
         held: 0,
+        reserved: Vec::new(),
     };
     for (c, ask) in asks.iter().enumerate() {
         for e in &ask.running {
@@ -371,6 +440,7 @@ pub fn decide(asks: &[Ask], nodes: &[NodeView]) -> Vec<Placed> {
             world.running.push((c, e.clone(), place));
         }
     }
+    world.reserve(&order);
     let mut placed = Vec::new();
     for c in order {
         world.place_client(c, &mut placed);
@@ -378,17 +448,76 @@ pub fn decide(asks: &[Ask], nodes: &[NodeView]) -> Vec<Placed> {
     placed
 }
 
+/// The host's name for the state and the counts beside: `LOCAL`, a node's
+/// name (the client may name it by its address), or the host as given.
+fn host_name(nodes: &[NodeView], host: Option<&str>) -> String {
+    match host {
+        None | Some(LOCAL) => LOCAL.to_owned(),
+        Some(host) => nodes
+            .iter()
+            .find(|n| n.name == host || n.ip == host)
+            .map_or_else(|| host.to_owned(), |n| n.name.clone()),
+    }
+}
+
 /// UI entries and timing-sensitive tests never share a node (mitcad#2886:
 /// `geometry.port.0007`, a test with a time limit, got 8.5 s of CPU in
 /// 12.3 s beside a dozen UI tests on a node): on a node with UI entries a
 /// timing-sensitive test is refused as at its most at once, on a node with
-/// a timing-sensitive test a UI entry as at the UI cap.
+/// a timing-sensitive test a UI entry as at the UI cap. (A node running a
+/// timing-sensitive test takes nothing at all, `World::node_host`.)
 fn keep_apart(running: &mut Running) {
     if running.ui > 0 {
         running.sensitive = usize::MAX;
     } else if running.sensitive > 0 {
         running.ui = usize::MAX;
     }
+}
+
+/// A timing-sensitive entry before the client's others (mitcad#2984): the
+/// node that takes one (`cluster::takes`: its load below the sensitive
+/// threshold, its memory) with the least load (`schedule::effective_load`;
+/// of equal loads the one with fewer entries running, then the first
+/// listed) takes the one `schedule::pick` chooses there. So the node it
+/// holds to itself is the calmest one, and the other entries fill the other
+/// nodes rather than taking the calm ones first. Reruns keep their own rule
+/// (alone on an idle node, `cluster::place`). (candidate, host), or None.
+fn calmest(
+    candidates: &[Candidate],
+    movable: &[Movable],
+    hosts: &[Option<Host>],
+    caps: &[u64],
+) -> Option<(usize, usize)> {
+    let sensitive: Vec<usize> = (0..candidates.len())
+        .filter(|&k| candidates[k].sensitive && !movable[k].rerun)
+        .collect();
+    if sensitive.is_empty() {
+        return None;
+    }
+    let mut order: Vec<(usize, &Host)> = hosts
+        .iter()
+        .enumerate()
+        .filter_map(|(h, host)| host.as_ref().map(|host| (h, host)))
+        .collect();
+    let load = |host: &Host| schedule::effective_load(&host.running, &host.now, &host.limits);
+    // A stable sort: of equal loads and counts the first listed first.
+    order.sort_by(|(_, a), (_, b)| {
+        load(a)
+            .total_cmp(&load(b))
+            .then(a.running.count.cmp(&b.running.count))
+    });
+    for (h, host) in order {
+        let admissible: Vec<usize> = sensitive
+            .iter()
+            .copied()
+            .filter(|&k| cluster::takes(&candidates[k], &movable[k], host, caps[h]))
+            .collect();
+        let offered: Vec<Candidate> = admissible.iter().map(|&k| candidates[k].clone()).collect();
+        if let Some(j) = schedule::pick(&offered, &host.running, &host.now, &host.limits) {
+            return Some((admissible[j], h));
+        }
+    }
+    None
 }
 
 impl<'a> World<'a> {
@@ -437,6 +566,101 @@ impl<'a> World<'a> {
         running
     }
 
+    /// Whether the client may use a node that tells its state (`uses`, a
+    /// reading).
+    fn usable(&self, c: usize, n: usize) -> bool {
+        self.uses(c, n).is_some() && self.nodes[n].reading.is_some()
+    }
+
+    /// Whether the client's entry is a UI entry whose room is 0 that goes
+    /// to a node (mitcad#2965, `Entry::lonely`): not with the old order
+    /// (`Rules::local_first`), and only when one of the nodes the client
+    /// may use could take it (`cluster::may_leave`); else it runs on the
+    /// machine of the runs, with no other UI entry there.
+    fn lonely_on_nodes(&self, c: usize, e: &Entry) -> bool {
+        let rules = &self.asks[c].rules;
+        !rules.local_first
+            && e.lonely()
+            && (0..self.nodes.len()).any(|n| {
+                self.usable(c, n)
+                    && self.nodes[n].reading.is_some_and(|r| {
+                        cluster::may_leave(
+                            &e.movable(),
+                            cluster::node_cap(r.total, rules.node_reserve),
+                        )
+                    })
+            })
+    }
+
+    /// The UI entries, the timing-sensitive entries and all the entries
+    /// running on a node, over every check.
+    fn counts(&self, n: usize) -> (usize, usize, usize) {
+        self.running
+            .iter()
+            .filter(|(_, _, at)| *at == Place::Node(n))
+            .fold((0, 0, 0), |(ui, sensitive, all), (_, e, _)| {
+                (
+                    ui + usize::from(e.ui),
+                    sensitive + usize::from(e.sensitive),
+                    all + 1,
+                )
+            })
+    }
+
+    /// A node for each waiting UI entry whose room is 0 (mitcad#2965,
+    /// `Entry::lonely`), the older check's first: of the nodes its client
+    /// may use and no other such entry holds, the one with the fewest UI
+    /// and timing-sensitive entries running (one with none takes it now),
+    /// then the fewest entries, then the first listed. A held node takes
+    /// nothing else, of any client, until the entry has started
+    /// (`node_host`): so the clients placed before its own (the older
+    /// checks, its check's test runs) neither fill a node without UI entries
+    /// before it nor keep the held one busy, and the entry starts as soon
+    /// as the UI entries there have ended. Only for the entries that go to
+    /// a node (`lonely_on_nodes`).
+    fn reserve(&mut self, order: &[usize]) {
+        let asks: &'a [Ask] = self.asks;
+        for &c in order {
+            let ask = &asks[c];
+            let wanted = ask
+                .ready
+                .iter()
+                .filter(|e| self.lonely_on_nodes(c, e))
+                .count();
+            for _ in 0..wanted {
+                let best = (0..self.nodes.len())
+                    .filter(|&n| self.usable(c, n))
+                    .filter(|&n| !self.reserved.iter().any(|&(_, m)| m == n))
+                    .min_by_key(|&n| {
+                        let (ui, sensitive, all) = self.counts(n);
+                        (ui + sensitive, all, n)
+                    });
+                match best {
+                    Some(n) => self.reserved.push((c, n)),
+                    None => break,
+                }
+            }
+        }
+    }
+
+    /// Whether `SENSITIVE_NODES` nodes hold a timing-sensitive entry now,
+    /// over every check, those placed in this decision included: then no
+    /// node takes another one (mitcad#2984). A node is free again as soon
+    /// as its entry has ended (it is no longer among the running).
+    fn sensitive_full(&self) -> bool {
+        let mut held: Vec<usize> = self
+            .running
+            .iter()
+            .filter_map(|(_, e, at)| match at {
+                Place::Node(n) if e.sensitive => Some(*n),
+                _ => None,
+            })
+            .collect();
+        held.sort_unstable();
+        held.dedup();
+        held.len() >= SENSITIVE_NODES
+    }
+
     fn own_count(&self, c: usize, place: Place) -> usize {
         self.running
             .iter()
@@ -460,13 +684,35 @@ impl<'a> World<'a> {
 
     /// A node at the client's decision (`Runner::node_hosts`), with what a
     /// test there may predict at most; None where the client may not use
-    /// it or its agent tells nothing.
-    fn node_host(&self, c: usize, n: usize, lane_waiting: bool) -> Option<(Host, u64)> {
+    /// it, its agent tells nothing, or a timing-sensitive entry runs there,
+    /// and where it is held for a UI entry whose room is 0 (`reserve`),
+    /// except for its own client placing those entries (`lonely`).
+    fn node_host(
+        &self,
+        c: usize,
+        n: usize,
+        lane_waiting: bool,
+        lonely: bool,
+    ) -> Option<(Host, u64)> {
         self.uses(c, n)?;
+        if self
+            .reserved
+            .iter()
+            .any(|&(owner, m)| m == n && !(lonely && owner == c))
+        {
+            return None;
+        }
         let node = &self.nodes[n];
         let reading = node.reading?;
         let rules = &self.asks[c].rules;
         let mut running = self.running_on(c, Place::Node(n));
+        // A timing-sensitive entry (a test of the profile's mark, a UI
+        // entry sensitive to load) starts on a node only below the
+        // sensitive threshold (`schedule::admit_node`), and nothing else is
+        // placed there while it runs (mitcad#2953).
+        if running.sensitive > 0 {
+            return None;
+        }
         keep_apart(&mut running);
         // The entries placed there since shortly before the reading are not
         // in its available memory yet.
@@ -495,16 +741,25 @@ impl<'a> World<'a> {
         ))
     }
 
-    fn node_hosts(&self, c: usize, lane_waiting: bool) -> (Vec<Option<Host>>, Vec<u64>) {
+    fn node_hosts(
+        &self,
+        c: usize,
+        lane_waiting: bool,
+        lonely: bool,
+    ) -> (Vec<Option<Host>>, Vec<u64>) {
         (0..self.nodes.len())
-            .map(|n| match self.node_host(c, n, lane_waiting) {
+            .map(|n| match self.node_host(c, n, lane_waiting, lonely) {
                 Some((host, cap)) => (Some(host), cap),
                 None => (None, 0),
             })
             .unzip()
     }
 
-    /// The client's ready entry a node takes now (`cluster::place`).
+    /// The client's ready entry a node takes now, each as a node takes it
+    /// (`Entry::node_candidate`): a timing-sensitive entry first, on the
+    /// least loaded node that takes it (`calmest`), else `cluster::place`.
+    /// While `SENSITIVE_NODES` nodes hold a timing-sensitive entry
+    /// (`sensitive_full`), no node takes one (mitcad#2984).
     fn on_node(
         &self,
         c: usize,
@@ -513,9 +768,20 @@ impl<'a> World<'a> {
         caps: &[u64],
     ) -> Option<(usize, usize)> {
         let ask = &self.asks[c];
-        let candidates: Vec<Candidate> = ready.iter().map(|&k| ask.ready[k].candidate()).collect();
+        let full = self.sensitive_full();
+        let ready: Vec<usize> = ready
+            .iter()
+            .copied()
+            .filter(|&k| !(full && ask.ready[k].sensitive))
+            .collect();
+        let candidates: Vec<Candidate> = ready
+            .iter()
+            .map(|&k| ask.ready[k].node_candidate())
+            .collect();
         let movable: Vec<Movable> = ready.iter().map(|&k| ask.ready[k].movable()).collect();
-        cluster::place(&candidates, &movable, hosts, caps).map(|(k, n)| (ready[k], n))
+        calmest(&candidates, &movable, hosts, caps)
+            .or_else(|| cluster::place(&candidates, &movable, hosts, caps))
+            .map(|(k, n)| (ready[k], n))
     }
 
     /// The client's budget on the machine of the runs: its free budget over
@@ -588,10 +854,20 @@ impl<'a> World<'a> {
         let waiting = claim
             .filter(|&h| refusals[h].is_err())
             .map(|h| all[h].prediction.memory);
+        // While `SENSITIVE_NODES` nodes hold a timing-sensitive entry, no
+        // node takes another one: it is among those only this machine runs
+        // now, and starts here when this machine is calm (its admission,
+        // `--sensitive-load`), else waits (mitcad#2984).
+        let full = self.sensitive_full();
         let admissible: Vec<usize> = if nodes_first {
             let movable: Vec<Movable> = admissible
                 .iter()
-                .map(|&k| ask.ready[ready[k]].movable())
+                .map(|&k| {
+                    let e = &ask.ready[ready[k]];
+                    let mut m = e.movable();
+                    m.fixture |= full && e.sensitive;
+                    m
+                })
                 .collect();
             cluster::here_first(&movable, caps)
                 .into_iter()
@@ -635,19 +911,40 @@ impl<'a> World<'a> {
     }
 
     /// Places the client's ready entries as its run would (the nodes first
-    /// unless it keeps the old order), until none starts.
+    /// unless it keeps the old order), until none starts. Its UI entries
+    /// whose room is 0 come first (mitcad#2965, `Entry::lonely`): each on a
+    /// node that admits it (none with a UI entry running, as its room says;
+    /// none with a timing-sensitive entry, `keep_apart`), the nodes held for
+    /// them (`reserve`) included; while none does, they wait, and the
+    /// machine of the runs takes them only when no node the client may use
+    /// could (`lonely_on_nodes`).
     fn place_client(&mut self, c: usize, placed: &mut Vec<Placed>) {
         let asks: &'a [Ask] = self.asks;
         let ask = &asks[c];
         let mut granted = vec![false; ask.ready.len()];
         let mut claim = None;
+        let lonely: Vec<usize> = (0..ask.ready.len())
+            .filter(|&k| self.lonely_on_nodes(c, &ask.ready[k]))
+            .collect();
         loop {
-            let ready: Vec<usize> = (0..ask.ready.len()).filter(|&k| !granted[k]).collect();
+            let mut ready: Vec<usize> = (0..ask.ready.len()).filter(|&k| !granted[k]).collect();
             if ready.is_empty() {
                 break;
             }
             let lane_waiting = self.lane_waiting(c, &granted);
-            let (hosts, caps) = self.node_hosts(c, lane_waiting);
+            let waiting: Vec<usize> = lonely.iter().copied().filter(|&k| !granted[k]).collect();
+            if !waiting.is_empty() {
+                let (hosts, caps) = self.node_hosts(c, lane_waiting, true);
+                if let Some((k, n)) = self.on_node(c, &waiting, &hosts, &caps) {
+                    self.grant(c, k, Place::Node(n), &mut granted, placed);
+                    continue;
+                }
+                ready.retain(|k| !waiting.contains(k));
+                if ready.is_empty() {
+                    break;
+                }
+            }
+            let (hosts, caps) = self.node_hosts(c, lane_waiting, false);
             let usable: Vec<u64> = hosts
                 .iter()
                 .zip(&caps)
@@ -722,9 +1019,42 @@ impl Service {
                     ask.format
                 ));
             }
-            Request::Ask(ask) => reply.start = self.ask(*ask, nodes, now, alive),
+            Request::Ask(ask) => {
+                let (check, client) = (ask.check.clone(), ask.client.clone());
+                reply.start = self.ask(*ask, nodes, now, alive);
+                reply.beside = self.beside(&check, &client, nodes);
+            }
         }
         reply
+    }
+
+    /// The client's running UI entries and the UI entries beside each on
+    /// its host, over every client (`Reply::beside`).
+    fn beside(&self, check: &str, client: &str, nodes: &[NodeView]) -> BTreeMap<String, usize> {
+        let Some(own) = self
+            .clients
+            .iter()
+            .find(|k| k.ask.check == check && k.ask.client == client)
+        else {
+            return BTreeMap::new();
+        };
+        let hosts: Vec<String> = self
+            .clients
+            .iter()
+            .flat_map(|k| &k.ask.running)
+            .filter(|e| e.ui)
+            .map(|e| host_name(nodes, e.host.as_deref()))
+            .collect();
+        own.ask
+            .running
+            .iter()
+            .filter(|e| e.ui)
+            .map(|e| {
+                let at = host_name(nodes, e.host.as_deref());
+                let on = hosts.iter().filter(|h| **h == at).count();
+                (e.name.clone(), on.saturating_sub(1))
+            })
+            .collect()
     }
 
     fn ask(
@@ -815,15 +1145,7 @@ impl Service {
     /// its clients, its entries waiting (ready, not yet placed) and running,
     /// those per host, the first names waiting; each node with its entries.
     pub fn state(&self, nodes: &[NodeView]) -> Value {
-        let host_name = |host: Option<&str>| -> String {
-            match host {
-                None | Some(LOCAL) => LOCAL.to_owned(),
-                Some(host) => nodes
-                    .iter()
-                    .find(|n| n.name == host || n.ip == host)
-                    .map_or_else(|| host.to_owned(), |n| n.name.clone()),
-            }
-        };
+        let host_name = |host: Option<&str>| host_name(nodes, host);
         let mut checks: BTreeMap<(u64, &str), Vec<&Client>> = BTreeMap::new();
         for k in &self.clients {
             checks
@@ -1036,14 +1358,16 @@ impl Link {
         )
     }
 
-    /// The entries to start now, and where.
+    /// The entries to start now, and where; and the UI entries beside each
+    /// of its running UI entries on its host, over every check
+    /// (`Reply::beside`).
     pub fn ask(
         &self,
         hosts: Vec<String>,
         rules: Rules,
         ready: Vec<Entry>,
         running: Vec<Entry>,
-    ) -> Result<Vec<Grant>, String> {
+    ) -> Result<(Vec<Grant>, BTreeMap<String, usize>), String> {
         let ask = Ask {
             format: FORMAT,
             check: self.check.clone(),
@@ -1055,7 +1379,7 @@ impl Link {
             ready,
             running,
         };
-        exchange(&self.path, &Request::from(ask)).map(|reply| reply.start)
+        exchange(&self.path, &Request::from(ask)).map(|reply| (reply.start, reply.beside))
     }
 
     /// The run has ended.
@@ -1161,7 +1485,9 @@ fn ui_rules(o: &Options) -> Rules {
 
 /// `--queue-ui FILE`: asks the queue for the check script's UI entries
 /// (`parse_ui`) and prints those to start now, `NAME<TAB>HOST` a line each
-/// (`local`, or the node as `--queue-host` named it); with `--queue-done`
+/// (`local`, or the node as `--queue-host` named it), and for each running
+/// one with other UI entries on its host (over every check)
+/// `beside<TAB>NAME<TAB>N` (`Reply::beside`); with `--queue-done`
 /// tells it the UI step has ended. Exit 0, `NOT_ANSWERING` when the queue
 /// does not answer (the script then runs its UI tests by its own order), 2
 /// for a file that does not read.
@@ -1204,6 +1530,9 @@ pub fn ui_command(o: &Options) -> u8 {
         Ok(reply) => {
             for grant in reply.start {
                 println!("{}\t{}", grant.name, grant.host);
+            }
+            for (name, beside) in reply.beside.iter().filter(|(_, n)| **n > 0) {
+                println!("beside\t{name}\t{beside}");
             }
             0
         }
@@ -1638,21 +1967,49 @@ mod tests {
         assert!(names(&placed, 0).is_empty(), "{placed:?}");
     }
 
+    /// The machine of the runs takes nothing for the client (its budget
+    /// is used up).
+    fn nothing_here(a: &mut Ask) {
+        a.rules.budget = 0;
+        a.rules.available = Some(0);
+        a.running.push(Entry {
+            host: Some(LOCAL.to_owned()),
+            ..entry("busy", 1, 1.0)
+        });
+    }
+
+    /// Another check running `count` UI entries on node-a.
+    fn ui_on_node_a(count: usize) -> Ask {
+        let mut other = ask("bundle-0", 50, "ui", Vec::new());
+        for i in 0..count {
+            other.running.push(Entry {
+                ui: true,
+                host: Some("node-a".to_owned()),
+                ..entry(&format!("ui-run.{i}"), 1, 100.0)
+            });
+        }
+        other
+    }
+
     #[test]
-    fn a_ui_entry_sensitive_to_load_runs_only_here() {
+    fn a_ui_rerun_runs_only_here_and_a_room_limited_entry_may_go_to_a_node() {
         let nodes = vec![node("node-a", 14, 20)];
         let ready = vec![
             Entry {
                 ui: true,
                 here: true,
+                rerun: true,
                 ..entry("ui-orbit", 1, 300.0)
             },
             Entry {
                 ui: true,
+                ui_room: Some(2),
                 ..entry("ui-pick", 1, 100.0)
             },
         ];
-        let placed = decide(&[ask("bundle-1", 100, "ui", ready)], &nodes);
+        let mut ui = ask("bundle-1", 100, "ui", ready);
+        ui.rules.ui_max = 12;
+        let placed = decide(&[ui], &nodes);
         let mut got = names(&placed, 0);
         got.sort();
         assert_eq!(
@@ -1662,6 +2019,357 @@ mod tests {
                 ("ui-pick".to_owned(), "node-a".to_owned())
             ]
         );
+    }
+
+    #[test]
+    fn a_room_limited_ui_entry_goes_to_a_node_within_its_room() {
+        let nodes = vec![node("node-a", 14, 20)];
+        let mut ui = ask(
+            "bundle-1",
+            100,
+            "ui",
+            vec![Entry {
+                ui: true,
+                ui_room: Some(4),
+                ..entry("ui-orbit", 1, 300.0)
+            }],
+        );
+        ui.rules.ui_max = 12;
+        nothing_here(&mut ui);
+        // Three UI entries there (of another check): four with it.
+        let placed = decide(&[ui_on_node_a(3), ui.clone()], &nodes);
+        assert_eq!(
+            names(&placed, 1),
+            vec![("ui-orbit".to_owned(), "node-a".to_owned())]
+        );
+        // Four there: five with it, more than its room of four.
+        let placed = decide(&[ui_on_node_a(4), ui.clone()], &nodes);
+        assert!(names(&placed, 1).is_empty(), "{placed:?}");
+        // An entry without a room still goes there (the cap is 12).
+        ui.ready[0].ui_room = None;
+        let placed = decide(&[ui_on_node_a(4), ui.clone()], &nodes);
+        assert_eq!(names(&placed, 1).len(), 1, "{placed:?}");
+        // A room of 0 goes to a node only while no UI entry runs there
+        // (mitcad#2965).
+        ui.ready[0].ui_room = Some(0);
+        let placed = decide(&[ui_on_node_a(1), ui.clone()], &nodes);
+        assert!(names(&placed, 1).is_empty(), "{placed:?}");
+        let placed = decide(std::slice::from_ref(&ui), &nodes);
+        assert_eq!(
+            names(&placed, 0),
+            vec![("ui-orbit".to_owned(), "node-a".to_owned())]
+        );
+        // Beside a timing-sensitive test it is refused.
+        ui.ready[0].ui_room = Some(4);
+        let mut tests = ask("bundle-0", 50, "tests", Vec::new());
+        tests.running.push(Entry {
+            sensitive: true,
+            host: Some("node-a".to_owned()),
+            ..entry("cli.perf_x", 1, 50.0)
+        });
+        let placed = decide(&[tests, ui], &nodes);
+        assert!(names(&placed, 1).is_empty(), "{placed:?}");
+    }
+
+    /// A UI entry whose room is 0 (mitcad#2965), ranked below `pick`.
+    fn walk() -> Entry {
+        Entry {
+            ui: true,
+            ui_room: Some(0),
+            ..entry("ui-command-walk", 1, 50.0)
+        }
+    }
+
+    #[test]
+    fn a_ui_entry_with_room_0_goes_first_to_a_node_without_ui_entries() {
+        let nodes = vec![node("node-a", 14, 20), node("node-b", 14, 20)];
+        // Another check runs a UI entry on node-a and a plain test on
+        // node-b.
+        let mut other = ui_on_node_a(1);
+        other.running.push(Entry {
+            host: Some("node-b".to_owned()),
+            ..entry("plain", 1, 10.0)
+        });
+        // This machine has room for both entries, and the other one ranks
+        // higher: the walk still goes first, to the node without a UI
+        // entry, and not here.
+        let pick = Entry {
+            ui: true,
+            ..entry("ui-pick", 1, 300.0)
+        };
+        let mut ui = ask("bundle-1", 100, "ui", vec![pick, walk()]);
+        ui.rules.ui_max = 12;
+        let placed = decide(&[other, ui], &nodes);
+        assert_eq!(
+            names(&placed, 1),
+            vec![
+                ("ui-command-walk".to_owned(), "node-b".to_owned()),
+                ("ui-pick".to_owned(), "node-a".to_owned())
+            ]
+        );
+    }
+
+    #[test]
+    fn a_ui_entry_with_room_0_waits_while_every_node_has_ui_entries() {
+        let nodes = vec![node("node-a", 14, 20)];
+        // This machine has room, yet the walk waits for the node.
+        let mut ui = ask("bundle-1", 100, "ui", vec![walk()]);
+        ui.rules.ui_max = 12;
+        // A newer check's plain test and UI entry find the node held for
+        // the walk: it takes nothing more until the walk has started.
+        let mut newer = ask(
+            "bundle-2",
+            200,
+            "ctest",
+            vec![
+                entry("plain", 1, 10.0),
+                Entry {
+                    ui: true,
+                    ..entry("ui-other", 1, 100.0)
+                },
+            ],
+        );
+        nothing_here(&mut newer);
+        let placed = decide(&[ui_on_node_a(1), ui.clone(), newer.clone()], &nodes);
+        assert!(placed.is_empty(), "{placed:?}");
+        // Its UI entry has ended (a plain test runs there): the walk starts
+        // there, and the newer check's entries wait for this decision.
+        let mut plain_there = ask("bundle-0", 50, "ctest", Vec::new());
+        plain_there.running.push(Entry {
+            host: Some("node-a".to_owned()),
+            ..entry("plain.0", 1, 10.0)
+        });
+        let placed = decide(&[plain_there, ui.clone(), newer], &nodes);
+        assert_eq!(
+            names(&placed, 1),
+            vec![("ui-command-walk".to_owned(), "node-a".to_owned())]
+        );
+        assert!(names(&placed, 2).is_empty(), "{placed:?}");
+        // A client without a node to use starts it here, where no other UI
+        // entry runs ...
+        ui.hosts.clear();
+        let placed = decide(std::slice::from_ref(&ui), &nodes);
+        assert_eq!(
+            names(&placed, 0),
+            vec![("ui-command-walk".to_owned(), LOCAL.to_owned())]
+        );
+        // ... and not beside one.
+        ui.running.push(Entry {
+            ui: true,
+            host: Some(LOCAL.to_owned()),
+            ..entry("ui-run", 1, 100.0)
+        });
+        let placed = decide(std::slice::from_ref(&ui), &nodes);
+        assert!(placed.is_empty(), "{placed:?}");
+    }
+
+    #[test]
+    fn a_ui_entry_with_room_0_never_has_another_ui_entry_beside_it() {
+        let nodes = vec![node("node-a", 14, 20)];
+        let mut ui = ask("bundle-1", 100, "ui", Vec::new());
+        ui.running.push(Entry {
+            host: Some("node-a".to_owned()),
+            ..walk()
+        });
+        // Another check's UI entry, timing-sensitive test and plain test:
+        // only the plain test joins it.
+        let mut tests = ask(
+            "bundle-2",
+            200,
+            "ctest",
+            vec![
+                Entry {
+                    ui: true,
+                    ..entry("ui-pick", 1, 300.0)
+                },
+                Entry {
+                    sensitive: true,
+                    ..entry("cli.perf_x", 1, 50.0)
+                },
+                entry("plain", 1, 10.0),
+            ],
+        );
+        tests.rules.ui_max = 12;
+        nothing_here(&mut tests);
+        let placed = decide(&[ui.clone(), tests.clone()], &nodes);
+        assert_eq!(
+            names(&placed, 1),
+            vec![("plain".to_owned(), "node-a".to_owned())]
+        );
+        // Its own check's UI entries neither.
+        ui.ready.push(Entry {
+            ui: true,
+            ..entry("ui-sketch", 1, 100.0)
+        });
+        nothing_here(&mut ui);
+        let placed = decide(std::slice::from_ref(&ui), &nodes);
+        assert!(placed.is_empty(), "{placed:?}");
+    }
+
+    #[test]
+    fn a_timing_sensitive_entry_takes_a_calm_node_to_itself() {
+        let calm = vec![node("node-a", 14, 20)];
+        let sensitive = Entry {
+            sensitive: true,
+            ..entry("cli.perf_x", 1, 50.0)
+        };
+        let mut tests = ask("bundle-1", 100, "tests", vec![sensitive.clone()]);
+        nothing_here(&mut tests);
+        // An idle node takes it.
+        let placed = decide(std::slice::from_ref(&tests), &calm);
+        assert_eq!(
+            names(&placed, 0),
+            vec![("cli.perf_x".to_owned(), "node-a".to_owned())]
+        );
+        // A node loaded above the sensitive threshold (0.7) refuses it, and
+        // still takes a plain test.
+        let mut loaded = calm.clone();
+        loaded[0].reading = loaded[0].reading.map(|r| Reading { load: 0.8, ..r });
+        tests.ready.push(entry("plain", 1, 10.0));
+        let placed = decide(std::slice::from_ref(&tests), &loaded);
+        assert_eq!(
+            names(&placed, 0),
+            vec![("plain".to_owned(), "node-a".to_owned())]
+        );
+        // While it runs on the calm node, nothing else goes there: neither
+        // a plain test nor a UI entry, of its check or another.
+        tests.ready = vec![entry("plain", 1, 10.0)];
+        tests.running.push(Entry {
+            host: Some("node-a".to_owned()),
+            ..sensitive
+        });
+        let mut ui = ask(
+            "bundle-2",
+            200,
+            "ui",
+            vec![Entry {
+                ui: true,
+                ..entry("ui-pick", 1, 100.0)
+            }],
+        );
+        nothing_here(&mut ui);
+        let placed = decide(&[tests, ui], &calm);
+        assert!(placed.is_empty(), "{placed:?}");
+    }
+
+    #[test]
+    fn at_most_two_nodes_hold_a_timing_sensitive_entry() {
+        let names_of: Vec<String> = (1..=9).map(|i| format!("node-{i}")).collect();
+        let nodes: Vec<NodeView> = names_of.iter().map(|n| node(n, 14, 20)).collect();
+        let sensitive = |i: usize| Entry {
+            sensitive: true,
+            ..entry(&format!("timed.{i}"), 1, 50.0)
+        };
+        let mut ready: Vec<Entry> = (0..5).map(sensitive).collect();
+        ready.extend((0..14).map(|i| entry(&format!("plain.{i}"), 1, 10.0)));
+        let mut tests = ask("bundle-1", 100, "ctest", ready);
+        tests.hosts = names_of.clone();
+        nothing_here(&mut tests);
+        let placed = decide(std::slice::from_ref(&tests), &nodes);
+        let mut per_node: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for (name, host) in names(&placed, 0) {
+            per_node.entry(host).or_default().push(name);
+        }
+        let held: Vec<&String> = per_node
+            .iter()
+            .filter(|(_, run)| run.iter().any(|n| n.starts_with("timed.")))
+            .map(|(host, _)| host)
+            .collect();
+        assert_eq!(held.len(), 2, "{per_node:?}");
+        for host in &held {
+            assert_eq!(per_node[*host].len(), 1, "alone there: {per_node:?}");
+        }
+        let plain_nodes = per_node
+            .iter()
+            .filter(|(_, run)| !run.is_empty() && run.iter().all(|n| n.starts_with("plain.")))
+            .count();
+        assert_eq!(plain_nodes, 7, "{per_node:?}");
+        assert_eq!(per_node.len(), 9, "{per_node:?}");
+        assert!(!per_node.contains_key(LOCAL), "{per_node:?}");
+
+        // The node it holds is the least loaded one that takes it.
+        let mut loaded = nodes.clone();
+        for (n, load) in loaded
+            .iter_mut()
+            .zip([0.5, 0.1, 0.3, 0.8, 0.2, 0.4, 0.6, 0.65, 0.3])
+        {
+            n.reading = n.reading.map(|r| Reading { load, ..r });
+        }
+        tests.ready = vec![sensitive(0)];
+        let placed = decide(std::slice::from_ref(&tests), &loaded);
+        assert_eq!(
+            names(&placed, 0),
+            vec![("timed.0".to_owned(), "node-2".to_owned())]
+        );
+
+        // While two nodes hold one (of any check), a third timing-sensitive
+        // entry goes to no other node: it waits while the machine of the
+        // runs is busy, and the plain entries still take the free nodes.
+        let mut other = ask("bundle-0", 50, "ctest", Vec::new());
+        other.hosts = names_of.clone();
+        other.running.push(Entry {
+            host: Some("node-1".to_owned()),
+            ..sensitive(7)
+        });
+        tests.running.push(Entry {
+            host: Some("node-2".to_owned()),
+            ..sensitive(8)
+        });
+        tests.ready = vec![sensitive(0), entry("plain.0", 1, 10.0)];
+        let placed = decide(&[other.clone(), tests], &nodes);
+        assert_eq!(
+            names(&placed, 1),
+            vec![("plain.0".to_owned(), "node-3".to_owned())]
+        );
+        // It starts on the machine of the runs when that is calm.
+        let mut calm_here = ask("bundle-1", 100, "ctest", vec![sensitive(0)]);
+        calm_here.hosts = names_of;
+        calm_here.running.push(Entry {
+            host: Some("node-2".to_owned()),
+            ..sensitive(8)
+        });
+        let placed = decide(&[other.clone(), calm_here.clone()], &nodes);
+        assert_eq!(
+            names(&placed, 1),
+            vec![("timed.0".to_owned(), LOCAL.to_owned())]
+        );
+        // And a node is free for one again as soon as an entry there ends.
+        calm_here.running.clear();
+        calm_here.rules.load = 0.9;
+        let placed = decide(&[other, calm_here], &nodes);
+        assert_eq!(
+            names(&placed, 1),
+            vec![("timed.0".to_owned(), "node-2".to_owned())]
+        );
+    }
+
+    #[test]
+    fn the_reply_counts_the_ui_entries_beside_each_on_its_host() {
+        let nodes = vec![node("node-a", 14, 20)];
+        let mut service = Service::default();
+        let now = Instant::now();
+        let ui = |name: &str, host: &str| Entry {
+            ui: true,
+            host: Some(host.to_owned()),
+            ..entry(name, 1, 100.0)
+        };
+        // This check names the node by its address, the other by its name.
+        let mut a = ask("bundle-1", 100, "ui", Vec::new());
+        a.running = vec![ui("ui-a", "10.0.0.6"), ui("ui-b", LOCAL)];
+        let mut b = ask("bundle-2", 200, "ui", Vec::new());
+        b.running = vec![
+            ui("ui-c", "node-a"),
+            ui("ui-d", "node-a"),
+            Entry {
+                host: Some("node-a".to_owned()),
+                ..entry("plain", 1, 10.0)
+            },
+        ];
+        service.handle(Request::from(b), &nodes, now, &|_| true);
+        let reply = service.handle(Request::from(a), &nodes, now, &|_| true);
+        assert_eq!(reply.beside.get("ui-a"), Some(&2), "{:?}", reply.beside);
+        assert_eq!(reply.beside.get("ui-b"), Some(&0), "{:?}", reply.beside);
+        assert_eq!(reply.beside.len(), 2);
     }
 
     #[test]

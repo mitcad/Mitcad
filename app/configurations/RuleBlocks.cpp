@@ -465,6 +465,15 @@ std::vector<Block> actionsFromJson(const QJsonArray& array, int& group) {
         actions.push_back(forbid);
         continue;
       }
+    } else if (object.contains(QStringLiteral("warn"))) {
+      if (onlyKeys(object, {QStringLiteral("warn")}) && object.value(QStringLiteral("warn")).isString()) {
+        Block warn;
+        warn.kind = BlockKind::Warn;
+        warn.message = object.value(QStringLiteral("warn")).toString();
+        warn.group = id;
+        actions.push_back(warn);
+        continue;
+      }
     } else if (object.contains(QStringLiteral("in_table"))) {
       const QJsonValue columns = object.value(QStringLiteral("columns"));
       if (onlyKeys(object, {QStringLiteral("in_table"), QStringLiteral("columns")}) &&
@@ -537,6 +546,8 @@ QJsonValue singleActionJson(const Block& action) {
   }
   case BlockKind::Forbid:
     return QJsonObject{{QStringLiteral("forbid"), action.message}};
+  case BlockKind::Warn:
+    return QJsonObject{{QStringLiteral("warn"), action.message}};
   case BlockKind::InTable: {
     QJsonObject object{{QStringLiteral("in_table"), action.text}};
     if (!action.data.isEmpty()) {
@@ -669,6 +680,7 @@ void collectEmpty(const Block& block, const BlockPath& path, std::vector<BlockPa
     return;
   case BlockKind::Text:
   case BlockKind::Forbid:
+  case BlockKind::Warn:
   case BlockKind::OtherAction:
     return;
   case BlockKind::Compare:
@@ -783,6 +795,7 @@ bool isAction(BlockKind kind) {
   case BlockKind::Step:
   case BlockKind::Require:
   case BlockKind::Forbid:
+  case BlockKind::Warn:
   case BlockKind::InTable:
   case BlockKind::OtherAction:
     return true;
@@ -846,6 +859,8 @@ QString kindLabel(BlockKind kind) {
     return QStringLiteral("require");
   case BlockKind::Forbid:
     return QStringLiteral("forbid");
+  case BlockKind::Warn:
+    return QStringLiteral("warn");
   case BlockKind::InTable:
     return QStringLiteral("combination in table");
   case BlockKind::OtherAction:
@@ -929,6 +944,7 @@ bool isComplete(const Block& block) {
     return !block.text.trimmed().isEmpty();
   case BlockKind::Text:
   case BlockKind::Forbid:
+  case BlockKind::Warn:
   case BlockKind::OtherAction:
     return true;
   case BlockKind::Compare:
@@ -1072,6 +1088,8 @@ QString actionText(const Block& action) {
   }
   case BlockKind::Forbid:
     return QStringLiteral("forbid: %1").arg(action.message);
+  case BlockKind::Warn:
+    return QStringLiteral("warn: %1").arg(action.message);
   case BlockKind::InTable: {
     QStringList columns;
     for (auto it = action.data.begin(); it != action.data.end(); ++it) {
@@ -1491,6 +1509,8 @@ Block newBlock(const QString& paletteId, const QString& option) {
     empties(1);
   } else if (paletteId == QLatin1String("forbid")) {
     block.kind = BlockKind::Forbid;
+  } else if (paletteId == QLatin1String("warn")) {
+    block.kind = BlockKind::Warn;
   } else if (paletteId == QLatin1String("in_table")) {
     block.kind = BlockKind::InTable;
   }
@@ -1502,6 +1522,9 @@ std::vector<PaletteEntry> paletteEntries() {
   const QString logic = QStringLiteral("Logic");
   const QString values = QStringLiteral("Values");
   const QString actions = QStringLiteral("Actions");
+  // A warn is an action, but allows what it is about: a heading of its own
+  // tells it apart from the actions that take values away (mitcad#2691).
+  const QString warnings = QStringLiteral("Warnings");
   // Each tip says what the block does, with an example in the rule's text
   // form (mitcad#967).
   return {
@@ -1556,6 +1579,9 @@ std::vector<PaletteEntry> paletteEntries() {
       {QStringLiteral("in_table"), QStringLiteral("combination in table"), actions,
        QStringLiteral("Allows only the combinations that are rows of a table. Example: combination in table "
                       "Made.")},
+      {QStringLiteral("warn"), QStringLiteral("warn"), warnings,
+       QStringLiteral("Allows the combination but shows a warning while the rule applies. Example: warn: a wall "
+                      "this thin may not print well.")},
   };
 }
 
@@ -1951,12 +1977,12 @@ private:
     const Token& first = tokens.front();
     const QString word = first.type == Tok::Name ? first.text.toLower() : QString();
     Block& block = *out;
-    if (word == QLatin1String("forbid")) {
+    if (word == QLatin1String("forbid") || word == QLatin1String("warn")) {
       int at = first.end;
       if (tokens.size() > 1 && tokens[1].type == Tok::Op && tokens[1].text == QLatin1String(":")) {
         at = tokens[1].end;
       }
-      block.kind = BlockKind::Forbid;
+      block.kind = word == QLatin1String("warn") ? BlockKind::Warn : BlockKind::Forbid;
       block.message = text.mid(at).trimmed();
       return true;
     }
@@ -2034,7 +2060,8 @@ private:
       return true;
     }
     // <option> <action> <values>
-    const QString actions = QStringLiteral("write min, max, step, only, not, require, forbid or combination in table");
+    const QString actions =
+        QStringLiteral("write min, max, step, only, not, require, forbid, warn or combination in table");
     if (first.type != Tok::Name) {
       return fail(lead + first.start, first.end - first.start,
                   QStringLiteral("an option or an action is missing after %1: %2").arg(section, actions));

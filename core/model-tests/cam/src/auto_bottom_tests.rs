@@ -20,6 +20,10 @@ mod operation_auto_2813_tests;
 // Bottom (mitcad#2915).
 #[path = "rest_auto_bottom_2915_tests.rs"]
 mod rest_auto_bottom_2915_tests;
+// Auto Bottom of a contour on picked edges: the opening beside them
+// (mitcad#3015).
+#[path = "auto_bottom_edges_3015_tests.rs"]
+mod auto_bottom_edges_3015_tests;
 
 const TOP: &str = "F1:top";
 const FLOOR: &str = "F2:bottom";

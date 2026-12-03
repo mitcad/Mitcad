@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: MIT
 //! Combine: a target body joined with, cut by or intersected
 //! with tool bodies. The target keeps its id and the faces of all bodies
-//! keep their names through the boolean. Join gives one body (several
-//! solids if the bodies do not touch); Cut may split the target, the first
+//! keep their names through the boolean. Join gives one body per
+//! disconnected piece of the union (mitcad#2986: bodies that do not touch
+//! stay separate bodies), the piece holding the target keeping its id and
+//! the others becoming bodies of the combine as a cut's pieces do (with
+//! `one_body`, as the importers write a file's join, the union stays one
+//! body); Cut may
+//! split the target, the first
 //! piece in geometric order keeping its id and the others becoming bodies
 //! of the combine (ids kept after upstream edits, `pieces.rs`); Intersect keeps the common volume as one body (the tools
 //! count as their union, experiment K48). The tools are consumed unless
@@ -23,7 +28,7 @@
 //! cavity leaves that gap around each tool; the tools themselves are not
 //! changed.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::marker::PhantomData;
 
@@ -165,6 +170,11 @@ pub struct CombineDef<P = ParamId> {
     /// out or 0: the tools cut as they are. Only a cut takes one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clearance: Option<P>,
+    /// A join's union stays the target's one body, its pieces that do not
+    /// touch separate solids in it, as the files of the importers keep it
+    /// (mitcad#2986). Left out: one body per disconnected piece.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub one_body: bool,
     #[serde(skip)]
     pub marker: PhantomData<P>,
 }
@@ -182,6 +192,7 @@ impl<P> CombineDef<P> {
             new_component: copy,
             tool_links: clone,
             clearance: option,
+            one_body: copy,
             marker: phantom,
         }
     }
@@ -337,11 +348,16 @@ impl<K: Kernel> Evaluate<K> for CombineDef {
                     require_solid(kernel, &joined, || {
                         format!("the join of {count} bodies gave an empty result")
                     })?;
-                    // Bodies that do not touch stay separate solids, now in
-                    // one body (mitcad#2810): said, the result kept.
+                    // Bodies that do not touch stay separate bodies
+                    // (mitcad#2810, mitcad#2986): said.
                     let tolerance = unchanged_tolerance(ctx.join_tolerance());
                     if joined_apart(kernel, &all, &joined, tolerance) {
-                        ctx.remark(JOINED_APART, Vec::new());
+                        let message = if self.one_body {
+                            JOINED_APART_ONE_BODY
+                        } else {
+                            JOINED_APART
+                        };
+                        ctx.remark(message, Vec::new());
                     }
                 }
                 // Sheet metal bodies of this component joined as one sheet
@@ -377,7 +393,19 @@ impl<K: Kernel> Evaluate<K> for CombineDef {
                         None => {}
                     }
                 }
-                changes.push(BodyChange::Set(self.target, joined));
+                // One body per disconnected piece of the union (mitcad#2986):
+                // the piece holding the target keeps its id, the others are
+                // bodies of the combine, named as a cut's pieces and kept
+                // after upstream edits (mitcad#408). A sheet metal join
+                // and one asked to stay one body (an import's) stay one.
+                let pieces = if sheets.is_empty() && !self.one_body {
+                    target_first(kernel, &target, joined_pieces(kernel, joined))
+                } else {
+                    vec![joined]
+                };
+                for (id, piece) in ctx.piece_ids_first_own(self.target, pieces) {
+                    changes.push(BodyChange::Set(id, piece));
+                }
             }
             CombineOperation::Cut | CombineOperation::Intersect => {
                 let refs: Vec<&K::Shape> = tools.iter().collect();
@@ -516,13 +544,83 @@ fn require_solid<K: Kernel>(
     }
 }
 
+/// The disconnected pieces of a join's union (mitcad#2986): its solids
+/// where the kernel counts several and they hold all of its faces (solids
+/// that touch only along an edge or at a point are pieces of their own, as
+/// a feature's join makes them, mitcad#2127); else the union whole (one
+/// solid, sheet faces beside the solids, or a kernel that cannot count).
+fn joined_pieces<K: Kernel>(kernel: &K, joined: K::Shape) -> Vec<K::Shape> {
+    match kernel.solid_count(&joined) {
+        Ok(n) if n > 1 => super::base::body_lumps(kernel, &joined),
+        _ => vec![joined],
+    }
+}
+
+/// The pieces of a join with the one holding the target first
+/// (mitcad#2986), the others in their order: of the pieces whose box holds
+/// the target's (within 0.001 mm), the one with the most faces named as
+/// the target's (none are left of a target inside a tool: the first such
+/// piece then). The order stays when no piece can be told.
+fn target_first<K: Kernel>(
+    kernel: &K,
+    target: &K::Shape,
+    mut pieces: Vec<K::Shape>,
+) -> Vec<K::Shape> {
+    if pieces.len() < 2 {
+        return pieces;
+    }
+    const SLACK: f64 = 1.0e-3;
+    let target_box = kernel.bounding_box(target).ok().flatten();
+    let holds = |piece: &K::Shape| match (&target_box, kernel.bounding_box(piece)) {
+        (Some(t), Ok(Some(p))) => {
+            (0..3).all(|k| p.min[k] <= t.min[k] + SLACK && t.max[k] <= p.max[k] + SLACK)
+        }
+        // Boxes the kernel does not give rule no piece out.
+        _ => true,
+    };
+    let candidates: Vec<usize> = (0..pieces.len()).filter(|k| holds(&pieces[*k])).collect();
+    let chosen = if candidates.len() > 1 {
+        let names: BTreeSet<String> = kernel
+            .faces(target)
+            .map(|faces| faces.into_iter().flat_map(|f| f.names).collect())
+            .unwrap_or_default();
+        let shared = |k: usize| {
+            kernel.faces(&pieces[k]).map_or(0, |faces| {
+                faces
+                    .iter()
+                    .filter(|f| f.names.iter().any(|n| names.contains(n)))
+                    .count()
+            })
+        };
+        // The most shared names; of equals, the first.
+        candidates
+            .iter()
+            .copied()
+            .max_by_key(|k| (shared(*k), std::cmp::Reverse(*k)))
+    } else {
+        candidates.first().copied()
+    };
+    if let Some(k) = chosen
+        && k > 0
+    {
+        let piece = pieces.remove(k);
+        pieces.insert(0, piece);
+    }
+    pieces
+}
+
 // What a Combine that succeeds but leaves the solid geometry as it was
 // says (mitcad#2810): a remark, information shown in its panel and once
 // in the message area when it is applied, never on a recompute; the
 // result and Keep Tools stay as they are.
 
-/// A join of bodies that do not touch.
-pub const JOINED_APART: &str = "The bodies do not touch, so the join changes no geometry: the separate solids are now in one body.";
+/// A join of bodies that do not touch (mitcad#2986: they stay separate
+/// bodies).
+pub const JOINED_APART: &str =
+    "The bodies do not touch, so the join changes no geometry: they stay separate bodies.";
+/// The same of a join that keeps its union one body (`one_body`, an
+/// import's, mitcad#2986).
+pub const JOINED_APART_ONE_BODY: &str = "The bodies do not touch, so the join changes no geometry: the separate solids are now in one body.";
 /// A cut that removes no material, with Keep Tools on.
 pub const CUT_UNCHANGED: &str = "The tools remove no material, so the target body is unchanged.";
 /// The same with Keep Tools off.

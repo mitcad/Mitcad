@@ -34,6 +34,7 @@
 #include <QStringList>
 #include <QtGlobal>
 
+#include "web/GltfExport.hpp"
 #include "web/WebGlb.hpp"
 
 namespace mitcad {
@@ -82,6 +83,12 @@ PageResult writePage(const CommandContext& context, const QString& path, const P
 // (as Version History loads other versions: links followed, computed with
 // the result store), as one page at `path`. Usable from a worker thread.
 PageResult writePageOfFile(const QString& designPath, const QString& path, const PageOptions& options);
+
+// A design file loaded so (as writePageOfFile loads it) as a glTF file at
+// `path` (GltfExport.hpp, writeGltf): a publication's 3D view of its
+// designs (mitcad#2387). The title and the texture folder default to the
+// design's name and folder. Usable from a worker thread.
+GltfResult writeGltfOfFile(const QString& designPath, const QString& path, const GltfOptions& options);
 
 // The page from a data JSON object (the format above, "glb" filled) — used
 // by both and by tests. Empty when a viewer file is missing from the

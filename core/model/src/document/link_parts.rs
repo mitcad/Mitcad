@@ -100,6 +100,9 @@ pub struct LinkPartsTree {
     /// insert offers).
     pub rows: Vec<String>,
     pub default_row: Option<String>,
+    /// Only these rows (mitcad#2691): the rows are the only combinations;
+    /// else they are presets.
+    pub closed: bool,
 }
 
 /// An occurrence of a design to choose from, with those in it.
@@ -460,6 +463,7 @@ impl<K: Kernel> Document<K> {
             chosen,
             rows: table.rows.iter().map(|row| row.name.clone()).collect(),
             default_row: table.default_row().map(|row| row.name.clone()),
+            closed: table.closed,
         })
     }
 
@@ -742,7 +746,16 @@ impl<K: Kernel> Document<K> {
                 .collect::<Vec<_>>()
         });
         let reply_parts = saved_parts.clone();
+        // The whole design lists its purchased items, chosen parts none
+        // (mitcad#2941).
+        let purchased = match &saved_parts {
+            Some(_) => Vec::new(),
+            None => source.all_purchased_rows(),
+        };
         self.apply(|state| {
+            if let Some(c) = state.assembly.component_mut(component) {
+                c.purchased = purchased;
+            }
             super::mounts::update_linked_mounts(state, component, &mounts)?;
             let position = state.require(feature)?;
             let mut entry = (*state.features[position]).clone();

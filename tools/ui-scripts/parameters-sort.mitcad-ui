@@ -32,7 +32,7 @@ mark
 command solid.parameters
 wait-log '^Parameters dialog opened$'
 focus-dialog '^Parameters$'
-wait-log '^Parameters order: [[]Favorites[]] Width [[]User Parameters[]] len10, Width, len2, count [[]Model Parameters[]] [[]First block[]] [^[]+ [[]Second block[]] [^[]+$'
+wait-log '^Parameters order: [[]Published[]] Width [[]User Parameters[]] len10, Width, len2, count [[]Model Parameters[]] [[]First block[]] [^[]+ [[]Second block[]] [^[]+$'
 wait-log '^Parameters header name at '
 wait-log '^Parameters header value at '
 wait-idle
@@ -41,18 +41,18 @@ wait-idle
 mark
 dialog-click-logged '^Parameters header name at '
 wait-log '^Parameters sorted by name ascending$'
-wait-log '^Parameters order: [[]Favorites[]] Width [[]User Parameters[]] count, len2, len10, Width [[]Model Parameters[]] [[]First block[]] [^[]+ [[]Second block[]] [^[]+$'
+wait-log '^Parameters order: [[]Published[]] Width [[]User Parameters[]] count, len2, len10, Width [[]Model Parameters[]] [[]First block[]] [^[]+ [[]Second block[]] [^[]+$'
 expect-setting parameters/sort 'name ascending'
 wait-idle
 mark
 dialog-click-logged '^Parameters header name at '
 wait-log '^Parameters sorted by name descending$'
-wait-log '^Parameters order: [[]Favorites[]] Width [[]User Parameters[]] Width, len10, len2, count [[]Model Parameters[]] [[]First block[]] [^[]+ [[]Second block[]] [^[]+$'
+wait-log '^Parameters order: [[]Published[]] Width [[]User Parameters[]] Width, len10, len2, count [[]Model Parameters[]] [[]First block[]] [^[]+ [[]Second block[]] [^[]+$'
 wait-idle
 mark
 dialog-click-logged '^Parameters header name at '
 wait-log '^Parameters sorted in creation order$'
-wait-log '^Parameters order: [[]Favorites[]] Width [[]User Parameters[]] len10, Width, len2, count [[]Model Parameters[]] [[]First block[]] [^[]+ [[]Second block[]] [^[]+$'
+wait-log '^Parameters order: [[]Published[]] Width [[]User Parameters[]] len10, Width, len2, count [[]Model Parameters[]] [[]First block[]] [^[]+ [[]Second block[]] [^[]+$'
 expect-setting parameters/sort none
 wait-idle
 
@@ -61,12 +61,12 @@ wait-idle
 mark
 dialog-click-logged '^Parameters header value at '
 wait-log '^Parameters sorted by value ascending$'
-wait-log '^Parameters order: [[]Favorites[]] Width [[]User Parameters[]] Width, len10, len2, count [[]Model Parameters[]] [[]First block[]] [^[]+ [[]Second block[]] [^[]+$'
+wait-log '^Parameters order: [[]Published[]] Width [[]User Parameters[]] Width, len10, len2, count [[]Model Parameters[]] [[]First block[]] [^[]+ [[]Second block[]] [^[]+$'
 wait-idle
 mark
 dialog-click-logged '^Parameters header value at '
 wait-log '^Parameters sorted by value descending$'
-wait-log '^Parameters order: [[]Favorites[]] Width [[]User Parameters[]] count, len2, len10, Width [[]Model Parameters[]] [[]First block[]] [^[]+ [[]Second block[]] [^[]+$'
+wait-log '^Parameters order: [[]Published[]] Width [[]User Parameters[]] count, len2, len10, Width [[]Model Parameters[]] [[]First block[]] [^[]+ [[]Second block[]] [^[]+$'
 wait-log '^Parameters len2 expression at '
 expect-setting parameters/sort 'value descending'
 wait-idle
@@ -79,7 +79,7 @@ key ctrl+a
 type '10 mm'
 key Return
 wait-log '^Parameter len2 expression: 10 mm = '
-wait-log '^Parameters order: [[]Favorites[]] Width [[]User Parameters[]] count, len10, Width, len2 [[]Model Parameters[]] [[]First block[]] [^[]+ [[]Second block[]] [^;]+; selected len2$'
+wait-log '^Parameters order: [[]Published[]] Width [[]User Parameters[]] count, len10, Width, len2 [[]Model Parameters[]] [[]First block[]] [^[]+ [[]Second block[]] [^;]+; selected len2$'
 wait-idle
 focus-widget parametersFilter
 type len
@@ -100,12 +100,12 @@ mark
 command solid.parameters
 wait-log '^Parameters dialog opened$'
 focus-dialog '^Parameters$'
-wait-log '^Parameters order: [[]Favorites[]] Width [[]User Parameters[]] count, len10, Width, len2 [[]Model Parameters[]] '
+wait-log '^Parameters order: [[]Published[]] Width [[]User Parameters[]] count, len10, Width, len2 [[]Model Parameters[]] '
 wait-idle
 mark
 dialog-click-logged '^Parameters header value at '
 wait-log '^Parameters sorted in creation order$'
-wait-log '^Parameters order: [[]Favorites[]] Width [[]User Parameters[]] len10, Width, len2, count [[]Model Parameters[]] [[]First block[]] [^[]+ [[]Second block[]] '
+wait-log '^Parameters order: [[]Published[]] Width [[]User Parameters[]] len10, Width, len2, count [[]Model Parameters[]] [[]First block[]] [^[]+ [[]Second block[]] '
 expect-setting parameters/sort none
 wait-idle
 
@@ -123,7 +123,7 @@ key Tab
 type 5
 key Return
 wait-log '^Created user parameter len5 = 5 mm [(]mm[)] in the new row$'
-wait-log '^Parameters order: [[]Favorites[]] Width [[]User Parameters[]] count, len2, len5, len10, Width [[]Model Parameters[]] [[]First block[]] [^[]+ [[]Second block[]] [^;]+; selected len5$'
+wait-log '^Parameters order: [[]Published[]] Width [[]User Parameters[]] count, len2, len5, len10, Width [[]Model Parameters[]] [[]First block[]] [^[]+ [[]Second block[]] [^;]+; selected len5$'
 # The new empty row took the keyboard: Escape leaves it.
 wait-log '^Editing new parameter name$'
 key Escape
@@ -136,7 +136,7 @@ wait-idle
 mark
 dialog-click-logged '^Parameters header name at '
 wait-log '^Parameters sorted in creation order$'
-wait-log '^Parameters order: [[]Favorites[]] Width [[]User Parameters[]] len10, Width, len2, count, len5 [[]Model Parameters[]] '
+wait-log '^Parameters order: [[]Published[]] Width [[]User Parameters[]] len10, Width, len2, count, len5 [[]Model Parameters[]] '
 expect-setting parameters/sort none
 wait-idle
 
@@ -162,7 +162,7 @@ key Return
 wait-log '^Created user parameter n4 = 4 [(]Number[)] in the new row$'
 key Escape
 focus-dialog '^Parameters$'
-wait-log '^Parameters order: [[]Favorites[]] Width [[]User Parameters[]] len10, Width, len2, count, len5, n4 [[]Model Parameters[]] [^;]+; selected n4$'
+wait-log '^Parameters order: [[]Published[]] Width [[]User Parameters[]] len10, Width, len2, count, len5, n4 [[]Model Parameters[]] [^;]+; selected n4$'
 wait-idle
 expect-parameter-cell n4 1 '^Number$' visible
 button '^OK$'

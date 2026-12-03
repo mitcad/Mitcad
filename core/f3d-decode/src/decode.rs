@@ -470,6 +470,10 @@ pub fn decode(seg: &Segment) -> Decoded {
 
     let mut coverage = coverage(seg);
     coverage.decoded_bytes = decoded_bytes;
+    // The mesh bodies and the steps that work on them (mitcad#2899).
+    let mut mesh_bodies = super::mesh::mesh_bodies(seg);
+    let item_ids: Vec<u64> = timeline.iter().map(|t| t.id).collect();
+    super::mesh::mesh_steps(seg, &mut mesh_bodies, &item_ids);
     Decoded {
         timeline,
         timelines_total,
@@ -478,7 +482,7 @@ pub fn decode(seg: &Segment) -> Decoded {
         components,
         brep_blobs,
         coverage,
-        mesh_bodies: super::mesh::mesh_bodies(seg),
+        mesh_bodies,
     }
 }
 

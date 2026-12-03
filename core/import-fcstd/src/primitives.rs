@@ -679,8 +679,9 @@ impl<K: Kernel> Importer<'_, '_, K> {
                     let mut tools = vec![json!(made)];
                     tools.extend(others.iter().map(|b| json!(b.to_string())));
                     defs.push((
+                        // One body, as the file's shape is (mitcad#2986).
                         json!({"type": "combine", "target": into.to_string(), "tools": tools,
-                               "operation": "join", "keep_tools": false}),
+                               "operation": "join", "keep_tools": false, "one_body": true}),
                         Cow::Borrowed(""),
                     ));
                 } else {

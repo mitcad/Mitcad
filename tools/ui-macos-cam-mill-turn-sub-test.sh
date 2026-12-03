@@ -30,6 +30,11 @@ if [ "$#" -lt 2 ] || [ "$#" -gt 3 ]; then
 fi
 ui_init "$1" "${3:-ui-macos-cam-mill-turn-sub}"
 UI_TIMEOUT=600
+# A fresh work folder, as the Linux and Windows runners have: the output
+# directory stays between runs, and a program left by the last one made the
+# Save G-code dialog ask whether to replace it, a question the script does
+# not answer (no "CAM post written").
+rm -rf -- "${UI_OUT:?}/files"
 mkdir -p "$UI_OUT/files"
 FILE=$UI_OUT/files/setup1.nc
 # A previous post must not trigger the save dialog's overwrite prompt.

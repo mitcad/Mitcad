@@ -8,6 +8,8 @@
 //! repo.rust-test-groups. The ctests run each test in a process of its
 //! own (core/cargo-tests.cmake), so a test sets up all it needs itself.
 
+mod build_gate;
+mod built_beside;
 mod cluster_nodes;
 mod cluster_off;
 mod crates_early;

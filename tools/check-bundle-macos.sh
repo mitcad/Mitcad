@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# Checks that a macOS application bundle is self-contained and runs on Apple
-# Silicon: for every Mach-O file in it (executables, dylibs, frameworks,
+# Checks that a macOS application bundle is self-contained and runs on its
+# architecture (Apple Silicon or Intel): for every Mach-O file in it (executables, dylibs, frameworks,
 # Qt plug-ins)
 #   - `otool -L` lists only system libraries (/System, /usr/lib) and
 #     libraries that are inside the bundle (@rpath, @executable_path,
@@ -10,7 +10,8 @@
 #   - every such @-reference resolves to a file in the bundle, the way dyld
 #     searches it;
 #   - the rpaths are relative (@...), so that they leak no build path;
-#   - `lipo -archs` contains arm64.
+#   - `lipo -archs` contains the bundle's architecture: arm64, or x86_64
+#     for the separate Intel Mac build (mitcad#2994), its executable's.
 # It also checks Info.plist, the executable, the icon and the licence
 # texts, signed OIDN CPU/Metal modules (including the embedded Metal kernels),
 # Cycles' complete Metal runtime source tree against its manifest,
@@ -150,7 +151,7 @@ fi
 # The interface languages (mitcad#1460): the catalogue of each language of
 # app/translations/languages.txt in Resources/translations, Qt's own for
 # Finnish, Italian, Japanese, Simplified Chinese, Ukrainian, Brazilian
-# Portuguese, Spanish, German and French.
+# Portuguese, Spanish, German, French and Polish.
 # The pseudo-language is only for tests.
 while read -r code _; do
   case $code in '' | '#'*) continue ;; esac
@@ -184,6 +185,9 @@ if [ ! -s "$contents/Resources/translations/qtbase_de.qm" ]; then
 fi
 if [ ! -s "$contents/Resources/translations/qtbase_fr.qm" ]; then
   fail "$contents/Resources/translations/qtbase_fr.qm" "Qt's French catalogue is missing"
+fi
+if [ ! -s "$contents/Resources/translations/qtbase_pl.qm" ]; then
+  fail "$contents/Resources/translations/qtbase_pl.qm" "Qt's Polish catalogue is missing"
 fi
 if [ -e "$contents/Resources/translations/mitcad_xx.qm" ]; then
   fail "$contents/Resources/translations/mitcad_xx.qm" "the tests' pseudo-language is in the bundle"
@@ -294,9 +298,29 @@ else
     fail "$quicklook" "the Quick Look extension is not a thumbnail extension for the application's .mitcad type"
   fi
 fi
-for license in cycles/LICENSE openimagedenoise/LICENSE.txt openimagedenoise/third-party-programs.txt \
-               embree-copyright.txt tbb-copyright.txt openimageio-copyright.txt \
-               opencolorio-copyright.txt cgltf-copyright.txt sse2neon-copyright.txt; do
+# The bundle's architecture, its executable's: arm64 (Apple Silicon), or
+# x86_64 for the separate Intel Mac build (mitcad#2994). Every Mach-O file
+# must have a slice of it.
+bundle_arch=arm64
+if [ -n "$exe" ]; then
+  exe_archs=$(lipo -archs "$exe" 2>/dev/null || true)
+  case " $exe_archs " in
+    *" arm64 "*) bundle_arch=arm64 ;;
+    *" x86_64 "*) bundle_arch=x86_64 ;;
+    *) fail "$exe" "neither an arm64 nor an x86_64 executable (architectures: ${exe_archs:-unknown})" ;;
+  esac
+fi
+# The Intel Mac build (x86_64) has no sse2neon (an ARM header) and Open
+# Image Denoise's CPU device only.
+renderer_licenses="cycles/LICENSE openimagedenoise/LICENSE.txt openimagedenoise/third-party-programs.txt
+                   embree-copyright.txt tbb-copyright.txt openimageio-copyright.txt
+                   opencolorio-copyright.txt cgltf-copyright.txt"
+oidn_devices="cpu"
+if [ "$bundle_arch" = arm64 ]; then
+  renderer_licenses="$renderer_licenses sse2neon-copyright.txt"
+  oidn_devices="cpu metal"
+fi
+for license in $renderer_licenses; do
   if [ ! -s "$licenses/$license" ]; then
     fail "$licenses/$license" "the renderer's licence text is missing or empty"
   fi
@@ -304,7 +328,7 @@ done
 if ! ls "$licenses/cycles/"*license*.txt >/dev/null 2>&1; then
   fail "$licenses/cycles" "the licence texts of Cycles' bundled code are missing"
 fi
-for device in cpu metal; do
+for device in $oidn_devices; do
   module="$contents/Frameworks/libOpenImageDenoise_device_$device.$OIDN_VERSION.dylib"
   if [ ! -s "$module" ]; then
     fail "$module" "Open Image Denoise's runtime-loaded $device device is missing or empty"
@@ -414,8 +438,8 @@ while IFS= read -r -d '' file_path; do
   # Architectures.
   archs=$(lipo -archs "$file_path" 2>/dev/null || true)
   case " $archs " in
-    *" arm64 "*) ;;
-    *) fail "$file_path" "no arm64 slice (architectures: ${archs:-unknown})" ;;
+    *" $bundle_arch "*) ;;
+    *) fail "$file_path" "no $bundle_arch slice (architectures: ${archs:-unknown})" ;;
   esac
 
   # Own install name (the first line `otool -L` prints for a library).
@@ -461,5 +485,5 @@ if [ "$macho_count" -eq 0 ]; then
   fail "$bundle" "no Mach-O files found"
 fi
 
-echo "$(basename "$bundle"): $macho_count Mach-O files, $dep_count library references checked, $failures problem(s)"
+echo "$(basename "$bundle") ($bundle_arch): $macho_count Mach-O files, $dep_count library references checked, $failures problem(s)"
 [ "$failures" -eq 0 ]

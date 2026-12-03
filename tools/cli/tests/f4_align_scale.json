@@ -39,7 +39,7 @@
     "scale": {"type": "uniform", "factor": 2}}},
   {"expect": {"feature": "Scale1", "status": "ok", "body": "Body1", "volume": 8000,
     "bbox": {"min": [-20, -20, -20], "max": [0, 0, 0]}}},
-  {"comment": "scale_non_uniform: 2, 1 and 0.5 along X, Y and Z (20 x 10 x 5 mm); planes become B-splines but keep their names."},
+  {"comment": "scale_non_uniform: 2, 1 and 0.5 along X, Y and Z (20 x 10 x 5 mm); planes stay planes and keep their names (mitcad#2963)."},
   {"cmd": "edit_feature", "uid": "F5", "def": {"type": "scale", "bodies": ["F2.b0"], "point": {"type": "origin"},
     "scale": {"type": "non_uniform", "x": 2, "y": 1, "z": 0.5}}},
   {"expect": {"body": "Body1", "volume": 1000, "faces": 6, "bbox": {"min": [-20, -10, -5], "max": [0, 0, 0]},

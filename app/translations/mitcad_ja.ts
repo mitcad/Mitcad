@@ -117,6 +117,37 @@
     </message>
 </context>
 <context>
+    <name>BackgroundSync</name>
+    <message>
+        <source>Left as it is: the server refused the sign-in</source>
+        <translation>変更なし: サーバーがサインインを拒否しました</translation>
+    </message>
+    <message>
+        <source>Not checked: the server could not be reached; tried again later</source>
+        <translation>未確認: サーバーに接続できませんでした。後で再試行します</translation>
+    </message>
+    <message>
+        <source>Left as it is: %1</source>
+        <translation>変更なし: %1</translation>
+    </message>
+    <message>
+        <source>Left as it is: local changes not recorded as versions. Sync asks to record them first</source>
+        <translation>変更なし: ローカルの変更がバージョンとして記録されていません。同期で先に記録するよう求められます</translation>
+    </message>
+    <message>
+        <source>Left as it is: files changed here and on the server. Sync asks what to keep</source>
+        <translation>変更なし: ファイルがこちらとサーバーの両方で変更されています。同期で残す方を選択します</translation>
+    </message>
+    <message>
+        <source>Left as it is: versions here and on the server. Sync combines them</source>
+        <translation>変更なし: こちらとサーバーの両方に新しいバージョンがあります。同期でそれらを統合します</translation>
+    </message>
+    <message>
+        <source>Get newer versions automatically is off: Sync takes them</source>
+        <translation>「新しいバージョンを自動取得」はオフです: 同期で取得します</translation>
+    </message>
+</context>
+<context>
     <name>BindingList</name>
     <message>
         <source>Appearance</source>
@@ -321,6 +352,15 @@ Check the internet connection and open the tutorial again.</source>
     </message>
 </context>
 <context>
+    <name>BrowserVariants</name>
+    <message numerus="yes">
+        <source>%1 · %n</source>
+        <translation>
+            <numerusform>%1 · %n</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>Choice</name>
     <message>
         <source>Wood - Pine</source>
@@ -413,6 +453,18 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Air Blast</source>
         <translation>エアブロー</translation>
+    </message>
+    <message>
+        <source>Z axis and X axis</source>
+        <translation>Z軸とX軸</translation>
+    </message>
+    <message>
+        <source>Z axis and Y axis</source>
+        <translation>Z軸とY軸</translation>
+    </message>
+    <message>
+        <source>X axis and Y axis</source>
+        <translation>X軸とY軸</translation>
     </message>
     <message>
         <source>All systems</source>
@@ -1095,6 +1147,22 @@ Check the internet connection and open the tutorial again.</source>
         <translation>ポリプロピレン中空板5 mm</translation>
     </message>
     <message>
+        <source>Metric</source>
+        <translation>メートル法</translation>
+    </message>
+    <message>
+        <source>Inch</source>
+        <translation>インチ</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>きつめ</translation>
+    </message>
+    <message>
+        <source>Loose</source>
+        <translation>ゆるめ</translation>
+    </message>
+    <message>
         <source>New Body</source>
         <translation>新規ボディ</translation>
     </message>
@@ -1729,6 +1797,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Carrier</source>
         <translation>キャリア</translation>
+    </message>
+    <message>
+        <source>Crown Drive</source>
+        <translation>クラウンギア駆動</translation>
     </message>
     <message>
         <source>Thread</source>
@@ -2671,12 +2743,64 @@ Check the internet connection and open the tutorial again.</source>
         <translation>平面の下</translation>
     </message>
     <message>
+        <source>Cabinet</source>
+        <translation>キャビネット</translation>
+    </message>
+    <message>
+        <source>Drawer</source>
+        <translation>引き出し</translation>
+    </message>
+    <message>
+        <source>Birch Plywood</source>
+        <translation>カバ合板</translation>
+    </message>
+    <message>
+        <source>Birch</source>
+        <translation>カバ</translation>
+    </message>
+    <message>
+        <source>Oak</source>
+        <translation>オーク</translation>
+    </message>
+    <message>
+        <source>Pine</source>
+        <translation>マツ</translation>
+    </message>
+    <message>
         <source>Dado</source>
         <translation>溝継ぎ</translation>
     </message>
     <message>
+        <source>MDF</source>
+        <translation>MDF</translation>
+    </message>
+    <message>
+        <source>Shelf Pins</source>
+        <translation>棚ダボ</translation>
+    </message>
+    <message>
+        <source>In a Rabbet</source>
+        <translation>相欠き溝に収める</translation>
+    </message>
+    <message>
         <source>Rabbet</source>
         <translation>相欠き溝</translation>
+    </message>
+    <message>
+        <source>In a Groove</source>
+        <translation>溝に収める</translation>
+    </message>
+    <message>
+        <source>Lift-Off</source>
+        <translation>置きぶた</translation>
+    </message>
+    <message>
+        <source>Hinged</source>
+        <translation>蝶番付き</translation>
+    </message>
+    <message>
+        <source>Sliding</source>
+        <translation>スライド式</translation>
     </message>
     <message>
         <source>Tongue and Groove</source>
@@ -2705,6 +2829,14 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Dogbone</source>
         <translation>ドッグボーン</translation>
+    </message>
+    <message>
+        <source>Pins</source>
+        <translation>ピン</translation>
+    </message>
+    <message>
+        <source>Dovetail</source>
+        <translation>蟻継ぎ</translation>
     </message>
     <message>
         <source>Through Dovetail</source>
@@ -3011,8 +3143,80 @@ Check the internet connection and open the tutorial again.</source>
         <translation>クラウン</translation>
     </message>
     <message>
+        <source>Lantern</source>
+        <translation>ランタン</translation>
+    </message>
+    <message>
+        <source>Lantern Driver</source>
+        <translation>ランタン用駆動歯車</translation>
+    </message>
+    <message>
         <source>Nylon</source>
         <translation>ナイロン</translation>
+    </message>
+    <message>
+        <source>In Longer Board</source>
+        <translation>長い板の一部</translation>
+    </message>
+    <message>
+        <source>End to End</source>
+        <translation>端から端まで</translation>
+    </message>
+    <message>
+        <source>Curve Start</source>
+        <translation>曲げの始点</translation>
+    </message>
+    <message>
+        <source>Curve Middle</source>
+        <translation>曲げの中央</translation>
+    </message>
+    <message>
+        <source>Radius + Angle</source>
+        <translation>半径 + 角度</translation>
+    </message>
+    <message>
+        <source>Width + Height</source>
+        <translation>幅 + 高さ</translation>
+    </message>
+    <message>
+        <source>Radius</source>
+        <translation>半径</translation>
+    </message>
+    <message>
+        <source>Width</source>
+        <translation>幅</translation>
+    </message>
+    <message>
+        <source>Height</source>
+        <translation>高さ</translation>
+    </message>
+    <message>
+        <source>Saw / Straight Bit</source>
+        <translation>のこぎり / ストレートビット</translation>
+    </message>
+    <message>
+        <source>V-Bit / Tapered, Flat Tip</source>
+        <translation>Vビット / テーパー、平先端</translation>
+    </message>
+    <message>
+        <source>Tapered, Ball Tip</source>
+        <translation>テーパー、ボール先端</translation>
+    </message>
+    <message>
+        <source>Included Angle</source>
+        <translation>刃先角</translation>
+    </message>
+    <message>
+        <source>Flute Length</source>
+        <translation>刃長</translation>
+    </message>
+    <message>
+        <source>Touching</source>
+        <translation>密着</translation>
+    </message>
+    <message>
+        <source>Glue Gap</source>
+        <translation>接着すき間</translation>
     </message>
 </context>
 <context>
@@ -3028,6 +3232,435 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>This is not a valid repository address: %1</source>
         <translation>有効なリポジトリアドレスではありません: %1</translation>
+    </message>
+</context>
+<context>
+    <name>CloudClient</name>
+    <message>
+        <source>Sign in to MitCad Cloud first.</source>
+        <translation>先にMitCad Cloudにサインインしてください。</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud sign-in has ended. Sign in again; your saves are kept on this computer.</source>
+        <translation>MitCad Cloudのサインインの有効期限が切れました。もう一度サインインしてください。保存内容はこのコンピューターに保持されています。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not reachable. Saves stay on this computer and upload later.</source>
+        <translation>MitCad Cloudに接続できません。保存内容はこのコンピューターに残り、後でアップロードされます。</translation>
+    </message>
+    <message>
+        <source>It is no longer in MitCad Cloud, or you no longer have access to it.</source>
+        <translation>MitCad Cloudにもう存在しないか、アクセス権がなくなりました。</translation>
+    </message>
+    <message>
+        <source>You do not have the right for this.</source>
+        <translation>この操作を行う権限がありません。</translation>
+    </message>
+    <message>
+        <source>Someone else is editing it.</source>
+        <translation>他のユーザーが編集中です。</translation>
+    </message>
+    <message>
+        <source>Someone else saved a newer version first.</source>
+        <translation>他のユーザーが先に新しいバージョンを保存しました。</translation>
+    </message>
+    <message>
+        <source>The storage is full. Your save is kept on this computer and uploads when there is space.</source>
+        <translation>ストレージがいっぱいです。保存内容はこのコンピューターに保持され、空きができるとアップロードされます。</translation>
+    </message>
+    <message>
+        <source>That name is taken. Choose another one.</source>
+        <translation>その名前は使用されています。別の名前を選択してください。</translation>
+    </message>
+    <message>
+        <source>Too many attempts. Try again in a moment.</source>
+        <translation>試行回数が多すぎます。しばらくしてからもう一度お試しください。</translation>
+    </message>
+    <message>
+        <source>Could not sign in: the browser did not answer within 5 minutes.</source>
+        <translation>サインインできませんでした: Webブラウザーが5分以内に応答しませんでした。</translation>
+    </message>
+    <message>
+        <source>Canceled.</source>
+        <translation>キャンセルしました。</translation>
+    </message>
+    <message>
+        <source>Viewer</source>
+        <translation>閲覧者</translation>
+    </message>
+    <message>
+        <source>Reader</source>
+        <translation>読者</translation>
+    </message>
+    <message>
+        <source>Commenter</source>
+        <translation>コメント者</translation>
+    </message>
+    <message>
+        <source>Editor</source>
+        <translation>編集者</translation>
+    </message>
+    <message>
+        <source>Manager</source>
+        <translation>マネージャー</translation>
+    </message>
+</context>
+<context>
+    <name>CloudController</name>
+    <message>
+        <source>MitCad Cloud notice</source>
+        <translation>MitCad Cloudからのお知らせ</translation>
+    </message>
+</context>
+<context>
+    <name>CloudDialogs</name>
+    <message>
+        <source>Sign In to MitCad Cloud</source>
+        <translation>MitCad Cloudにサインイン</translation>
+    </message>
+    <message>
+        <source>MitCad opens your browser to sign in. Come back here after.</source>
+        <translation>MitCadがWebブラウザーを開いてサインインします。完了したらここに戻ってください。</translation>
+    </message>
+    <message>
+        <source>Open Browser to Sign In</source>
+        <translation>Webブラウザーを開いてサインイン</translation>
+    </message>
+    <message>
+        <source>Waiting for the browser…</source>
+        <translation>Webブラウザーを待機中…</translation>
+    </message>
+    <message>
+        <source>No browser? Copy this address into one:</source>
+        <translation>Webブラウザーがない場合は、このアドレスをWebブラウザーにコピーしてください:</translation>
+    </message>
+    <message>
+        <source>Sign-in address</source>
+        <translation>サインインアドレス</translation>
+    </message>
+    <message>
+        <source>Try Again</source>
+        <translation>再試行</translation>
+    </message>
+    <message>
+        <source>Could not sign in: the sign-in was not finished in the browser.</source>
+        <translation>サインインできませんでした: Webブラウザーでサインインが完了しませんでした。</translation>
+    </message>
+    <message>
+        <source>Could not sign in: %1</source>
+        <translation>サインインできませんでした: %1</translation>
+    </message>
+    <message>
+        <source>MitCad could not open a browser. Copy the address above into one.</source>
+        <translation>MitCadはWebブラウザーを開けませんでした。上のアドレスをWebブラウザーにコピーしてください。</translation>
+    </message>
+    <message>
+        <source>Open from MitCad Cloud</source>
+        <translation>MitCad Cloudから開く</translation>
+    </message>
+    <message>
+        <source>Search this list</source>
+        <translation>この一覧を検索</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>検索</translation>
+    </message>
+    <message>
+        <source>Spaces</source>
+        <translation>スペース</translation>
+    </message>
+    <message>
+        <source>Projects and folders</source>
+        <translation>プロジェクトとフォルダー</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>開く</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>戻る</translation>
+    </message>
+    <message>
+        <source>My projects</source>
+        <translation>マイプロジェクト</translation>
+    </message>
+    <message>
+        <source>Shared with you (%1)</source>
+        <translation>自分と共有 (%1)</translation>
+    </message>
+    <message>
+        <source>Shared with you</source>
+        <translation>自分と共有</translation>
+    </message>
+    <message>
+        <source>You are signed in as %1 but have no projects. Make one with New Project, its Storage MitCad Cloud, or ask your organization&apos;s admin for access.</source>
+        <translation>%1としてサインインしていますが、プロジェクトがありません。「新しいプロジェクト」で保存場所をMitCad Cloudにして作成するか、組織の管理者にアクセス権を依頼してください。</translation>
+    </message>
+    <message>
+        <source>%1 — No access</source>
+        <translation>%1 — アクセス権なし</translation>
+    </message>
+    <message>
+        <source>%1 — %2 · in %3</source>
+        <translation>%1 — %2 · %3内</translation>
+    </message>
+    <message>
+        <source>%1 — %2</source>
+        <translation>%1 — %2</translation>
+    </message>
+    <message>
+        <source>You cannot open it: ask its owner for access.</source>
+        <translation>開けません: 所有者にアクセス権を依頼してください。</translation>
+    </message>
+    <message>
+        <source>Nothing is shared with you yet.</source>
+        <translation>共有されているものはまだありません。</translation>
+    </message>
+    <message>
+        <source>Nothing here yet.</source>
+        <translation>まだ何もありません。</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>表示</translation>
+    </message>
+    <message>
+        <source>Anyone may use, change and sell it, if they name you.</source>
+        <translation>あなたの名前を表示すれば、誰でも使用、変更、販売できます。</translation>
+    </message>
+    <message>
+        <source>Anyone may use, change and sell it, if they name you and share changes alike.</source>
+        <translation>あなたの名前を表示し、変更を同じ条件で共有すれば、誰でも使用、変更、販売できます。</translation>
+    </message>
+    <message>
+        <source>Anyone may use and change it, not sell it, if they name you.</source>
+        <translation>あなたの名前を表示すれば、誰でも使用、変更できます。販売はできません。</translation>
+    </message>
+    <message>
+        <source>Anyone may use and change it, not sell it, if they name you and share changes alike.</source>
+        <translation>あなたの名前を表示し、変更を同じ条件で共有すれば、誰でも使用、変更できます。販売はできません。</translation>
+    </message>
+    <message>
+        <source>Anyone may do anything with it; no credit needed.</source>
+        <translation>誰でも自由に利用できます。クレジット表記は不要です。</translation>
+    </message>
+    <message>
+        <source>Anyone may do anything with it if they keep your notice.</source>
+        <translation>あなたの著作権表示を残せば、誰でも自由に利用できます。</translation>
+    </message>
+    <message>
+        <source>Anyone may do anything with it if they keep your notices; patents granted.</source>
+        <translation>あなたの各種表示を残せば、誰でも自由に利用できます。特許の使用も許諾されます。</translation>
+    </message>
+    <message>
+        <source>Open hardware: anyone may make and change it if they keep your notice.</source>
+        <translation>オープンハードウェア: あなたの表示を残せば、誰でも製作、変更できます。</translation>
+    </message>
+    <message>
+        <source>Open hardware: changes to your design itself are shared alike.</source>
+        <translation>オープンハードウェア: デザイン自体への変更は同じ条件で共有されます。</translation>
+    </message>
+    <message>
+        <source>Open hardware: changed designs and what is built on them are shared alike.</source>
+        <translation>オープンハードウェア: 変更されたデザインと、それを基に作られたものは同じ条件で共有されます。</translation>
+    </message>
+    <message>
+        <source>New Project in MitCad Cloud</source>
+        <translation>MitCad Cloudの新しいプロジェクト</translation>
+    </message>
+    <message>
+        <source>Group</source>
+        <translation>グループ</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>フォルダー</translation>
+    </message>
+    <message>
+        <source>New folder</source>
+        <translation>新しいフォルダー</translation>
+    </message>
+    <message>
+        <source>Name of the new folder</source>
+        <translation>新しいフォルダーの名前</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>名前</translation>
+    </message>
+    <message>
+        <source>License</source>
+        <translation>ライセンス</translation>
+    </message>
+    <message>
+        <source>Public from the first save: everyone can see every version you save. Free projects are public; MitCad Cloud Pro keeps projects private.</source>
+        <translation>最初の保存から公開: 保存したすべてのバージョンを誰でも見ることができます。無料のプロジェクトは公開されます。MitCad Cloud Proではプロジェクトを非公開にできます。</translation>
+    </message>
+    <message>
+        <source>Projects in an organization&apos;s space are private to the organization.</source>
+        <translation>組織のスペースにあるプロジェクトは組織内で非公開です。</translation>
+    </message>
+    <message>
+        <source>Create Project</source>
+        <translation>プロジェクトを作成</translation>
+    </message>
+    <message>
+        <source>My public projects</source>
+        <translation>マイ公開プロジェクト</translation>
+    </message>
+    <message>
+        <source>(Chosen once; later versions can only move to a license this one allows.)</source>
+        <translation>(一度だけ選択します。以降のバージョンは、このライセンスが許すライセンスにのみ変更できます。)</translation>
+    </message>
+    <message>
+        <source>New Folder…</source>
+        <translation>新しいフォルダー…</translation>
+    </message>
+    <message>
+        <source>You cannot make projects in any space. Ask your organization&apos;s admin for access.</source>
+        <translation>どのスペースにもプロジェクトを作成できません。組織の管理者にアクセス権を依頼してください。</translation>
+    </message>
+    <message>
+        <source>%1 was saved by %2 at %3</source>
+        <translation>%1は%2によって%3に保存されました</translation>
+    </message>
+    <message>
+        <source>Your changes since %1 are not in that version.</source>
+        <translation>%1以降のあなたの変更はそのバージョンに含まれていません。</translation>
+    </message>
+    <message>
+        <source>Keep mine as the newest version (%1&apos;s stays in history)</source>
+        <translation>自分の変更を最新バージョンにする (%1のバージョンは履歴に残ります)</translation>
+    </message>
+    <message>
+        <source>Take %1&apos;s version (yours is kept as a copy on this computer)</source>
+        <translation>%1のバージョンを採用 (自分の変更はこのコンピューターにコピーとして保持)</translation>
+    </message>
+    <message>
+        <source>Save mine as a new file “%1”</source>
+        <translation>自分の変更を新しいファイル「%1」として保存</translation>
+    </message>
+    <message>
+        <source>%1 is no longer in MitCad Cloud for you</source>
+        <translation>%1はMitCad Cloudで利用できなくなりました</translation>
+    </message>
+    <message>
+        <source>It was deleted, or your access to it was removed. Your copy is not saved there.</source>
+        <translation>削除されたか、アクセス権が削除されました。あなたのコピーはそこに保存されていません。</translation>
+    </message>
+    <message>
+        <source>Keep mine on this computer only</source>
+        <translation>自分の変更をこのコンピューターにのみ保持</translation>
+    </message>
+    <message>
+        <source>You can read %1 but not change it</source>
+        <translation>%1は読み取りできますが、変更できません</translation>
+    </message>
+    <message>
+        <source>Your save is kept on this computer. Ask for edit access, or keep your changes as a new file.</source>
+        <translation>保存内容はこのコンピューターに保持されています。編集アクセス権を依頼するか、変更を新しいファイルとして保持してください。</translation>
+    </message>
+    <message>
+        <source>Whole files: MitCad does not merge two versions of a design.</source>
+        <translation>ファイル単位: MitCadはデザインの2つのバージョンを統合しません。</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>続行</translation>
+    </message>
+    <message>
+        <source>admin of %1</source>
+        <translation>%1の管理者</translation>
+    </message>
+    <message>
+        <source>owner of %1</source>
+        <translation>%1の所有者</translation>
+    </message>
+    <message>
+        <source>given on this file</source>
+        <translation>このファイルで付与</translation>
+    </message>
+    <message>
+        <source>from %1</source>
+        <translation>%1から</translation>
+    </message>
+    <message>
+        <source>Who has access and why</source>
+        <translation>アクセス権を持つユーザーとその理由</translation>
+    </message>
+    <message>
+        <source>Person</source>
+        <translation>ユーザー</translation>
+    </message>
+    <message>
+        <source>Role</source>
+        <translation>役割</translation>
+    </message>
+    <message>
+        <source>Why</source>
+        <translation>理由</translation>
+    </message>
+    <message>
+        <source>Who has access</source>
+        <translation>アクセス権を持つユーザー</translation>
+    </message>
+    <message>
+        <source>Person&apos;s e-mail address</source>
+        <translation>ユーザーのメールアドレス</translation>
+    </message>
+    <message>
+        <source>E-mail address</source>
+        <translation>メールアドレス</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>追加</translation>
+    </message>
+    <message>
+        <source>Remove Access</source>
+        <translation>アクセス権を削除</translation>
+    </message>
+    <message>
+        <source>Only a Manager can change who has access.</source>
+        <translation>アクセス権を変更できるのはマネージャーだけです。</translation>
+    </message>
+    <message>
+        <source>Rights of %1</source>
+        <translation>%1の権限</translation>
+    </message>
+    <message>
+        <source>Restricted: only the people listed here and the organization&apos;s admins have access.</source>
+        <translation>制限付き: ここに表示されたユーザーと組織の管理者だけがアクセスできます。</translation>
+    </message>
+    <message>
+        <source>Everyone</source>
+        <translation>全員</translation>
+    </message>
+    <message>
+        <source>Choose a person whose access was given on this file or project.</source>
+        <translation>このファイルまたはプロジェクトでアクセス権が付与されたユーザーを選択してください。</translation>
+    </message>
+    <message>
+        <source>Make Public</source>
+        <translation>公開</translation>
+    </message>
+    <message>
+        <source>Make %1 a public project?</source>
+        <translation>%1を公開プロジェクトにしますか?</translation>
+    </message>
+    <message>
+        <source>Versions you save keep this license even if you choose another one later for new versions. It is not in the Community gallery until you publish it.</source>
+        <translation>保存したバージョンには、後で新しいバージョン用に別のライセンスを選択しても、このライセンスが適用されたままです。公開するまでコミュニティギャラリーには掲載されません。</translation>
+    </message>
+    <message>
+        <source>Everyone will be able to see and download %1 under the license %2. It moves to My public projects, in the same folder.</source>
+        <translation>%1はライセンス%2の下で誰でも閲覧、ダウンロードできるようになります。同じフォルダーのまま「マイ公開プロジェクト」に移動します。</translation>
+    </message>
+    <message>
+        <source>Keep It Private</source>
+        <translation>非公開のままにする</translation>
     </message>
 </context>
 <context>
@@ -3071,6 +3704,38 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>This computer knows another key of the server: it changed its keys, or someone is between you and it. Ask its administrator before you trust it.</source>
         <translation>このコンピューターには別の鍵が登録されています。サーバーの鍵が変わったか、第三者が介在しています。信頼する前に管理者に確認してください。</translation>
+    </message>
+</context>
+<context>
+    <name>CloudService</name>
+    <message>
+        <source>MitCad Cloud: %1</source>
+        <translation>MitCad Cloud: %1</translation>
+    </message>
+</context>
+<context>
+    <name>ComponentForm</name>
+    <message numerus="yes">
+        <source>All %n occurrences</source>
+        <translation>
+            <numerusform>%n個のオカレンスすべて</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Only this occurrence</source>
+        <translation>このオカレンスのみ</translation>
+    </message>
+    <message>
+        <source>Only %1</source>
+        <translation>%1のみ</translation>
+    </message>
+    <message>
+        <source>This occurrence</source>
+        <translation>このオカレンス</translation>
+    </message>
+    <message>
+        <source>This occurrence (%1)</source>
+        <translation>このオカレンス (%1)</translation>
     </message>
 </context>
 <context>
@@ -3201,6 +3866,37 @@ Check the internet connection and open the tutorial again.</source>
     </message>
 </context>
 <context>
+    <name>ConfigurationRows</name>
+    <message>
+        <source>Preset</source>
+        <translation>プリセット</translation>
+    </message>
+    <message>
+        <source>Row</source>
+        <translation>行</translation>
+    </message>
+    <message>
+        <source>Choose a preset: it fills in the options&apos; values, which can still be changed</source>
+        <translation>プリセットを選択: オプションの値が入力され、後から変更できます</translation>
+    </message>
+    <message>
+        <source>Choose a row: a saved combination of the options&apos; values</source>
+        <translation>行を選択: オプションの値の保存済みの組み合わせ</translation>
+    </message>
+    <message>
+        <source>Custom</source>
+        <translation>カスタム</translation>
+    </message>
+    <message>
+        <source>No row</source>
+        <translation>行なし</translation>
+    </message>
+    <message>
+        <source>The row these option values choose: %1</source>
+        <translation>これらのオプション値で選択される行: %1</translation>
+    </message>
+</context>
+<context>
     <name>ConvertToFeatures</name>
     <message>
         <source>Convert to Features</source>
@@ -3240,6 +3936,13 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Reading the bodies&apos; display meshes</source>
         <translation>ボディの表示メッシュを読み込み</translation>
+    </message>
+</context>
+<context>
+    <name>DocumentSession</name>
+    <message>
+        <source>A face of the result could not be drawn in time and is left out of the preview; the shape may be malformed. Try a smaller size.</source>
+        <translation>結果の面を時間内に描画できなかったため、プレビューから除外しました。形状が不正な可能性があります。小さいサイズを試してください。</translation>
     </message>
 </context>
 <context>
@@ -4272,8 +4975,8 @@ Check the internet connection and open the tutorial again.</source>
         <translation>開く…</translation>
     </message>
     <message>
-        <source>Opens a MitCad design, or a file Import takes as a new design</source>
-        <translation>MitCadのデザインを開くか、新しいデザインとしてファイルをインポート</translation>
+        <source>Opens a design from this computer, a project, MitCad Cloud or a git address</source>
+        <translation>このコンピューター、プロジェクト、MitCad Cloud、またはGitアドレスからデザインを開く</translation>
     </message>
     <message>
         <source>Close</source>
@@ -4300,8 +5003,8 @@ Check the internet connection and open the tutorial again.</source>
         <translation>名前を付けて保存…</translation>
     </message>
     <message>
-        <source>Writes the design to another file or project</source>
-        <translation>デザインを別のファイルまたはプロジェクトに保存</translation>
+        <source>Saves the design in another file, a project or MitCad Cloud</source>
+        <translation>デザインを別のファイル、プロジェクト、またはMitCad Cloudに保存</translation>
     </message>
     <message>
         <source>Exit</source>
@@ -4920,6 +5623,77 @@ Check the internet connection and open the tutorial again.</source>
     </message>
 </context>
 <context>
+    <name>MyReports</name>
+    <message>
+        <source>New</source>
+        <translation>新規</translation>
+    </message>
+    <message>
+        <source>Needs info</source>
+        <translation>情報が必要</translation>
+    </message>
+    <message>
+        <source>Confirmed</source>
+        <translation>確認済み</translation>
+    </message>
+    <message>
+        <source>Planned</source>
+        <translation>予定</translation>
+    </message>
+    <message>
+        <source>In progress</source>
+        <translation>対応中</translation>
+    </message>
+    <message>
+        <source>Fixed</source>
+        <translation>修正済み</translation>
+    </message>
+    <message>
+        <source>Fixed in %1</source>
+        <translation>%1で修正済み</translation>
+    </message>
+    <message>
+        <source>Won&apos;t do</source>
+        <translation>対応しない</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>重複</translation>
+    </message>
+    <message>
+        <source>Answered</source>
+        <translation>回答済み</translation>
+    </message>
+    <message>
+        <source>Public</source>
+        <translation>公開</translation>
+    </message>
+    <message>
+        <source>Private</source>
+        <translation>非公開</translation>
+    </message>
+    <message>
+        <source>Private to %1</source>
+        <translation>%1内で非公開</translation>
+    </message>
+    <message>
+        <source>MitCad&apos;s team replied to “%1”.</source>
+        <translation>MitCadチームが「%1」に返信しました。</translation>
+    </message>
+    <message>
+        <source>MitCad&apos;s team replied to “%1”: %2</source>
+        <translation>MitCadチームが「%1」に返信しました: %2</translation>
+    </message>
+    <message>
+        <source>“%1” is now %2.</source>
+        <translation>「%1」は%2になりました。</translation>
+    </message>
+    <message>
+        <source>“%1” was joined to another issue.</source>
+        <translation>「%1」は別の課題に統合されました。</translation>
+    </message>
+</context>
+<context>
     <name>NestFlatPatterns</name>
     <message>
         <source>Nest Flat Patterns</source>
@@ -5073,6 +5847,121 @@ Check the internet connection and open the tutorial again.</source>
     </message>
 </context>
 <context>
+    <name>PlaceDialogs</name>
+    <message>
+        <source>A project</source>
+        <translation>プロジェクト</translation>
+    </message>
+    <message>
+        <source>Projects</source>
+        <translation>プロジェクト</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Git address</source>
+        <translation>Gitアドレス</translation>
+    </message>
+    <message>
+        <source>This computer</source>
+        <translation>このコンピューター</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>開く</translation>
+    </message>
+    <message>
+        <source>A design, or a file Open imports as a new design:</source>
+        <translation>デザイン、または「開く」で新しいデザインとしてインポートするファイル:</translation>
+    </message>
+    <message>
+        <source>Type a path, or choose Browse…</source>
+        <translation>パスを入力するか、「参照…」を選択</translation>
+    </message>
+    <message>
+        <source>&amp;Browse…</source>
+        <translation>参照(&amp;B)…</translation>
+    </message>
+    <message>
+        <source>Recent on this computer:</source>
+        <translation>このコンピューターで最近使用したもの:</translation>
+    </message>
+    <message>
+        <source>Reading the projects…</source>
+        <translation>プロジェクトを読み込み中…</translation>
+    </message>
+    <message>
+        <source>Browse and &amp;Search…</source>
+        <translation>参照と検索(&amp;S)…</translation>
+    </message>
+    <message>
+        <source>The projects&apos; folders and designs, with their versions and a search</source>
+        <translation>プロジェクトのフォルダーとデザイン、そのバージョンと検索</translation>
+    </message>
+    <message>
+        <source>A&amp;nother Folder…</source>
+        <translation>別のフォルダー(&amp;N)…</translation>
+    </message>
+    <message>
+        <source>A project&apos;s folder not listed, or a folder of designs to make a project</source>
+        <translation>一覧にないプロジェクトのフォルダー、またはプロジェクトにするデザインのフォルダー</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud projects and the files shared with you. Continue lists them; the one you choose is downloaded to this computer and opens.</source>
+        <translation>MitCad Cloudのプロジェクトと、あなたと共有されたファイル。「続行」で一覧を表示し、選択したものがこのコンピューターにダウンロードされて開きます。</translation>
+    </message>
+    <message>
+        <source>The address of a project&apos;s git repository, as https://… or git@…. Its folder on this computer is asked next.</source>
+        <translation>プロジェクトのGitリポジトリのアドレス (https://… または git@…)。このコンピューター上のフォルダーは次に指定します。</translation>
+    </message>
+    <message>
+        <source>&amp;Read-only</source>
+        <translation>読み取り専用(&amp;R)</translation>
+    </message>
+    <message>
+        <source>Opens a design without its edit lock, to look at it while someone else edits it</source>
+        <translation>編集ロックを取得せずにデザインを開きます。他の人が編集中でも閲覧できます</translation>
+    </message>
+    <message>
+        <source>&amp;Open</source>
+        <translation>開く(&amp;O)</translation>
+    </message>
+    <message>
+        <source>No projects yet: Another Folder… opens a folder as a project.</source>
+        <translation>プロジェクトはまだありません: 「別のフォルダー…」でフォルダーをプロジェクトとして開けます。</translation>
+    </message>
+    <message>
+        <source>The projects on this computer and their designs:</source>
+        <translation>このコンピューター上のプロジェクトとそのデザイン:</translation>
+    </message>
+    <message>
+        <source>&amp;Continue</source>
+        <translation>続行(&amp;C)</translation>
+    </message>
+    <message>
+        <source>Save As</source>
+        <translation>名前を付けて保存</translation>
+    </message>
+    <message>
+        <source>The file of %1 on this computer:</source>
+        <translation>このコンピューター上の%1のファイル:</translation>
+    </message>
+    <message>
+        <source>%1 is saved in a project, which keeps its versions. The project, the folder in it and the name are chosen next, or a new project.</source>
+        <translation>%1はプロジェクトに保存され、バージョンが保持されます。プロジェクト、その中のフォルダー、名前、または新しいプロジェクトは次に選択します。</translation>
+    </message>
+    <message>
+        <source>%1 is saved in MitCad Cloud as a project of its own; every save of it goes there. Its name and place are chosen next.</source>
+        <translation>%1はMitCad Cloudに単独のプロジェクトとして保存され、以降の保存はすべてそこに送られます。名前と場所は次に選択します。</translation>
+    </message>
+    <message>
+        <source>&amp;Save</source>
+        <translation>保存(&amp;S)</translation>
+    </message>
+</context>
+<context>
     <name>ProjectBrowser</name>
     <message>
         <source>Editing</source>
@@ -5159,8 +6048,8 @@ Check the internet connection and open the tutorial again.</source>
         <translation>キャンセル</translation>
     </message>
     <message>
-        <source>Cloud project</source>
-        <translation>クラウドプロジェクト</translation>
+        <source>Versions also in a git remote</source>
+        <translation>バージョンはGitリモートにも保持</translation>
     </message>
     <message>
         <source>Local project</source>
@@ -5209,10 +6098,6 @@ Check the internet connection and open the tutorial again.</source>
         <source>✓ MitCad adds the project beside the repository&apos;s files (%1).</source>
         <translation>✓ MitCadはプロジェクトをリポジトリのファイル (%1) と同じ場所に追加します。</translation>
     </message>
-    <message>
-        <source>An empty repository is made in this folder: Create Project Here makes a Cloud project in it.</source>
-        <translation>このフォルダーに空のリポジトリを作成します。「ここにプロジェクトを作成」でクラウドプロジェクトを作成できます。</translation>
-    </message>
     <message numerus="yes">
         <source>✓ Project &quot;%1&quot;: %n version(s)</source>
         <translation>
@@ -5224,24 +6109,12 @@ Check the internet connection and open the tutorial again.</source>
         <translation>、最新は%2による%1</translation>
     </message>
     <message>
-        <source>The repository is empty: Create Project Here makes a Cloud project in it.</source>
-        <translation>リポジトリが空です。「ここにプロジェクトを作成」でクラウドプロジェクトを作成できます。</translation>
-    </message>
-    <message>
         <source>The repository has files but no MitCad project (%1): Make It a Project adds one beside them.</source>
         <translation>リポジトリにはファイルがありますが、MitCadプロジェクトはありません (%1)。「プロジェクトに変換」で同じ場所に追加できます。</translation>
     </message>
     <message>
-        <source>Cloud projects need the installed git program, which was not found: &lt;a href=&quot;https://git-scm.com/downloads&quot;&gt;install git&lt;/a&gt; and start MitCad again. Component libraries over https:// work without it.</source>
-        <translation>クラウドプロジェクトに必要なgitプログラムが見つかりません。&lt;a href=&quot;https://git-scm.com/downloads&quot;&gt;gitをインストール&lt;/a&gt;して、MitCadを再起動してください。https://経由のコンポーネントライブラリにはgitは不要です。</translation>
-    </message>
-    <message>
         <source>New Project</source>
         <translation>新しいプロジェクト</translation>
-    </message>
-    <message>
-        <source>A project is a folder whose designs keep their versions: Local on this computer, or Cloud in a git repository that others share.</source>
-        <translation>プロジェクトはデザインのバージョンを保持するフォルダーです。ローカルはこのコンピューター上、クラウドは他の利用者と共有するgitリポジトリ上にあります。</translation>
     </message>
     <message>
         <source>Brow&amp;se…</source>
@@ -5256,20 +6129,8 @@ Check the internet connection and open the tutorial again.</source>
         <translation>ローカル(&amp;L) – このコンピューターにバージョンを保存</translation>
     </message>
     <message>
-        <source>Cl&amp;oud (git) – versions also in a git repository, shared</source>
-        <translation>クラウド(&amp;O) (git) – 共有gitリポジトリにもバージョンを保存</translation>
-    </message>
-    <message>
         <source>Storage:</source>
         <translation>保存場所:</translation>
-    </message>
-    <message>
-        <source>Cloud</source>
-        <translation>クラウド</translation>
-    </message>
-    <message>
-        <source>With Cloud, the name and email go into every version: anyone who can read the repository sees them.</source>
-        <translation>クラウドでは名前とメールアドレスが各バージョンに含まれ、リポジトリを読み取れる人に公開されます。</translation>
     </message>
     <message>
         <source>Open It &amp;Instead</source>
@@ -5360,12 +6221,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>プロジェクトを作成できませんでした。</translation>
     </message>
     <message>
-        <source>Open from Cloud</source>
-        <translation>クラウドから開く</translation>
+        <source>Open from Git</source>
+        <translation>Gitから開く</translation>
     </message>
     <message>
-        <source>Opens a Cloud project from its git repository into a new folder on this computer; each version saved there is sent back. Signing in is git&apos;s: an SSH key or a credential helper.</source>
-        <translation>クラウドプロジェクトをgitリポジトリからこのコンピューターの新しいフォルダーに開きます。保存したバージョンは毎回リポジトリに送信されます。認証にはgitのSSH鍵または認証情報ヘルパーを使用します。</translation>
+        <source>Opens a Git project from its git repository into a new folder on this computer; each version saved there is sent back. Signing in is git&apos;s: an SSH key or a credential helper.</source>
+        <translation>GitプロジェクトをGitリポジトリからこのコンピューターの新しいフォルダーに開きます。そこで保存した各バージョンは送り返されます。サインインはGitが行います: SSH鍵または認証情報ヘルパー。</translation>
+    </message>
+    <message>
+        <source>This repository has another history: Change… only takes a new address of the same repository. Choose an empty repository with Stop Syncing and Share, or open that project with Open from Git.</source>
+        <translation>このリポジトリには別の履歴があります: 「変更…」では同じリポジトリの新しいアドレスだけを指定できます。「同期を停止」と「共有」で空のリポジトリを選択するか、「Gitから開く」でそのプロジェクトを開いてください。</translation>
     </message>
     <message>
         <source>Your Name</source>
@@ -5440,16 +6305,52 @@ Check the internet connection and open the tutorial again.</source>
         <translation>✓ 同じリポジトリです。プロジェクトの履歴があります。</translation>
     </message>
     <message>
-        <source>This repository has another history: Change… only takes a new address of the same repository. Choose an empty repository with Stop Syncing and Share, or open that project with Open from Cloud.</source>
-        <translation>このリポジトリの履歴は異なります。「変更…」で指定できるのは同じリポジトリの新しいアドレスだけです。「同期を停止して共有」で空のリポジトリを選ぶか、「クラウドから開く」でそのプロジェクトを開いてください。</translation>
-    </message>
-    <message>
         <source>&amp;Change</source>
         <translation>変更(&amp;C)</translation>
     </message>
     <message>
         <source>New subfolder:</source>
         <translation>新しいサブフォルダー:</translation>
+    </message>
+    <message>
+        <source>An empty repository is made in this folder: Create Project Here makes a Git project in it.</source>
+        <translation>このフォルダーに空のリポジトリが作成されます: 「ここにプロジェクトを作成」でその中にGitプロジェクトを作成します。</translation>
+    </message>
+    <message>
+        <source>The repository is empty: Create Project Here makes a Git project in it.</source>
+        <translation>リポジトリは空です: 「ここにプロジェクトを作成」でその中にGitプロジェクトを作成します。</translation>
+    </message>
+    <message>
+        <source>Git projects need the installed git program, which was not found: &lt;a href=&quot;https://git-scm.com/downloads&quot;&gt;install git&lt;/a&gt; and start MitCad again. Component libraries over https:// work without it.</source>
+        <translation>Gitプロジェクトにはインストール済みのgitプログラムが必要ですが、見つかりませんでした: &lt;a href=&quot;https://git-scm.com/downloads&quot;&gt;gitをインストール&lt;/a&gt;して、MitCadを再起動してください。https://経由のコンポーネントライブラリはgitなしで動作します。</translation>
+    </message>
+    <message>
+        <source>A project is a folder whose designs keep their versions: Local on this computer, Git also in a git repository that others share, or MitCad Cloud in MitCad Cloud.</source>
+        <translation>プロジェクトは、デザインのバージョンを保持するフォルダーです: ローカルはこのコンピューターに、Gitは他のユーザーと共有するGitリポジトリにも、MitCad CloudはMitCad Cloudに保持します。</translation>
+    </message>
+    <message>
+        <source>A project is a folder whose designs keep their versions: Local on this computer, or Git also in a git repository that others share.</source>
+        <translation>プロジェクトは、デザインのバージョンを保持するフォルダーです: ローカルはこのコンピューターに、Gitは他のユーザーと共有するGitリポジトリにも保持します。</translation>
+    </message>
+    <message>
+        <source>&amp;Git – versions also in a git repository, shared</source>
+        <translation>Git(&amp;G) – バージョンをGitリポジトリにも保持、共有</translation>
+    </message>
+    <message>
+        <source>MitCad Cl&amp;oud – versions in MitCad Cloud, shared</source>
+        <translation>MitCad Cloud(&amp;O) – バージョンをMitCad Cloudに保持、共有</translation>
+    </message>
+    <message>
+        <source>Create asks for the project&apos;s name, group and license in MitCad Cloud next.</source>
+        <translation>「作成」の次に、MitCad Cloudでのプロジェクトの名前、グループ、ライセンスを指定します。</translation>
+    </message>
+    <message>
+        <source>Git Remote</source>
+        <translation>Gitリモート</translation>
+    </message>
+    <message>
+        <source>With Git, the name and email go into every version: anyone who can read the repository sees them.</source>
+        <translation>Gitでは、名前とメールアドレスがすべてのバージョンに記録されます: リポジトリを読み取れる人は誰でもそれを見ることができます。</translation>
     </message>
     <message>
         <source>The name of the folder Create in a New Subfolder makes for the project</source>
@@ -5483,6 +6384,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>名前(&amp;N):</translation>
     </message>
     <message>
+        <source>Publications shared in the MitCad Cloud community, on the Start page</source>
+        <translation>スタートページに表示される、MitCad Cloudコミュニティで共有された公開作品</translation>
+    </message>
+    <message>
         <source>Type the design&apos;s name.</source>
         <translation>デザインの名前を入力してください。</translation>
     </message>
@@ -5493,10 +6398,6 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>%1 is in %2 already: choose another name or folder.</source>
         <translation>%2に%1がすでにあります。別の名前またはフォルダーを選んでください。</translation>
-    </message>
-    <message>
-        <source>Cloud project</source>
-        <translation>クラウドプロジェクト</translation>
     </message>
     <message>
         <source>Local project</source>
@@ -5529,6 +6430,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>A new folder in the selected project or folder, named here</source>
         <translation>選択したプロジェクトまたはフォルダー内に作る、新しいフォルダーの名前</translation>
+    </message>
+    <message>
+        <source>Versions also in a git remote</source>
+        <translation>バージョンはGitリモートにも保持</translation>
     </message>
     <message>
         <source>New Folder</source>
@@ -5582,6 +6487,26 @@ Check the internet connection and open the tutorial again.</source>
         <translation>%1分ごと</translation>
     </message>
     <message>
+        <source>&amp;Git</source>
+        <translation>Git(&amp;G)</translation>
+    </message>
+    <message>
+        <source>MitCad Cl&amp;oud</source>
+        <translation>MitCad Cloud(&amp;O)</translation>
+    </message>
+    <message>
+        <source>Versions on this computer</source>
+        <translation>バージョンはこのコンピューターに保持</translation>
+    </message>
+    <message>
+        <source>Versions also in a git repository that others share</source>
+        <translation>バージョンは他のユーザーと共有するGitリポジトリにも保持</translation>
+    </message>
+    <message>
+        <source>Versions kept by MitCad Cloud, shared by its rights</source>
+        <translation>バージョンはMitCad Cloudが保持し、権限に従って共有</translation>
+    </message>
+    <message>
         <source>✓ An empty repository is made in this folder: the project&apos;s versions go there.</source>
         <translation>✓ このフォルダーに空のリポジトリを作成し、プロジェクトのバージョンを保存します。</translation>
     </message>
@@ -5592,10 +6517,6 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>✓ The repository has this project&apos;s history: they are brought together.</source>
         <translation>✓ このプロジェクトの履歴があるリポジトリです。履歴を統合します。</translation>
-    </message>
-    <message>
-        <source>The repository holds another project, or another history of this one. Choose an empty repository, or open that project with Open from Cloud.</source>
-        <translation>リポジトリには別のプロジェクトか、このプロジェクトの別の履歴があります。空のリポジトリを選ぶか、「クラウドから開く」でそのプロジェクトを開いてください。</translation>
     </message>
     <message>
         <source>✓ The project&apos;s versions go after the repository&apos;s files (%1).</source>
@@ -5616,10 +6537,6 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>&amp;Local</source>
         <translation>ローカル(&amp;L)</translation>
-    </message>
-    <message>
-        <source>Cl&amp;oud (git)</source>
-        <translation>クラウド(&amp;O) (git)</translation>
     </message>
     <message>
         <source>Storage:</source>
@@ -5678,8 +6595,8 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Webページはプロジェクトのwebフォルダーにあります。ブラウザーでweb/index.htmlを開くか、静的Webホストでリポジトリを公開してください。</translation>
     </message>
     <message>
-        <source>Not turned on: File › Project › Web Viewer writes a page per design into the project&apos;s web folder.</source>
-        <translation>無効です。「ファイル」›「プロジェクト」›「Webビューアー」で、デザインごとにプロジェクトのwebフォルダーへページを書き出します。</translation>
+        <source>Not turned on: File › Share › Web Viewer… writes a page per design into the project&apos;s web folder.</source>
+        <translation>無効: 「ファイル」›「共有」›「Webビューアー…」で、デザインごとのページをプロジェクトのWebフォルダーに書き出します。</translation>
     </message>
     <message>
         <source>The name the Projects panel shows for this project on this computer; empty: %1</source>
@@ -5858,6 +6775,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>バージョンを記録するたびに送信</translation>
     </message>
     <message>
+        <source>Get newer versions automatically</source>
+        <translation>新しいバージョンを自動取得</translation>
+    </message>
+    <message>
+        <source>While the project, or the files they change, are not open. Off: only Sync takes them</source>
+        <translation>プロジェクト、または変更されるファイルが開かれていない間。オフ: 同期でのみ取得します</translation>
+    </message>
+    <message>
         <source>as in Preferences (%1)</source>
         <translation>基本設定と同じ (%1)</translation>
     </message>
@@ -5894,12 +6819,59 @@ Check the internet connection and open the tutorial again.</source>
         <translation>このコンピューター上だけで表示する名前です。空欄の場合はリポジトリのアドレスかフォルダー名を使用します。</translation>
     </message>
     <message>
+        <source>A MitCad Cloud project stays in MitCad Cloud</source>
+        <translation>MitCad CloudプロジェクトはMitCad Cloudに残ります</translation>
+    </message>
+    <message>
+        <source>In MitCad Cloud:</source>
+        <translation>MitCad Cloud内:</translation>
+    </message>
+    <message>
+        <source>Sharing</source>
+        <translation>共有</translation>
+    </message>
+    <message>
+        <source>Who has access to the project and why. A Manager adds people by their e-mail address or removes their access.</source>
+        <translation>プロジェクトにアクセスできるユーザーとその理由。マネージャーはメールアドレスでユーザーを追加したり、アクセス権を削除したりできます。</translation>
+    </message>
+    <message>
+        <source>&amp;Rights…</source>
+        <translation>権限(&amp;R)…</translation>
+    </message>
+    <message>
+        <source>Who has access to the project, with which role, and why</source>
+        <translation>プロジェクトにアクセスできるユーザー、その役割と理由</translation>
+    </message>
+    <message>
         <source>Remove Project…</source>
         <translation>プロジェクトを取り除く…</translation>
     </message>
     <message>
+        <source>The repository holds another project, or another history of this one. Choose an empty repository, or open that project with Open from Git.</source>
+        <translation>リポジトリには別のプロジェクト、またはこのプロジェクトの別の履歴があります。空のリポジトリを選択するか、「Gitから開く」でそのプロジェクトを開いてください。</translation>
+    </message>
+    <message>
         <source>The folder stops being a project and keeps its designs; you confirm what goes first</source>
         <translation>フォルダーのプロジェクト設定を解除し、デザインを残します。削除対象を先に確認できます</translation>
+    </message>
+</context>
+<context>
+    <name>ProjectStorage</name>
+    <message>
+        <source>Local</source>
+        <translation>ローカル</translation>
+    </message>
+    <message>
+        <source>Git</source>
+        <translation>Git</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>No versions</source>
+        <translation>バージョンなし</translation>
     </message>
 </context>
 <context>
@@ -5945,20 +6917,18 @@ Check the internet connection and open the tutorial again.</source>
         <translation>読み込めません</translation>
     </message>
     <message>
-        <source>No versions</source>
-        <translation>バージョンなし</translation>
+        <source>A save needs your choice</source>
+        <translation>保存に選択が必要です</translation>
     </message>
-    <message>
-        <source>Cloud</source>
-        <translation>クラウド</translation>
+    <message numerus="yes">
+        <source>%n saves wait</source>
+        <translation>
+            <numerusform>%n件の保存が待機中</numerusform>
+        </translation>
     </message>
     <message>
         <source>No remote chosen</source>
         <translation>リモート未選択</translation>
-    </message>
-    <message>
-        <source>Local</source>
-        <translation>ローカル</translation>
     </message>
     <message>
         <source>Conflict</source>
@@ -9472,6 +10442,10 @@ Check the internet connection and open the tutorial again.</source>
         <source>Type the teeth of the wheel.</source>
         <translation>ウォームホイールの歯数を入力してください。</translation>
     </message>
+    <message>
+        <source>Type the teeth of the crown gear.</source>
+        <translation>クラウンギアの歯数を入力してください。</translation>
+    </message>
     <message numerus="yes">
         <source>Ring of %n teeth, center distance %1</source>
         <translation>
@@ -9533,8 +10507,24 @@ Check the internet connection and open the tutorial again.</source>
         <translation>中心間距離%1、進み角 %2</translation>
     </message>
     <message>
+        <source>Ratio %1 : 1, the pinion driving the crown gear</source>
+        <translation>減速比 %1 : 1、ピニオンがクラウンギアを駆動</translation>
+    </message>
+    <message>
+        <source>Pinion axis %1 above the crown gear&apos;s back, face width at most %2</source>
+        <translation>ピニオンの軸はクラウンギアの背面から %1 上、歯幅は最大 %2</translation>
+    </message>
+    <message>
         <source>Places gears that turn together, on joints with motion links</source>
         <translation>一緒に回る歯車を、モーションリンク付きのジョイントで配置します</translation>
+    </message>
+    <message>
+        <source>Crown Teeth</source>
+        <translation>クラウンギアの歯数</translation>
+    </message>
+    <message>
+        <source>More than the pinion has</source>
+        <translation>ピニオンより多く</translation>
     </message>
     <message>
         <source>Left-handed</source>
@@ -9543,6 +10533,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>The worm and the wheel left-handed</source>
         <translation>ウォームとホイールを左ねじれに</translation>
+    </message>
+    <message>
+        <source>Crown Bore</source>
+        <translation>クラウンギアの内径</translation>
     </message>
     <message>
         <source>%1: OK changes it in place</source>
@@ -10882,10 +11876,6 @@ Check the internet connection and open the tutorial again.</source>
         <translation>歯車</translation>
     </message>
     <message>
-        <source>Spur, helical, ring, rack, bevel, crown, cycloidal gears, worms and worm wheels</source>
-        <translation>平歯車、はすば歯車、リングギア、ラック、かさ歯車、クラウンギア、サイクロイド歯車、ウォーム、ウォームホイール</translation>
-    </message>
-    <message>
         <source>Mesh With</source>
         <translation>かみ合い相手</translation>
     </message>
@@ -10934,8 +11924,20 @@ Check the internet connection and open the tutorial again.</source>
         <translation>進み角</translation>
     </message>
     <message>
+        <source>Spur, helical, ring, rack, bevel, crown, cycloidal, lantern gears and worms</source>
+        <translation>平歯車、はすば歯車、リングギア、ラック、かさ歯車、クラウンギア、サイクロイド歯車、ランタン歯車、ウォーム</translation>
+    </message>
+    <message>
+        <source>Pins</source>
+        <translation>ピン数</translation>
+    </message>
+    <message>
         <source>Mesh Angle</source>
         <translation>かみ合い角</translation>
+    </message>
+    <message>
+        <source>Disc Thickness</source>
+        <translation>円板の厚さ</translation>
     </message>
     <message>
         <source>Wheel Width</source>
@@ -10958,8 +11960,8 @@ Check the internet connection and open the tutorial again.</source>
         <translation>歯元の転がり円</translation>
     </message>
     <message>
-        <source>Bore and Hub</source>
-        <translation>穴とハブ</translation>
+        <source>Bore and hub</source>
+        <translation>内径とハブ</translation>
     </message>
     <message>
         <source>Bore Diameter</source>
@@ -11032,6 +12034,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>ratio %1</source>
         <translation>比%1</translation>
+    </message>
+    <message>
+        <source>contact ratio %1</source>
+        <translation>かみ合い率%1</translation>
     </message>
     <message>
         <source>undercut</source>
@@ -11242,20 +12248,20 @@ Check the internet connection and open the tutorial again.</source>
         <translation>ドリル先端</translation>
     </message>
     <message>
+        <source>Screw Standard</source>
+        <translation>ねじ規格</translation>
+    </message>
+    <message>
+        <source>Metric or inch screws; an inch flat head&apos;s countersink is 82 degrees</source>
+        <translation>メートルねじまたはインチねじ。インチの皿頭ねじの皿穴は82度</translation>
+    </message>
+    <message>
         <source>Screw Size</source>
         <translation>ねじサイズ</translation>
     </message>
     <message>
-        <source>The ISO metric screw the hole is for; it sizes the hole and its recesses</source>
-        <translation>穴に使用するISOメートルねじ。穴と座ぐりの寸法を決定</translation>
-    </message>
-    <message>
         <source>Fit</source>
         <translation>フィット</translation>
-    </message>
-    <message>
-        <source>ISO 273&apos;s clearance: Fine, Normal (the medium series) or Coarse</source>
-        <translation>ISO 273のすきま。精級、中級 (標準)、または粗級</translation>
     </message>
     <message>
         <source>Hole diameter; a tapered pipe thread&apos;s tap drill; the screw&apos;s (Clearance) or pin&apos;s (Press Fit)</source>
@@ -11370,6 +12376,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>穴の円よりどれだけ上に平らな天井面を印刷するか。ブリッジがたわんで円に接するように設定</translation>
     </message>
     <message>
+        <source>The screw the hole is for; it sizes the hole and its recesses</source>
+        <translation>穴に通すねじ。穴径と座ぐり・皿穴の寸法を決める</translation>
+    </message>
+    <message>
+        <source>Metric: ISO 273&apos;s Fine, Normal or Coarse; inch: Close, Normal or Loose</source>
+        <translation>メートル法: ISO 273の「細かい」「標準」「粗い」。インチ: 「きつめ」「標準」「ゆるめ」</translation>
+    </message>
+    <message>
         <source>Threads on cylindrical faces: cosmetic, or modeled into the geometry</source>
         <translation>円筒面にねじを指定。表示のみ、または形状にねじを作成</translation>
     </message>
@@ -11424,6 +12438,18 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Position: %1</source>
         <translation>位置: %1</translation>
+    </message>
+    <message>
+        <source>Inner diameter</source>
+        <translation>内径</translation>
+    </message>
+    <message>
+        <source>Outer diameter</source>
+        <translation>外径</translation>
+    </message>
+    <message>
+        <source>Tube radius</source>
+        <translation>チューブ半径</translation>
     </message>
     <message>
         <source>Axis: through %1, direction %2</source>
@@ -12900,12 +13926,52 @@ Check the internet connection and open the tutorial again.</source>
         <translation>拘束の配置先である%1内のジオメトリを選択してください。</translation>
     </message>
     <message>
+        <source>That is on the component of origin A: pick origin B on another component.</source>
+        <translation>それは原点Aのコンポーネント上にあります。原点Bは別のコンポーネント上で選択してください。</translation>
+    </message>
+    <message>
         <source>Return on Release</source>
         <translation>解放時に復帰</translation>
     </message>
     <message>
+        <source>That is on the component of geometry 2: pick geometry on another component.</source>
+        <translation>それはジオメトリ2のコンポーネント上にあります。別のコンポーネント上のジオメトリを選択してください。</translation>
+    </message>
+    <message>
+        <source>That is on the component of geometry 1: pick geometry on another component.</source>
+        <translation>それはジオメトリ1のコンポーネント上にあります。別のコンポーネント上のジオメトリを選択してください。</translation>
+    </message>
+    <message>
         <source>After a drag, the motion springs back to its rest value</source>
         <translation>ドラッグ後、動作が静止値に戻ります</translation>
+    </message>
+    <message>
+        <source>That is on the component of origin B: pick origin A on another component.</source>
+        <translation>それは原点Bのコンポーネント上にあります。原点Aは別のコンポーネント上で選択してください。</translation>
+    </message>
+    <message>
+        <source>That is component B: pick another component as component A.</source>
+        <translation>それはコンポーネントBです。コンポーネントAには別のコンポーネントを選択してください。</translation>
+    </message>
+    <message>
+        <source>That is component A: pick another component as component B.</source>
+        <translation>それはコンポーネントAです。コンポーネントBには別のコンポーネントを選択してください。</translation>
+    </message>
+    <message>
+        <source>The height is a length of 0 or more.</source>
+        <translation>高さは0以上の長さです。</translation>
+    </message>
+    <message>
+        <source>Free Height</source>
+        <translation>空き高さ</translation>
+    </message>
+    <message>
+        <source>The room above the grid for the components on it; 0: no limit</source>
+        <translation>グリッド上のコンポーネントのためのグリッド上方の空間。0: 制限なし</translation>
+    </message>
+    <message>
+        <source>The component&apos;s height above its foot when its size gives a wrong one; 0: from its size</source>
+        <translation>サイズから得られる高さが正しくない場合の、脚から上のコンポーネントの高さ。0: サイズから</translation>
     </message>
     <message>
         <source>No constraint holds this geometry: choose another.</source>
@@ -13804,12 +14870,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>先に「ライブラリから挿入」で、取り付け座標系のあるコンポーネントを選択してください。</translation>
     </message>
     <message>
-        <source>Click where %1 mounts: a face, a hole or a grid; Enter drops it in; Shift+click places at once</source>
-        <translation>%1を取り付ける面、穴、グリッドをクリック。Enterで挿入、Shift+クリックで直ちに配置</translation>
+        <source>Click where %1 mounts: a face, a plane, a hole or a baseplate grid; Enter drops it in at the origin</source>
+        <translation>%1を取り付ける場所をクリック: 面、平面、穴、またはベースプレートグリッド。Enterで原点に配置します</translation>
     </message>
     <message>
-        <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Click where it mounts, or press Enter to drop it in at the origin and join it later with Joint.</source>
-        <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;取り付け先をクリックしてください。Enterで原点に挿入し、後で「ジョイント」で接合することもできます。</translation>
+        <source>Click where %1 mounts: a hole or a shaft; Enter drops it in at the origin</source>
+        <translation>%1を取り付ける場所をクリック: 穴またはシャフト。Enterで原点に配置します</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Shown where Enter drops it in, at the origin. Click where it mounts to place it there; dropped in, it is joined later with Joint.</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Enterで配置される原点に表示されています。取り付ける場所をクリックするとそこに配置されます。原点に配置した場合は、後で「ジョイント」で接合します。</translation>
     </message>
     <message>
         <source>By its frame %1, %2</source>
@@ -13824,8 +14894,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>配置後: %1</translation>
     </message>
     <message>
+        <source>Placed another occurrence of %1, which has these options already, on %2.</source>
+        <translation>これらのオプションを持つ%1の別のオカレンスを%2に配置しました。</translation>
+    </message>
+    <message>
         <source>Placed %1 on %2.</source>
         <translation>%1を%2に配置しました。</translation>
+    </message>
+    <message>
+        <source>Inserted another occurrence of %1, which has these options already; join it with Joint, its mount frames are joint origins.</source>
+        <translation>これらのオプションを持つ%1の別のオカレンスを挿入しました。「ジョイント」で接合してください。取り付け座標系はジョイント原点として使えます。</translation>
     </message>
     <message>
         <source>Inserted %1; join it with Joint, its mount frames are joint origins.</source>
@@ -13836,12 +14914,12 @@ Check the internet connection and open the tutorial again.</source>
         <translation>コンポーネントを配置</translation>
     </message>
     <message>
-        <source>Places a library component by its mount frame on a face, a hole or a grid</source>
-        <translation>ライブラリのコンポーネントを取り付け座標系で面、穴、グリッドに配置</translation>
+        <source>Places a library component on a face, a plane, a hole or a baseplate grid</source>
+        <translation>ライブラリのコンポーネントを面、平面、穴、またはベースプレートグリッドに配置</translation>
     </message>
     <message>
-        <source>A face, a hole&apos;s round face or rim, or a grid; none drops the component in</source>
-        <translation>面、穴の円形面か縁、またはグリッド。未指定ならコンポーネントをそのまま挿入</translation>
+        <source>A face, a plane, a hole or a baseplate grid; none drops it in</source>
+        <translation>面、平面、穴、またはベースプレートグリッド。なしの場合は原点に配置</translation>
     </message>
     <message>
         <source>The component&apos;s frame that goes on the pick (a lamp&apos;s ceiling or wall frame)</source>
@@ -15572,6 +16650,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>展開に使う三角形数。多いほど元の面に近づく</translation>
     </message>
     <message>
+        <source>Sharp edges between flat faces where the sheet bends; none: a plate, or the body&apos;s own round bends</source>
+        <translation>板材が曲がる位置にある平らな面どうしの間の鋭いエッジ。なし: 平板、またはボディ自体の丸い曲げ</translation>
+    </message>
+    <message>
         <source>The gap between two faces at a rip, or at the seam of a closed curved face</source>
         <translation>切り開きでの面間の隙間、または閉じた曲面の継ぎ目の隙間</translation>
     </message>
@@ -15834,10 +16916,6 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Bend Edges</source>
         <translation>曲げエッジ</translation>
-    </message>
-    <message>
-        <source>Straight edges between flat faces where the sheet bends; none: a plate</source>
-        <translation>板材を曲げる平らな面同士の直線エッジ。未指定ならプレート</translation>
     </message>
     <message>
         <source>Rip Edges</source>
@@ -17696,10 +18774,6 @@ Check the internet connection and open the tutorial again.</source>
         <translation>結合: 断面の滑らかに連結する曲線を1面にする。保持: 曲線ごとに1面を作成</translation>
     </message>
     <message>
-        <source>Rails guide a loft of profiles or faces: select those as sections, or remove the rails.</source>
-        <translation>レールはプロファイルまたは面のロフトをガイドします。これらを断面として選ぶか、レールを削除してください。</translation>
-    </message>
-    <message>
         <source>Whole Opening</source>
         <translation>開口部全体</translation>
     </message>
@@ -18536,10 +19610,6 @@ Check the internet connection and open the tutorial again.</source>
         <translation>一体型ヒンジを作成します。スケッチの線分に沿って板を曲げ、展開形状にはスリットを入れます</translation>
     </message>
     <message>
-        <source>Slit Lattice</source>
-        <translation>スリット格子</translation>
-    </message>
-    <message>
         <source>Slit Width</source>
         <translation>スリット幅</translation>
     </message>
@@ -18577,6 +19647,14 @@ Check the internet connection and open the tutorial again.</source>
     </message>
     <message>
         <source>Cut Sheet</source>
+        <translation>カットシート</translation>
+    </message>
+    <message>
+        <source>Slit lattice</source>
+        <translation>スリット格子</translation>
+    </message>
+    <message>
+        <source>Cut sheet</source>
         <translation>カットシート</translation>
     </message>
     <message>
@@ -18668,8 +19746,128 @@ Check the internet connection and open the tutorial again.</source>
         <translation>オフの場合は折り目を含む平らな展開形状を作成します</translation>
     </message>
     <message>
+        <source>Casework</source>
+        <translation>箱物</translation>
+    </message>
+    <message>
+        <source>A cabinet, a box or a drawer of wooden panels joined by wood joints</source>
+        <translation>木製パネルを木工接合で組んだキャビネット、箱、または引き出し</translation>
+    </message>
+    <message>
+        <source>Outside, from side to side</source>
+        <translation>外寸。左側面から右側面まで</translation>
+    </message>
+    <message>
+        <source>Outside, from the front to the back</source>
+        <translation>外寸。前面から背面まで</translation>
+    </message>
+    <message>
+        <source>Outside</source>
+        <translation>外寸</translation>
+    </message>
+    <message>
+        <source>The panels&apos; thickness; empty: the type&apos;s</source>
+        <translation>パネルの厚さ。空欄の場合は種類の既定値</translation>
+    </message>
+    <message>
+        <source>Joint Depth</source>
+        <translation>接合部の深さ</translation>
+    </message>
+    <message>
+        <source>How deep the dados, rabbets and grooves are; empty: a third of the thickness</source>
+        <translation>溝継ぎ、相欠き溝、溝の深さ。空欄の場合は板厚の3分の1</translation>
+    </message>
+    <message>
+        <source>Shelves</source>
+        <translation>棚板</translation>
+    </message>
+    <message>
+        <source>Spaced evenly between the bottom and the top</source>
+        <translation>底板と天板の間に等間隔で配置</translation>
+    </message>
+    <message>
+        <source>Shelf Joint</source>
+        <translation>棚板の接合</translation>
+    </message>
+    <message>
+        <source>Fixed shelves in dados, or loose ones on pins in rows of holes</source>
+        <translation>溝継ぎで固定する棚板、または穴の列に差したダボに載せる可動棚板</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>背板</translation>
+    </message>
+    <message>
+        <source>Back Thickness</source>
+        <translation>背板の厚さ</translation>
+    </message>
+    <message>
+        <source>Doors</source>
+        <translation>扉</translation>
+    </message>
+    <message>
+        <source>Door Gap</source>
+        <translation>扉のすきま</translation>
+    </message>
+    <message>
+        <source>Round each door</source>
+        <translation>各扉の周囲</translation>
+    </message>
+    <message>
+        <source>Corner Joint</source>
+        <translation>コーナージョイント</translation>
+    </message>
+    <message>
+        <source>How the front and the back meet the sides</source>
+        <translation>前板と後板を側板に接合する方法</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>底板</translation>
+    </message>
+    <message>
+        <source>Bottom Thickness</source>
+        <translation>底板の厚さ</translation>
+    </message>
+    <message>
+        <source>Lid</source>
+        <translation>ふた</translation>
+    </message>
+    <message>
+        <source>Lid Thickness</source>
+        <translation>ふたの厚さ</translation>
+    </message>
+    <message>
+        <source>Empty: 6 mm for a sliding lid, else the panels&apos; thickness</source>
+        <translation>空欄の場合、スライド式のふたでは6 mm、それ以外はパネルの厚さ</translation>
+    </message>
+    <message>
+        <source>Front Overlay</source>
+        <translation>前板のかぶせ量</translation>
+    </message>
+    <message>
+        <source>How far the front reaches past the box on each side</source>
+        <translation>前板が箱から各側にはみ出す量</translation>
+    </message>
+    <message>
+        <source>Slide Clearance</source>
+        <translation>スライドレールのすきま</translation>
+    </message>
+    <message>
+        <source>The room for a drawer slide on each side</source>
+        <translation>各側の引き出し用スライドレールのすきま</translation>
+    </message>
+    <message>
         <source>As a Component</source>
         <translation>コンポーネントとして作成</translation>
+    </message>
+    <message>
+        <source>In a component of its own; off: in the active component</source>
+        <translation>独立したコンポーネントに作成します。オフの場合はアクティブなコンポーネントに作成します</translation>
+    </message>
+    <message>
+        <source>Shelves must be a whole number, 0 or more.</source>
+        <translation>棚板の数は0以上の整数にしてください。</translation>
     </message>
     <message>
         <source>In a component of its own, a part to save into a library</source>
@@ -19398,12 +20596,24 @@ Check the internet connection and open the tutorial again.</source>
         <translation>デザインとその履歴を、このデザイン内のコンポーネントとして挿入します</translation>
     </message>
     <message>
+        <source>The next window asks where the file goes.</source>
+        <translation>次のウィンドウでファイルの保存先を指定します。</translation>
+    </message>
+    <message>
+        <source>The preset the design is linked in</source>
+        <translation>デザインがリンクされているプリセット</translation>
+    </message>
+    <message>
         <source>The configuration row the design is linked in</source>
         <translation>デザインをリンクするコンフィギュレーションの行</translation>
     </message>
     <message>
         <source>Configuration &amp;row:</source>
         <translation>コンフィギュレーションの行(&amp;R):</translation>
+    </message>
+    <message>
+        <source>&amp;Preset:</source>
+        <translation>プリセット(&amp;P):</translation>
     </message>
     <message>
         <source>Link only the occurrences and bodies you tick of the copy</source>
@@ -19556,6 +20766,18 @@ Check the internet connection and open the tutorial again.</source>
         <translation>。ドキュメントの式%1個のうち、%2個はMitCadの式に変換し、%3個はFreeCADの値を保持しました。%4個はインポートの対象を制御していません。</translation>
     </message>
     <message>
+        <source>%1 of the file&apos;s %2 solids match by volume.</source>
+        <translation>ファイルのソリッド%2個のうち、%1個が体積で一致します。</translation>
+    </message>
+    <message>
+        <source>%1 of the %2 solids stored in its linked documents match by volume.</source>
+        <translation>リンクされたドキュメントに保存されたソリッド%2個のうち、%1個が体積で一致します。</translation>
+    </message>
+    <message>
+        <source>The file stores no solids to compare them with.</source>
+        <translation>ファイルには比較できるソリッドが保存されていません。</translation>
+    </message>
+    <message>
         <source>Import Report</source>
         <translation>レポートをインポート</translation>
     </message>
@@ -19614,10 +20836,6 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (FreeCAD %2)&lt;br&gt;%3 objects: %4.&lt;br&gt;%5</source>
         <translation>&lt;b&gt;%1&lt;/b&gt;(FreeCAD %2)&lt;br&gt;オブジェクト%3個: %4。&lt;br&gt;%5</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;%1&lt;/b&gt; (%2)&lt;br&gt;%3 timeline items: %4.&lt;br&gt;%5 bodies; %6 of the file&apos;s %7 solids match by volume.</source>
-        <translation>&lt;b&gt;%1&lt;/b&gt;(%2)&lt;br&gt;タイムライン項目%3個: %4。&lt;br&gt;ボディ%5個。ファイルのソリッド%7個のうち%6個の体積が一致しました。</translation>
     </message>
     <message>
         <source>&lt;br&gt;Components with their design history: %1 replayed, %2 as their stored bodies.</source>
@@ -19714,6 +20932,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Where the design shows bodies, each in its own component&apos;s coordinates, or in a coordinate system</source>
         <translation>デザイン上のボディ配置、各コンポーネントの座標、または指定の座標系を使用します</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt; (%2)&lt;br&gt;%3 timeline items: %4.&lt;br&gt;%5 bodies. %6</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt;(%2)&lt;br&gt;タイムライン項目%3件: %4。&lt;br&gt;ボディ%5個。%6</translation>
     </message>
     <message>
         <source>base feature %1</source>
@@ -23418,12 +24640,16 @@ Kept together, the components get: %2</source>
         <translation>元のデザインを開く</translation>
     </message>
     <message>
-        <source>Configuration</source>
-        <translation>コンフィギュレーション</translation>
+        <source>Row</source>
+        <translation>行</translation>
     </message>
     <message>
-        <source>The source&apos;s configuration row the component is made in</source>
-        <translation>コンポーネントの作成に使う、参照元のコンフィギュレーションの行</translation>
+        <source>Preset</source>
+        <translation>プリセット</translation>
+    </message>
+    <message>
+        <source>The source&apos;s preset or configuration row the component is made in</source>
+        <translation>コンポーネントの作成に使う、ソースのプリセットまたはコンフィギュレーション行</translation>
     </message>
     <message>
         <source>The component&apos;s length; a length bound to another component becomes this number</source>
@@ -24970,20 +26196,44 @@ Kept together, the components get: %2</source>
         <translation>銅箔を薄いボディとして作成(&amp;C)</translation>
     </message>
     <message>
-        <source>The pads, tracks, vias and filled zones of the outer layers on the board&apos;s faces</source>
-        <translation>外層のパッド、配線、ビア、塗りつぶしゾーンを基板の面上に作成</translation>
-    </message>
-    <message>
         <source>&amp;Silkscreen as thin bodies</source>
         <translation>シルクスクリーンを薄いボディとして作成(&amp;S)</translation>
     </message>
     <message>
-        <source>The silkscreen&apos;s lines and shapes on the board&apos;s faces; its texts are left out</source>
-        <translation>基板の面上のシルクスクリーンの線と図形。テキストは除外されます</translation>
+        <source>The pads, tracks, vias, filled zones and texts of the outer layers on the board&apos;s faces</source>
+        <translation>基板の面上にある外層のパッド、トラック、ビア、塗りつぶしゾーン、テキスト</translation>
+    </message>
+    <message>
+        <source>The silkscreen&apos;s lines, shapes and texts on the board&apos;s faces</source>
+        <translation>基板の面上にあるシルクスクリーンの線、図形、テキスト</translation>
     </message>
     <message>
         <source>&amp;Insert</source>
         <translation>挿入(&amp;I)</translation>
+    </message>
+    <message>
+        <source>Board Options</source>
+        <translation>基板オプション</translation>
+    </message>
+    <message>
+        <source>Read %1 again from %2 with these options. Its components and their placements stay.</source>
+        <translation>これらのオプションで%2から%1を読み込み直します。コンポーネントとその配置は保持されます。</translation>
+    </message>
+    <message>
+        <source>the top copper</source>
+        <translation>上面の銅箔</translation>
+    </message>
+    <message>
+        <source>the bottom copper</source>
+        <translation>下面の銅箔</translation>
+    </message>
+    <message>
+        <source>the top silkscreen</source>
+        <translation>上面のシルクスクリーン</translation>
+    </message>
+    <message>
+        <source>the bottom silkscreen</source>
+        <translation>下面のシルクスクリーン</translation>
     </message>
     <message numerus="yes">
         <source>Inserted %1 with %n component(s).</source>
@@ -24996,6 +26246,412 @@ Kept together, the components get: %2</source>
         <translation>
             <numerusform>%1を%n個のコンポーネントとともに挿入しました。読み込める3Dモデルがない%2個はボックスで表示されます (理由はログを参照してください)。</numerusform>
         </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n layer(s) could not be built and are left out: %1 (the log says why).</source>
+        <translation>
+            <numerusform>%n個の層を作成できなかったため除外しました: %1 (理由はログを参照してください)。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Edit Options</source>
+        <translation>オプションを編集</translation>
+    </message>
+    <message>
+        <source>Changes an inserted component&apos;s options, shown in the view as they are chosen</source>
+        <translation>挿入したコンポーネントのオプションを変更し、選択に合わせてビューに表示</translation>
+    </message>
+    <message>
+        <source>Change Options of %1</source>
+        <translation>%1のオプションを変更</translation>
+    </message>
+    <message>
+        <source>The occurrence now uses %1, which has these options already.</source>
+        <translation>オカレンスは、これらのオプションを持つ%1を使用するようになりました。</translation>
+    </message>
+    <message>
+        <source>1 cut of %1, %2 open at %3°</source>
+        <translation>カーフ 1 本 (幅 %1)、%3° で %2 開く</translation>
+    </message>
+    <message>
+        <source>1 cut of %1, closed at %2°</source>
+        <translation>カーフ 1 本 (幅 %1)、%2° で閉じる</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n cut(s) of %1 at %2 centers · %3 wood between · kerfs %4 open at %5°</source>
+        <translation>
+            <numerusform>カーフ %n 本 (幅 %1、間隔 %2) · 間の木材 %3 · %5° でカーフが %4 開く</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Radius %1 outside, %2 inside · arc %3 · cut %4 deep in %5</source>
+        <translation>半径 外側 %1、内側 %2 · 円弧 %3 · 板厚 %5 に深さ %4 のカーフ</translation>
+    </message>
+    <message>
+        <source>Bit %1° included (%2° per side)</source>
+        <translation>ビットの刃先角 %1° (片側 %2°)</translation>
+    </message>
+    <message>
+        <source>Centers from the end (%1): %2</source>
+        <translation>端からの中心位置 (%1): %2</translation>
+    </message>
+    <message>
+        <source>Kerf Cuts</source>
+        <translation>カーフカット</translation>
+    </message>
+    <message>
+        <source>Kerfs cut into a board so that it bends to a radius</source>
+        <translation>板を半径に沿って曲げるための切り込み</translation>
+    </message>
+    <message>
+        <source>The planar face to cut into: the side inside the bend</source>
+        <translation>切り込みを入れる平面: 曲げの内側の面</translation>
+    </message>
+    <message>
+        <source>The board&apos;s end the bend is measured from: an end face, or an edge of the face</source>
+        <translation>曲げの位置を測る板の端: 端面、または面のエッジ</translation>
+    </message>
+    <message>
+        <source>In Longer Board: the bend along a stretch of the board. End to End: the whole board</source>
+        <translation>長い板の一部: 板の一区間で曲げます。端から端まで: 板全体を曲げます</translation>
+    </message>
+    <message>
+        <source>Measure To</source>
+        <translation>測定先</translation>
+    </message>
+    <message>
+        <source>From the board&apos;s end to the bend&apos;s start or middle</source>
+        <translation>板の端から曲げの始点または中央まで</translation>
+    </message>
+    <message>
+        <source>Specify By</source>
+        <translation>指定方法</translation>
+    </message>
+    <message>
+        <source>The bend&apos;s span, from end to end of its arc</source>
+        <translation>曲げのスパン (円弧の端から端まで)</translation>
+    </message>
+    <message>
+        <source>How high the bend rises over its span</source>
+        <translation>スパンに対して曲げが立ち上がる高さ</translation>
+    </message>
+    <message>
+        <source>Measured On</source>
+        <translation>測定側</translation>
+    </message>
+    <message>
+        <source>Whether Radius, Width and Height are of the bend&apos;s outside or inside</source>
+        <translation>半径、幅、高さを曲げの外側と内側のどちらで測るか</translation>
+    </message>
+    <message>
+        <source>Tool</source>
+        <translation>工具</translation>
+    </message>
+    <message>
+        <source>From Library</source>
+        <translation>ライブラリから</translation>
+    </message>
+    <message>
+        <source>Fills the tool&apos;s sizes from a tool of your CAM machine library (copied, not linked)</source>
+        <translation>CAM の工作機械ライブラリの工具から寸法を入力します (コピーされ、リンクされません)</translation>
+    </message>
+    <message>
+        <source>Kerf Width</source>
+        <translation>カーフ幅</translation>
+    </message>
+    <message>
+        <source>Tip Width</source>
+        <translation>先端幅</translation>
+    </message>
+    <message>
+        <source>The flat tip&apos;s width; 0 for a sharp V</source>
+        <translation>平らな先端の幅。鋭い V は 0</translation>
+    </message>
+    <message>
+        <source>Ball Radius</source>
+        <translation>ボール半径</translation>
+    </message>
+    <message>
+        <source>The tip&apos;s radius, R in a vendor&apos;s R0.5-15-D3.175</source>
+        <translation>先端の半径。メーカー表記 R0.5-15-D3.175 の R</translation>
+    </message>
+    <message>
+        <source>The bit&apos;s widest cutting diameter</source>
+        <translation>ビットの最大切削径</translation>
+    </message>
+    <message>
+        <source>Taper By</source>
+        <translation>テーパー指定</translation>
+    </message>
+    <message>
+        <source>Included Angle</source>
+        <translation>刃先角</translation>
+    </message>
+    <message>
+        <source>Flute Length</source>
+        <translation>刃長</translation>
+    </message>
+    <message>
+        <source>How deep the bit cuts; for a tapered bit, where it reaches its diameter</source>
+        <translation>ビットが切り込む深さ。テーパービットでは直径に達する位置</translation>
+    </message>
+    <message>
+        <source>no limit</source>
+        <translation>制限なし</translation>
+    </message>
+    <message>
+        <source>Min Thickness</source>
+        <translation>最小厚さ</translation>
+    </message>
+    <message>
+        <source>The wood left under the kerfs</source>
+        <translation>カーフの下に残る木材</translation>
+    </message>
+    <message>
+        <source>Kerfs Close</source>
+        <translation>カーフの閉じ方</translation>
+    </message>
+    <message>
+        <source>Touching: the kerfs close at the bend. Glue Gap: they stay a little open for glue</source>
+        <translation>密着: 曲げたときにカーフが閉じます。接着すき間: 接着剤のために少し開いたままになります</translation>
+    </message>
+    <message>
+        <source>Glue Gap</source>
+        <translation>接着すき間</translation>
+    </message>
+    <message>
+        <source>How open the kerfs stay at the bend; empty or 0 spaces them as blocklayer does</source>
+        <translation>曲げたときのカーフの開き。空欄または 0 で blocklayer と同じ間隔になります</translation>
+    </message>
+    <message>
+        <source>blocklayer</source>
+        <translation>blocklayer</translation>
+    </message>
+    <message>
+        <source>From must be on the board the face is on.</source>
+        <translation>開始位置は面と同じ板上にある必要があります。</translation>
+    </message>
+    <message>
+        <source>%1 (no printer chosen)</source>
+        <translation>%1 (プリンター未選択)</translation>
+    </message>
+    <message>
+        <source>%1 (no printer chosen), margin %2</source>
+        <translation>%1 (プリンター未選択)、マージン%2</translation>
+    </message>
+    <message>
+        <source>%1, margin %2</source>
+        <translation>%1、マージン%2</translation>
+    </message>
+    <message>
+        <source>Split for Print Bed</source>
+        <translation>ビルドプレートに合わせて分割</translation>
+    </message>
+    <message>
+        <source>Cuts a body too large for the printer&apos;s bed into pieces joined by connectors</source>
+        <translation>プリンターのビルドプレートに収まらないボディを、コネクターで接合する断片に切断</translation>
+    </message>
+    <message>
+        <source>The body to split; its pieces and pins become bodies</source>
+        <translation>分割するボディ。断片とピンがボディになります</translation>
+    </message>
+    <message>
+        <source>What joins the pieces at each cut</source>
+        <translation>各切断面で断片を接合するもの</translation>
+    </message>
+    <message>
+        <source>Pins per Cut</source>
+        <translation>切断ごとのピン数</translation>
+    </message>
+    <message>
+        <source>Dovetails per Cut</source>
+        <translation>切断ごとの蟻継ぎ数</translation>
+    </message>
+    <message>
+        <source>How many connectors join two pieces at a cut; empty: by the cut&apos;s length</source>
+        <translation>切断面で2つの断片を接合するコネクターの数。空: 切断の長さに応じて決定</translation>
+    </message>
+    <message>
+        <source>Pin Diameter</source>
+        <translation>ピン径</translation>
+    </message>
+    <message>
+        <source>Dovetail Depth</source>
+        <translation>蟻継ぎの深さ</translation>
+    </message>
+    <message>
+        <source>A pin&apos;s diameter or a dovetail&apos;s depth; empty: from the cut face</source>
+        <translation>ピンの直径または蟻継ぎの深さ。空: 切断面から決定</translation>
+    </message>
+    <message>
+        <source>Pin Length</source>
+        <translation>ピン長さ</translation>
+    </message>
+    <message>
+        <source>Half in each piece; empty: three times the pin&apos;s diameter</source>
+        <translation>各断片に半分ずつ。空: ピン径の3倍</translation>
+    </message>
+    <message>
+        <source>How much wider a hole or socket is on each side</source>
+        <translation>穴または受け側が各側でどれだけ広いか</translation>
+    </message>
+    <message>
+        <source>Bed X</source>
+        <translation>ベッド X</translation>
+    </message>
+    <message>
+        <source>The bed&apos;s size along X; empty: the printer&apos;s</source>
+        <translation>X方向のベッドサイズ。空: プリンターの値</translation>
+    </message>
+    <message>
+        <source>Print bed</source>
+        <translation>ビルドプレート</translation>
+    </message>
+    <message>
+        <source>Bed Y</source>
+        <translation>ベッド Y</translation>
+    </message>
+    <message>
+        <source>The bed&apos;s size along Y; empty: the printer&apos;s</source>
+        <translation>Y方向のベッドサイズ。空: プリンターの値</translation>
+    </message>
+    <message>
+        <source>The highest print; empty: the printer&apos;s, else no limit</source>
+        <translation>最大造形高さ。空: プリンターの値、なければ制限なし</translation>
+    </message>
+    <message>
+        <source>Kept free on every side of the bed</source>
+        <translation>ベッドの各辺に確保する余白</translation>
+    </message>
+    <message>
+        <source>Select the body to split.</source>
+        <translation>分割するボディを選択してください。</translation>
+    </message>
+    <message>
+        <source>Give the bed&apos;s X and Y, or leave both empty for the printer&apos;s.</source>
+        <translation>ベッドのXとYを入力するか、両方を空にしてプリンターの値を使用してください。</translation>
+    </message>
+    <message>
+        <source>XY plane</source>
+        <translation>XY平面</translation>
+    </message>
+    <message>
+        <source>No place columns · %1</source>
+        <translation>位置の列なし · %1</translation>
+    </message>
+    <message>
+        <source>Table Pattern</source>
+        <translation>テーブルパターン</translation>
+    </message>
+    <message>
+        <source>Copies features to each row of a table, with the row&apos;s sizes</source>
+        <translation>テーブルの各行に、その行の寸法でフィーチャーをコピー</translation>
+    </message>
+    <message>
+        <source>Table</source>
+        <translation>テーブル</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 (%n row(s))</source>
+        <translation>
+            <numerusform>%1 (%n行)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>One copy for each row of this table</source>
+        <translation>このテーブルの各行に1つずつコピー</translation>
+    </message>
+    <message>
+        <source>Rows left out, by number (2, 5): click the dots in the view</source>
+        <translation>除外する行の番号 (2, 5): ビューの点をクリック</translation>
+    </message>
+    <message>
+        <source>None (click a dot)</source>
+        <translation>なし (点をクリック)</translation>
+    </message>
+    <message>
+        <source>X Column</source>
+        <translation>X列</translation>
+    </message>
+    <message>
+        <source>Where each copy goes along the plane&apos;s x axis</source>
+        <translation>各コピーを配置する平面のx軸方向の位置</translation>
+    </message>
+    <message>
+        <source>Y Column</source>
+        <translation>Y列</translation>
+    </message>
+    <message>
+        <source>Where each copy goes along the plane&apos;s y axis</source>
+        <translation>各コピーを配置する平面のy軸方向の位置</translation>
+    </message>
+    <message>
+        <source>Angle Column</source>
+        <translation>角度列</translation>
+    </message>
+    <message>
+        <source>How far each copy turns about the plane&apos;s normal</source>
+        <translation>各コピーを平面の法線周りに回転させる角度</translation>
+    </message>
+    <message>
+        <source>The plane the places are measured on; none: the XY plane</source>
+        <translation>位置を測定する平面。なし: XY平面</translation>
+    </message>
+    <message>
+        <source>Plane origin</source>
+        <translation>平面の原点</translation>
+    </message>
+    <message>
+        <source>The point put on each row&apos;s place; none: the plane&apos;s origin</source>
+        <translation>各行の位置に置かれる点。なし: 平面の原点</translation>
+    </message>
+    <message>
+        <source>Row Values</source>
+        <translation>行の値</translation>
+    </message>
+    <message>
+        <source>Column</source>
+        <translation>列</translation>
+    </message>
+    <message>
+        <source>The column whose cells set the parameter</source>
+        <translation>セルでパラメーターを設定する列</translation>
+    </message>
+    <message>
+        <source>Parameter</source>
+        <translation>パラメーター</translation>
+    </message>
+    <message>
+        <source>The parameter each copy is built with</source>
+        <translation>各コピーの作成に使うパラメーター</translation>
+    </message>
+    <message>
+        <source>Add Parameter</source>
+        <translation>パラメーターを追加</translation>
+    </message>
+    <message>
+        <source>Parameter %1</source>
+        <translation>パラメーター %1</translation>
+    </message>
+    <message>
+        <source>Row values</source>
+        <translation>行の値</translation>
+    </message>
+    <message>
+        <source>Parameters each copy takes from its row</source>
+        <translation>各コピーが行から取得するパラメーター</translation>
+    </message>
+    <message>
+        <source>The design has no table: add one in Edit Parameters.</source>
+        <translation>デザインにテーブルがありません: 「パラメーターを編集」で追加してください。</translation>
+    </message>
+    <message>
+        <source>Choose the column and the parameter of each row value.</source>
+        <translation>各行の値の列とパラメーターを選択してください。</translation>
+    </message>
+    <message>
+        <source>Column %1 sets one parameter only.</source>
+        <translation>列%1で設定できるパラメーターは1つだけです。</translation>
     </message>
 </context>
 <context>
@@ -25043,6 +26699,25 @@ Kept together, the components get: %2</source>
     <message>
         <source>%1 days ago</source>
         <translation>%1日前</translation>
+    </message>
+</context>
+<context>
+    <name>RecentEntries</name>
+    <message>
+        <source>Design</source>
+        <translation>デザイン</translation>
+    </message>
+    <message>
+        <source>Local project</source>
+        <translation>ローカルプロジェクト</translation>
+    </message>
+    <message>
+        <source>Git project</source>
+        <translation>Gitプロジェクト</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud project</source>
+        <translation>MitCad Cloudプロジェクト</translation>
     </message>
 </context>
 <context>
@@ -25244,6 +26919,10 @@ Kept together, the components get: %2</source>
         <translation>面DXF</translation>
     </message>
     <message>
+        <source>Split</source>
+        <translation>分割</translation>
+    </message>
+    <message>
         <source>Parameters</source>
         <translation>パラメーター</translation>
     </message>
@@ -25260,8 +26939,8 @@ Kept together, the components get: %2</source>
         <translation>樹脂</translation>
     </message>
     <message>
-        <source>Favorites</source>
-        <translation>お気に入り</translation>
+        <source>Published</source>
+        <translation>公開済み</translation>
     </message>
     <message>
         <source>Rectangle</source>
@@ -25366,6 +27045,14 @@ Kept together, the components get: %2</source>
     <message>
         <source>Publish</source>
         <translation>公開</translation>
+    </message>
+    <message>
+        <source>Manager</source>
+        <translation>マネージャー</translation>
+    </message>
+    <message>
+        <source>Cloud</source>
+        <translation>クラウド</translation>
     </message>
     <message>
         <source>As-Built</source>
@@ -25647,6 +27334,10 @@ Kept together, the components get: %2</source>
         <translation>ライブラリ</translation>
     </message>
     <message>
+        <source>Share</source>
+        <translation>共有</translation>
+    </message>
+    <message>
         <source>Project / Include</source>
         <translation>投影 / 取り込み</translation>
     </message>
@@ -25756,6 +27447,18 @@ Kept together, the components get: %2</source>
     <message>
         <source>Diameter</source>
         <translation>直径</translation>
+    </message>
+    <message>
+        <source>Inner diameter</source>
+        <translation>内径</translation>
+    </message>
+    <message>
+        <source>Outer diameter</source>
+        <translation>外径</translation>
+    </message>
+    <message>
+        <source>Tube radius</source>
+        <translation>チューブ半径</translation>
     </message>
     <message>
         <source>Items under the pointer</source>
@@ -27011,6 +28714,55 @@ Kept together, the components get: %2</source>
     </message>
 </context>
 <context>
+    <name>StartAddCard</name>
+    <message numerus="yes">
+        <source>✓ Project %1: %n versions</source>
+        <translation>
+            <numerusform>✓ プロジェクト%1: %n個のバージョン</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>✓ %1 is a MitCad project: %n designs</source>
+        <translation>
+            <numerusform>✓ %1はMitCadプロジェクトです: %n個のデザイン</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>StartCommunity</name>
+    <message>
+        <source>MitCad Cloud could not answer this just now.</source>
+        <translation>MitCad Cloudは現在応答できませんでした。</translation>
+    </message>
+    <message>
+        <source>Shows the publications tagged %1</source>
+        <translation>タグ%1が付いた公開作品を表示</translation>
+    </message>
+    <message>
+        <source>By %1, %2</source>
+        <translation>%1、%2</translation>
+    </message>
+    <message>
+        <source>More tags: %1</source>
+        <translation>その他のタグ: %1</translation>
+    </message>
+</context>
+<context>
+    <name>StartGroups</name>
+    <message numerus="yes">
+        <source>%n projects</source>
+        <translation>
+            <numerusform>%n個のプロジェクト</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete the folder %1 and its %n projects?</source>
+        <translation>
+            <numerusform>フォルダー%1とその中の%n個のプロジェクトを削除しますか?</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>StartPage</name>
     <message>
         <source>Drop a CAD file here to open it</source>
@@ -27023,6 +28775,18 @@ Kept together, the components get: %2</source>
     <message>
         <source>Takes the missing file off the list</source>
         <translation>見つからないファイルを一覧から削除します</translation>
+    </message>
+    <message>
+        <source>Tags</source>
+        <translation>タグ</translation>
+    </message>
+    <message>
+        <source>Tags, separated by commas</source>
+        <translation>タグ (カンマ区切り)</translation>
+    </message>
+    <message>
+        <source>Words others find the design by, separated by commas: lower case, spaces become hyphens, at most 12</source>
+        <translation>他の人がデザインを見つけるための語句 (カンマ区切り): 小文字、スペースはハイフンに変換、最大12個</translation>
     </message>
     <message>
         <source>Missing: the file is not there</source>
@@ -27196,6 +28960,257 @@ Kept together, the components get: %2</source>
     </message>
 </context>
 <context>
+    <name>VersionComparison</name>
+    <message>
+        <source>Document:</source>
+        <translation>ドキュメント:</translation>
+    </message>
+    <message>
+        <source>Parameters:</source>
+        <translation>パラメーター:</translation>
+    </message>
+    <message>
+        <source>Timeline:</source>
+        <translation>タイムライン:</translation>
+    </message>
+    <message>
+        <source>Components:</source>
+        <translation>コンポーネント:</translation>
+    </message>
+    <message>
+        <source>Occurrences:</source>
+        <translation>オカレンス:</translation>
+    </message>
+    <message>
+        <source>Bodies:</source>
+        <translation>ボディ:</translation>
+    </message>
+    <message>
+        <source>Timeline groups:</source>
+        <translation>タイムライングループ:</translation>
+    </message>
+    <message>
+        <source>Named views:</source>
+        <translation>名前付きビュー:</translation>
+    </message>
+    <message>
+        <source>Analyses:</source>
+        <translation>解析:</translation>
+    </message>
+    <message>
+        <source>Appearances:</source>
+        <translation>外観:</translation>
+    </message>
+    <message>
+        <source>Flat Patterns:</source>
+        <translation>展開:</translation>
+    </message>
+    <message>
+        <source>Materials:</source>
+        <translation>材料:</translation>
+    </message>
+    <message>
+        <source>Print profiles:</source>
+        <translation>造形プロファイル:</translation>
+    </message>
+    <message>
+        <source>Annotations:</source>
+        <translation>注釈:</translation>
+    </message>
+    <message>
+        <source>Drawings:</source>
+        <translation>図面:</translation>
+    </message>
+    <message>
+        <source>Tables:</source>
+        <translation>テーブル:</translation>
+    </message>
+    <message>
+        <source>Geometry:</source>
+        <translation>ジオメトリ:</translation>
+    </message>
+    <message>
+        <source>added</source>
+        <translation>追加</translation>
+    </message>
+    <message>
+        <source>deleted</source>
+        <translation>削除済み</translation>
+    </message>
+    <message>
+        <source>changed</source>
+        <translation>変更</translation>
+    </message>
+    <message>
+        <source>suppressed</source>
+        <translation>抑制済み</translation>
+    </message>
+    <message>
+        <source>unsuppressed</source>
+        <translation>抑制解除</translation>
+    </message>
+    <message>
+        <source>hidden</source>
+        <translation>非表示</translation>
+    </message>
+    <message>
+        <source>shown</source>
+        <translation>表示</translation>
+    </message>
+    <message>
+        <source>shown as the application decides</source>
+        <translation>アプリケーションが決めた方法で表示</translation>
+    </message>
+    <message>
+        <source>grounded</source>
+        <translation>固定済み</translation>
+    </message>
+    <message>
+        <source>no longer grounded</source>
+        <translation>固定解除</translation>
+    </message>
+    <message>
+        <source>transparent</source>
+        <translation>透明</translation>
+    </message>
+    <message>
+        <source>opaque</source>
+        <translation>不透明</translation>
+    </message>
+    <message>
+        <source>added at the start</source>
+        <translation>最初に追加</translation>
+    </message>
+    <message>
+        <source>moved to the start</source>
+        <translation>最初に移動</translation>
+    </message>
+    <message>
+        <source>now a model parameter</source>
+        <translation>モデルパラメーターになりました</translation>
+    </message>
+    <message>
+        <source>now a user parameter</source>
+        <translation>ユーザーパラメーターになりました</translation>
+    </message>
+    <message>
+        <source>published on the form</source>
+        <translation>フォームで公開</translation>
+    </message>
+    <message>
+        <source>no longer published on the form</source>
+        <translation>フォームで公開されなくなりました</translation>
+    </message>
+    <message>
+        <source>its form properties changed</source>
+        <translation>フォームのプロパティが変更されました</translation>
+    </message>
+    <message>
+        <source>placement changed</source>
+        <translation>配置が変わりました</translation>
+    </message>
+    <message>
+        <source>no changes</source>
+        <translation>変更なし</translation>
+    </message>
+    <message>
+        <source>(not measured)</source>
+        <translation>(未測定)</translation>
+    </message>
+    <message>
+        <source>volume %1, area %2 (the same)</source>
+        <translation>体積%1、面積%2(変更なし)</translation>
+    </message>
+    <message>
+        <source>placement moved by %1 mm and turned %2°</source>
+        <translation>配置が%1 mm移動、%2°回転</translation>
+    </message>
+    <message>
+        <source>placement moved by %1 mm</source>
+        <translation>配置が%1 mm移動</translation>
+    </message>
+    <message>
+        <source>placement turned %1°</source>
+        <translation>配置が%1°回転</translation>
+    </message>
+    <message>
+        <source>added after %1</source>
+        <translation>%1の後に追加</translation>
+    </message>
+    <message>
+        <source>moved after %1</source>
+        <translation>%1の後に移動</translation>
+    </message>
+    <message>
+        <source>renamed from %1</source>
+        <translation>%1から名前を変更</translation>
+    </message>
+    <message>
+        <source>now a dimension of %1</source>
+        <translation>%1の寸法になりました</translation>
+    </message>
+    <message>
+        <source>in the group %1</source>
+        <translation>グループ%1内</translation>
+    </message>
+    <message>
+        <source>out of the group %1</source>
+        <translation>グループ%1の外</translation>
+    </message>
+    <message>
+        <source>unit %1</source>
+        <translation>単位%1</translation>
+    </message>
+    <message>
+        <source>comment %1</source>
+        <translation>コメント%1</translation>
+    </message>
+    <message>
+        <source>owner %1</source>
+        <translation>所有者%1</translation>
+    </message>
+    <message>
+        <source>type %1</source>
+        <translation>タイプ%1</translation>
+    </message>
+    <message>
+        <source>volume %1</source>
+        <translation>体積%1</translation>
+    </message>
+    <message>
+        <source>area %1</source>
+        <translation>面積%1</translation>
+    </message>
+    <message>
+        <source>%1 changed</source>
+        <translation>%1が変更されました</translation>
+    </message>
+    <message>
+        <source>%1 added</source>
+        <translation>%1を追加</translation>
+    </message>
+    <message>
+        <source>%1 deleted</source>
+        <translation>%1を削除</translation>
+    </message>
+    <message>
+        <source>Total: %1</source>
+        <translation>合計: %1</translation>
+    </message>
+    <message>
+        <source>warning: %1</source>
+        <translation>警告: %1</translation>
+    </message>
+    <message>
+        <source>No differences</source>
+        <translation>差分なし</translation>
+    </message>
+    <message>
+        <source>Summary: %1</source>
+        <translation>概要: %1</translation>
+    </message>
+</context>
+<context>
     <name>View</name>
     <message>
         <source>Shaded</source>
@@ -27354,8 +29369,16 @@ Kept together, the components get: %2</source>
         <translation>キャッシュ</translation>
     </message>
     <message>
-        <source>Cloud</source>
-        <translation>クラウド</translation>
+        <source>Git</source>
+        <translation>Git</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Links</source>
+        <translation>リンク</translation>
     </message>
     <message>
         <source>Updates</source>
@@ -27450,6 +29473,61 @@ Kept together, the components get: %2</source>
     <message>
         <source>%1: %2</source>
         <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>Turn on MitCad Cloud and sign in first.</source>
+        <translation>先にMitCad Cloudをオンにしてサインインしてください。</translation>
+    </message>
+    <message>
+        <source>New folder</source>
+        <translation>新しいフォルダー</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::AccountIndicator</name>
+    <message>
+        <source>MitCad Cloud off</source>
+        <translation>MitCad Cloudオフ</translation>
+    </message>
+    <message>
+        <source>Not signed in</source>
+        <translation>サインインしていません</translation>
+    </message>
+    <message>
+        <source>&amp;Turn on MitCad Cloud…</source>
+        <translation>MitCad Cloudをオンにする(&amp;T)…</translation>
+    </message>
+    <message>
+        <source>Sign &amp;In to MitCad Cloud…</source>
+        <translation>MitCad Cloudにサインイン(&amp;I)…</translation>
+    </message>
+    <message>
+        <source>Sign &amp;Out of MitCad Cloud</source>
+        <translation>MitCad Cloudからサインアウト(&amp;O)</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud &amp;Preferences…</source>
+        <translation>MitCad Cloudの基本設定(&amp;P)…</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off: Turn on MitCad Cloud connects it</source>
+        <translation>MitCad Cloudはオフです: 「MitCad Cloudをオンにする」で接続します</translation>
+    </message>
+    <message>
+        <source>Signed in to MitCad Cloud as %1</source>
+        <translation>%1としてMitCad Cloudにサインイン済み</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is on; no account is signed in</source>
+        <translation>MitCad Cloudはオンです。アカウントはサインインしていません</translation>
+    </message>
+    <message>
+        <source>Click for the account&apos;s menu</source>
+        <translation>クリックしてアカウントメニューを表示</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud account: %1</source>
+        <translation>MitCad Cloudアカウント: %1</translation>
     </message>
 </context>
 <context>
@@ -28208,6 +30286,49 @@ Kept together, the components get: %2</source>
     <message>
         <source>All bindings of the design</source>
         <translation>デザイン内のすべてのバインド</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::BoardModelFoldersBox</name>
+    <message>
+        <source>3D model folders of circuit boards</source>
+        <translation>回路基板の3Dモデルフォルダー</translation>
+    </message>
+    <message>
+        <source>Folders for the variables of circuit boards&apos; 3D model paths</source>
+        <translation>回路基板の3Dモデルパスの変数に使うフォルダー</translation>
+    </message>
+    <message>
+        <source>Variable</source>
+        <translation>変数</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>フォルダー</translation>
+    </message>
+    <message>
+        <source>Add…</source>
+        <translation>追加…</translation>
+    </message>
+    <message>
+        <source>Chooses a folder and then its variable&apos;s name</source>
+        <translation>フォルダーを選択してから、その変数の名前を指定します</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>取り除く</translation>
+    </message>
+    <message>
+        <source>Removes the selected rows from the table; the files stay</source>
+        <translation>選択した行を表から取り除きます。ファイルは削除されません</translation>
+    </message>
+    <message>
+        <source>3D Model Folder</source>
+        <translation>3Dモデルフォルダー</translation>
+    </message>
+    <message>
+        <source>The folder is not there now</source>
+        <translation>フォルダーが見つかりません</translation>
     </message>
 </context>
 <context>
@@ -29010,6 +31131,10 @@ Kept together, the components get: %2</source>
         <translation>%1を移動</translation>
     </message>
     <message>
+        <source>The items of this set have nothing in the browser.</source>
+        <translation>このセットの項目に対応する項目がブラウザーにありません。</translation>
+    </message>
+    <message>
         <source>%1 has nothing in the browser.</source>
         <translation>%1に対応する項目がブラウザーにありません。</translation>
     </message>
@@ -29032,6 +31157,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Edit in Place</source>
         <translation>その場で編集</translation>
+    </message>
+    <message>
+        <source>Board Options…</source>
+        <translation>基板オプション…</translation>
     </message>
     <message>
         <source>Locate Missing File…</source>
@@ -29178,6 +31307,30 @@ Kept together, the components get: %2</source>
         <translation>分解図を編集</translation>
     </message>
     <message>
+        <source>Duplicate</source>
+        <translation>複製</translation>
+    </message>
+    <message>
+        <source>The set is empty</source>
+        <translation>セットは空です</translation>
+    </message>
+    <message>
+        <source>Adds the rows selected in the Browser to the set</source>
+        <translation>ブラウザーで選択した行をセットに追加します</translation>
+    </message>
+    <message>
+        <source>Puts the rows selected in the Browser in place of the set&apos;s items</source>
+        <translation>セットの項目をブラウザーで選択した行に置き換えます</translation>
+    </message>
+    <message>
+        <source>Find All in Browser</source>
+        <translation>ブラウザーですべて検索</translation>
+    </message>
+    <message>
+        <source>Clear Selection Set</source>
+        <translation>選択セットを空にする</translation>
+    </message>
+    <message>
         <source>Select</source>
         <translation>選択</translation>
     </message>
@@ -29188,6 +31341,14 @@ Kept together, the components get: %2</source>
     <message>
         <source>Replace with Selection</source>
         <translation>選択した項目で置き換える</translation>
+    </message>
+    <message>
+        <source>Rename Selection Set</source>
+        <translation>選択セットの名前を変更</translation>
+    </message>
+    <message>
+        <source>Delete Selection Set</source>
+        <translation>選択セットを削除</translation>
     </message>
     <message>
         <source>Deactivate</source>
@@ -29537,6 +31698,10 @@ Kept together, the components get: %2</source>
         <translation>%1と一緒に非表示になっています。クリックすると表示します</translation>
     </message>
     <message>
+        <source>Edit Options</source>
+        <translation>オプションを編集</translation>
+    </message>
+    <message>
         <source>%1 of %2, construction: click to pick it</source>
         <translation>%2の%1（補助形状）。クリックして指定します</translation>
     </message>
@@ -29749,6 +31914,20 @@ Kept together, the components get: %2</source>
     <message>
         <source>Configuration row: %1</source>
         <translation>コンフィギュレーションの行: %1</translation>
+    </message>
+    <message>
+        <source>Preset: Custom, options of its own</source>
+        <translation>プリセット: カスタム、独自のオプション</translation>
+    </message>
+    <message>
+        <source>Preset: %1</source>
+        <translation>プリセット: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: one component, %n occurrence(s), each with the values it keeps of its own</source>
+        <translation>
+            <numerusform>%1: 1つのコンポーネント、%n個のオカレンス。それぞれ独自の値を保持</numerusform>
+        </translation>
     </message>
     <message>
         <source>Analysis</source>
@@ -31502,6 +33681,10 @@ Kept together, the components get: %2</source>
 %1</translation>
     </message>
     <message>
+        <source>MitCad example</source>
+        <translation>MitCadのサンプル</translation>
+    </message>
+    <message>
         <source>%1 (%2), %3, version %4</source>
         <translation>%1(%2)、%3、バージョン%4</translation>
     </message>
@@ -32101,6 +34284,373 @@ Kept together, the components get: %2</source>
     </message>
 </context>
 <context>
+    <name>mitcad::CloudController</name>
+    <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off. Turn it on first.</source>
+        <translation>MitCad Cloudはオフです。先にオンにしてください。</translation>
+    </message>
+    <message>
+        <source>Could not store the sign-in in the system keychain. MitCad will ask again next time.</source>
+        <translation>サインイン情報をシステムのキーチェーンに保存できませんでした。次回もう一度確認されます。</translation>
+    </message>
+    <message>
+        <source>Could not keep this computer&apos;s MitCad Cloud key in the system keychain. Your reports are sent; after a restart MitCad makes a new identity.</source>
+        <translation>このコンピューターのMitCad Cloudキーをシステムのキーチェーンに保持できませんでした。レポートは送信されます。再起動後、MitCadは新しいIDを作成します。</translation>
+    </message>
+    <message>
+        <source>Could not open the browser.</source>
+        <translation>Webブラウザーを開けませんでした。</translation>
+    </message>
+    <message>
+        <source>Signed in to MitCad Cloud as %1.</source>
+        <translation>%1としてMitCad Cloudにサインインしました。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off. Saves stay on this computer until you turn it on again.</source>
+        <translation>MitCad Cloudはオフです。再びオンにするまで、保存内容はこのコンピューターに残ります。</translation>
+    </message>
+    <message>
+        <source>Signed out of MitCad Cloud; it is off now. Saves stay on this computer until you turn it on again.</source>
+        <translation>MitCad Cloudからサインアウトし、オフになりました。再びオンにするまで、保存内容はこのコンピューターに残ります。</translation>
+    </message>
+    <message>
+        <source>You were signed out of MitCad Cloud, so it is off now. Your saves stay on this computer; turn it on to connect again.</source>
+        <translation>MitCad Cloudからサインアウトされたため、オフになりました。保存内容はこのコンピューターに残ります。再接続するにはオンにしてください。</translation>
+    </message>
+    <message>
+        <source>Getting %1 from MitCad Cloud…</source>
+        <translation>MitCad Cloudから%1を取得中…</translation>
+    </message>
+    <message>
+        <source>Could not open %1: %2</source>
+        <translation>%1を開けませんでした: %2</translation>
+    </message>
+    <message>
+        <source>Opened %1 from MitCad Cloud.</source>
+        <translation>MitCad Cloudから%1を開きました。</translation>
+    </message>
+    <message>
+        <source>Making %1 in MitCad Cloud…</source>
+        <translation>MitCad Cloudに%1を作成中…</translation>
+    </message>
+    <message>
+        <source>Could not make %1 in MitCad Cloud: %2</source>
+        <translation>MitCad Cloudに%1を作成できませんでした: %2</translation>
+    </message>
+    <message>
+        <source>%1 is in MitCad Cloud.</source>
+        <translation>%1はMitCad Cloudにあります。</translation>
+    </message>
+    <message>
+        <source>Their tags were not kept: %1</source>
+        <translation>タグは保持されませんでした: %1</translation>
+    </message>
+    <message>
+        <source>%1 is in MitCad Cloud; MitCad works in its MitCad Cloud copy from now on.</source>
+        <translation>%1はMitCad Cloudにあります。以降、MitCadはMitCad Cloudのコピーで作業します。</translation>
+    </message>
+    <message>
+        <source>%1 is in MitCad Cloud without its tags: %2</source>
+        <translation>%1はタグなしでMitCad Cloudにあります: %2</translation>
+    </message>
+    <message>
+        <source>%1 is saved in MitCad Cloud as %2, without its tags: %3</source>
+        <translation>%1はタグなしでMitCad Cloudに%2として保存されました: %3</translation>
+    </message>
+    <message>
+        <source>%1 is saved in MitCad Cloud as %2 and published in the Community gallery.</source>
+        <translation>%1はMitCad Cloudに%2として保存され、コミュニティギャラリーで公開されました。</translation>
+    </message>
+    <message>
+        <source>%1 is saved in MitCad Cloud as %2.</source>
+        <translation>%1はMitCad Cloudに%2として保存されました。</translation>
+    </message>
+    <message>
+        <source>A copy of %1 is in MitCad Cloud as %2, without its tags: %3</source>
+        <translation>%1のコピーがタグなしでMitCad Cloudに%2としてあります: %3</translation>
+    </message>
+    <message>
+        <source>A copy of %1 is published in the Community gallery as %2; the design here stays as it is.</source>
+        <translation>%1のコピーがコミュニティギャラリーで%2として公開されました。ここにあるデザインはそのままです。</translation>
+    </message>
+    <message>
+        <source>A copy of %1 is in MitCad Cloud as %2; the design here stays as it is.</source>
+        <translation>%1のコピーがMitCad Cloudに%2としてあります。ここにあるデザインはそのままです。</translation>
+    </message>
+    <message>
+        <source>Rights… is for a MitCad Cloud project: open one first.</source>
+        <translation>「権限…」はMitCad Cloudプロジェクト用です: 先にプロジェクトを開いてください。</translation>
+    </message>
+    <message>
+        <source>%1 was deleted in MitCad Cloud. Your open copy is not saved there: Save As keeps it.</source>
+        <translation>%1はMitCad Cloudで削除されました。開いているコピーはそこに保存されません: 「名前を付けて保存」で保持できます。</translation>
+    </message>
+    <message>
+        <source>This project&apos;s page in MitCad Cloud is not known yet: try again once it is synced.</source>
+        <translation>MitCad Cloudでのこのプロジェクトのページはまだ不明です: 同期後にもう一度お試しください。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off: this project&apos;s saves stay on this computer until you turn it on.</source>
+        <translation>MitCad Cloudはオフです: オンにするまで、このプロジェクトの保存内容はこのコンピューターに残ります。</translation>
+    </message>
+    <message>
+        <source>Saved on this computer; MitCad Cloud cannot take it: %1</source>
+        <translation>このコンピューターに保存しました。MitCad Cloudは受け付けられません: %1</translation>
+    </message>
+    <message>
+        <source>Saved to MitCad Cloud.</source>
+        <translation>MitCad Cloudに保存しました。</translation>
+    </message>
+    <message>
+        <source>Your changes are saved as %1.</source>
+        <translation>変更は%1として保存されました。</translation>
+    </message>
+    <message>
+        <source>Your version is kept on this computer in the project&apos;s folder %1.</source>
+        <translation>あなたのバージョンは、このコンピューターのプロジェクトフォルダー%1に保持されています。</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>オフ</translation>
+    </message>
+    <message>
+        <source>%1 (%2 KB)</source>
+        <translation>%1 (%2 KB)</translation>
+    </message>
+    <message numerus="yes">
+        <source>Signed out: %n saves wait</source>
+        <translation>
+            <numerusform>サインアウト: %n件の保存が待機中</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Signed out</source>
+        <translation>サインアウト</translation>
+    </message>
+    <message numerus="yes">
+        <source>Uploading %n versions… %1%</source>
+        <translation>
+            <numerusform>%n個のバージョンをアップロード中… %1%</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Uploading %n versions…</source>
+        <translation>
+            <numerusform>%n個のバージョンをアップロード中…</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>A save needs your choice</source>
+        <translation>保存に選択が必要です</translation>
+    </message>
+    <message numerus="yes">
+        <source>Offline copy: %n saves wait (storage full)</source>
+        <translation>
+            <numerusform>オフラインコピー: %n件の保存が待機中 (ストレージがいっぱい)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Offline: %n saves wait</source>
+        <translation>
+            <numerusform>オフライン: %n件の保存が待機中</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Saved to MitCad Cloud %1</source>
+        <translation>MitCad Cloudに保存済み %1</translation>
+    </message>
+    <message>
+        <source>Up to date</source>
+        <translation>最新</translation>
+    </message>
+    <message>
+        <source>Saves stay on this computer until they are uploaded:</source>
+        <translation>アップロードされるまで、保存内容はこのコンピューターに残ります:</translation>
+    </message>
+    <message>
+        <source>You can read this design but not change it (%1).</source>
+        <translation>このデザインは読み取りできますが、変更できません (%1)。</translation>
+    </message>
+    <message>
+        <source>%1 is editing this design.</source>
+        <translation>%1がこのデザインを編集中です。</translation>
+    </message>
+    <message>
+        <source>Dismiss</source>
+        <translation>閉じる</translation>
+    </message>
+    <message>
+        <source>View on the Web</source>
+        <translation>Webで表示</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud sign-in has ended. Your saves are kept on this computer.</source>
+        <translation>MitCad Cloudのサインインの有効期限が切れました。保存内容はこのコンピューターに保持されています。</translation>
+    </message>
+    <message>
+        <source>Sign in Again</source>
+        <translation>再度サインイン</translation>
+    </message>
+    <message>
+        <source>Could not upload: your storage is full. Your save is kept on this computer and uploads when there is space.</source>
+        <translation>アップロードできませんでした: ストレージがいっぱいです。保存内容はこのコンピューターに保持され、空きができるとアップロードされます。</translation>
+    </message>
+    <message>
+        <source>Could not upload: %1&apos;s storage is full. Your save is kept on this computer and uploads when there is space.</source>
+        <translation>アップロードできませんでした: %1のストレージがいっぱいです。保存内容はこのコンピューターに保持され、空きができるとアップロードされます。</translation>
+    </message>
+    <message>
+        <source>Retry Now</source>
+        <translation>今すぐ再試行</translation>
+    </message>
+    <message>
+        <source>Let %1 Edit</source>
+        <translation>%1に編集を許可</translation>
+    </message>
+    <message>
+        <source>%1 asked to edit %2.</source>
+        <translation>%1が%2の編集を求めています。</translation>
+    </message>
+    <message>
+        <source>Not Now</source>
+        <translation>後で</translation>
+    </message>
+    <message>
+        <source>Who Has Access</source>
+        <translation>アクセス権を持つユーザー</translation>
+    </message>
+    <message>
+        <source>%1 has not been active for a while and still holds the edit lock.</source>
+        <translation>%1はしばらく操作しておらず、編集ロックを保持したままです。</translation>
+    </message>
+    <message>
+        <source>Take Over Editing…</source>
+        <translation>編集を引き継ぐ…</translation>
+    </message>
+    <message>
+        <source>Open a Copy</source>
+        <translation>コピーを開く</translation>
+    </message>
+    <message>
+        <source>%1 is editing this design. Waiting for %1&apos;s answer; you can look and measure.</source>
+        <translation>%1がこのデザインを編集中です。%1の応答を待っています。閲覧と測定はできます。</translation>
+    </message>
+    <message>
+        <source>%1 is editing this design. You can look and measure.</source>
+        <translation>%1がこのデザインを編集中です。閲覧と測定はできます。</translation>
+    </message>
+    <message>
+        <source>Ask to Edit</source>
+        <translation>編集を依頼</translation>
+    </message>
+    <message>
+        <source>%1 finished editing.</source>
+        <translation>%1が編集を終了しました。</translation>
+    </message>
+    <message>
+        <source>Start Editing</source>
+        <translation>編集を開始</translation>
+    </message>
+    <message>
+        <source>Some components come from files you cannot open. MitCad shows them as they were saved; you cannot update or open them.</source>
+        <translation>一部のコンポーネントは、開けないファイルに由来します。MitCadは保存時の状態で表示します。更新したり開いたりすることはできません。</translation>
+    </message>
+    <message>
+        <source>You can edit %1 now.</source>
+        <translation>%1を編集できるようになりました。</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::CloudLinkPanel</name>
+    <message>
+        <source>Designs</source>
+        <translation>デザイン</translation>
+    </message>
+    <message>
+        <source>Open as Copy</source>
+        <translation>コピーとして開く</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>キャンセル</translation>
+    </message>
+    <message>
+        <source>Opens the selected design as a copy in a new tab; its license and attribution stay with it.</source>
+        <translation>選択したデザインをコピーとして新しいタブで開きます。ライセンスとクレジットは引き継がれます。</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::CloudPreferencesBox</name>
+    <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>&amp;Connect to MitCad Cloud</source>
+        <translation>MitCad Cloudに接続(&amp;C)</translation>
+    </message>
+    <message>
+        <source>Signs in to MitCad Cloud in your browser; while this is off, MitCad does not contact it</source>
+        <translation>WebブラウザーでMitCad Cloudにサインインします。オフの間、MitCadはMitCad Cloudと通信しません</translation>
+    </message>
+    <message>
+        <source>For feedback with files, cloud projects, libraries and settings sync. While this is off, MitCad does not contact MitCad Cloud.</source>
+        <translation>ファイル付きのフィードバック、クラウドプロジェクト、ライブラリ、設定の同期に使用します。オフの間、MitCadはMitCad Cloudと通信しません。</translation>
+    </message>
+    <message>
+        <source>Sign &amp;In…</source>
+        <translation>サインイン(&amp;I)…</translation>
+    </message>
+    <message>
+        <source>Signs in to MitCad Cloud in your browser</source>
+        <translation>WebブラウザーでMitCad Cloudにサインインします</translation>
+    </message>
+    <message>
+        <source>Account:</source>
+        <translation>アカウント:</translation>
+    </message>
+    <message>
+        <source>%1 (not the default)</source>
+        <translation>%1 (既定以外)</translation>
+    </message>
+    <message>
+        <source>Service:</source>
+        <translation>サービス:</translation>
+    </message>
+    <message>
+        <source>Terms:</source>
+        <translation>規約:</translation>
+    </message>
+    <message>
+        <source>Turning it off signs this computer out and stops every upload. Your cloud projects stay on the service; their working copies stay on this computer.</source>
+        <translation>オフにすると、このコンピューターはサインアウトし、すべてのアップロードを停止します。クラウドプロジェクトはサービス上に残り、作業コピーはこのコンピューターに残ります。</translation>
+    </message>
+    <message>
+        <source>Not signed in</source>
+        <translation>サインインしていません</translation>
+    </message>
+    <message>
+        <source>Terms of Service</source>
+        <translation>利用規約</translation>
+    </message>
+    <message>
+        <source>Privacy Notice</source>
+        <translation>プライバシーに関する通知</translation>
+    </message>
+    <message>
+        <source>Accepted %1 when you connected · %2 · %3</source>
+        <translation>接続時に%1に同意済み · %2 · %3</translation>
+    </message>
+    <message>
+        <source>Connecting accepts the %1; see the %2.</source>
+        <translation>接続すると%1に同意したことになります。%2もご確認ください。</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::CloudSection</name>
     <message>
         <source>https://… or git@…:owner/repo.git</source>
@@ -32219,8 +34769,8 @@ Kept together, the components get: %2</source>
         <translation>%1にリポジトリがありません。「ブラウザーでリポジトリを作成」で作成してから戻ってください。</translation>
     </message>
     <message>
-        <source>Cloud projects need the installed git program, which was not found: install git (https://git-scm.com/downloads) and start MitCad again. Component libraries over https:// work without it.</source>
-        <translation>クラウドプロジェクトにはGitが必要ですが、見つかりませんでした。Gitをインストール(https://git-scm.com/downloads)し、MitCadを再起動してください。https://経由のコンポーネントライブラリはGitなしで使用できます。</translation>
+        <source>Git projects need the installed git program, which was not found: install git (https://git-scm.com/downloads) and start MitCad again. Component libraries over https:// work without it.</source>
+        <translation>Gitプロジェクトにはインストール済みのgitプログラムが必要ですが、見つかりませんでした: git (https://git-scm.com/downloads) をインストールして、MitCadを再起動してください。https://経由のコンポーネントライブラリはgitなしで動作します。</translation>
     </message>
     <message>
         <source>MitCad signs in with your SSH key: add its public key to your own user account on the service (also for an organization&apos;s repository), then come back.</source>
@@ -32241,6 +34791,37 @@ Kept together, the components get: %2</source>
     <message>
         <source>The public key %1 is on the clipboard: paste it on the service&apos;s SSH keys page.</source>
         <translation>公開鍵%1をクリップボードにコピーしました。サービスのSSH鍵のページに貼り付けてください。</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::CloudSpaces</name>
+    <message>
+        <source>My public projects</source>
+        <translation>マイ公開プロジェクト</translation>
+    </message>
+    <message>
+        <source>My private projects</source>
+        <translation>マイ非公開プロジェクト</translation>
+    </message>
+    <message>
+        <source>It is no longer listed.</source>
+        <translation>一覧に表示されなくなりました。</translation>
+    </message>
+    <message>
+        <source>Could not move %1: a folder cannot go into itself.</source>
+        <translation>%1を移動できませんでした: フォルダーをそれ自体の中に移動することはできません。</translation>
+    </message>
+    <message>
+        <source>%1 is private now: it moved to My private projects, in the same folder.</source>
+        <translation>%1は非公開になりました: 同じフォルダーのまま「マイ非公開プロジェクト」に移動しました。</translation>
+    </message>
+    <message>
+        <source>%1 is public now: it moved to My public projects, in the same folder.</source>
+        <translation>%1は公開されました: 同じフォルダーのまま「マイ公開プロジェクト」に移動しました。</translation>
+    </message>
+    <message>
+        <source>Could not make %1: there is no folder for it on this computer.</source>
+        <translation>%1を作成できませんでした: このコンピューターにそのためのフォルダーがありません。</translation>
     </message>
 </context>
 <context>
@@ -32316,14 +34897,6 @@ Kept together, the components get: %2</source>
         <translation>変更せずに閉じる(Esc)</translation>
     </message>
     <message>
-        <source>Apply</source>
-        <translation>適用</translation>
-    </message>
-    <message>
-        <source>Add it and keep the panel open for the next one</source>
-        <translation>追加し、次の項目のためにパネルを開いたままにします</translation>
-    </message>
-    <message>
         <source>Click to pick %1</source>
         <translation>クリックして%1を指定</translation>
     </message>
@@ -32350,6 +34923,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Enter starts a new line; %1 is OK</source>
         <translation>Enterで改行、%1で確定</translation>
+    </message>
+    <message>
+        <source>Shows or hides %1</source>
+        <translation>%1を表示または非表示</translation>
     </message>
     <message>
         <source>A value or an expression, such as 20, 2 in or d1 * 2</source>
@@ -32928,6 +35505,129 @@ Click: %2</source>
     </message>
 </context>
 <context>
+    <name>mitcad::CommunityPicker</name>
+    <message>
+        <source>Search the Community: title, tag, category</source>
+        <translation>コミュニティを検索: タイトル、タグ、カテゴリー</translation>
+    </message>
+    <message>
+        <source>Search the Community</source>
+        <translation>コミュニティを検索</translation>
+    </message>
+    <message>
+        <source>Category</source>
+        <translation>カテゴリー</translation>
+    </message>
+    <message>
+        <source>All categories</source>
+        <translation>すべてのカテゴリー</translation>
+    </message>
+    <message>
+        <source>Show d&amp;rafts</source>
+        <translation>下書きを表示(&amp;R)</translation>
+    </message>
+    <message>
+        <source>Also list projects their makers have not published yet</source>
+        <translation>作成者がまだ公開していないプロジェクトも一覧に表示</translation>
+    </message>
+    <message>
+        <source>Parts in the Community</source>
+        <translation>コミュニティの部品</translation>
+    </message>
+    <message>
+        <source>Show &amp;More</source>
+        <translation>さらに表示(&amp;M)</translation>
+    </message>
+    <message>
+        <source>The design of the publication to insert</source>
+        <translation>挿入する公開作品のデザイン</translation>
+    </message>
+    <message>
+        <source>Desi&amp;gn:</source>
+        <translation>デザイン(&amp;G):</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;Choose a part to see its license and details.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;部品を選択すると、ライセンスと詳細が表示されます。&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off.</source>
+        <translation>MitCad Cloudはオフです。</translation>
+    </message>
+    <message>
+        <source>Draft</source>
+        <translation>下書き</translation>
+    </message>
+    <message>
+        <source>%1 by %2</source>
+        <translation>%1 (作成者: %2)</translation>
+    </message>
+    <message>
+        <source>Nothing is in the Community yet.</source>
+        <translation>コミュニティにはまだ何もありません。</translation>
+    </message>
+    <message>
+        <source>Nothing found. Try other words, another category or Show drafts.</source>
+        <translation>見つかりませんでした。別の語句、別のカテゴリー、または「下書きを表示」をお試しください。</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 / %2</translation>
+    </message>
+    <message>
+        <source>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;%2&lt;/p&gt;</source>
+        <translation>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;%2&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>Reading its details…</source>
+        <translation>詳細を読み込み中…</translation>
+    </message>
+    <message>
+        <source>by %1</source>
+        <translation>作成者: %1</translation>
+    </message>
+    <message>
+        <source>an unknown maker</source>
+        <translation>不明な作成者</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;b&gt;License:&lt;/b&gt; %1&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;ライセンス:&lt;/b&gt; %1&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;b&gt;Attribution:&lt;/b&gt; %1&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;クレジット:&lt;/b&gt; %1&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;b&gt;Tags:&lt;/b&gt; %1&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;タグ:&lt;/b&gt; %1&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;b&gt;Category:&lt;/b&gt; %1&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;カテゴリー:&lt;/b&gt; %1&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;Inserted as a linked component; it keeps its license and attribution in the component&apos;s properties.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;リンクされたコンポーネントとして挿入されます。ライセンスとクレジットはコンポーネントのプロパティに保持されます。&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>It has no MitCad design to insert.</source>
+        <translation>挿入できるMitCadデザインがありません。</translation>
+    </message>
+    <message>
+        <source>Insert copies it into your MitCad Cloud projects first, as the Community asks.</source>
+        <translation>挿入すると、コミュニティの規定に従って、まずMitCad Cloudのプロジェクトにコピーされます。</translation>
+    </message>
+    <message>
+        <source>Inserting it needs a MitCad Cloud account.</source>
+        <translation>挿入するにはMitCad Cloudアカウントが必要です。</translation>
+    </message>
+    <message>
+        <source>Reading the Community&apos;s licenses…</source>
+        <translation>コミュニティのライセンスを読み込み中…</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::ComponentBrowser</name>
     <message>
         <source>Component from Web</source>
@@ -33157,18 +35857,6 @@ Click: %2</source>
     <message>
         <source>Configuration</source>
         <translation>コンフィギュレーション</translation>
-    </message>
-    <message>
-        <source>Choose a row: a saved combination of the options&apos; values</source>
-        <translation>オプションの値の組み合わせが保存された行を選びます</translation>
-    </message>
-    <message>
-        <source>Row</source>
-        <translation>行</translation>
-    </message>
-    <message>
-        <source>No row</source>
-        <translation>行なし</translation>
     </message>
     <message>
         <source>Allowed values: %1</source>
@@ -33469,8 +36157,16 @@ Click: %2</source>
         <translation>デザインにテーブルがありません(「パラメーターを編集」の「テーブル」)</translation>
     </message>
     <message>
+        <source>the rows&apos; values (%1)</source>
+        <translation>行の値 (%1)</translation>
+    </message>
+    <message>
         <source>Allowed values now: %1 (restricted by %2)</source>
         <translation>現在指定できる値: %1(%2で制限)</translation>
+    </message>
+    <message>
+        <source>Only these rows: the values of the rows, %1. Double-click to edit the possible values</source>
+        <translation>これらの行のみ: 行の値、%1。ダブルクリックで使用可能な値を編集</translation>
     </message>
     <message>
         <source>Double-click to edit the possible values</source>
@@ -33842,10 +36538,6 @@ Click: %2</source>
 <context>
     <name>mitcad::DocumentFrame</name>
     <message>
-        <source>Untitled</source>
-        <translation>無題</translation>
-    </message>
-    <message>
         <source>Close</source>
         <translation>閉じる</translation>
     </message>
@@ -33969,42 +36661,66 @@ Click: %2</source>
     </message>
 </context>
 <context>
-    <name>mitcad::EditOptionsDialog</name>
-    <message>
-        <source>Edit Options - %1</source>
-        <translation>オプションを編集 - %1</translation>
-    </message>
+    <name>mitcad::EditOptionsPanel</name>
     <message>
         <source>The options of %1, shared by all of its occurrences. Choose a value, or give an expression of this design&apos;s parameters: the component then follows them.</source>
-        <translation>%1のすべてのオカレンスで共有するオプションです。値を選ぶか、このデザインのパラメーターを使った数式を入力すると、コンポーネントがその変更に追従します。</translation>
+        <translation>%1のオプション。すべてのオカレンスで共有されます。値を選択するか、このデザインのパラメーターの式を入力してください: コンポーネントはそれに追従します。</translation>
     </message>
     <message>
         <source>&lt;b&gt;Expressions&lt;/b&gt;</source>
-        <translation>&lt;b&gt;数式&lt;/b&gt;</translation>
+        <translation>&lt;b&gt;式&lt;/b&gt;</translation>
     </message>
     <message>
         <source>it has no options</source>
-        <translation>この項目にはオプションがありません</translation>
+        <translation>オプションがありません</translation>
     </message>
     <message>
         <source>%1 cannot be configured here: %2.</source>
-        <translation>%1はここで設定できません: %2。</translation>
+        <translation>%1はここでは構成できません: %2。</translation>
     </message>
     <message>
         <source>Option %1</source>
-        <translation>オプション%1</translation>
+        <translation>オプション %1</translation>
+    </message>
+    <message>
+        <source>Apply to</source>
+        <translation>適用先</translation>
+    </message>
+    <message>
+        <source>The component changes, with all of its occurrences</source>
+        <translation>コンポーネントが、すべてのオカレンスとともに変更されます</translation>
+    </message>
+    <message>
+        <source>This occurrence gets a component with these values; the others stay as they are</source>
+        <translation>このオカレンスにはこれらの値のコンポーネントが割り当てられ、他はそのままです</translation>
     </message>
     <message>
         <source>Set by the component&apos;s own formula</source>
-        <translation>コンポーネント独自の数式で設定</translation>
+        <translation>コンポーネント自身の数式で設定</translation>
+    </message>
+    <message>
+        <source>The preset the component&apos;s options start from</source>
+        <translation>コンポーネントのオプションの基になるプリセット</translation>
     </message>
     <message>
         <source>The configuration row the design starts from</source>
-        <translation>デザインの出発点となるコンフィギュレーションの行</translation>
+        <translation>デザインの基になるコンフィギュレーション行</translation>
+    </message>
+    <message>
+        <source>&amp;Preset:</source>
+        <translation>プリセット(&amp;P):</translation>
     </message>
     <message>
         <source>&amp;Row:</source>
         <translation>行(&amp;R):</translation>
+    </message>
+    <message>
+        <source>The options take the values of the preset %1.</source>
+        <translation>オプションはプリセット%1の値になります。</translation>
+    </message>
+    <message>
+        <source>The options take the values of the preset %1, but for those bound to this design&apos;s parameters.</source>
+        <translation>オプションはプリセット%1の値になります。ただし、このデザインのパラメーターにバインドされたものは除きます。</translation>
     </message>
     <message>
         <source>The options take the values of row %1.</source>
@@ -34284,44 +37000,16 @@ Click: %2</source>
 <context>
     <name>mitcad::FavoriteParametersCard</name>
     <message>
-        <source>Star parameters in the Parameters window to edit them here.</source>
-        <translation>ここで編集するパラメーターに、「パラメーター」ウィンドウで星を付けてください。</translation>
+        <source>Publish parameters with the ★ of the Parameters window to edit them here.</source>
+        <translation>「パラメーター」ウィンドウの★でパラメーターを公開すると、ここで編集できます。</translation>
     </message>
     <message>
         <source>Open Parameters…</source>
         <translation>パラメーターを開く…</translation>
     </message>
     <message>
-        <source>Opens the Parameters window, whose star column marks the favorites</source>
-        <translation>「パラメーター」ウィンドウを開きます。星の列でお気に入りを指定できます</translation>
-    </message>
-    <message>
-        <source>%1 value</source>
-        <translation>%1の値</translation>
-    </message>
-    <message>
-        <source>%1 slider</source>
-        <translation>%1のスライダー</translation>
-    </message>
-    <message>
-        <source>Measured by a driven dimension; make it driving to set it</source>
-        <translation>従動寸法で測定されています。値を指定するには駆動寸法に変更してください</translation>
-    </message>
-    <message>
-        <source>Enter sends the value; Esc restores it</source>
-        <translation>Enterで値を適用し、Escで元の値に戻します</translation>
-    </message>
-    <message>
-        <source>%1 = %2</source>
-        <translation>%1 = %2</translation>
-    </message>
-    <message>
-        <source>= %1</source>
-        <translation>= %1</translation>
-    </message>
-    <message>
-        <source>%1 to %2</source>
-        <translation>%1から%2</translation>
+        <source>Opens the Parameters window, whose ★ column publishes parameters</source>
+        <translation>「パラメーター」ウィンドウを開きます。★列でパラメーターを公開します</translation>
     </message>
 </context>
 <context>
@@ -34533,6 +37221,233 @@ Click: %2</source>
     </message>
 </context>
 <context>
+    <name>mitcad::FormPropertiesDialog</name>
+    <message>
+        <source>Form Properties of %1</source>
+        <translation>%1のフォームプロパティ</translation>
+    </message>
+    <message>
+        <source>Number</source>
+        <translation>数値</translation>
+    </message>
+    <message>
+        <source>Integer</source>
+        <translation>整数</translation>
+    </message>
+    <message>
+        <source>Boolean</source>
+        <translation>ブール値</translation>
+    </message>
+    <message>
+        <source>Choice</source>
+        <translation>選択肢</translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <translation>テキスト</translation>
+    </message>
+    <message>
+        <source>Field</source>
+        <translation>フィールド</translation>
+    </message>
+    <message>
+        <source>Slider</source>
+        <translation>スライダー</translation>
+    </message>
+    <message>
+        <source>Check box</source>
+        <translation>チェックボックス</translation>
+    </message>
+    <message>
+        <source>Drop-down</source>
+        <translation>ドロップダウン</translation>
+    </message>
+    <message>
+        <source>Pictures</source>
+        <translation>画像</translation>
+    </message>
+    <message>
+        <source>The name the form shows</source>
+        <translation>フォームに表示される名前</translation>
+    </message>
+    <message>
+        <source>Label</source>
+        <translation>ラベル</translation>
+    </message>
+    <message>
+        <source>A sentence or two the form shows as the field&apos;s help</source>
+        <translation>フィールドのヘルプとしてフォームに表示される1～2文の説明</translation>
+    </message>
+    <message>
+        <source>Help</source>
+        <translation>ヘルプ</translation>
+    </message>
+    <message>
+        <source>Automatic (%1)</source>
+        <translation>自動 (%1)</translation>
+    </message>
+    <message>
+        <source>The control the form shows; a slider needs a minimum and a maximum</source>
+        <translation>フォームに表示するコントロール。スライダーには最小値と最大値が必要です</translation>
+    </message>
+    <message>
+        <source>Widget</source>
+        <translation>ウィジェット</translation>
+    </message>
+    <message>
+        <source>Always shown</source>
+        <translation>常に表示</translation>
+    </message>
+    <message>
+        <source>A condition: the field is shown only while it is true</source>
+        <translation>条件: これが真の間だけフィールドを表示</translation>
+    </message>
+    <message>
+        <source>Visible when</source>
+        <translation>表示条件</translation>
+    </message>
+    <message>
+        <source>Edit the condition in the Formula Editor</source>
+        <translation>数式エディターで条件を編集</translation>
+    </message>
+    <message>
+        <source>What the value is; Automatic takes it from the unit and the limits</source>
+        <translation>値の種類。自動の場合は単位と範囲から決定</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>種類</translation>
+    </message>
+    <message>
+        <source>The default value as a formula; a value typed on the form overrides it</source>
+        <translation>数式による既定値。フォームで入力した値が優先されます</translation>
+    </message>
+    <message>
+        <source>Formula</source>
+        <translation>数式</translation>
+    </message>
+    <message>
+        <source>Edit the formula in the Formula Editor</source>
+        <translation>数式エディターで数式を編集</translation>
+    </message>
+    <message>
+        <source>By formula</source>
+        <translation>数式による</translation>
+    </message>
+    <message>
+        <source>The value is the formula&apos;s; off keeps the value it has now</source>
+        <translation>値は数式で決まります。オフにすると現在の値を保持します</translation>
+    </message>
+    <message>
+        <source>As its group (published)</source>
+        <translation>グループに従う (公開)</translation>
+    </message>
+    <message>
+        <source>As its group (not published)</source>
+        <translation>グループに従う (非公開)</translation>
+    </message>
+    <message>
+        <source>Published</source>
+        <translation>公開</translation>
+    </message>
+    <message>
+        <source>Not published</source>
+        <translation>非公開</translation>
+    </message>
+    <message>
+        <source>Whether the parameter is on the design&apos;s form</source>
+        <translation>パラメーターをデザインのフォームに表示するかどうか</translation>
+    </message>
+    <message>
+        <source>Per occurrence</source>
+        <translation>オカレンスごと</translation>
+    </message>
+    <message>
+        <source>Where the design is inserted, each occurrence keeps its own value, such as a label&apos;s text</source>
+        <translation>デザインが挿入された場所で、各オカレンスが独自の値 (ラベルのテキストなど) を保持します</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>値</translation>
+    </message>
+    <message>
+        <source>Picture</source>
+        <translation>画像</translation>
+    </message>
+    <message>
+        <source>An image file beside the design, or the name of an icon of MitCad</source>
+        <translation>デザインと同じ場所にある画像ファイル、またはMitCadのアイコン名</translation>
+    </message>
+    <message>
+        <source>Values</source>
+        <translation>値</translation>
+    </message>
+    <message>
+        <source>The section&apos;s title on the form</source>
+        <translation>フォーム上のセクションのタイトル</translation>
+    </message>
+    <message>
+        <source>A sentence the form shows under the section&apos;s title</source>
+        <translation>フォームでセクションのタイトルの下に表示される文</translation>
+    </message>
+    <message>
+        <source>No icon</source>
+        <translation>アイコンなし</translation>
+    </message>
+    <message>
+        <source>The icon beside the section&apos;s title</source>
+        <translation>セクションのタイトルの横に表示されるアイコン</translation>
+    </message>
+    <message>
+        <source>Icon</source>
+        <translation>アイコン</translation>
+    </message>
+    <message>
+        <source>Starts collapsed</source>
+        <translation>折りたたんだ状態で開始</translation>
+    </message>
+    <message>
+        <source>A condition: the section is shown only while it is true</source>
+        <translation>条件: これが真の間だけセクションを表示</translation>
+    </message>
+    <message>
+        <source>As its parent group (published)</source>
+        <translation>親グループに従う (公開)</translation>
+    </message>
+    <message>
+        <source>As its parent group (not published)</source>
+        <translation>親グループに従う (非公開)</translation>
+    </message>
+    <message>
+        <source>Whether the group&apos;s parameters are on the design&apos;s form; a parameter&apos;s own choice wins</source>
+        <translation>グループのパラメーターをデザインのフォームに表示するかどうか。パラメーター自身の設定が優先されます</translation>
+    </message>
+    <message>
+        <source>Move Up</source>
+        <translation>上へ移動</translation>
+    </message>
+    <message>
+        <source>Move Down</source>
+        <translation>下へ移動</translation>
+    </message>
+    <message>
+        <source>Parameters</source>
+        <translation>パラメーター</translation>
+    </message>
+    <message>
+        <source>The group&apos;s parameters in their order on the form</source>
+        <translation>フォーム上の順序で並べたグループのパラメーター</translation>
+    </message>
+    <message>
+        <source>Subgroups</source>
+        <translation>サブグループ</translation>
+    </message>
+    <message>
+        <source>The group&apos;s subgroups in their order on the form</source>
+        <translation>フォーム上の順序で並べたグループのサブグループ</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::FormulaEditor</name>
     <message>
         <source>Formula Editor</source>
@@ -34718,6 +37633,101 @@ Click: %2</source>
     <message>
         <source>Give the group a name.</source>
         <translation>グループ名を指定してください。</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::GroupPicker</name>
+    <message>
+        <source>Choose Group</source>
+        <translation>グループを選択</translation>
+    </message>
+    <message>
+        <source>Where the component is listed in the tree of groups. The tree joins the groups of your libraries and the installed ones with the Community tree of MitCad Cloud.</source>
+        <translation>グループのツリーでコンポーネントが表示される場所。ツリーには、自分のライブラリとインストール済みライブラリのグループが、MitCad Cloudのコミュニティツリーとともに表示されます。</translation>
+    </message>
+    <message>
+        <source>Search groups</source>
+        <translation>グループを検索</translation>
+    </message>
+    <message>
+        <source>Group</source>
+        <translation>グループ</translation>
+    </message>
+    <message>
+        <source>Where from</source>
+        <translation>提供元</translation>
+    </message>
+    <message>
+        <source>&amp;New Group…</source>
+        <translation>新しいグループ(&amp;N)…</translation>
+    </message>
+    <message>
+        <source>Proposes a new group under the chosen one</source>
+        <translation>選択したグループの下に新しいグループを提案</translation>
+    </message>
+    <message>
+        <source>&amp;Choose</source>
+        <translation>選択(&amp;C)</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>キャンセル</translation>
+    </message>
+    <message>
+        <source>A new group: it is proposed to the curators with the library&apos;s next version, and marked as proposed until they approve it.</source>
+        <translation>新しいグループ: ライブラリの次のバージョンとともにキュレーターに提案され、承認されるまで提案中と表示されます。</translation>
+    </message>
+    <message>
+        <source>Getting the Community tree from MitCad Cloud…</source>
+        <translation>MitCad Cloudからコミュニティツリーを取得中…</translation>
+    </message>
+    <message>
+        <source>The Community tree is not here: %1</source>
+        <translation>コミュニティツリーを取得できません: %1</translation>
+    </message>
+    <message>
+        <source>Turn on MitCad Cloud to see the Community tree beside your groups.</source>
+        <translation>MitCad Cloudをオンにすると、自分のグループの横にコミュニティツリーが表示されます。</translation>
+    </message>
+    <message>
+        <source>Proposed</source>
+        <translation>提案中</translation>
+    </message>
+    <message>
+        <source>Community</source>
+        <translation>コミュニティ</translation>
+    </message>
+    <message>
+        <source>Your libraries</source>
+        <translation>自分のライブラリ</translation>
+    </message>
+    <message>
+        <source>New Group</source>
+        <translation>新しいグループ</translation>
+    </message>
+    <message>
+        <source>The top of the tree</source>
+        <translation>ツリーの最上位</translation>
+    </message>
+    <message>
+        <source>Under:</source>
+        <translation>親:</translation>
+    </message>
+    <message>
+        <source>&amp;Name:</source>
+        <translation>名前(&amp;N):</translation>
+    </message>
+    <message>
+        <source>Similar groups that exist already; choose one instead of a new group when it fits:</source>
+        <translation>既存の類似グループ。適切であれば新しいグループの代わりに選択してください:</translation>
+    </message>
+    <message>
+        <source>&amp;Propose Group</source>
+        <translation>グループを提案(&amp;P)</translation>
+    </message>
+    <message>
+        <source>&amp;Use Similar Group</source>
+        <translation>類似グループを使用(&amp;U)</translation>
     </message>
 </context>
 <context>
@@ -34931,6 +37941,10 @@ Click: %2</source>
         <translation>お気に入り</translation>
     </message>
     <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
         <source>Browse Components</source>
         <translation>コンポーネントを参照</translation>
     </message>
@@ -34963,6 +37977,14 @@ Click: %2</source>
         <translation>星を付けたコンポーネント</translation>
     </message>
     <message>
+        <source>MitCad Clou&amp;d</source>
+        <translation>MitCad Cloud(&amp;D)</translation>
+    </message>
+    <message>
+        <source>Parts others published in the MitCad Cloud Community</source>
+        <translation>MitCad Cloudコミュニティで他のユーザーが公開した部品</translation>
+    </message>
+    <message>
         <source>Search: name, standard, size, tag (e.g. 4762, washer, M5)</source>
         <translation>名前、規格、サイズ、タグで検索(例: 4762、ワッシャー、M5)</translation>
     </message>
@@ -34983,12 +38005,36 @@ Click: %2</source>
         <translation>ライセンスがない項目を表示(&amp;W)</translation>
     </message>
     <message>
+        <source>Source</source>
+        <translation>ソース</translation>
+    </message>
+    <message>
+        <source>Where the components shown come from</source>
+        <translation>表示されるコンポーネントの提供元</translation>
+    </message>
+    <message>
+        <source>All sources</source>
+        <translation>すべてのソース</translation>
+    </message>
+    <message>
+        <source>My own</source>
+        <translation>自分のもの</translation>
+    </message>
+    <message>
         <source>The component keeps this version; it changes only with Components in This Design › Update</source>
         <translation>コンポーネントはこのバージョンを保持します。「このデザイン内のコンポーネント › 更新」で変更できます</translation>
     </message>
     <message>
         <source>&amp;Version:</source>
         <translation>バージョン(&amp;V):</translation>
+    </message>
+    <message>
+        <source>Pa&amp;rt:</source>
+        <translation>部材(&amp;R):</translation>
+    </message>
+    <message>
+        <source>Version</source>
+        <translation>バージョン</translation>
     </message>
     <message>
         <source>&amp;Linked</source>
@@ -35031,6 +38077,18 @@ Click: %2</source>
         <translation>閉じる</translation>
     </message>
     <message>
+        <source>&amp;Sign In…</source>
+        <translation>サインイン(&amp;S)…</translation>
+    </message>
+    <message>
+        <source>Sign in to MitCad Cloud with your account in the browser</source>
+        <translation>WebブラウザーでアカウントからMitCad Cloudにサインイン</translation>
+    </message>
+    <message>
+        <source>Copy the part into your MitCad Cloud projects and place it in the design, linked</source>
+        <translation>部品をMitCad Cloudのプロジェクトにコピーし、リンクしてデザインに配置</translation>
+    </message>
+    <message>
         <source>&amp;Get Library</source>
         <translation>ライブラリを取得(&amp;G)</translation>
     </message>
@@ -35041,6 +38099,10 @@ Click: %2</source>
     <message>
         <source>Place the component in the design</source>
         <translation>コンポーネントをデザインに配置します</translation>
+    </message>
+    <message>
+        <source>Community · Verified</source>
+        <translation>コミュニティ · 検証済み</translation>
     </message>
     <message>
         <source>&lt;p&gt;%1 Choose another group, or change the search or the filters.&lt;/p&gt;</source>
@@ -35057,6 +38119,18 @@ Click: %2</source>
     <message>
         <source>&lt;p&gt;Nothing found. Fetch newer versions with &lt;b&gt;Update&lt;/b&gt; or add sources in &lt;b&gt;Library Sources…&lt;/b&gt;; items without an accepted license are hidden unless asked for.&lt;/p&gt;</source>
         <translation>&lt;p&gt;見つかりませんでした。&lt;b&gt;更新&lt;/b&gt;で新しいバージョンを取得するか、&lt;b&gt;ライブラリの取得元…&lt;/b&gt;で取得元を追加してください。許可するライセンスに該当しない項目は、指定がない限り非表示です。&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>Verified</source>
+        <translation>検証済み</translation>
+    </message>
+    <message>
+        <source>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;&lt;b&gt;%2&lt;/b&gt;&lt;/p&gt;&lt;p&gt;&lt;b&gt;Library:&lt;/b&gt; %3, version %4 in the MitCad Cloud Community library&lt;br&gt;&lt;b&gt;Group:&lt;/b&gt; %5&lt;/p&gt;&lt;p&gt;&lt;b&gt;Standard:&lt;/b&gt; %6&lt;/p&gt;&lt;p&gt;&lt;b&gt;License:&lt;/b&gt; %7 %8&lt;/p&gt;%9&lt;p&gt;&lt;b&gt;Insert&lt;/b&gt; gets the library&apos;s version from MitCad Cloud and places the component; the design keeps that version.&lt;/p&gt;</source>
+        <translation>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;&lt;b&gt;%2&lt;/b&gt;&lt;/p&gt;&lt;p&gt;&lt;b&gt;ライブラリ:&lt;/b&gt; %3、MitCad Cloudコミュニティライブラリのバージョン%4&lt;br&gt;&lt;b&gt;グループ:&lt;/b&gt; %5&lt;/p&gt;&lt;p&gt;&lt;b&gt;規格:&lt;/b&gt; %6&lt;/p&gt;&lt;p&gt;&lt;b&gt;ライセンス:&lt;/b&gt; %7 %8&lt;/p&gt;%9&lt;p&gt;&lt;b&gt;挿入&lt;/b&gt;すると、MitCad Cloudからライブラリのそのバージョンを取得してコンポーネントを配置します。デザインはそのバージョンを保持します。&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>the library&apos;s</source>
+        <translation>ライブラリのもの</translation>
     </message>
     <message>
         <source>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;&lt;b&gt;Library:&lt;/b&gt; %2 (%3), not fetched yet&lt;br&gt;%4&lt;/p&gt;&lt;p&gt;&lt;b&gt;License:&lt;/b&gt; %5 %6&lt;/p&gt;%7&lt;p&gt;Press &lt;b&gt;Get Library&lt;/b&gt; to fetch the library; then &lt;b&gt;Insert&lt;/b&gt; places the component.&lt;/p&gt;</source>
@@ -35127,6 +38201,18 @@ Click: %2</source>
         <translation>&lt;b&gt;呼び名:&lt;/b&gt; %1</translation>
     </message>
     <message>
+        <source>All parts</source>
+        <translation>すべての部材</translation>
+    </message>
+    <message>
+        <source>Insert every part of the design, or one part alone</source>
+        <translation>デザインのすべての部材、または1つの部材だけを挿入します</translation>
+    </message>
+    <message>
+        <source>A copy takes the whole design; choose Linked to insert one part</source>
+        <translation>コピーではデザイン全体を取り込みます。1つの部材を挿入するには「リンク」を選択してください</translation>
+    </message>
+    <message>
         <source>Get Library</source>
         <translation>ライブラリを取得</translation>
     </message>
@@ -35154,14 +38240,253 @@ Its designs are data from that repository; nothing in it is run.</source>
     </message>
 </context>
 <context>
+    <name>mitcad::LibraryManagerDialog</name>
+    <message>
+        <source>Library Manager</source>
+        <translation>ライブラリマネージャー</translation>
+    </message>
+    <message>
+        <source>&amp;Library:</source>
+        <translation>ライブラリ(&amp;L):</translation>
+    </message>
+    <message>
+        <source>Library</source>
+        <translation>ライブラリ</translation>
+    </message>
+    <message>
+        <source>&amp;Add Library Folder…</source>
+        <translation>ライブラリフォルダーを追加(&amp;A)…</translation>
+    </message>
+    <message>
+        <source>Adds a folder with a library of your own to this list</source>
+        <translation>自分のライブラリがあるフォルダーをこの一覧に追加</translation>
+    </message>
+    <message>
+        <source>Components</source>
+        <translation>コンポーネント</translation>
+    </message>
+    <message>
+        <source>Tags, separated by commas</source>
+        <translation>タグ (カンマ区切り)</translation>
+    </message>
+    <message>
+        <source>The library&apos;s license</source>
+        <translation>ライブラリのライセンス</translation>
+    </message>
+    <message>
+        <source>Places in the tree of groups</source>
+        <translation>グループのツリー内の場所</translation>
+    </message>
+    <message>
+        <source>Add &amp;Place…</source>
+        <translation>場所を追加(&amp;P)…</translation>
+    </message>
+    <message>
+        <source>Lists the component in another group of the tree</source>
+        <translation>コンポーネントをツリーの別のグループにも表示</translation>
+    </message>
+    <message>
+        <source>Make &amp;Home</source>
+        <translation>ホームにする(&amp;H)</translation>
+    </message>
+    <message>
+        <source>The chosen place becomes the component&apos;s home group</source>
+        <translation>選択した場所をコンポーネントのホームグループにする</translation>
+    </message>
+    <message>
+        <source>&amp;Remove Place</source>
+        <translation>場所を削除(&amp;R)</translation>
+    </message>
+    <message>
+        <source>Lists the component no longer in the chosen group</source>
+        <translation>コンポーネントを選択したグループに表示しないようにする</translation>
+    </message>
+    <message>
+        <source>&amp;Name:</source>
+        <translation>名前(&amp;N):</translation>
+    </message>
+    <message>
+        <source>&amp;Description:</source>
+        <translation>説明(&amp;D):</translation>
+    </message>
+    <message>
+        <source>&amp;Standard:</source>
+        <translation>規格(&amp;S):</translation>
+    </message>
+    <message>
+        <source>Sizes:</source>
+        <translation>サイズ:</translation>
+    </message>
+    <message>
+        <source>&amp;Tags:</source>
+        <translation>タグ(&amp;T):</translation>
+    </message>
+    <message>
+        <source>Li&amp;cense:</source>
+        <translation>ライセンス(&amp;C):</translation>
+    </message>
+    <message>
+        <source>Places:</source>
+        <translation>場所:</translation>
+    </message>
+    <message>
+        <source>https://… (optional)</source>
+        <translation>https://… (任意)</translation>
+    </message>
+    <message>
+        <source>1.0.0</source>
+        <translation>1.0.0</translation>
+    </message>
+    <message>
+        <source>Names, separated by commas</source>
+        <translation>名前 (カンマ区切り)</translation>
+    </message>
+    <message>
+        <source>Where the data came from, one source per line</source>
+        <translation>データの出典 (1行に1つ)</translation>
+    </message>
+    <message>
+        <source>Na&amp;me:</source>
+        <translation>名前(&amp;M):</translation>
+    </message>
+    <message>
+        <source>Descr&amp;iption:</source>
+        <translation>説明(&amp;I):</translation>
+    </message>
+    <message>
+        <source>Lic&amp;ense:</source>
+        <translation>ライセンス(&amp;E):</translation>
+    </message>
+    <message>
+        <source>Home&amp;page:</source>
+        <translation>ホームページ(&amp;P):</translation>
+    </message>
+    <message>
+        <source>&amp;Version:</source>
+        <translation>バージョン(&amp;V):</translation>
+    </message>
+    <message>
+        <source>A&amp;uthors:</source>
+        <translation>作成者(&amp;U):</translation>
+    </message>
+    <message>
+        <source>S&amp;ources:</source>
+        <translation>出典(&amp;O):</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <translation>チェック</translation>
+    </message>
+    <message>
+        <source>What the library still needs</source>
+        <translation>ライブラリにまだ必要なもの</translation>
+    </message>
+    <message>
+        <source>Community library</source>
+        <translation>コミュニティライブラリ</translation>
+    </message>
+    <message>
+        <source>&amp;Submit to Community Library…</source>
+        <translation>コミュニティライブラリに提出(&amp;S)…</translation>
+    </message>
+    <message>
+        <source>Sends the library&apos;s new version to the MitCad Cloud Community library for review</source>
+        <translation>ライブラリの新しいバージョンを、レビューのためにMitCad Cloudコミュニティライブラリに送信</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>閉じる</translation>
+    </message>
+    <message>
+        <source>You have no library of your own yet. Publish to Library adds the open design to a new library; Add Library Folder… lists one you have.</source>
+        <translation>自分のライブラリはまだありません。「ライブラリに公開」で開いているデザインを新しいライブラリに追加できます。「ライブラリフォルダーを追加…」で既存のライブラリを一覧に追加できます。</translation>
+    </message>
+    <message>
+        <source>The libraries of this design: the ones it was published to and those of its components that are your own.</source>
+        <translation>このデザインのライブラリ: デザインの公開先のライブラリと、デザインのコンポーネントのうち自分のもののライブラリ。</translation>
+    </message>
+    <message>
+        <source>This design is in none of your libraries yet; Publish to Library adds it. Your libraries:</source>
+        <translation>このデザインはまだどのライブラリにもありません。「ライブラリに公開」で追加できます。自分のライブラリ:</translation>
+    </message>
+    <message>
+        <source>Your own libraries.</source>
+        <translation>自分のライブラリ。</translation>
+    </message>
+    <message>
+        <source>Its other components come from installed libraries: %1.</source>
+        <translation>その他のコンポーネントはインストール済みライブラリに由来します: %1。</translation>
+    </message>
+    <message>
+        <source>Library Folder</source>
+        <translation>ライブラリフォルダー</translation>
+    </message>
+    <message>
+        <source>Could not add the folder: it has no library. Publish to Library makes one.</source>
+        <translation>フォルダーを追加できませんでした: ライブラリがありません。「ライブラリに公開」で作成できます。</translation>
+    </message>
+    <message>
+        <source>Could not read the library: %1</source>
+        <translation>ライブラリを読み込めませんでした: %1</translation>
+    </message>
+    <message>
+        <source>(no name)</source>
+        <translation>(名前なし)</translation>
+    </message>
+    <message>
+        <source>One size (no configuration table)</source>
+        <translation>1サイズ (コンフィギュレーションテーブルなし)</translation>
+    </message>
+    <message>
+        <source>home</source>
+        <translation>ホーム</translation>
+    </message>
+    <message>
+        <source>proposed</source>
+        <translation>提案中</translation>
+    </message>
+    <message>
+        <source>Needed for the Community library: %1</source>
+        <translation>コミュニティライブラリに必要: %1</translation>
+    </message>
+    <message>
+        <source>Error: %1</source>
+        <translation>エラー: %1</translation>
+    </message>
+    <message>
+        <source>Warning: %1</source>
+        <translation>警告: %1</translation>
+    </message>
+    <message>
+        <source>Nothing is missing: the library can be sent to the Community library.</source>
+        <translation>不足はありません: ライブラリをコミュニティライブラリに送信できます。</translation>
+    </message>
+    <message>
+        <source>Could not change the library: %1</source>
+        <translation>ライブラリを変更できませんでした: %1</translation>
+    </message>
+    <message>
+        <source>Turn on MitCad Cloud in Tools › Preferences to send the library to the Community library.</source>
+        <translation>ライブラリをコミュニティライブラリに送信するには、「ツール」›「基本設定」でMitCad Cloudをオンにしてください。</translation>
+    </message>
+    <message>
+        <source>Asking MitCad Cloud for the library&apos;s versions…</source>
+        <translation>MitCad Cloudにライブラリのバージョンを問い合わせ中…</translation>
+    </message>
+    <message>
+        <source>Not sent to the Community library yet. Submit to Community Library… sends it for review.</source>
+        <translation>まだコミュニティライブラリに送信されていません。「コミュニティライブラリに提出…」でレビューに送信します。</translation>
+    </message>
+    <message>
+        <source>Components the curator named:</source>
+        <translation>キュレーターが指摘したコンポーネント:</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::LibraryPartsDialog</name>
     <message>
         <source>Components in This Design</source>
         <translation>このデザイン内のコンポーネント</translation>
-    </message>
-    <message>
-        <source>Each component keeps the library version chosen for it, also when the library has moved on. Choose another version or size and Update; nothing changes on its own.</source>
-        <translation>ライブラリが更新されても、各コンポーネントは選択済みのバージョンを保持します。別のバージョンやサイズを選択して「更新」を押したときにだけ変更されます。</translation>
     </message>
     <message>
         <source>Component</source>
@@ -35176,8 +38501,8 @@ Its designs are data from that repository; nothing in it is run.</source>
         <translation>バージョン</translation>
     </message>
     <message>
-        <source>Size</source>
-        <translation>サイズ</translation>
+        <source>Each component keeps the library version chosen for it, also when the library has moved on. Choose another version or configuration row and Update; nothing changes on its own.</source>
+        <translation>各コンポーネントは、ライブラリが更新された後も、選択したライブラリのバージョンを保持します。別のバージョンまたはコンフィギュレーション行を選択して「更新」してください。自動では何も変わりません。</translation>
     </message>
     <message>
         <source>License</source>
@@ -35186,6 +38511,10 @@ Its designs are data from that repository; nothing in it is run.</source>
     <message>
         <source>Status</source>
         <translation>状態</translation>
+    </message>
+    <message>
+        <source>Configuration Row</source>
+        <translation>コンフィギュレーション行</translation>
     </message>
     <message>
         <source>&amp;Version:</source>
@@ -35268,8 +38597,8 @@ Its designs are data from that repository; nothing in it is run.</source>
         <translation>%1(記録済み)</translation>
     </message>
     <message>
-        <source>%1: size %2 -&gt; %3</source>
-        <translation>%1: サイズ%2 -&gt; %3</translation>
+        <source>%1: configuration row %2 -&gt; %3</source>
+        <translation>%1: コンフィギュレーション行 %2 -&gt; %3</translation>
     </message>
     <message>
         <source>%1: %2</source>
@@ -35303,6 +38632,41 @@ Fetch them?</source>
     <message>
         <source>Search</source>
         <translation>検索</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::LinkPreferencesBox</name>
+    <message>
+        <source>Links</source>
+        <translation>リンク</translation>
+    </message>
+    <message>
+        <source>&amp;Open MitCad Cloud links</source>
+        <translation>MitCad Cloudのリンクを開く(&amp;O)</translation>
+    </message>
+    <message>
+        <source>Opens the projects and designs that Open in MitCad links on MitCad Cloud name</source>
+        <translation>MitCad Cloudの「MitCadで開く」リンクが示すプロジェクトとデザインを開きます</translation>
+    </message>
+    <message>
+        <source>&amp;Ask before opening a MitCad Cloud link</source>
+        <translation>MitCad Cloudのリンクを開く前に確認(&amp;A)</translation>
+    </message>
+    <message>
+        <source>Asks before anything a link names is fetched</source>
+        <translation>リンクが示すものを取得する前に確認します</translation>
+    </message>
+    <message>
+        <source>A link opens only while MitCad Cloud is on, and only from the MitCad Cloud service set in Preferences › MitCad Cloud. It never changes a setting or runs a command.</source>
+        <translation>リンクが開くのはMitCad Cloudがオンの間だけで、「基本設定」›「MitCad Cloud」で設定したMitCad Cloudサービスからのものに限られます。リンクが設定を変更したりコマンドを実行したりすることはありません。</translation>
+    </message>
+    <message>
+        <source>&amp;Make This MitCad Open Links</source>
+        <translation>このMitCadでリンクを開く(&amp;M)</translation>
+    </message>
+    <message>
+        <source>Makes this MitCad open MitCad Cloud links, for your user account only</source>
+        <translation>このMitCadでMitCad Cloudのリンクを開くようにします (自分のユーザーアカウントのみ)</translation>
     </message>
 </context>
 <context>
@@ -36396,16 +39760,8 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>プロジェクト(&amp;P)</translation>
     </message>
     <message>
-        <source>&amp;New Project…</source>
-        <translation>新しいプロジェクト(&amp;N)…</translation>
-    </message>
-    <message>
         <source>&amp;Open Project…</source>
         <translation>プロジェクトを開く(&amp;O)…</translation>
-    </message>
-    <message>
-        <source>Open from C&amp;loud…</source>
-        <translation>クラウドから開く(&amp;L)…</translation>
     </message>
     <message>
         <source>&amp;Sync</source>
@@ -36556,6 +39912,22 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>樹脂フィーチャーで使う肉厚、抜き勾配、クリアランスを定める樹脂ルールを追加します</translation>
     </message>
     <message>
+        <source>New Pro&amp;ject…</source>
+        <translation>新しいプロジェクト(&amp;J)…</translation>
+    </message>
+    <message>
+        <source>Open from &amp;Git…</source>
+        <translation>Gitから開く(&amp;G)…</translation>
+    </message>
+    <message>
+        <source>&amp;Close Project</source>
+        <translation>プロジェクトを閉じる(&amp;C)</translation>
+    </message>
+    <message>
+        <source>&amp;Publish Design to MitCad Cloud…</source>
+        <translation>デザインをMitCad Cloudに公開(&amp;P)…</translation>
+    </message>
+    <message>
         <source>Export Ti&amp;meline as Script…</source>
         <translation>タイムラインをスクリプトとしてエクスポート(&amp;M)…</translation>
     </message>
@@ -36632,6 +40004,22 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
 %2</source>
         <translation>%1を挿入できませんでした:
 %2</translation>
+    </message>
+    <message>
+        <source>Save the design first: a linked board is read again from the design&apos;s folder.</source>
+        <translation>先にデザインを保存してください。リンクされた基板はデザインのフォルダーから再読み込みされます。</translation>
+    </message>
+    <message>
+        <source>Could not read the options of %1: %2</source>
+        <translation>%1のオプションを読み込めませんでした: %2</translation>
+    </message>
+    <message>
+        <source>Read %1 again with the new options.</source>
+        <translation>新しいオプションで%1を読み込み直しました。</translation>
+    </message>
+    <message>
+        <source>%1 is read with these options already.</source>
+        <translation>%1はすでにこのオプションで読み込まれています。</translation>
     </message>
     <message>
         <source>Inserted %1: %2</source>
@@ -36946,6 +40334,14 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>ライブラリに公開(&amp;U)…</translation>
     </message>
     <message>
+        <source>Library Ma&amp;nager…</source>
+        <translation>ライブラリマネージャー(&amp;N)…</translation>
+    </message>
+    <message>
+        <source>Submit to &amp;Community Library…</source>
+        <translation>コミュニティライブラリに提出(&amp;C)…</translation>
+    </message>
+    <message>
         <source>&amp;Material Library…</source>
         <translation>材料ライブラリ(&amp;M)…</translation>
     </message>
@@ -36964,6 +40360,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Library &amp;Sources…</source>
         <translation>ライブラリソース(&amp;S)…</translation>
+    </message>
+    <message>
+        <source>Inserted another occurrence of %1, which has these options already, at the origin; join it with Joint.</source>
+        <translation>これらのオプションを持つ%1の別のオカレンスを原点に挿入しました。「ジョイント」で接合してください。</translation>
     </message>
     <message>
         <source>Inserted %1 at the origin: no mount frame; join it with Joint.</source>
@@ -37032,8 +40432,64 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>%1 その場で編集できません。</translation>
     </message>
     <message>
+        <source>Reading the link from MitCad Cloud…</source>
+        <translation>MitCad Cloudからリンクを読み込み中…</translation>
+    </message>
+    <message>
+        <source>Could not open the link: %1</source>
+        <translation>リンクを開けませんでした: %1</translation>
+    </message>
+    <message>
+        <source>&amp;Don&apos;t ask again for MitCad Cloud links</source>
+        <translation>MitCad Cloudのリンクについて今後確認しない(&amp;D)</translation>
+    </message>
+    <message>
+        <source>The link was not opened.</source>
+        <translation>リンクは開かれませんでした。</translation>
+    </message>
+    <message>
+        <source>Choose the design to open as a copy.</source>
+        <translation>コピーとして開くデザインを選択してください。</translation>
+    </message>
+    <message>
+        <source>Getting %1 from MitCad Cloud…</source>
+        <translation>MitCad Cloudから%1を取得中…</translation>
+    </message>
+    <message>
         <source>Could not open %1: %2</source>
         <translation>%1を開けませんでした: %2</translation>
+    </message>
+    <message>
+        <source>%1 is open, but the link&apos;s design is not in it on this computer: you may not be able to read it.</source>
+        <translation>%1は開いていますが、このコンピューター上にはリンク先のデザインがありません: 読み取り権限がない可能性があります。</translation>
+    </message>
+    <message>
+        <source>Opened %1 from MitCad Cloud.</source>
+        <translation>MitCad Cloudから%1を開きました。</translation>
+    </message>
+    <message>
+        <source>Could not open version %1: this computer gives no folder for it.</source>
+        <translation>バージョン%1を開けませんでした: このコンピューターにそのためのフォルダーがありません。</translation>
+    </message>
+    <message>
+        <source>Could not open version %1: %2</source>
+        <translation>バージョン%1を開けませんでした: %2</translation>
+    </message>
+    <message>
+        <source>Getting %1 from the Community…</source>
+        <translation>コミュニティから%1を取得中…</translation>
+    </message>
+    <message>
+        <source>Could not open %1: it has no MitCad design.</source>
+        <translation>%1を開けませんでした: MitCadデザインがありません。</translation>
+    </message>
+    <message>
+        <source>No window could be made for it.</source>
+        <translation>そのためのウィンドウを作成できませんでした。</translation>
+    </message>
+    <message>
+        <source>its license could not be kept with it</source>
+        <translation>ライセンスを一緒に保持できませんでした</translation>
     </message>
     <message>
         <source>Showing the assembly around %1</source>
@@ -37174,6 +40630,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Reading %1</source>
         <translation>%1を読み込んでいます</translation>
+    </message>
+    <message>
+        <source>%1 is a Community publication, open read-only: Copy to My Projects makes a copy you can change.</source>
+        <translation>%1はコミュニティの公開作品で、読み取り専用で開いています: 「マイプロジェクトにコピー」で変更可能なコピーを作成できます。</translation>
     </message>
     <message>
         <source>Saved %1 as a new version; someone else holds its edit lock, so Sync asks which version to keep.</source>
@@ -37814,6 +41274,38 @@ Inserts the saved design.</source>
         <translation>リード半径</translation>
     </message>
     <message>
+        <source>Tangential Extension</source>
+        <translation>接線方向の延長</translation>
+    </message>
+    <message>
+        <source>Number of Finishing Passes</source>
+        <translation>仕上げパス数</translation>
+    </message>
+    <message>
+        <source>Finish Feedrate</source>
+        <translation>仕上げ送り速度</translation>
+    </message>
+    <message>
+        <source>Finishing Overlap</source>
+        <translation>仕上げオーバーラップ</translation>
+    </message>
+    <message>
+        <source>Ramping Angle</source>
+        <translation>ランプダウン角度</translation>
+    </message>
+    <message>
+        <source>Ramping Angle must be more than 0° and less than 90°.</source>
+        <translation>ランプダウン角度は0°より大きく90°未満にしてください。</translation>
+    </message>
+    <message>
+        <source>Maximum Ramp Stepdown</source>
+        <translation>ランプの最大切込み</translation>
+    </message>
+    <message>
+        <source>Ramp Feedrate</source>
+        <translation>ランプ送り速度</translation>
+    </message>
+    <message>
         <source>C Angle</source>
         <translation>C軸角度</translation>
     </message>
@@ -38012,6 +41504,14 @@ Inserts the saved design.</source>
     <message>
         <source>Manual tool change</source>
         <translation>手動工具交換</translation>
+    </message>
+    <message>
+        <source>The next tool selected after a change by the changer: {tool}; empty: none</source>
+        <translation>工具交換装置での交換後に次の工具を選択する行: {tool}。空欄の場合はなし</translation>
+    </message>
+    <message>
+        <source>Next tool</source>
+        <translation>次の工具</translation>
     </message>
     <message>
         <source>G28</source>
@@ -38458,6 +41958,62 @@ Inserts the saved design.</source>
         <translation>この保存済みの加工操作は、「下」が空欄の間はストック下面を使用します。</translation>
     </message>
     <message>
+        <source>Goes down all the way along each outline, then once round level at the bottom</source>
+        <translation>各外形線に沿って最後まで下降し、その後底面を水平に1周します</translation>
+    </message>
+    <message>
+        <source>How steeply the tool goes down along the outline</source>
+        <translation>外形線に沿って工具が下降する傾斜</translation>
+    </message>
+    <message>
+        <source>The most it goes down in one lap; empty: the Step Down</source>
+        <translation>1周で下降する最大量。空欄の場合は切込みピッチ</translation>
+    </message>
+    <message>
+        <source>The feed of the laps going down; empty: the cutting feed</source>
+        <translation>下降する周回の送り速度。空欄の場合は切削送り速度</translation>
+    </message>
+    <message>
+        <source>How far the tool runs on past each end of an open outline, to start and end clear of the part</source>
+        <translation>開いた外形線の両端から工具がさらに進む距離。ワークから離れた位置で加工を開始・終了するため</translation>
+    </message>
+    <message>
+        <source>Multiple Finishing Passes</source>
+        <translation>複数の仕上げパス</translation>
+    </message>
+    <message>
+        <source>Passes</source>
+        <translation>パス</translation>
+    </message>
+    <message>
+        <source>Steps in to the wall in several passes, the last at the wall</source>
+        <translation>複数のパスで壁に近づき、最後のパスで壁を削ります</translation>
+    </message>
+    <message>
+        <source>The passes in all, the last at the wall</source>
+        <translation>パスの総数(最後のパスは壁際)</translation>
+    </message>
+    <message>
+        <source>The distance between the finishing passes</source>
+        <translation>仕上げパス間の距離</translation>
+    </message>
+    <message>
+        <source>The last pass&apos;s feed per minute; empty: the cutting feed</source>
+        <translation>最後のパスの毎分送り。未入力時は切削送り</translation>
+    </message>
+    <message>
+        <source>Repeat Finishing Pass</source>
+        <translation>仕上げパスを繰り返す</translation>
+    </message>
+    <message>
+        <source>Runs the last pass round a closed outline twice (a spring pass)</source>
+        <translation>閉じた輪郭を最後のパスで2周します(スプリングパス)</translation>
+    </message>
+    <message>
+        <source>How far the last pass runs on past its start round a closed outline; empty: none</source>
+        <translation>閉じた輪郭で最後のパスが開始点を越えて進む距離。未入力時はなし</translation>
+    </message>
+    <message>
         <source>Could not generate every toolpath.</source>
         <translation>一部のツールパスを生成できませんでした。</translation>
     </message>
@@ -38472,6 +42028,10 @@ Inserts the saved design.</source>
         <translation>
             <numerusform>セットアップ%n件を計算できませんでした。</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Operations</source>
+        <translation>加工操作</translation>
     </message>
     <message>
         <source>Save as My Post…</source>
@@ -38512,6 +42072,10 @@ Inserts the saved design.</source>
     <message>
         <source>The diameter of the stock&apos;s hole: a tube or a drilled hole</source>
         <translation>パイプ形状のストックや、穴あけ済みのストックの穴径</translation>
+    </message>
+    <message>
+        <source>Work zero</source>
+        <translation>ワーク原点</translation>
     </message>
     <message>
         <source>The number the lathe&apos;s control keeps the program under</source>
@@ -38738,12 +42302,56 @@ Inserts the saved design.</source>
         <translation>ワーク原点の位置に与えるZ値。0ではその位置がZ 0になり、-50ではZ 0がその50 mm手前になります</translation>
     </message>
     <message>
+        <source>Orientation</source>
+        <translation>方向</translation>
+    </message>
+    <message>
+        <source>Work Axes</source>
+        <translation>ワーク軸</translation>
+    </message>
+    <message>
+        <source>Which two axes you give, picked or the design&apos;s own; the third follows from them</source>
+        <translation>指定する2つの軸（選択した軸またはデザイン自身の軸）。3つ目はそこから決まります</translation>
+    </message>
+    <message>
+        <source>Flip Z</source>
+        <translation>Zを反転</translation>
+    </message>
+    <message>
+        <source>Z the other way; the axis that follows turns with it</source>
+        <translation>Zを逆向きにします。そこから決まる軸も一緒に回ります</translation>
+    </message>
+    <message>
         <source>Reverse Z</source>
         <translation>Zを反転</translation>
     </message>
     <message>
         <source>Turns the part from its other end, as after turning it round in the chuck</source>
         <translation>チャックで部品を掴み替えて反転した後のように、反対側の端から旋削します</translation>
+    </message>
+    <message>
+        <source>Flip X</source>
+        <translation>Xを反転</translation>
+    </message>
+    <message>
+        <source>X the other way; the axis that follows turns with it</source>
+        <translation>Xを逆向きにします。そこから決まる軸も一緒に回ります</translation>
+    </message>
+    <message>
+        <source>Y Axis</source>
+        <translation>Y軸</translation>
+    </message>
+    <message>
+        <source>A straight edge or an axis along Y; none: the design&apos;s own</source>
+        <translation>Yに沿った直線エッジまたは軸。なし: デザイン自身の軸</translation>
+    </message>
+    <message>
+        <source>Flip Y</source>
+        <translation>Yを反転</translation>
+    </message>
+    <message>
+        <source>Y the other way; the axis that follows turns with it</source>
+        <translation>Yを逆向きにします。そこから決まる軸も一緒に回ります</translation>
     </message>
     <message>
         <source>Set the work zero&apos;s machine position</source>
@@ -38814,6 +42422,14 @@ Inserts the saved design.</source>
         <translation>選択したスケッチテキストは除外しました。%1</translation>
     </message>
     <message>
+        <source>Flipped Outlines</source>
+        <translation>反転した外形線</translation>
+    </message>
+    <message>
+        <source>The outlines cut on the other side, by number: click their arrows in the view</source>
+        <translation>反対側で加工する外形線の番号。ビューの矢印をクリックして指定します</translation>
+    </message>
+    <message>
         <source>A tool of the setup&apos;s machine that this operation cuts with</source>
         <translation>この加工操作で使う、セットアップの工作機械の工具</translation>
     </message>
@@ -38858,8 +42474,8 @@ Inserts the saved design.</source>
         <translation>切削前の早送りの終点。空欄なら上面より少し上</translation>
     </message>
     <message>
-        <source>Feeds and Speeds</source>
-        <translation>送り速度と回転数</translation>
+        <source>Feeds and speeds</source>
+        <translation>送りと回転数</translation>
     </message>
     <message>
         <source>Revolutions per minute; empty: the tool&apos;s</source>
@@ -38904,6 +42520,10 @@ Inserts the saved design.</source>
     <message>
         <source>Coolant</source>
         <translation>クーラント</translation>
+    </message>
+    <message>
+        <source>Ramp down the contour</source>
+        <translation>輪郭に沿ってランプダウン</translation>
     </message>
     <message>
         <source>Entry</source>
@@ -39037,6 +42657,16 @@ Inserts the saved design.</source>
         <source>MitCad CAM is highly experimental: treat the machine code with caution. Check every toolpath in a simulator, then run it first without stock, at a low feed, with a hand on the emergency stop, before cutting.</source>
         <translation>MitCad CAMは試験段階です。出力される機械用コードは慎重に扱ってください。切削前にすべてのツールパスをシミュレーターで確認し、ストックを取り付けず送り速度を落として、非常停止ボタンに手を置いた状態で試運転してください。</translation>
     </message>
+    <message numerus="yes">
+        <source>Only these operations, after %n earlier operation(s) of the setup left out: their toolpaths follow what the earlier operations cut. Run those first, or post the whole setup.</source>
+        <translation>
+            <numerusform>これらの加工操作のみで、セットアップの先行する加工操作%n件は含まれません。ツールパスは先行する加工操作が削った形状に従います。先にそれらを実行するか、セットアップ全体をポスト処理してください。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%2の%1</translation>
+    </message>
     <message>
         <source>Could not write the program of %1:
 %2</source>
@@ -39046,6 +42676,12 @@ Inserts the saved design.</source>
     <message>
         <source>Did not write the program of %1.</source>
         <translation>%1のプログラムを書き出しませんでした。</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n operation(s)</source>
+        <translation>
+            <numerusform>加工操作%n件</numerusform>
+        </translation>
     </message>
     <message>
         <source>G-code for %1 (*.%2)</source>
@@ -39228,10 +42864,6 @@ Inserts the saved design.</source>
         <translation>新しいプロジェクト…</translation>
     </message>
     <message>
-        <source>A folder whose designs keep their versions, on this computer or shared</source>
-        <translation>デザインのバージョンを保存するフォルダーです。このコンピューター上で使うか、共有できます</translation>
-    </message>
-    <message>
         <source>Open Project…</source>
         <translation>プロジェクトを開く…</translation>
     </message>
@@ -39256,20 +42888,8 @@ Inserts the saved design.</source>
         <translation>フォルダーをたどるか名前で検索して、プロジェクト内のデザインを開きます</translation>
     </message>
     <message>
-        <source>Open from Cloud…</source>
-        <translation>クラウドから開く…</translation>
-    </message>
-    <message>
-        <source>Opens a Cloud project from its git repository into a new folder</source>
-        <translation>Gitリポジトリからクラウドプロジェクトを新しいフォルダーに開きます</translation>
-    </message>
-    <message>
         <source>Project Settings…</source>
         <translation>プロジェクト設定…</translation>
-    </message>
-    <message>
-        <source>The current project&apos;s storage, sharing, edit locks and syncing</source>
-        <translation>現在のプロジェクトのストレージ、共有、編集ロック、同期の設定</translation>
     </message>
     <message>
         <source>Save to Project…</source>
@@ -39286,14 +42906,6 @@ Inserts the saved design.</source>
     <message>
         <source>The project %1 is made, but its versions could not be sent: %2 They are sent when the repository can be reached.</source>
         <translation>プロジェクト%1を作成しましたが、バージョンを送信できませんでした：%2 リポジトリに接続できるようになれば送信されます。</translation>
-    </message>
-    <message>
-        <source>Cloud project %1 is in %2: New Design adds a design; every save records a version and sends it.</source>
-        <translation>クラウドプロジェクト%1は%2にあります。「新しいデザイン」でデザインを追加できます。保存するたびにバージョンを記録して送信します。</translation>
-    </message>
-    <message>
-        <source>Cloud project %1 is in %2: New Design adds a design; Sync Now sends recorded versions.</source>
-        <translation>クラウドプロジェクト%1は%2にあります。「新しいデザイン」でデザインを追加できます。「今すぐ同期」で記録したバージョンを送信します。</translation>
     </message>
     <message>
         <source>Local project %1 is in %2: New Design adds a design; every save records a version.</source>
@@ -39318,6 +42930,50 @@ Inserts the saved design.</source>
     <message>
         <source>Open Project</source>
         <translation>プロジェクトを開く</translation>
+    </message>
+    <message>
+        <source>The folder %1 does not exist.</source>
+        <translation>フォルダー%1は存在しません。</translation>
+    </message>
+    <message>
+        <source>%1 already exists. Replace it?</source>
+        <translation>%1は既に存在します。置き換えますか?</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off: turn it on in Preferences › MitCad Cloud.</source>
+        <translation>MitCad Cloudはオフです: 「基本設定」›「MitCad Cloud」でオンにしてください。</translation>
+    </message>
+    <message>
+        <source>Save As to MitCad Cloud needs the Start page, which this window does not have.</source>
+        <translation>MitCad Cloudへの「名前を付けて保存」にはスタートページが必要ですが、このウィンドウにはありません。</translation>
+    </message>
+    <message>
+        <source>A folder whose designs keep their versions: Local, Git or MitCad Cloud</source>
+        <translation>デザインのバージョンを保持するフォルダー: ローカル、Git、またはMitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Open from Git…</source>
+        <translation>Gitから開く…</translation>
+    </message>
+    <message>
+        <source>Opens a Git project from its git repository into a new folder</source>
+        <translation>GitプロジェクトをGitリポジトリから新しいフォルダーに開く</translation>
+    </message>
+    <message>
+        <source>The project&apos;s storage (Local, Git, MitCad Cloud), sharing, locks and syncing</source>
+        <translation>プロジェクトの保存場所 (ローカル、Git、MitCad Cloud)、共有、ロック、同期</translation>
+    </message>
+    <message>
+        <source>Git project %1 is in %2: New Design adds a design; every save records a version and sends it.</source>
+        <translation>Gitプロジェクト%1は%2にあります: 「新しいデザイン」でデザインを追加します。保存のたびにバージョンが記録され、送信されます。</translation>
+    </message>
+    <message>
+        <source>Git project %1 is in %2: New Design adds a design; Sync Now sends recorded versions.</source>
+        <translation>Gitプロジェクト%1は%2にあります: 「新しいデザイン」でデザインを追加します。「今すぐ同期」で記録済みのバージョンを送信します。</translation>
+    </message>
+    <message>
+        <source>Browse &amp;Community…</source>
+        <translation>コミュニティを参照(&amp;C)…</translation>
     </message>
     <message>
         <source>%1 does not exist.</source>
@@ -39500,6 +43156,10 @@ Inserts the saved design.</source>
         <translation>デザインを保存し、入力した説明を付けてバージョンを記録します</translation>
     </message>
     <message>
+        <source>Save with Description records a version, which a project keeps</source>
+        <translation>「説明を付けて保存」でバージョンが記録され、プロジェクトに保持されます</translation>
+    </message>
+    <message>
         <source>Version History…</source>
         <translation>バージョン履歴…</translation>
     </message>
@@ -39586,6 +43246,10 @@ Inserts the saved design.</source>
     <message>
         <source>%1, but: %2</source>
         <translation>%1、ただし: %2</translation>
+    </message>
+    <message>
+        <source>the project has no web page: its versions are on this computer</source>
+        <translation>プロジェクトにWebページがありません: バージョンはこのコンピューター上にあります</translation>
     </message>
     <message>
         <source>Version History</source>
@@ -40094,6 +43758,10 @@ Inserts the saved design.</source>
         <translation>リンクする部品を選択…</translation>
     </message>
     <message>
+        <source>Board Options…</source>
+        <translation>基板オプション…</translation>
+    </message>
+    <message>
         <source>Edit Options…</source>
         <translation>オプションを編集…</translation>
     </message>
@@ -40398,6 +44066,10 @@ Inserts the saved design.</source>
         <translation>マクロ(&amp;M)</translation>
     </message>
     <message>
+        <source>S&amp;hare</source>
+        <translation>共有(&amp;H)</translation>
+    </message>
+    <message>
         <source>Minimize</source>
         <translation>最小化</translation>
     </message>
@@ -40624,6 +44296,10 @@ Inserts the saved design.</source>
     <message>
         <source>&lt;br&gt;&lt;br&gt;Showing the first 8 items.</source>
         <translation>&lt;br&gt;&lt;br&gt;最初の8項目を表示しています。</translation>
+    </message>
+    <message>
+        <source>Select Chain</source>
+        <translation>チェーンを選択</translation>
     </message>
     <message>
         <source>Fill Hole</source>
@@ -41872,8 +45548,8 @@ Inserts the saved design.</source>
         <translation>ハイブリッド、アセンブリ、コンポーネントのいずれかのデザインを作成</translation>
     </message>
     <message>
-        <source>%1 is no longer in the Projects panel; its folder stays as it is. Open Project or Add Existing Project Folder brings it back.</source>
-        <translation>%1をプロジェクトパネルから外しました。フォルダーはそのままです。「プロジェクトを開く」か「既存のプロジェクトフォルダーを追加」で再表示できます。</translation>
+        <source>%1 is deleted from MitCad Cloud; its folder stays on this computer.</source>
+        <translation>%1はMitCad Cloudから削除されました。フォルダーはこのコンピューターに残ります。</translation>
     </message>
     <message>
         <source>Choose a design preset.</source>
@@ -41978,8 +45654,8 @@ Delete all the same? Those changes are lost.</source>
         <translation>%1を開けませんでした。この種類のファイルに対応するアプリがないか、アプリを起動できませんでした。</translation>
     </message>
     <message>
-        <source>Hosting services such as GitHub refuse files over 100 MiB, so a Cloud project may not be able to send this version, and the project&apos;s history keeps every copy of a file for good. Record it anyway?</source>
-        <translation>GitHubなどのホスティングサービスは100 MiBを超えるファイルを受け付けないため、クラウドプロジェクトではこのバージョンを送信できない場合があります。ファイルの各コピーはプロジェクトの履歴に残り続けます。それでも記録しますか？</translation>
+        <source>Hosting services such as GitHub refuse files over 100 MiB, so a Git project may not be able to send this version, and the project&apos;s history keeps every copy of a file for good. Record it anyway?</source>
+        <translation>GitHubなどのホスティングサービスは100 MiBを超えるファイルを拒否するため、Gitプロジェクトではこのバージョンを送信できない可能性があります。また、プロジェクトの履歴にはファイルのすべてのコピーが永久に残ります。それでも記録しますか?</translation>
     </message>
     <message>
         <source>Record Anyway</source>
@@ -42050,8 +45726,8 @@ Delete all the same? Those changes are lost.</source>
         <translation>Webビューアーはプロジェクトの機能です。バージョンを記録するプロジェクト内のデザインを開いてください。</translation>
     </message>
     <message>
-        <source>The web viewer of %1 is not turned on: File › Project › Web Viewer turns it on.</source>
-        <translation>%1のWebビューアーが無効です。「ファイル › プロジェクト › Webビューアー」で有効にできます。</translation>
+        <source>The web viewer of %1 is not turned on: File › Share › Web Viewer turns it on.</source>
+        <translation>%1のWebビューアーは有効になっていません: 「ファイル」›「共有」›「Webビューアー」で有効にします。</translation>
     </message>
     <message>
         <source>Could not make the folder %1.</source>
@@ -42272,6 +45948,34 @@ Delete all the same? Those changes are lost.</source>
         <translation>チュートリアル</translation>
     </message>
     <message>
+        <source>Getting the course %1 from MitCad Cloud…</source>
+        <translation>MitCad Cloudからコース%1を取得中…</translation>
+    </message>
+    <message>
+        <source>The course could not be installed: %1</source>
+        <translation>コースをインストールできませんでした: %1</translation>
+    </message>
+    <message>
+        <source>The lesson is not in its course as MitCad Cloud gave it.</source>
+        <translation>MitCad Cloudから提供されたコースにこのレッスンがありません。</translation>
+    </message>
+    <message>
+        <source>The courses from MitCad Cloud could not be updated: %1</source>
+        <translation>MitCad Cloudのコースを更新できませんでした: %1</translation>
+    </message>
+    <message>
+        <source>No longer in MitCad Cloud, so removed: %1</source>
+        <translation>MitCad Cloudに存在しなくなったため削除しました: %1</translation>
+    </message>
+    <message>
+        <source>Sign in to MitCad Cloud to update: %1</source>
+        <translation>更新するにはMitCad Cloudにサインインしてください: %1</translation>
+    </message>
+    <message>
+        <source>Could not be updated from MitCad Cloud: %1</source>
+        <translation>MitCad Cloudから更新できませんでした: %1</translation>
+    </message>
+    <message>
         <source>%1 needs MitCad %2 or newer.</source>
         <translation>%1にはMitCad %2以降が必要です。</translation>
     </message>
@@ -42310,6 +46014,18 @@ Delete all the same? Those changes are lost.</source>
     <message>
         <source>The web browser could not be started.</source>
         <translation>Webブラウザーを起動できませんでした。</translation>
+    </message>
+    <message>
+        <source>From MitCad Cloud</source>
+        <translation>MitCad Cloudから</translation>
+    </message>
+    <message>
+        <source>From MitCad Cloud at %1</source>
+        <translation>MitCad Cloudから (%1)</translation>
+    </message>
+    <message>
+        <source>By %1, from MitCad Cloud at %2</source>
+        <translation>作成者: %1、MitCad Cloudから (%2)</translation>
     </message>
     <message>
         <source>From %1</source>
@@ -42694,14 +46410,6 @@ Delete all the same? Those changes are lost.</source>
         <translation>Z方向の取り代</translation>
     </message>
     <message>
-        <source>Limit from Z</source>
-        <translation>Z下限</translation>
-    </message>
-    <message>
-        <source>Limit to Z</source>
-        <translation>Z上限</translation>
-    </message>
-    <message>
         <source>Limit X</source>
         <translation>X限界</translation>
     </message>
@@ -42870,6 +46578,14 @@ Delete all the same? Those changes are lost.</source>
         <translation>ねじを切る面。Z開始、Z終了、X1を設定します</translation>
     </message>
     <message>
+        <source>The end of the cut towards the face (the Z+ side), in the work&apos;s Z</source>
+        <translation>端面側(Z+側)の切削の終端。ワーク座標のZで指定</translation>
+    </message>
+    <message>
+        <source>The end of the cut towards the chuck (the Z- side), in the work&apos;s Z</source>
+        <translation>チャック側(Z-側)の切削の終端。ワーク座標のZで指定</translation>
+    </message>
+    <message>
         <source>How deep the thread is cut on its radius; empty: from its standard or the pitch</source>
         <translation>半径方向のねじの切込み深さ。空欄: 規格またはピッチから算出</translation>
     </message>
@@ -42886,16 +46602,8 @@ Delete all the same? Those changes are lost.</source>
         <translation>面</translation>
     </message>
     <message>
-        <source>Where the cut starts towards the face, in the work&apos;s Z</source>
-        <translation>正面側の切削開始位置をワーク座標のZで指定します</translation>
-    </message>
-    <message>
         <source>The part&apos;s end</source>
         <translation>部品の端</translation>
-    </message>
-    <message>
-        <source>Where the cut ends towards the chuck, in the work&apos;s Z</source>
-        <translation>チャック側の切削終了位置をワーク座標のZで指定します</translation>
     </message>
     <message>
         <source>No limit</source>
@@ -42968,6 +46676,14 @@ Delete all the same? Those changes are lost.</source>
     <message>
         <source>Where the thread starts, towards the face; empty: from the face</source>
         <translation>正面側のねじの開始位置。未入力時は面の端から取得します</translation>
+    </message>
+    <message>
+        <source>Limit Z+</source>
+        <translation>Z+限界</translation>
+    </message>
+    <message>
+        <source>Limit Z-</source>
+        <translation>Z-限界</translation>
     </message>
     <message>
         <source>Where the thread ends, towards the chuck; empty: from the face</source>
@@ -43306,12 +47022,12 @@ Delete all the same? Those changes are lost.</source>
         <translation>スケッチをキャンセルし、%1への変更を取り消しました。「やり直し」でその変更を復元できます。</translation>
     </message>
     <message>
-        <source>Favorite Parameters</source>
-        <translation>お気に入りのパラメーター</translation>
+        <source>Published Parameters</source>
+        <translation>公開パラメーター</translation>
     </message>
     <message>
-        <source>Shows or hides a card that edits the starred parameters&apos; values</source>
-        <translation>星を付けたパラメーターの値を編集できるカードの表示を切り替えます</translation>
+        <source>Shows or hides a card that edits the published parameters&apos; values</source>
+        <translation>公開パラメーターの値を編集するカードを表示または非表示</translation>
     </message>
     <message>
         <source>Open the Parameters window</source>
@@ -43320,6 +47036,10 @@ Delete all the same? Those changes are lost.</source>
     <message>
         <source>Hide the card</source>
         <translation>カードを非表示</translation>
+    </message>
+    <message>
+        <source>The published parameters are in the Configuration panel</source>
+        <translation>公開パラメーターはコンフィギュレーションパネルにあります</translation>
     </message>
     <message>
         <source>Explode…</source>
@@ -43466,6 +47186,324 @@ Delete all the same? Those changes are lost.</source>
     <message>
         <source>Measures the design as it is, without the preview of %1.</source>
         <translation>現在のデザインを、%1のプレビューを含めずに測定します。</translation>
+    </message>
+    <message>
+        <source>Edit Options opens once the open panel is closed.</source>
+        <translation>「オプションを編集」は、開いているパネルを閉じると開きます。</translation>
+    </message>
+    <message>
+        <source>%1 is no longer listed; its folder stays as it is. Open Project brings it back.</source>
+        <translation>%1は一覧に表示されなくなりました。フォルダーはそのままです。「プロジェクトを開く」で元に戻せます。</translation>
+    </message>
+    <message>
+        <source>%1 is open in this window: open another project first, then remove its working copy.</source>
+        <translation>%1はこのウィンドウで開いています: 先に別のプロジェクトを開いてから、作業コピーを削除してください。</translation>
+    </message>
+    <message>
+        <source>Remove the working copy of %1 from this computer? It stays in MitCad Cloud; opening it there downloads it again.</source>
+        <translation>%1の作業コピーをこのコンピューターから削除しますか? MitCad Cloudには残り、そこから開くと再度ダウンロードされます。</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n saves were not uploaded yet: they are lost.</source>
+        <translation>
+            <numerusform>%n件の保存がまだアップロードされていません: 失われます。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Remove from This Computer</source>
+        <translation>このコンピューターから削除</translation>
+    </message>
+    <message>
+        <source>Could not remove %1: the folder is not a MitCad Cloud working copy.</source>
+        <translation>%1を削除できませんでした: このフォルダーはMitCad Cloudの作業コピーではありません。</translation>
+    </message>
+    <message>
+        <source>Could not remove all of %1 from this computer: a file in it may be open elsewhere.</source>
+        <translation>%1をこのコンピューターから完全には削除できませんでした: 中のファイルが他の場所で開かれている可能性があります。</translation>
+    </message>
+    <message>
+        <source>Could not read %1 again: %2</source>
+        <translation>%1を再度読み込めませんでした: %2</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off: the account indicator&apos;s Turn on MitCad Cloud… connects it</source>
+        <translation>MitCad Cloudはオフです: アカウント表示の「MitCad Cloudをオンにする…」で接続します</translation>
+    </message>
+    <message>
+        <source>Sign In to MitCad Cloud…</source>
+        <translation>MitCad Cloudにサインイン…</translation>
+    </message>
+    <message>
+        <source>Signs in to MitCad Cloud in your browser; kept in the system keychain</source>
+        <translation>WebブラウザーでMitCad Cloudにサインインします。システムのキーチェーンに保持されます</translation>
+    </message>
+    <message>
+        <source>Signed in to MitCad Cloud as %1.</source>
+        <translation>%1としてMitCad Cloudにサインインしました。</translation>
+    </message>
+    <message>
+        <source>Sign Out of MitCad Cloud</source>
+        <translation>MitCad Cloudからサインアウト</translation>
+    </message>
+    <message>
+        <source>Signs out of MitCad Cloud and turns it off; saves stay on this computer</source>
+        <translation>MitCad Cloudからサインアウトしてオフにします。保存内容はこのコンピューターに残ります</translation>
+    </message>
+    <message>
+        <source>Open from MitCad Cloud…</source>
+        <translation>MitCad Cloudから開く…</translation>
+    </message>
+    <message>
+        <source>Opens a project or a file shared with you from MitCad Cloud</source>
+        <translation>MitCad Cloudから、プロジェクトまたは自分と共有されたファイルを開く</translation>
+    </message>
+    <message>
+        <source>New Project in MitCad Cloud…</source>
+        <translation>MitCad Cloudの新しいプロジェクト…</translation>
+    </message>
+    <message>
+        <source>Makes a project in MitCad Cloud: in your own space or an organization&apos;s</source>
+        <translation>MitCad Cloudにプロジェクトを作成: 自分のスペースまたは組織のスペースに</translation>
+    </message>
+    <message>
+        <source>Move Project to MitCad Cloud…</source>
+        <translation>プロジェクトをMitCad Cloudに移動…</translation>
+    </message>
+    <message>
+        <source>Uploads the project&apos;s designs as a new MitCad Cloud project</source>
+        <translation>プロジェクトのデザインを新しいMitCad Cloudプロジェクトとしてアップロード</translation>
+    </message>
+    <message>
+        <source>Move Project to MitCad Cloud is for a project on this computer: open one first.</source>
+        <translation>「プロジェクトをMitCad Cloudに移動」はこのコンピューター上のプロジェクト用です: 先にプロジェクトを開いてください。</translation>
+    </message>
+    <message>
+        <source>Publish Design to MitCad Cloud…</source>
+        <translation>デザインをMitCad Cloudに公開…</translation>
+    </message>
+    <message>
+        <source>Publishes the open design as a MitCad Cloud project of its own</source>
+        <translation>開いているデザインを単独のMitCad Cloudプロジェクトとして公開</translation>
+    </message>
+    <message>
+        <source>Rights…</source>
+        <translation>権限…</translation>
+    </message>
+    <message>
+        <source>Who has access to the design or the MitCad Cloud project, and why</source>
+        <translation>デザインまたはMitCad Cloudプロジェクトにアクセスできるユーザーとその理由</translation>
+    </message>
+    <message>
+        <source>Retry Uploads Now</source>
+        <translation>今すぐアップロードを再試行</translation>
+    </message>
+    <message>
+        <source>Uploads the saves that wait for MitCad Cloud now</source>
+        <translation>MitCad Cloudへの送信を待っている保存を今すぐアップロード</translation>
+    </message>
+    <message>
+        <source>Get Newer Versions</source>
+        <translation>新しいバージョンを取得</translation>
+    </message>
+    <message>
+        <source>Takes the newer versions others saved in MitCad Cloud</source>
+        <translation>他のユーザーがMitCad Cloudに保存した新しいバージョンを取得</translation>
+    </message>
+    <message>
+        <source>Turn on MitCad Cloud…</source>
+        <translation>MitCad Cloudをオンにする…</translation>
+    </message>
+    <message>
+        <source>Signs in to MitCad Cloud in your browser and accepts its Terms of Service</source>
+        <translation>WebブラウザーでMitCad Cloudにサインインし、利用規約に同意します</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is on</source>
+        <translation>MitCad Cloudはオンです</translation>
+    </message>
+    <message>
+        <source>Insert from Community…</source>
+        <translation>コミュニティから挿入…</translation>
+    </message>
+    <message>
+        <source>Places a component from the MitCad Cloud Community in the design, linked</source>
+        <translation>MitCad Cloudコミュニティのコンポーネントをリンクしてデザインに配置</translation>
+    </message>
+    <message>
+        <source>Move Project to MitCad Cloud needs the Start page, which this window does not have.</source>
+        <translation>「プロジェクトをMitCad Cloudに移動」にはスタートページが必要ですが、このウィンドウにはありません。</translation>
+    </message>
+    <message>
+        <source>Publish Design to MitCad Cloud is for a saved design: save it first.</source>
+        <translation>「デザインをMitCad Cloudに公開」は保存済みのデザイン用です: 先に保存してください。</translation>
+    </message>
+    <message>
+        <source>Publish Design to MitCad Cloud needs the Start page, which this window does not have.</source>
+        <translation>「デザインをMitCad Cloudに公開」にはスタートページが必要ですが、このウィンドウにはありません。</translation>
+    </message>
+    <message>
+        <source>the folder %1 could not be made</source>
+        <translation>フォルダー%1を作成できませんでした</translation>
+    </message>
+    <message>
+        <source>Could not prepare %1 for MitCad Cloud: %2</source>
+        <translation>%1をMitCad Cloud用に準備できませんでした: %2</translation>
+    </message>
+    <message>
+        <source>Could not insert %1 from the Community: %2</source>
+        <translation>コミュニティから%1を挿入できませんでした: %2</translation>
+    </message>
+    <message>
+        <source>%1 is ready on this computer; the design changed meanwhile, so insert it again.</source>
+        <translation>%1はこのコンピューターで準備できましたが、その間にデザインが変更されたため、もう一度挿入してください。</translation>
+    </message>
+    <message>
+        <source>Could not keep the license of %1 with it, so it is not inserted: %2</source>
+        <translation>%1のライセンスを一緒に保持できないため、挿入しませんでした: %2</translation>
+    </message>
+    <message>
+        <source>Inserted %1 from the Community, linked; its license and attribution are in the component&apos;s properties.</source>
+        <translation>コミュニティから%1をリンクして挿入しました。ライセンスとクレジットはコンポーネントのプロパティにあります。</translation>
+    </message>
+    <message>
+        <source>It has no design to open.</source>
+        <translation>開けるデザインがありません。</translation>
+    </message>
+    <message>
+        <source>It was not opened.</source>
+        <translation>開かれませんでした。</translation>
+    </message>
+    <message>
+        <source>%1 is open read-only. Copy to My Projects makes a copy you can change.</source>
+        <translation>%1は読み取り専用で開いています。「マイプロジェクトにコピー」で変更可能なコピーを作成できます。</translation>
+    </message>
+    <message>
+        <source>%1 (Community, read-only)</source>
+        <translation>%1 (コミュニティ、読み取り専用)</translation>
+    </message>
+    <message>
+        <source>Copy to My Projects</source>
+        <translation>マイプロジェクトにコピー</translation>
+    </message>
+    <message>
+        <source>Makes a copy of it in your MitCad Cloud projects and opens it</source>
+        <translation>MitCad Cloudのプロジェクトにコピーを作成して開く</translation>
+    </message>
+    <message>
+        <source>Copying needs a MitCad Cloud account: sign in, then Copy to My Projects again.</source>
+        <translation>コピーするにはMitCad Cloudアカウントが必要です: サインインしてから、もう一度「マイプロジェクトにコピー」を実行してください。</translation>
+    </message>
+    <message>
+        <source>Copying %1 into your projects…</source>
+        <translation>%1をプロジェクトにコピー中…</translation>
+    </message>
+    <message>
+        <source>Could not copy %1 into your projects: %2</source>
+        <translation>%1をプロジェクトにコピーできませんでした: %2</translation>
+    </message>
+    <message>
+        <source>&amp;Register</source>
+        <translation>登録(&amp;R)</translation>
+    </message>
+    <message>
+        <source>&amp;Not Now</source>
+        <translation>後で(&amp;N)</translation>
+    </message>
+    <message>
+        <source>&amp;Don&apos;t ask again</source>
+        <translation>今後確認しない(&amp;D)</translation>
+    </message>
+    <message>
+        <source>Library Manager…</source>
+        <translation>ライブラリマネージャー…</translation>
+    </message>
+    <message>
+        <source>Puts your own libraries together: components, their groups and details</source>
+        <translation>自分のライブラリを構成: コンポーネント、そのグループと詳細</translation>
+    </message>
+    <message>
+        <source>Submit to Community Library…</source>
+        <translation>コミュニティライブラリに提出…</translation>
+    </message>
+    <message>
+        <source>Sends a library of your own to the MitCad Cloud Community library for review</source>
+        <translation>自分のライブラリを、レビューのためにMitCad Cloudコミュニティライブラリに送信</translation>
+    </message>
+    <message>
+        <source>Could not insert %1: MitCad Cloud is off.</source>
+        <translation>%1を挿入できませんでした: MitCad Cloudはオフです。</translation>
+    </message>
+    <message>
+        <source>Getting %1 from the Community library…</source>
+        <translation>コミュニティライブラリから%1を取得中…</translation>
+    </message>
+    <message>
+        <source>Could not get %1 from the Community library: %2</source>
+        <translation>コミュニティライブラリから%1を取得できませんでした: %2</translation>
+    </message>
+    <message>
+        <source>Close Project</source>
+        <translation>プロジェクトを閉じる</translation>
+    </message>
+    <message>
+        <source>Closes the project&apos;s designs; the Projects panel no longer lists it</source>
+        <translation>プロジェクトのデザインを閉じ、プロジェクトパネルの一覧から外します</translation>
+    </message>
+    <message>
+        <source>no project is open</source>
+        <translation>開いているプロジェクトがありません</translation>
+    </message>
+    <message>
+        <source>Nothing to sync: %1.</source>
+        <translation>同期するものがありません: %1。</translation>
+    </message>
+    <message>
+        <source>A Local project has no web page: its versions are on this computer.</source>
+        <translation>ローカルプロジェクトにはWebページがありません: バージョンはこのコンピューター上にあります。</translation>
+    </message>
+    <message>
+        <source>Close Project is for an open project.</source>
+        <translation>「プロジェクトを閉じる」は開いているプロジェクト用です。</translation>
+    </message>
+    <message>
+        <source>The project %1 is closed.</source>
+        <translation>プロジェクト%1を閉じました。</translation>
+    </message>
+    <message>
+        <source>Drawing as PDF (*.pdf)</source>
+        <translation>図面 (PDF) (*.pdf)</translation>
+    </message>
+    <message>
+        <source>Drawing as SVG (*.svg)</source>
+        <translation>図面 (SVG) (*.svg)</translation>
+    </message>
+    <message>
+        <source>Drawing as DXF (*.dxf)</source>
+        <translation>図面 (DXF) (*.dxf)</translation>
+    </message>
+    <message>
+        <source>Drawing as DWG (*.dwg)</source>
+        <translation>図面 (DWG) (*.dwg)</translation>
+    </message>
+    <message>
+        <source>Snapshot of the view (*.png)</source>
+        <translation>ビューのスナップショット (*.png)</translation>
+    </message>
+    <message>
+        <source>Turntable of the view (*.mp4 *.webm *.png)</source>
+        <translation>ビューのターンテーブル (*.mp4 *.webm *.png)</translation>
+    </message>
+    <message>
+        <source>Timeline as a script (*.json)</source>
+        <translation>タイムラインのスクリプト (*.json)</translation>
+    </message>
+    <message>
+        <source>Full Screen</source>
+        <translation>全画面表示</translation>
+    </message>
+    <message>
+        <source>Shows the window over the whole screen without its frame, or back as it was</source>
+        <translation>ウィンドウを枠なしで画面全体に表示するか、元に戻します</translation>
     </message>
 </context>
 <context>
@@ -44630,12 +48668,12 @@ Click for this session&apos;s messages.</source>
         <translation>オービットキーを押しながらトラックパッドを2本指でスクロールしたときに、ビューを逆方向に回転します</translation>
     </message>
     <message>
-        <source>Keep zoom on face views</source>
-        <translation>面方向のビューでズームを保持</translation>
+        <source>Keep zoom on cube turns and face views</source>
+        <translation>キューブでの回転と面方向のビューでズームを保持</translation>
     </message>
     <message>
-        <source>The cube&apos;s faces, the standard face views and Look At turn the view without fitting it</source>
-        <translation>ビューキューブの面、標準の面方向ビュー、「正対表示」でビューを回転するときにフィットしません</translation>
+        <source>The cube&apos;s faces, edges and corners, the face views and Look At turn the view without fitting it</source>
+        <translation>ビューキューブの面・エッジ・コーナー、面方向ビュー、「正対表示」でビューを回転するときにフィットしません</translation>
     </message>
     <message>
         <source>Constrained orbit keeps Z upright. Zoom follows the cursor when enabled. The wheel zooms; pinch zooms, rotation rolls, and a two-finger double tap fits.</source>
@@ -45427,6 +49465,69 @@ Click for this session&apos;s messages.</source>
     </message>
 </context>
 <context>
+    <name>mitcad::ParameterForm</name>
+    <message>
+        <source>Reset %1 to its formula</source>
+        <translation>%1を数式に戻す</translation>
+    </message>
+    <message>
+        <source>Bind %1 to a formula</source>
+        <translation>%1を数式にバインド</translation>
+    </message>
+    <message>
+        <source>Help on %1</source>
+        <translation>%1のヘルプ</translation>
+    </message>
+    <message>
+        <source>Bind to a formula</source>
+        <translation>数式にバインド</translation>
+    </message>
+    <message>
+        <source>Bound to %1</source>
+        <translation>%1にバインド済み</translation>
+    </message>
+    <message>
+        <source>Back to the formula: %1</source>
+        <translation>数式に戻す: %1</translation>
+    </message>
+    <message>
+        <source>Bound to a formula</source>
+        <translation>数式にバインド済み</translation>
+    </message>
+    <message>
+        <source>By formula: %1</source>
+        <translation>数式による: %1</translation>
+    </message>
+    <message>
+        <source>%1 to %2</source>
+        <translation>%1～%2</translation>
+    </message>
+    <message>
+        <source>Collapse</source>
+        <translation>折りたたむ</translation>
+    </message>
+    <message>
+        <source>Expand</source>
+        <translation>展開</translation>
+    </message>
+    <message>
+        <source>No published parameters yet.</source>
+        <translation>公開パラメーターはまだありません。</translation>
+    </message>
+    <message>
+        <source>on</source>
+        <translation>オン</translation>
+    </message>
+    <message>
+        <source>off</source>
+        <translation>オフ</translation>
+    </message>
+    <message>
+        <source>%1 is refused: %2</source>
+        <translation>%1は拒否されました: %2</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::ParameterUnits</name>
     <message>
         <source>Number</source>
@@ -45528,8 +49629,8 @@ Click for this session&apos;s messages.</source>
         <translation>単位のない数値には「数値」、文字列には「テキスト」を選びます</translation>
     </message>
     <message>
-        <source>Favorites: listed first</source>
-        <translation>お気に入りは一覧の先頭に表示</translation>
+        <source>Edit Parameter Group %1</source>
+        <translation>パラメーターグループ%1を編集</translation>
     </message>
     <message>
         <source>The smallest value: an expression, may use other parameters</source>
@@ -45564,12 +49665,32 @@ Click for this session&apos;s messages.</source>
         <translation>パラメーター(&amp;P)</translation>
     </message>
     <message>
+        <source>Published: on the design&apos;s form and listed first</source>
+        <translation>公開: デザインのフォームに表示され、一覧の先頭に表示されます</translation>
+    </message>
+    <message>
+        <source>Published</source>
+        <translation>公開</translation>
+    </message>
+    <message>
+        <source>No published parameters yet. Click a parameter&apos;s ★ in the Parameters tab to put it on the form.</source>
+        <translation>公開パラメーターはまだありません。「パラメーター」タブでパラメーターの★をクリックすると、フォームに追加されます。</translation>
+    </message>
+    <message>
+        <source>For&amp;m</source>
+        <translation>フォーム(&amp;M)</translation>
+    </message>
+    <message>
         <source>&amp;Tables</source>
         <translation>テーブル(&amp;T)</translation>
     </message>
     <message>
         <source>OK</source>
         <translation>OK</translation>
+    </message>
+    <message>
+        <source>Published: on the design&apos;s form</source>
+        <translation>公開: デザインのフォームに表示されます</translation>
     </message>
     <message>
         <source>Group %1: double-click or F2 renames it</source>
@@ -45598,6 +49719,10 @@ Click for this session&apos;s messages.</source>
         <translation>名前を変更</translation>
     </message>
     <message>
+        <source>Form Properties…</source>
+        <translation>フォームプロパティ…</translation>
+    </message>
+    <message>
         <source>Add Comment…</source>
         <translation>コメントを追加…</translation>
     </message>
@@ -45616,10 +49741,6 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Delete a user parameter (when nothing uses it)</source>
         <translation>使用されていないユーザーパラメーターを削除します</translation>
-    </message>
-    <message>
-        <source>Favorite</source>
-        <translation>お気に入り</translation>
     </message>
     <message>
         <source>Uses %1</source>
@@ -45672,10 +49793,6 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Restricted to %1 by %2</source>
         <translation>%2により%1に制限</translation>
-    </message>
-    <message>
-        <source>Favorites</source>
-        <translation>お気に入り</translation>
     </message>
     <message>
         <source>User Parameters</source>
@@ -46298,20 +50415,12 @@ Click for this session&apos;s messages.</source>
         <translation>デザインがどのプロジェクトにも属していないため、バージョンを記録しません。クリックして「プロジェクトに保存」を選べます。</translation>
     </message>
     <message>
-        <source>No versions</source>
-        <translation>バージョンなし</translation>
-    </message>
-    <message>
         <source>No versions: inside the git repository %1</source>
         <translation>バージョンなし：Gitリポジトリ%1の内側にあります</translation>
     </message>
     <message>
         <source>The project %1 keeps no versions: it has no repository of its own</source>
         <translation>プロジェクト%1には独自のリポジトリがないため、バージョンを記録しません</translation>
-    </message>
-    <message>
-        <source>Cloud</source>
-        <translation>クラウド</translation>
     </message>
     <message>
         <source>No remote chosen</source>
@@ -46322,10 +50431,6 @@ Click for this session&apos;s messages.</source>
         <translation>%1のリポジトリにリモート%2がありますが、追跡先が未指定です。「プロジェクト設定」で1つ選んでください</translation>
     </message>
     <message>
-        <source>Local</source>
-        <translation>ローカル</translation>
-    </message>
-    <message>
         <source>v%1</source>
         <translation>v%1</translation>
     </message>
@@ -46334,8 +50439,12 @@ Click for this session&apos;s messages.</source>
         <translation>ローカルプロジェクト%1：バージョンはこのコンピューターに保存されます</translation>
     </message>
     <message>
-        <source>Cloud project %1, shared through %2</source>
-        <translation>クラウドプロジェクト%1、%2を通じて共有</translation>
+        <source>MitCad Cloud project %1 in %2</source>
+        <translation>%2のMitCad Cloudプロジェクト%1</translation>
+    </message>
+    <message>
+        <source>Git project %1, shared through %2</source>
+        <translation>%2で共有されているGitプロジェクト%1</translation>
     </message>
     <message>
         <source>Syncing</source>
@@ -46422,10 +50531,6 @@ Click for this session&apos;s messages.</source>
         <translation>今すぐ同期(&amp;Y)</translation>
     </message>
     <message>
-        <source>&amp;Check for Newer Versions</source>
-        <translation>新しいバージョンを確認(&amp;C)</translation>
-    </message>
-    <message>
         <source>Version &amp;History…</source>
         <translation>バージョン履歴(&amp;H)…</translation>
     </message>
@@ -46442,12 +50547,44 @@ Click for this session&apos;s messages.</source>
         <translation>新しいデザイン(&amp;D)…</translation>
     </message>
     <message>
+        <source>&amp;Turn on MitCad Cloud…</source>
+        <translation>MitCad Cloudをオンにする(&amp;T)…</translation>
+    </message>
+    <message>
+        <source>&amp;Retry Uploads Now</source>
+        <translation>今すぐアップロードを再試行(&amp;R)</translation>
+    </message>
+    <message>
         <source>&amp;Save to Project…</source>
         <translation>プロジェクトに保存(&amp;S)…</translation>
     </message>
     <message>
         <source>Waiting</source>
         <translation>待機中</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::ProjectMenu</name>
+    <message>
+        <source>no project is open</source>
+        <translation>開いているプロジェクトがありません</translation>
+    </message>
+    <message>
+        <source>a Local project&apos;s versions are on this computer only: Project Settings shares it</source>
+        <translation>ローカルプロジェクトのバージョンはこのコンピューターにのみあります: 「プロジェクト設定」で共有できます</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off: the project&apos;s saves stay on this computer</source>
+        <translation>MitCad Cloudはオフです: プロジェクトの保存内容はこのコンピューターに残ります</translation>
+    </message>
+    <message>
+        <source>&amp;Project</source>
+        <translation>プロジェクト(&amp;P)</translation>
+    </message>
+    <message>
+        <source>&amp;Project: %1 (%2)</source>
+        <extracomment>The File menu&apos;s Project submenu: %1 the project&apos;s name, %2 its kind (Local, Git, MitCad Cloud, No versions).</extracomment>
+        <translation>プロジェクト(&amp;P): %1 (%2)</translation>
     </message>
 </context>
 <context>
@@ -46497,8 +50634,8 @@ Click for this session&apos;s messages.</source>
         <translation>新しいプロジェクト</translation>
     </message>
     <message>
-        <source>New Project: create a Local or Cloud project</source>
-        <translation>新しいプロジェクト：ローカルまたはクラウドプロジェクトを作成</translation>
+        <source>New Project: Local, Git or MitCad Cloud</source>
+        <translation>新しいプロジェクト: ローカル、Git、またはMitCad Cloud</translation>
     </message>
     <message>
         <source>New Design</source>
@@ -46553,8 +50690,28 @@ Click for this session&apos;s messages.</source>
         <translation>新しいプロジェクト…</translation>
     </message>
     <message>
-        <source>Open from Cloud…</source>
-        <translation>クラウドから開く…</translation>
+        <source>Open from Git…</source>
+        <translation>Gitから開く…</translation>
+    </message>
+    <message>
+        <source>New, open or add a project; Add Files, Record Changes, Show in Folder, Remove Project</source>
+        <translation>プロジェクトの新規作成、開く、追加。ファイルを追加、変更を記録、フォルダー内に表示、プロジェクトを取り除く</translation>
+    </message>
+    <message>
+        <source>No project is open. Open a project&apos;s design, or a project with Open Project or from the Start page, and it is listed here.</source>
+        <translation>開いているプロジェクトがありません。プロジェクトのデザインを開くか、「プロジェクトを開く」またはスタートページからプロジェクトを開くと、ここに表示されます。</translation>
+    </message>
+    <message>
+        <source>Git: its versions are also in a git repository</source>
+        <translation>Git: バージョンはGitリポジトリにも保持されています</translation>
+    </message>
+    <message>
+        <source>Git: no remote chosen</source>
+        <translation>Git: リモートが選択されていません</translation>
+    </message>
+    <message>
+        <source>The folder is not there any more</source>
+        <translation>フォルダーが存在しなくなりました</translation>
     </message>
     <message>
         <source>Add Existing Project Folder…</source>
@@ -46569,12 +50726,12 @@ Click for this session&apos;s messages.</source>
         <translation>変更を記録</translation>
     </message>
     <message>
-        <source>New, open or add a project; Add Files, Record Changes, Show in Folder, Remove from List or Project</source>
-        <translation>プロジェクトの作成、開く、追加、ファイルを追加、変更を記録、フォルダー内に表示、一覧やプロジェクトから取り除く</translation>
-    </message>
-    <message>
         <source>Collapse All</source>
         <translation>すべて折りたたむ</translation>
+    </message>
+    <message>
+        <source>Delete from MitCad Cloud…</source>
+        <translation>MitCad Cloudから削除…</translation>
     </message>
     <message>
         <source>Designs, files and folders move only within their project.</source>
@@ -46585,24 +50742,12 @@ Click for this session&apos;s messages.</source>
         <translation>フォルダー内に表示</translation>
     </message>
     <message>
-        <source>Remove from List</source>
-        <translation>一覧から取り除く</translation>
-    </message>
-    <message>
         <source>Remove Project…</source>
         <translation>プロジェクトを取り除く…</translation>
     </message>
     <message>
         <source>Projects</source>
         <translation>プロジェクト</translation>
-    </message>
-    <message>
-        <source>Cloud project: its versions are also in a remote repository</source>
-        <translation>クラウドプロジェクト：バージョンはリモートリポジトリにも保存されます</translation>
-    </message>
-    <message>
-        <source>Cloud project: no remote chosen</source>
-        <translation>クラウドプロジェクト：リモートが未選択です</translation>
     </message>
     <message>
         <source>Local project: its versions are on this computer</source>
@@ -46623,10 +50768,6 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>The project keeps no versions: it is inside the git repository %1</source>
         <translation>Gitリポジトリ%1の内側にあるため、このプロジェクトはバージョンを記録しません</translation>
-    </message>
-    <message>
-        <source>The folder is not there any more: Remove from List takes it out of the list</source>
-        <translation>フォルダーが存在しません。「一覧から取り除く」で一覧から削除できます</translation>
     </message>
     <message>
         <source>Only the first designs and folders are listed</source>
@@ -46655,6 +50796,10 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Version History…</source>
         <translation>バージョン履歴…</translation>
+    </message>
+    <message>
+        <source>Publish Design to MitCad Cloud…</source>
+        <translation>デザインをMitCad Cloudに公開…</translation>
     </message>
     <message>
         <source>Open Project</source>
@@ -46862,28 +51007,12 @@ Click for this session&apos;s messages.</source>
         <translation>ライブラリに公開</translation>
     </message>
     <message>
-        <source>Adds this design to a library of your own: a folder that is a MitCad project with version history. Push it to a git host, then others add its URL in Libraries; a community index lists it when its maintainers take the entry.</source>
-        <translation>このデザインを自分のライブラリに追加します。ライブラリは、バージョン履歴を持つMitCadプロジェクトのフォルダーです。Gitホスティングサービスにプッシュすると、ほかのユーザーが「ライブラリ」でそのURLを追加できます。コミュニティの索引には、管理者が登録を承認した後に掲載されます。</translation>
-    </message>
-    <message>
         <source>Bro&amp;wse…</source>
         <translation>参照(&amp;W)…</translation>
     </message>
     <message>
         <source>Library &amp;folder:</source>
         <translation>ライブラリフォルダー(&amp;F):</translation>
-    </message>
-    <message>
-        <source>New library</source>
-        <translation>新しいライブラリ</translation>
-    </message>
-    <message>
-        <source>my-parts (a-z, 0-9, -)</source>
-        <translation>my-parts (a-z, 0-9, -)</translation>
-    </message>
-    <message>
-        <source>Library &amp;id:</source>
-        <translation>ライブラリID(&amp;I):</translation>
     </message>
     <message>
         <source>Library &amp;name:</source>
@@ -46894,22 +51023,6 @@ Click for this session&apos;s messages.</source>
         <translation>ライセンス(&amp;C):</translation>
     </message>
     <message>
-        <source>&amp;Author:</source>
-        <translation>作成者(&amp;A):</translation>
-    </message>
-    <message>
-        <source>Library component</source>
-        <translation>ライブラリのコンポーネント</translation>
-    </message>
-    <message>
-        <source>bracket-20 (a-z, 0-9, -)</source>
-        <translation>bracket-20 (a-z, 0-9, -)</translation>
-    </message>
-    <message>
-        <source>brackets</source>
-        <translation>ブラケット</translation>
-    </message>
-    <message>
         <source>tags, separated by commas</source>
         <translation>タグをコンマで区切って入力</translation>
     </message>
@@ -46918,16 +51031,8 @@ Click for this session&apos;s messages.</source>
         <translation>ビューの画像をプレビューに使う(&amp;V)</translation>
     </message>
     <message>
-        <source>Component i&amp;d:</source>
-        <translation>コンポーネントID(&amp;D):</translation>
-    </message>
-    <message>
         <source>Na&amp;me:</source>
         <translation>名前(&amp;M):</translation>
-    </message>
-    <message>
-        <source>Cate&amp;gory:</source>
-        <translation>カテゴリー(&amp;G):</translation>
     </message>
     <message>
         <source>&amp;Standard:</source>
@@ -46944,14 +51049,6 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>&amp;Remote:</source>
         <translation>リモート(&amp;R):</translation>
-    </message>
-    <message>
-        <source>Add to &amp;Library</source>
-        <translation>ライブラリに追加(&amp;L)</translation>
-    </message>
-    <message>
-        <source>&amp;Push</source>
-        <translation>プッシュ(&amp;P)</translation>
     </message>
     <message>
         <source>Inde&amp;x Entry</source>
@@ -46972,14 +51069,6 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Library %1 with %2 components</source>
         <translation>ライブラリ%1（コンポーネント%2個）</translation>
-    </message>
-    <message>
-        <source>A new library is made there.</source>
-        <translation>ここに新しいライブラリを作成します。</translation>
-    </message>
-    <message>
-        <source>Give the library folder and the component&apos;s id.</source>
-        <translation>ライブラリのフォルダーとコンポーネントIDを指定してください。</translation>
     </message>
     <message>
         <source>The library could not be made: %1</source>
@@ -47006,12 +51095,192 @@ Click for this session&apos;s messages.</source>
         <translation>%1を追加</translation>
     </message>
     <message>
+        <source>Adds this design to a library of your own and sends the library to the Community library of MitCad Cloud, where a curator reviews it before it is public.</source>
+        <translation>このデザインを自分のライブラリに追加し、ライブラリをMitCad Cloudのコミュニティライブラリに送信します。公開前にキュレーターがレビューします。</translation>
+    </message>
+    <message>
+        <source>Library</source>
+        <translation>ライブラリ</translation>
+    </message>
+    <message>
+        <source>&amp;Library:</source>
+        <translation>ライブラリ(&amp;L):</translation>
+    </message>
+    <message>
+        <source>My parts</source>
+        <translation>マイ部品</translation>
+    </message>
+    <message>
+        <source>Component</source>
+        <translation>コンポーネント</translation>
+    </message>
+    <message>
+        <source>Fasteners/Screws</source>
+        <translation>締結部品/ねじ</translation>
+    </message>
+    <message>
+        <source>C&amp;hoose…</source>
+        <translation>選択(&amp;H)…</translation>
+    </message>
+    <message>
+        <source>Chooses the group in the tree of groups, or proposes a new one</source>
+        <translation>グループのツリーでグループを選択するか、新しいグループを提案します</translation>
+    </message>
+    <message>
+        <source>&amp;Group:</source>
+        <translation>グループ(&amp;G):</translation>
+    </message>
+    <message>
+        <source>N&amp;otes for the reviewers (optional):</source>
+        <translation>レビュー担当者へのメモ (任意)(&amp;O):</translation>
+    </message>
+    <message>
+        <source>What the component is for, where its data came from</source>
+        <translation>コンポーネントの用途、データの出典</translation>
+    </message>
+    <message>
+        <source>Save to Li&amp;brary Only</source>
+        <translation>ライブラリにのみ保存(&amp;B)</translation>
+    </message>
+    <message>
+        <source>Adds the design to the library on this computer and sends nothing; Publish sends it later</source>
+        <translation>デザインをこのコンピューター上のライブラリに追加し、何も送信しません。後で「公開」で送信します</translation>
+    </message>
+    <message>
+        <source>Git library (a&amp;dvanced)</source>
+        <translation>Gitライブラリ (詳細)(&amp;D)</translation>
+    </message>
+    <message>
+        <source>A library folder of your own choosing, pushed to a git host, with an entry for a community index</source>
+        <translation>自分で選んだライブラリフォルダー。Gitホストにプッシュし、コミュニティインデックス用のエントリを付けます</translation>
+    </message>
+    <message>
+        <source>Adds the design to a library folder you choose: a MitCad project with version history. Push it to a git host; others add its address in Library Sources, and a community index lists it when its maintainers take the entry. A new library there takes the name and license given for New library.</source>
+        <translation>選択したライブラリフォルダー (バージョン履歴を持つMitCadプロジェクト) にデザインを追加します。Gitホストにプッシュすると、他のユーザーは「ライブラリの取得元」でそのアドレスを追加でき、コミュニティインデックスのメンテナーがエントリを受け入れると一覧に掲載されます。そこに作成される新しいライブラリには、「新しいライブラリ」で指定した名前とライセンスが使われます。</translation>
+    </message>
+    <message>
+        <source>Add to Fold&amp;er</source>
+        <translation>フォルダーに追加(&amp;E)</translation>
+    </message>
+    <message>
+        <source>P&amp;ush</source>
+        <translation>プッシュ(&amp;U)</translation>
+    </message>
+    <message>
+        <source>&amp;Publish</source>
+        <translation>公開(&amp;P)</translation>
+    </message>
+    <message>
+        <source>Adds the design to the library and sends the library to MitCad Cloud for review</source>
+        <translation>デザインをライブラリに追加し、ライブラリをレビューのためにMitCad Cloudに送信</translation>
+    </message>
+    <message>
+        <source>Librar&amp;y Manager</source>
+        <translation>ライブラリマネージャー(&amp;Y)</translation>
+    </message>
+    <message>
+        <source>Opens the Library Manager on this library: its components, groups and details</source>
+        <translation>このライブラリでライブラリマネージャーを開く: コンポーネント、グループ、詳細</translation>
+    </message>
+    <message>
+        <source>%1 (in MitCad Cloud, not on this computer)</source>
+        <translation>%1 (MitCad Cloud上、このコンピューターにはなし)</translation>
+    </message>
+    <message>
+        <source>New library…</source>
+        <translation>新しいライブラリ…</translation>
+    </message>
+    <message>
+        <source>MitCad makes the library&apos;s folder in your MitCad documents folder.</source>
+        <translation>MitCadのドキュメントフォルダーにライブラリのフォルダーを作成します。</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n component(s); its id is %1.</source>
+        <translation>
+            <numerusform>%n個のコンポーネント。IDは%1です。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Id: %1</source>
+        <translation>ID: %1</translation>
+    </message>
+    <message>
         <source>Added %1 to the library, recorded as version %2</source>
         <translation>%1をライブラリに追加し、バージョン%2として記録しました</translation>
     </message>
     <message>
         <source>Added %1 to the library; not recorded as a version: %2</source>
         <translation>%1をライブラリに追加しました。バージョンは記録されませんでした：%2</translation>
+    </message>
+    <message>
+        <source>Give the component a name.</source>
+        <translation>コンポーネントの名前を入力してください。</translation>
+    </message>
+    <message>
+        <source>Give the new library a name.</source>
+        <translation>新しいライブラリの名前を入力してください。</translation>
+    </message>
+    <message>
+        <source>This computer has no documents folder for MitCad&apos;s libraries.</source>
+        <translation>このコンピューターにはMitCadのライブラリ用のドキュメントフォルダーがありません。</translation>
+    </message>
+    <message>
+        <source>The library&apos;s folder could not be made in your MitCad documents folder.</source>
+        <translation>MitCadのドキュメントフォルダーにライブラリのフォルダーを作成できませんでした。</translation>
+    </message>
+    <message>
+        <source>Choose one of your libraries on this computer, or New library….</source>
+        <translation>このコンピューター上の自分のライブラリを選択するか、「新しいライブラリ…」を選択してください。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not available in this window. Save to Library Only keeps the component in your library on this computer.</source>
+        <translation>このウィンドウではMitCad Cloudを使用できません。「ライブラリにのみ保存」で、コンポーネントをこのコンピューター上のライブラリに保持できます。</translation>
+    </message>
+    <message>
+        <source>Nothing was sent: publishing needs you signed in to MitCad Cloud. Save to Library Only keeps the component in your library on this computer.</source>
+        <translation>何も送信されませんでした: 公開するにはMitCad Cloudへのサインインが必要です。「ライブラリにのみ保存」で、コンポーネントをこのコンピューター上のライブラリに保持できます。</translation>
+    </message>
+    <message>
+        <source>Choose the component&apos;s group: the Community library lists every component in one.</source>
+        <translation>コンポーネントのグループを選択してください: コミュニティライブラリでは、すべてのコンポーネントがいずれかのグループに表示されます。</translation>
+    </message>
+    <message>
+        <source>Added %1 to %2 on this computer. Publish sends the library to MitCad Cloud when you are ready.</source>
+        <translation>このコンピューター上の%2に%1を追加しました。準備ができたら「公開」でライブラリをMitCad Cloudに送信します。</translation>
+    </message>
+    <message>
+        <source>Sending %1 to MitCad Cloud…</source>
+        <translation>%1をMitCad Cloudに送信中…</translation>
+    </message>
+    <message>
+        <source>%1 is in your library on this computer but was not sent: %2</source>
+        <translation>%1はこのコンピューター上のライブラリにありますが、送信されませんでした: %2</translation>
+    </message>
+    <message>
+        <source>The library&apos;s version could not be raised: %1</source>
+        <translation>ライブラリのバージョンを上げられませんでした: %1</translation>
+    </message>
+    <message>
+        <source>%1 is in your library on this computer. Before it can be sent, the Community library needs this (the Library Manager fills it in):
+%2</source>
+        <translation>%1はこのコンピューター上のライブラリにあります。送信する前に、コミュニティライブラリには次の情報が必要です (ライブラリマネージャーで入力できます):
+%2</translation>
+    </message>
+    <message>
+        <source>A new library is made there, with the name and license given for New library.</source>
+        <translation>そこに新しいライブラリが作成され、「新しいライブラリ」で指定した名前とライセンスが使われます。</translation>
+    </message>
+    <message>
+        <source>Give the library folder and the component&apos;s name.</source>
+        <translation>ライブラリフォルダーとコンポーネントの名前を指定してください。</translation>
+    </message>
+    <message>
+        <source>Choose New library… under Library and give its name: the new library in the folder takes it.</source>
+        <translation>「ライブラリ」で「新しいライブラリ…」を選択して名前を入力してください: フォルダー内の新しいライブラリにその名前が使われます。</translation>
+    </message>
+    <message>
+        <source>%1 is a new group: it is proposed to the curators when the library goes to the Community library.</source>
+        <translation>%1は新しいグループです: ライブラリがコミュニティライブラリに送られるときにキュレーターに提案されます。</translation>
     </message>
     <message>
         <source>Pushing %1…</source>
@@ -47121,10 +51390,6 @@ Click for this session&apos;s messages.</source>
         <translation>同期</translation>
     </message>
     <message>
-        <source>Takes the remote&apos;s newer versions and sends yours</source>
-        <translation>リモートの新しいバージョンを取り込み、手元のバージョンを送信します</translation>
-    </message>
-    <message>
         <source>Check for Newer Versions</source>
         <translation>新しいバージョンを確認</translation>
     </message>
@@ -47135,10 +51400,6 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Open in Browser</source>
         <translation>ブラウザーで開く</translation>
-    </message>
-    <message>
-        <source>The Cloud project&apos;s repository on its service&apos;s web page</source>
-        <translation>クラウドプロジェクトのリポジトリをホスティングサービスのWebページで開きます</translation>
     </message>
     <message>
         <source>Remote</source>
@@ -47201,10 +51462,6 @@ Click for this session&apos;s messages.</source>
         <translation>同期を停止</translation>
     </message>
     <message>
-        <source>The project is not a Cloud project: its versions are on this computer only.</source>
-        <translation>このプロジェクトはクラウドプロジェクトではありません。バージョンはこのコンピューターだけに保存されています。</translation>
-    </message>
-    <message>
         <source>Project Settings shares it through a git repository.</source>
         <translation>「プロジェクト設定」からGitリポジトリを通じて共有できます。</translation>
     </message>
@@ -47241,10 +51498,6 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Sync takes it.</source>
         <translation>同期するとこのバージョンを取り込みます。</translation>
-    </message>
-    <message>
-        <source>Sync shares the versions of a Cloud project&apos;s designs: make one with File › Project › New Project, or share a Local project in its Project Settings.</source>
-        <translation>同期ではクラウドプロジェクトのデザインのバージョンを共有します。「ファイル › プロジェクト › 新しいプロジェクト」で作成できます。ローカルプロジェクトは「プロジェクト設定」で共有できます。</translation>
     </message>
     <message>
         <source>%1 is a Local project: its versions are on this computer only.</source>
@@ -47350,11 +51603,31 @@ Click for this session&apos;s messages.</source>
             <numerusform>%1にバージョンを%n件送信しました。</numerusform>
         </translation>
     </message>
+    <message>
+        <source>The project is not a Git project: it has no repository to show.</source>
+        <translation>このプロジェクトはGitプロジェクトではありません: 表示するリポジトリがありません。</translation>
+    </message>
     <message numerus="yes">
         <source>Took %n newer version(s) from %1.</source>
         <translation>
             <numerusform>%1から新しいバージョンを%n件取り込みました。</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Gets the project&apos;s newer versions and sends yours</source>
+        <translation>プロジェクトの新しいバージョンを取得し、自分のバージョンを送信</translation>
+    </message>
+    <message>
+        <source>The project&apos;s page: its Git repository&apos;s or its MitCad Cloud page</source>
+        <translation>プロジェクトのページ: GitリポジトリのページまたはMitCad Cloudのページ</translation>
+    </message>
+    <message>
+        <source>The project is not a Git project: its versions are on this computer only.</source>
+        <translation>このプロジェクトはGitプロジェクトではありません: バージョンはこのコンピューターにのみあります。</translation>
+    </message>
+    <message>
+        <source>Sync shares the versions of a Git project&apos;s designs: make one with New Project, or share a Local project in its Project Settings.</source>
+        <translation>同期はGitプロジェクトのデザインのバージョンを共有します: 「新しいプロジェクト」で作成するか、ローカルプロジェクトを「プロジェクト設定」で共有してください。</translation>
     </message>
     <message numerus="yes">
         <source>Took %n newer version(s) from %1</source>
@@ -47407,10 +51680,6 @@ Click for this session&apos;s messages.</source>
         <translation>比較できませんでした：%1</translation>
     </message>
     <message>
-        <source>The project is not a Cloud project: it has no repository to show.</source>
-        <translation>このプロジェクトはクラウドプロジェクトではありません。表示するリポジトリがありません。</translation>
-    </message>
-    <message>
         <source>%1 has no web page MitCad knows of.</source>
         <translation>MitCadで開けるWebページが%1に設定されていません。</translation>
     </message>
@@ -47430,16 +51699,16 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
 <context>
     <name>mitcad::RemotePreferencesBox</name>
     <message>
-        <source>Cloud</source>
-        <translation>クラウド</translation>
-    </message>
-    <message>
         <source>Found automatically</source>
         <translation>自動検出</translation>
     </message>
     <message>
-        <source>The git program that sends and gets the versions of Cloud projects</source>
-        <translation>クラウドプロジェクトのバージョンの送受信に使うGitプログラム</translation>
+        <source>Git</source>
+        <translation>Git</translation>
+    </message>
+    <message>
+        <source>The git program that sends and gets the versions of git projects</source>
+        <translation>Gitプロジェクトのバージョンを送受信するgitプログラム</translation>
     </message>
     <message>
         <source>Bro&amp;wse…</source>
@@ -47474,6 +51743,14 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>オフの場合は同期したときだけバージョンを送信します</translation>
     </message>
     <message>
+        <source>Get &amp;newer versions automatically (default for projects)</source>
+        <translation>新しいバージョンを自動取得(&amp;N) (プロジェクトの既定)</translation>
+    </message>
+    <message>
+        <source>Projects take them while they, or the files they change, are not open. Off: only Sync takes them</source>
+        <translation>プロジェクト、または変更されるファイルが開かれていない間に取得します。オフ: 同期でのみ取得します</translation>
+    </message>
+    <message>
         <source> min</source>
         <translation> min</translation>
     </message>
@@ -47502,8 +51779,8 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>編集ロックと新しいバージョンの情報が、ブローカーを通じてほかのユーザーにすぐに届きます</translation>
     </message>
     <message>
-        <source>Default b&amp;roker for new Cloud projects:</source>
-        <translation>新しいクラウドプロジェクトの既定のブローカー(&amp;R):</translation>
+        <source>Default b&amp;roker for new git projects:</source>
+        <translation>新しいGitプロジェクトの既定のブローカー(&amp;R):</translation>
     </message>
     <message>
         <source>Broker</source>
@@ -49089,6 +53366,14 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>問題を報告したり、改善を提案したりします</translation>
     </message>
     <message>
+        <source>My Reports…</source>
+        <translation>マイレポート…</translation>
+    </message>
+    <message>
+        <source>The reports you sent to MitCad Cloud, their status and the replies</source>
+        <translation>MitCad Cloudに送信したレポート、その状態と返信</translation>
+    </message>
+    <message>
         <source>Send Feedback on a Region…</source>
         <translation>範囲を指定してフィードバックを送信…</translation>
     </message>
@@ -49165,6 +53450,14 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>エラーレポート</translation>
     </message>
     <message>
+        <source>You will see everything the report contains, choose who sees each part, and can change it before anything is sent.</source>
+        <translation>レポートの内容をすべて確認し、各部分の公開範囲を選択して、送信前に変更できます。</translation>
+    </message>
+    <message>
+        <source>You can send a report to MitCad Cloud, where reports of the same fault are counted together. You will see everything it contains, choose who sees each part, and can change it before anything is sent.</source>
+        <translation>MitCad Cloudにレポートを送信できます。同じ不具合のレポートはまとめて集計されます。レポートの内容をすべて確認し、各部分の公開範囲を選択して、送信前に変更できます。</translation>
+    </message>
+    <message>
         <source>You can send a report to MitCad&apos;s developers. You will see everything it contains, and can change it, before anything is sent.</source>
         <translation>MitCadの開発者にレポートを送信できます。送信前にすべての内容を確認し、変更できます。</translation>
     </message>
@@ -49175,6 +53468,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>&amp;Don&apos;t Send</source>
         <translation>送信しない(&amp;D)</translation>
+    </message>
+    <message>
+        <source>Look &amp;at Report…</source>
+        <translation>レポートを確認(&amp;A)…</translation>
     </message>
     <message>
         <source>Do &amp;not offer error reports again</source>
@@ -49211,6 +53508,184 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>The session logs are copied to %1, open in your file manager: drag them into the form to attach them.</source>
         <translation>セッションログを%1にコピーし、ファイルマネージャーでそのフォルダーを開きました。フォームにドラッグして添付してください。</translation>
+    </message>
+    <message>
+        <source>Sending the report to MitCad Cloud…</source>
+        <translation>レポートをMitCad Cloudに送信中…</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>キャンセル</translation>
+    </message>
+    <message>
+        <source>Send Feedback</source>
+        <translation>フィードバックを送信</translation>
+    </message>
+    <message>
+        <source>Sending %1 to MitCad Cloud…</source>
+        <translation>%1をMitCad Cloudに送信中…</translation>
+    </message>
+    <message>
+        <source>the send did not start</source>
+        <translation>送信が開始されませんでした</translation>
+    </message>
+    <message>
+        <source>The report was not sent.</source>
+        <translation>レポートは送信されませんでした。</translation>
+    </message>
+    <message>
+        <source>Could not send the report: this kind of report is not open to you yet.</source>
+        <translation>レポートを送信できませんでした: この種類のレポートはまだ利用できません。</translation>
+    </message>
+    <message>
+        <source>Your report waits on this computer and is sent when you are signed in to MitCad Cloud again.</source>
+        <translation>レポートはこのコンピューターで待機し、MitCad Cloudに再びサインインすると送信されます。</translation>
+    </message>
+    <message>
+        <source>Your report waits and is sent when MitCad Cloud is reachable.</source>
+        <translation>レポートは待機し、MitCad Cloudに接続できるようになると送信されます。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud keeps a design private, always. The report was not sent: send it again.</source>
+        <translation>MitCad Cloudではデザインは常に非公開です。レポートは送信されませんでした: もう一度送信してください。</translation>
+    </message>
+    <message>
+        <source>Your organization keeps reports private. Send it again with every part private.</source>
+        <translation>組織ではレポートを非公開にしています。すべての部分を非公開にしてもう一度送信してください。</translation>
+    </message>
+    <message>
+        <source>%1 keeps reports private. Send it again with every part private.</source>
+        <translation>%1ではレポートを非公開にしています。すべての部分を非公開にしてもう一度送信してください。</translation>
+    </message>
+    <message>
+        <source>Could not send the report: %1</source>
+        <translation>レポートを送信できませんでした: %1</translation>
+    </message>
+    <message>
+        <source>Report Sent</source>
+        <translation>レポートを送信しました</translation>
+    </message>
+    <message>
+        <source>Your report is in MitCad Cloud as issue %1.</source>
+        <translation>レポートはMitCad Cloudに課題%1として登録されました。</translation>
+    </message>
+    <message numerus="yes">
+        <source>It joined a known issue, reported %n time(s) so far.</source>
+        <translation>
+            <numerusform>既知の課題に統合されました。これまでの報告数: %n件。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Its text and the parts you made public show on MitCad&apos;s feedback board; private parts only you and MitCad&apos;s developers see.</source>
+        <translation>本文と公開した部分はMitCadのフィードバックボードに表示されます。非公開の部分は、あなたとMitCadの開発者だけが見ることができます。</translation>
+    </message>
+    <message>
+        <source>It is private: only you and MitCad&apos;s developers see it.</source>
+        <translation>非公開です: あなたとMitCadの開発者だけが見ることができます。</translation>
+    </message>
+    <message>
+        <source>It is private to %1: only you, its admins and support contacts and MitCad&apos;s developers see it.</source>
+        <translation>%1内で非公開です: あなた、組織の管理者とサポート担当者、MitCadの開発者だけが見ることができます。</translation>
+    </message>
+    <message>
+        <source>Help › My Reports shows its status and MitCad&apos;s replies.</source>
+        <translation>「ヘルプ」›「マイレポート」で状態とMitCadの返信を確認できます。</translation>
+    </message>
+    <message>
+        <source>Sent without an account: the replies come there, not by e-mail.</source>
+        <translation>アカウントなしで送信しました: 返信はメールではなく、そこに届きます。</translation>
+    </message>
+    <message>
+        <source>&amp;Open in MitCad Cloud</source>
+        <translation>MitCad Cloudで開く(&amp;O)</translation>
+    </message>
+    <message>
+        <source>&amp;Open Report</source>
+        <translation>レポートを開く(&amp;O)</translation>
+    </message>
+    <message>
+        <source>Could not open MitCad Cloud: %1</source>
+        <translation>MitCad Cloudを開けませんでした: %1</translation>
+    </message>
+    <message>
+        <source>Send Without an Account</source>
+        <translation>アカウントなしで送信</translation>
+    </message>
+    <message>
+        <source>MitCad makes a key on this computer and registers its public half with MitCad Cloud, which then keeps this report with the parts you chose under the name “MitCad app user”, without an e-mail address.</source>
+        <translation>MitCadはこのコンピューターで鍵を作成し、その公開鍵をMitCad Cloudに登録します。MitCad Cloudは、選択した部分を含むこのレポートを、メールアドレスなしで「MitCad app user」という名前で保持します。</translation>
+    </message>
+    <message>
+        <source>&amp;Send</source>
+        <translation>送信(&amp;S)</translation>
+    </message>
+    <message>
+        <source>Registering this computer with MitCad Cloud…</source>
+        <translation>このコンピューターをMitCad Cloudに登録中…</translation>
+    </message>
+    <message>
+        <source>Could not send without an account: %1</source>
+        <translation>アカウントなしで送信できませんでした: %1</translation>
+    </message>
+    <message>
+        <source>the registration did not start</source>
+        <translation>登録が開始されませんでした</translation>
+    </message>
+    <message numerus="yes">
+        <source>Help › My Reports shows %n new notice(s).</source>
+        <translation>
+            <numerusform>「ヘルプ」›「マイレポート」に%n件の新しいお知らせがあります。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Help › My Reports shows it.</source>
+        <translation>「ヘルプ」›「マイレポート」で確認できます。</translation>
+    </message>
+    <message>
+        <source>It is fixed.</source>
+        <translation>修正されました。</translation>
+    </message>
+    <message>
+        <source>It is fixed in MitCad %1.</source>
+        <translation>MitCad %1で修正されました。</translation>
+    </message>
+    <message>
+        <source>It is being fixed.</source>
+        <translation>修正中です。</translation>
+    </message>
+    <message>
+        <source>MitCad&apos;s developers look at it.</source>
+        <translation>MitCadの開発者が確認しています。</translation>
+    </message>
+    <message numerus="yes">
+        <source>This error is known: %n report(s) so far.</source>
+        <translation>
+            <numerusform>このエラーは既知です: これまでに%n件のレポート。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Sending adds yours with this computer&apos;s version and platform; the design and logs stay private.</source>
+        <translation>送信すると、このコンピューターのバージョンとプラットフォームとともにあなたのレポートが追加されます。デザインとログは非公開のままです。</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n report(s) that waited sent to MitCad Cloud.</source>
+        <translation>
+            <numerusform>待機中だった%n件のレポートをMitCad Cloudに送信しました。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>MitCad Cloud did not take %n report(s) that waited.</source>
+        <translation>
+            <numerusform>MitCad Cloudは待機中だった%n件のレポートを受け付けませんでした。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not reachable; the reports wait.</source>
+        <translation>MitCad Cloudに接続できません。レポートは待機しています。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off. Turn it on in Preferences › MitCad Cloud to see your reports.</source>
+        <translation>MitCad Cloudはオフです。レポートを表示するには、「基本設定」›「MitCad Cloud」でオンにしてください。</translation>
     </message>
 </context>
 <context>
@@ -49929,6 +54404,686 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     </message>
 </context>
 <context>
+    <name>mitcad::StartActivity</name>
+    <message>
+        <source>Activity</source>
+        <translation>アクティビティ</translation>
+    </message>
+    <message>
+        <source>Show All</source>
+        <translation>すべて表示</translation>
+    </message>
+    <message>
+        <source>Opens all your activity in MitCad Cloud in your browser, signed in</source>
+        <translation>MitCad Cloudでのすべてのアクティビティを、サインインした状態でWebブラウザーに表示</translation>
+    </message>
+    <message>
+        <source>Nothing yet: votes, comments, remixes and replies on your things show here.</source>
+        <translation>まだ何もありません: あなたの作品への投票、コメント、リミックス、返信がここに表示されます。</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n unread</source>
+        <translation>
+            <numerusform>%n件の未読</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::StartAddCard</name>
+    <message>
+        <source>New</source>
+        <translation>新規</translation>
+    </message>
+    <message>
+        <source>An empty project in a new folder</source>
+        <translation>新しいフォルダーの空のプロジェクト</translation>
+    </message>
+    <message>
+        <source>Open a Folder</source>
+        <translation>フォルダーを開く</translation>
+    </message>
+    <message>
+        <source>A project folder on this computer</source>
+        <translation>このコンピューター上のプロジェクトフォルダー</translation>
+    </message>
+    <message>
+        <source>Clone from a Git Remote</source>
+        <translation>Gitリモートからクローン</translation>
+    </message>
+    <message>
+        <source>A copy of a remote, with its versions</source>
+        <translation>リモートのコピー (バージョン付き)</translation>
+    </message>
+    <message>
+        <source>Designs that go to MitCad Cloud</source>
+        <translation>MitCad Cloudに保存されるデザイン</translation>
+    </message>
+    <message>
+        <source>Browse…</source>
+        <translation>参照…</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>名前</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>アドレス</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>フォルダー</translation>
+    </message>
+    <message>
+        <source>Location</source>
+        <translation>場所</translation>
+    </message>
+    <message>
+        <source>Group</source>
+        <translation>グループ</translation>
+    </message>
+    <message>
+        <source>License</source>
+        <translation>ライセンス</translation>
+    </message>
+    <message>
+        <source>Tags</source>
+        <translation>タグ</translation>
+    </message>
+    <message>
+        <source>e.g. cabinet, storage, 3d-print</source>
+        <translation>例: cabinet, storage, 3d-print</translation>
+    </message>
+    <message>
+        <source>Words others find it by, separated by commas</source>
+        <translation>他の人が見つけるための語句 (カンマ区切り)</translation>
+    </message>
+    <message>
+        <source>Kept as: %1</source>
+        <translation>保存時の形式: %1</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>説明</translation>
+    </message>
+    <message>
+        <source>What it is, what it is for, how to make it</source>
+        <translation>何か、何に使うか、どう作るか</translation>
+    </message>
+    <message>
+        <source>Suggest with AI</source>
+        <translation>AIで提案</translation>
+    </message>
+    <message>
+        <source>The chat&apos;s AI fills in the fields from a look at the design; you publish</source>
+        <translation>会話のAIがデザインを見てフィールドを入力します。公開するのはあなたです</translation>
+    </message>
+    <message>
+        <source>Category</source>
+        <translation>カテゴリー</translation>
+    </message>
+    <message>
+        <source>Public from the first save: everyone can see every version you save.</source>
+        <translation>最初の保存から公開: 保存したすべてのバージョンを誰でも見ることができます。</translation>
+    </message>
+    <message>
+        <source>Projects in an organization&apos;s space are private to the organization.</source>
+        <translation>組織のスペースにあるプロジェクトは組織内で非公開です。</translation>
+    </message>
+    <message>
+        <source>What to upload</source>
+        <translation>アップロードするもの</translation>
+    </message>
+    <message>
+        <source>Projects</source>
+        <translation>プロジェクト</translation>
+    </message>
+    <message>
+        <source>One project</source>
+        <translation>1つのプロジェクト</translation>
+    </message>
+    <message>
+        <source>A project per folder</source>
+        <translation>フォルダーごとに1つのプロジェクト</translation>
+    </message>
+    <message>
+        <source>Each project takes the versions of its own designs with it.</source>
+        <translation>各プロジェクトには、それぞれのデザインのバージョンが含まれます。</translation>
+    </message>
+    <message>
+        <source>Author&apos;s name</source>
+        <translation>作成者の名前</translation>
+    </message>
+    <message>
+        <source>Author&apos;s email</source>
+        <translation>作成者のメールアドレス</translation>
+    </message>
+    <message>
+        <source>Goes into every version, with its name and email</source>
+        <translation>名前とメールアドレスとともに、すべてのバージョンに記録されます</translation>
+    </message>
+    <message>
+        <source>Author</source>
+        <translation>作成者</translation>
+    </message>
+    <message>
+        <source>Filled in by the AI: check it before you publish.</source>
+        <translation>AIが入力しました: 公開する前に確認してください。</translation>
+    </message>
+    <message>
+        <source>More Options…</source>
+        <translation>その他のオプション…</translation>
+    </message>
+    <message>
+        <source>The New Project dialog: Git or MitCad Cloud storage, a shared folder</source>
+        <translation>「新しいプロジェクト」ダイアログ: GitまたはMitCad Cloudの保存場所、共有フォルダー</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>キャンセル</translation>
+    </message>
+    <message>
+        <source>Create</source>
+        <translation>作成</translation>
+    </message>
+    <message>
+        <source>Publish</source>
+        <translation>公開</translation>
+    </message>
+    <message>
+        <source>and %1 more</source>
+        <translation>ほか%1件</translation>
+    </message>
+    <message>
+        <source>Move</source>
+        <translation>移動</translation>
+    </message>
+    <message>
+        <source>Add Project</source>
+        <translation>プロジェクトを追加</translation>
+    </message>
+    <message>
+        <source>On this computer, Local or Git</source>
+        <translation>このコンピューター上 (ローカルまたはGit)</translation>
+    </message>
+    <message>
+        <source>In MitCad Cloud, %1</source>
+        <translation>MitCad Cloud内、%1</translation>
+    </message>
+    <message>
+        <source>Name of the project</source>
+        <translation>プロジェクトの名前</translation>
+    </message>
+    <message>
+        <source>Warning: %1</source>
+        <translation>警告: %1</translation>
+    </message>
+    <message>
+        <source>Clone</source>
+        <translation>クローン</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>開く</translation>
+    </message>
+    <message>
+        <source>The project&apos;s folder: %1</source>
+        <translation>プロジェクトのフォルダー: %1</translation>
+    </message>
+    <message>
+        <source>Turn on MitCad Cloud and sign in first.</source>
+        <translation>先にMitCad Cloudをオンにしてサインインしてください。</translation>
+    </message>
+    <message>
+        <source>Choose a folder on this computer.</source>
+        <translation>このコンピューター上のフォルダーを選択してください。</translation>
+    </message>
+    <message>
+        <source>Type the address of the git remote.</source>
+        <translation>Gitリモートのアドレスを入力してください。</translation>
+    </message>
+    <message>
+        <source>Choose where its folder goes.</source>
+        <translation>フォルダーの保存先を選択してください。</translation>
+    </message>
+    <message>
+        <source>%1 already holds files: choose another name.</source>
+        <translation>%1には既にファイルがあります: 別の名前を選択してください。</translation>
+    </message>
+    <message>
+        <source>Versions need an author: a name and an email address.</source>
+        <translation>バージョンには作成者 (名前とメールアドレス) が必要です。</translation>
+    </message>
+    <message>
+        <source>Could not clone it: %1</source>
+        <translation>クローンできませんでした: %1</translation>
+    </message>
+    <message>
+        <source>Could not make the project: %1</source>
+        <translation>プロジェクトを作成できませんでした: %1</translation>
+    </message>
+    <message>
+        <source>The design is no longer on this computer: save it again first.</source>
+        <translation>デザインはこのコンピューター上にもうありません: 先にもう一度保存してください。</translation>
+    </message>
+    <message>
+        <source>The gallery&apos;s categories could not be read: try Publish again in a moment.</source>
+        <translation>ギャラリーのカテゴリーを読み込めませんでした: しばらくしてからもう一度「公開」をお試しください。</translation>
+    </message>
+    <message>
+        <source>Choose a category.</source>
+        <translation>カテゴリーを選択してください。</translation>
+    </message>
+    <message>
+        <source>The design could not be prepared for MitCad Cloud: try Publish again.</source>
+        <translation>デザインをMitCad Cloud用に準備できませんでした: もう一度「公開」をお試しください。</translation>
+    </message>
+    <message>
+        <source>Making the project…</source>
+        <translation>プロジェクトを作成中…</translation>
+    </message>
+    <message>
+        <source>Publishing…</source>
+        <translation>公開中…</translation>
+    </message>
+    <message>
+        <source>Making the 3D view…</source>
+        <translation>3Dビューを作成中…</translation>
+    </message>
+    <message>
+        <source>The project&apos;s folder is no longer on this computer.</source>
+        <translation>プロジェクトのフォルダーはこのコンピューター上にもうありません。</translation>
+    </message>
+    <message>
+        <source>Checking the address…</source>
+        <translation>アドレスを確認中…</translation>
+    </message>
+    <message>
+        <source>Could not check it: %1</source>
+        <translation>確認できませんでした: %1</translation>
+    </message>
+    <message>
+        <source>The remote cannot be reached.</source>
+        <translation>リモートに接続できません。</translation>
+    </message>
+    <message>
+        <source>, latest %1 by %2</source>
+        <translation>、最新は%2による%1</translation>
+    </message>
+    <message>
+        <source>The remote is empty: Clone makes a project folder of it.</source>
+        <translation>リモートは空です: 「クローン」でプロジェクトフォルダーを作成します。</translation>
+    </message>
+    <message>
+        <source>The remote has files but no MitCad project: Clone makes it one.</source>
+        <translation>リモートにはファイルがありますが、MitCadプロジェクトではありません: 「クローン」でMitCadプロジェクトにします。</translation>
+    </message>
+    <message>
+        <source>There is no such folder.</source>
+        <translation>そのようなフォルダーはありません。</translation>
+    </message>
+    <message>
+        <source>%1 is not a MitCad project yet: Open makes it one.</source>
+        <translation>%1はまだMitCadプロジェクトではありません: 「開く」でMitCadプロジェクトにします。</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::StartCommunity</name>
+    <message>
+        <source>Community</source>
+        <translation>コミュニティ</translation>
+    </message>
+    <message>
+        <source>Reading more publications…</source>
+        <translation>さらに公開作品を読み込み中…</translation>
+    </message>
+    <message>
+        <source>Back to the community&apos;s publications</source>
+        <translation>コミュニティの公開作品に戻る</translation>
+    </message>
+    <message>
+        <source>Tags</source>
+        <translation>タグ</translation>
+    </message>
+    <message>
+        <source>Design</source>
+        <translation>デザイン</translation>
+    </message>
+    <message>
+        <source>The design Open shows</source>
+        <translation>「開く」で表示されるデザイン</translation>
+    </message>
+    <message>
+        <source>Copy to My Projects</source>
+        <translation>マイプロジェクトにコピー</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>開く</translation>
+    </message>
+    <message>
+        <source>Opens it read-only in a tab of its own, without copying it into your projects</source>
+        <translation>プロジェクトにコピーせず、専用のタブで読み取り専用として開きます</translation>
+    </message>
+    <message>
+        <source>View on the Web</source>
+        <translation>Webで表示</translation>
+    </message>
+    <message>
+        <source>Opens the publication&apos;s page in the web browser</source>
+        <translation>公開作品のページをWebブラウザーで開きます</translation>
+    </message>
+    <message>
+        <source>Retry</source>
+        <translation>再試行</translation>
+    </message>
+    <message>
+        <source>Asks MitCad Cloud again</source>
+        <translation>MitCad Cloudに再度問い合わせます</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>すべて</translation>
+    </message>
+    <message>
+        <source>Tag %1</source>
+        <translation>タグ %1</translation>
+    </message>
+    <message>
+        <source>Shows the publications without the tag %1 again</source>
+        <translation>タグ%1による絞り込みを解除して公開作品を表示します</translation>
+    </message>
+    <message>
+        <source>Reading the community&apos;s publications…</source>
+        <translation>コミュニティの公開作品を読み込み中…</translation>
+    </message>
+    <message>
+        <source>Nothing is published in the community yet.</source>
+        <translation>コミュニティにはまだ何も公開されていません。</translation>
+    </message>
+    <message>
+        <source>No publications match.</source>
+        <translation>一致する公開作品はありません。</translation>
+    </message>
+    <message>
+        <source>By %1</source>
+        <translation>作成者: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n designs</source>
+        <translation>
+            <numerusform>%n個のデザイン</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>License: %1</source>
+        <translation>ライセンス: %1</translation>
+    </message>
+    <message>
+        <source>Opening…</source>
+        <translation>開いています…</translation>
+    </message>
+    <message>
+        <source>Sign In…</source>
+        <translation>サインイン…</translation>
+    </message>
+    <message>
+        <source>Signs in to MitCad Cloud with an account in your browser</source>
+        <translation>ブラウザーでアカウントを使ってMitCad Cloudにサインインします</translation>
+    </message>
+    <message>
+        <source>Copying…</source>
+        <translation>コピー中…</translation>
+    </message>
+    <message>
+        <source>Makes a copy of it in your MitCad Cloud projects and opens it</source>
+        <translation>MitCad Cloudのプロジェクトにコピーを作成して開きます</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::StartGroups</name>
+    <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Your projects in MitCad Cloud and the community&apos;s publications</source>
+        <translation>MitCad Cloudのプロジェクトとコミュニティの公開作品</translation>
+    </message>
+    <message>
+        <source>Tags</source>
+        <translation>タグ</translation>
+    </message>
+    <message>
+        <source>Name of the new folder</source>
+        <translation>新しいフォルダーの名前</translation>
+    </message>
+    <message>
+        <source>New name</source>
+        <translation>新しい名前</translation>
+    </message>
+    <message>
+        <source>Tags, separated by commas</source>
+        <translation>タグ (カンマ区切り)</translation>
+    </message>
+    <message>
+        <source>Words others find the project by, separated by commas: lower case, spaces become hyphens, at most 12</source>
+        <translation>他の人がプロジェクトを見つけるための語句をカンマで区切って入力: 小文字、スペースはハイフンに変換、最大12個</translation>
+    </message>
+    <message>
+        <source>The project folders on this computer, Local or Git</source>
+        <translation>このコンピューター上のプロジェクトフォルダー (ローカルまたはGit)</translation>
+    </message>
+    <message>
+        <source>Click %1 to sync: takes the newer versions and sends yours</source>
+        <translation>%1をクリックして同期: 新しいバージョンを取得し、自分のバージョンを送信します</translation>
+    </message>
+    <message>
+        <source>Reading the projects…</source>
+        <translation>プロジェクトを読み込み中…</translation>
+    </message>
+    <message>
+        <source>No projects yet. Add Project… makes one.</source>
+        <translation>プロジェクトはまだありません。「プロジェクトを追加…」で作成できます。</translation>
+    </message>
+    <message>
+        <source>A new project, a project folder on this computer, or a copy of a git remote</source>
+        <translation>新しいプロジェクト、このコンピューター上のプロジェクトフォルダー、またはGitリモートのコピー</translation>
+    </message>
+    <message>
+        <source>Your projects in MitCad Cloud that everyone can see</source>
+        <translation>MitCad Cloudの、誰でも閲覧できるプロジェクト</translation>
+    </message>
+    <message>
+        <source>Your private projects in MitCad Cloud</source>
+        <translation>MitCad Cloudの非公開プロジェクト</translation>
+    </message>
+    <message>
+        <source>The projects of %1 in MitCad Cloud</source>
+        <translation>MitCad Cloudの%1のプロジェクト</translation>
+    </message>
+    <message>
+        <source>Reading MitCad Cloud…</source>
+        <translation>MitCad Cloudを読み込み中…</translation>
+    </message>
+    <message>
+        <source>No projects yet.</source>
+        <translation>プロジェクトはまだありません。</translation>
+    </message>
+    <message>
+        <source>No projects yet. %1 makes one.</source>
+        <translation>プロジェクトはまだありません。%1で作成できます。</translation>
+    </message>
+    <message>
+        <source>A new project in MitCad Cloud that everyone can see</source>
+        <translation>誰でも閲覧できる、MitCad Cloudの新しいプロジェクト</translation>
+    </message>
+    <message>
+        <source>A new private project in MitCad Cloud</source>
+        <translation>MitCad Cloudの新しい非公開プロジェクト</translation>
+    </message>
+    <message>
+        <source>A new project of %1</source>
+        <translation>%1の新しいプロジェクト</translation>
+    </message>
+    <message>
+        <source>A folder in MitCad Cloud</source>
+        <translation>MitCad Cloudのフォルダー</translation>
+    </message>
+    <message>
+        <source>Tags: %1</source>
+        <translation>タグ: %1</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud, working copy here</source>
+        <translation>MitCad Cloud、作業コピーはこのコンピューター上</translation>
+    </message>
+    <message>
+        <source>In MitCad Cloud only: opened, it is downloaded</source>
+        <translation>MitCad Cloudのみ: 開くとダウンロードされます</translation>
+    </message>
+    <message>
+        <source>Reading…</source>
+        <translation>読み込み中…</translation>
+    </message>
+    <message>
+        <source>A new project in %1</source>
+        <translation>%1の新しいプロジェクト</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>開く</translation>
+    </message>
+    <message>
+        <source>Move Project to MitCad Cloud…</source>
+        <translation>プロジェクトをMitCad Cloudに移動…</translation>
+    </message>
+    <message>
+        <source>Turn on MitCad Cloud and sign in with an account first</source>
+        <translation>先にMitCad Cloudをオンにして、アカウントでサインインしてください</translation>
+    </message>
+    <message>
+        <source>Sync Now</source>
+        <translation>今すぐ同期</translation>
+    </message>
+    <message>
+        <source>Takes the project&apos;s newer versions and sends yours</source>
+        <translation>プロジェクトの新しいバージョンを取得し、自分のバージョンを送信します</translation>
+    </message>
+    <message>
+        <source>Remove from List</source>
+        <translation>一覧から取り除く</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>名前を変更…</translation>
+    </message>
+    <message>
+        <source>Move to Folder…</source>
+        <translation>フォルダーに移動…</translation>
+    </message>
+    <message>
+        <source>New Folder</source>
+        <translation>新しいフォルダー</translation>
+    </message>
+    <message>
+        <source>Make Private…</source>
+        <translation>非公開にする…</translation>
+    </message>
+    <message>
+        <source>Make Public…</source>
+        <translation>公開する…</translation>
+    </message>
+    <message>
+        <source>Rights…</source>
+        <translation>権限…</translation>
+    </message>
+    <message>
+        <source>View on the Web</source>
+        <translation>Webで表示</translation>
+    </message>
+    <message>
+        <source>Download a Copy…</source>
+        <translation>コピーをダウンロード…</translation>
+    </message>
+    <message>
+        <source>Remove from This Computer</source>
+        <translation>このコンピューターから削除</translation>
+    </message>
+    <message>
+        <source>Delete from MitCad Cloud…</source>
+        <translation>MitCad Cloudから削除…</translation>
+    </message>
+    <message>
+        <source>Move to Folder</source>
+        <translation>フォルダーに移動</translation>
+    </message>
+    <message>
+        <source>Move %1 to:</source>
+        <translation>%1の移動先:</translation>
+    </message>
+    <message>
+        <source>Move</source>
+        <translation>移動</translation>
+    </message>
+    <message>
+        <source>My private projects</source>
+        <translation>自分の非公開プロジェクト</translation>
+    </message>
+    <message>
+        <source>My public projects</source>
+        <translation>自分の公開プロジェクト</translation>
+    </message>
+    <message>
+        <source>%1 (the top)</source>
+        <translation>%1 (最上位)</translation>
+    </message>
+    <message>
+        <source>Reading %1 first: choose Delete from MitCad Cloud… again in a moment.</source>
+        <translation>%1を読み込んでいます: 少し待ってから、もう一度「MitCad Cloudから削除…」を選択してください。</translation>
+    </message>
+    <message>
+        <source>Delete from MitCad Cloud</source>
+        <translation>MitCad Cloudから削除</translation>
+    </message>
+    <message>
+        <source>%1 and everything in it are deleted from MitCad Cloud: %2.</source>
+        <translation>%1とその中のすべてがMitCad Cloudから削除されます: %2。</translation>
+    </message>
+    <message>
+        <source>Their working copies on this computer stay as local folders.</source>
+        <translation>このコンピューター上の作業コピーはローカルフォルダーとして残ります。</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>削除</translation>
+    </message>
+    <message>
+        <source>Delete %1 from MitCad Cloud?</source>
+        <translation>%1をMitCad Cloudから削除しますか?</translation>
+    </message>
+    <message>
+        <source>%1 and its versions are deleted from MitCad Cloud: no one can open it there and its links stop working.</source>
+        <translation>%1とそのバージョンがMitCad Cloudから削除されます。そこでは誰も開けなくなり、リンクも機能しなくなります。</translation>
+    </message>
+    <message>
+        <source>Its working copy stays on this computer as a local folder, %1, in Projects.</source>
+        <translation>作業コピーは、このコンピューター上のプロジェクトにローカルフォルダー%1として残ります。</translation>
+    </message>
+    <message>
+        <source>Make Private</source>
+        <translation>非公開にする</translation>
+    </message>
+    <message>
+        <source>Make %1 a private project?</source>
+        <translation>%1を非公開プロジェクトにしますか?</translation>
+    </message>
+    <message>
+        <source>Only you and those you give rights see it from now on. It moves to My private projects, in the same folder. Copies already made stay with their makers.</source>
+        <translation>今後は、あなたと権限を与えたユーザーだけが閲覧できます。同じフォルダーのまま「自分の非公開プロジェクト」に移動します。既に作成されたコピーは作成者の手元に残ります。</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::StartPage</name>
     <message>
         <source>Welcome to MitCad</source>
@@ -49975,14 +55130,6 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>STEP、IGES、DXFなど</translation>
     </message>
     <message>
-        <source>Search designs in all projects</source>
-        <translation>すべてのプロジェクトのデザインを検索</translation>
-    </message>
-    <message>
-        <source>Finds the designs whose name holds the text, in every project and in the recent designs</source>
-        <translation>全プロジェクトと最近のデザインから、名前に入力した文字列を含むデザインを検索します</translation>
-    </message>
-    <message>
         <source>Show the designs as cards</source>
         <translation>デザインをカード形式で表示</translation>
     </message>
@@ -50007,6 +55154,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>星で固定したデザインのみを表示</translation>
     </message>
     <message>
+        <source>No designs match; the projects and folders above do.</source>
+        <translation>一致するデザインはありません。上のプロジェクトとフォルダーは一致しています。</translation>
+    </message>
+    <message>
         <source>Projects</source>
         <translation>プロジェクト</translation>
     </message>
@@ -50015,12 +55166,12 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>プロジェクトを読み込んでいます…</translation>
     </message>
     <message>
-        <source>Add project</source>
-        <translation>プロジェクトを追加</translation>
+        <source>Search designs, projects and folders</source>
+        <translation>デザイン、プロジェクト、フォルダーを検索</translation>
     </message>
     <message>
-        <source>New Project: create a Local or Cloud project</source>
-        <translation>新しいプロジェクト：ローカルまたはクラウドプロジェクトを作成</translation>
+        <source>Finds the designs, projects and cloud folders whose name holds the text</source>
+        <translation>名前にテキストを含むデザイン、プロジェクト、クラウドフォルダーを検索します</translation>
     </message>
     <message>
         <source>Recent designs</source>
@@ -50083,20 +55234,178 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>使用するエージェントを設定</translation>
     </message>
     <message>
-        <source>Show start page at launch</source>
-        <translation>起動時にスタートページを表示</translation>
+        <source>Tags…</source>
+        <translation>タグ…</translation>
     </message>
     <message>
-        <source>Preferences…</source>
-        <translation>基本設定…</translation>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
     </message>
     <message>
-        <source>Report an Issue</source>
-        <translation>問題を報告</translation>
+        <source>On</source>
+        <translation>オン</translation>
     </message>
     <message>
-        <source>Opens MitCad&apos;s issue list in the web browser</source>
-        <translation>MitCadの問題一覧をWebブラウザーで開きます</translation>
+        <source>Feedback with files, no browser</source>
+        <translation>ファイル付きのフィードバック、ブラウザー不要</translation>
+    </message>
+    <message>
+        <source>Shared projects and libraries</source>
+        <translation>共有プロジェクトとライブラリ</translation>
+    </message>
+    <message>
+        <source>Settings on every computer</source>
+        <translation>すべてのコンピューターで同じ設定</translation>
+    </message>
+    <message>
+        <source>MitCad does not connect to MitCad Cloud until you turn it on. You can turn it off again in Preferences.</source>
+        <translation>MitCadは、オンにするまでMitCad Cloudに接続しません。基本設定でいつでもオフに戻せます。</translation>
+    </message>
+    <message>
+        <source>Turn on MitCad Cloud</source>
+        <translation>MitCad Cloudをオンにする</translation>
+    </message>
+    <message>
+        <source>Connects MitCad to MitCad Cloud: you sign in once in your browser</source>
+        <translation>MitCadをMitCad Cloudに接続します: ブラウザーで一度サインインします</translation>
+    </message>
+    <message>
+        <source>Browse Community</source>
+        <translation>コミュニティを閲覧</translation>
+    </message>
+    <message>
+        <source>Publications shared in the MitCad Cloud community</source>
+        <translation>MitCad Cloudコミュニティで共有された公開作品</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud storage</source>
+        <translation>MitCad Cloudストレージ</translation>
+    </message>
+    <message>
+        <source>My Reports</source>
+        <translation>マイレポート</translation>
+    </message>
+    <message>
+        <source>The reports you sent to MitCad Cloud, their status and the replies</source>
+        <translation>MitCad Cloudに送信したレポート、そのステータスと返信</translation>
+    </message>
+    <message>
+        <source>Sign In…</source>
+        <translation>サインイン…</translation>
+    </message>
+    <message>
+        <source>Signs in to MitCad Cloud with an account in your browser</source>
+        <translation>ブラウザーでアカウントを使ってMitCad Cloudにサインインします</translation>
+    </message>
+    <message>
+        <source>Opens MitCad Cloud in your browser, signed in</source>
+        <translation>サインインした状態でMitCad Cloudをブラウザーで開きます</translation>
+    </message>
+    <message>
+        <source>Signed in as %1</source>
+        <translation>%1としてサインイン済み</translation>
+    </message>
+    <message>
+        <source>Connected without an account</source>
+        <translation>アカウントなしで接続済み</translation>
+    </message>
+    <message numerus="yes">
+        <source>My Reports · %n new reply(s)</source>
+        <translation>
+            <numerusform>マイレポート · %n件の新しい返信</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Storage: %1</source>
+        <translation>ストレージ: %1</translation>
+    </message>
+    <message>
+        <source>Turning it on signs you in and accepts the %1; see the %2.</source>
+        <translation>オンにするとサインインし、%1に同意したことになります。%2もご確認ください。</translation>
+    </message>
+    <message>
+        <source>Terms of Service</source>
+        <translation>利用規約</translation>
+    </message>
+    <message>
+        <source>Privacy Notice</source>
+        <translation>プライバシーに関する通知</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>元に戻す</translation>
+    </message>
+    <message>
+        <source>Undoes the last move, rename or delete</source>
+        <translation>直前の移動、名前変更、削除を元に戻します</translation>
+    </message>
+    <message>
+        <source>Closes the notice</source>
+        <translation>通知を閉じます</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>閉じる</translation>
+    </message>
+    <message>
+        <source>Downloads the project to this computer and opens it</source>
+        <translation>プロジェクトをこのコンピューターにダウンロードして開きます</translation>
+    </message>
+    <message>
+        <source>Reading MitCad Cloud…</source>
+        <translation>MitCad Cloudを読み込み中…</translation>
+    </message>
+    <message>
+        <source>This project is no longer in MitCad Cloud, or not shared with you.</source>
+        <translation>このプロジェクトはMitCad Cloudにもう存在しないか、あなたと共有されていません。</translation>
+    </message>
+    <message>
+        <source>In MitCad Cloud only: opened, it is downloaded to this computer.</source>
+        <translation>MitCad Cloudのみ: 開くとこのコンピューターにダウンロードされます。</translation>
+    </message>
+    <message>
+        <source>Projects and folders</source>
+        <translation>プロジェクトとフォルダー</translation>
+    </message>
+    <message>
+        <source>Designs</source>
+        <translation>デザイン</translation>
+    </message>
+    <message>
+        <source>Could not make the project: MitCad Cloud shows no group to make projects in.</source>
+        <translation>プロジェクトを作成できませんでした: MitCad Cloudにプロジェクトを作成できるグループがありません。</translation>
+    </message>
+    <message>
+        <source>Could not publish the design: MitCad Cloud shows no group to make projects in.</source>
+        <translation>デザインを公開できませんでした: MitCad Cloudにプロジェクトを作成できるグループがありません。</translation>
+    </message>
+    <message>
+        <source>Could not move the project: MitCad Cloud shows no group to make projects in.</source>
+        <translation>プロジェクトを移動できませんでした: MitCad Cloudにプロジェクトを作成できるグループがありません。</translation>
+    </message>
+    <message>
+        <source>Download a Copy of %1</source>
+        <translation>%1のコピーをダウンロード</translation>
+    </message>
+    <message>
+        <source>Downloading a copy of %1…</source>
+        <translation>%1のコピーをダウンロード中…</translation>
+    </message>
+    <message>
+        <source>A copy of %1 is in %2, a local project.</source>
+        <translation>%1のコピーはローカルプロジェクト%2にあります。</translation>
+    </message>
+    <message>
+        <source>Community</source>
+        <translation>コミュニティ</translation>
+    </message>
+    <message>
+        <source>Search the community</source>
+        <translation>コミュニティを検索</translation>
+    </message>
+    <message>
+        <source>Finds the publications whose title, tags, category or description hold the text</source>
+        <translation>タイトル、タグ、カテゴリ、説明にテキストを含む公開作品を検索します</translation>
     </message>
     <message>
         <source>Default units: %1</source>
@@ -50127,18 +55436,6 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>固定したデザインがありません。デザインの星をクリックすると固定できます。</translation>
     </message>
     <message>
-        <source>Cloud project</source>
-        <translation>クラウドプロジェクト</translation>
-    </message>
-    <message>
-        <source>Local project</source>
-        <translation>ローカルプロジェクト</translation>
-    </message>
-    <message>
-        <source>No projects yet. Add project makes one.</source>
-        <translation>プロジェクトはまだありません。「プロジェクトを追加」で作成できます。</translation>
-    </message>
-    <message>
         <source>Open</source>
         <translation>開く</translation>
     </message>
@@ -50153,6 +55450,268 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Remove from List</source>
         <translation>一覧から取り除く</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::StartProjectCard</name>
+    <message>
+        <source>Publish…</source>
+        <translation>公開…</translation>
+    </message>
+    <message>
+        <source>Publishes the project&apos;s designs with their pictures to the Community gallery</source>
+        <translation>プロジェクトのデザインを画像付きでコミュニティギャラリーに公開します</translation>
+    </message>
+    <message>
+        <source>Tags</source>
+        <translation>タグ</translation>
+    </message>
+    <message>
+        <source>Tags, separated by commas</source>
+        <translation>タグ (カンマ区切り)</translation>
+    </message>
+    <message>
+        <source>Words others find the project by, separated by commas: lower case, spaces become hyphens, at most 12</source>
+        <translation>他の人がプロジェクトを見つけるための語句をカンマで区切って入力: 小文字、スペースはハイフンに変換、最大12個</translation>
+    </message>
+    <message>
+        <source>Edit the tags others find the project by</source>
+        <translation>他の人がプロジェクトを見つけるためのタグを編集</translation>
+    </message>
+    <message>
+        <source>Edit tags</source>
+        <translation>タグを編集</translation>
+    </message>
+    <message>
+        <source>Edit the description shown on the project&apos;s page in the Community</source>
+        <translation>コミュニティのプロジェクトページに表示される説明を編集</translation>
+    </message>
+    <message>
+        <source>Edit description</source>
+        <translation>説明を編集</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>説明</translation>
+    </message>
+    <message>
+        <source>What it is, what it is for, how to make it</source>
+        <translation>何か、何のためか、どう作るか</translation>
+    </message>
+    <message>
+        <source>Shown on the project&apos;s page in the Community; Ctrl+Enter saves it</source>
+        <translation>コミュニティのプロジェクトページに表示されます。Ctrl+Enterで保存します</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>キャンセル</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>保存</translation>
+    </message>
+    <message>
+        <source>View in Community</source>
+        <translation>コミュニティで表示</translation>
+    </message>
+    <message>
+        <source>Title</source>
+        <translation>タイトル</translation>
+    </message>
+    <message>
+        <source>Suggest with AI</source>
+        <translation>AIで提案</translation>
+    </message>
+    <message>
+        <source>The chat&apos;s AI fills in the fields from a look at the design; you publish</source>
+        <translation>会話のAIがデザインを見て項目を入力します。公開はあなたが行います</translation>
+    </message>
+    <message>
+        <source>Category</source>
+        <translation>カテゴリ</translation>
+    </message>
+    <message>
+        <source>Filled in by the AI: check it before you publish.</source>
+        <translation>AIが入力しました: 公開する前に確認してください。</translation>
+    </message>
+    <message>
+        <source>Publish</source>
+        <translation>公開</translation>
+    </message>
+    <message>
+        <source>Reading its publications…</source>
+        <translation>公開作品を読み込み中…</translation>
+    </message>
+    <message>
+        <source>Private</source>
+        <translation>非公開</translation>
+    </message>
+    <message>
+        <source>Public</source>
+        <translation>公開</translation>
+    </message>
+    <message>
+        <source>A private project is not published</source>
+        <translation>非公開プロジェクトは公開されません</translation>
+    </message>
+    <message>
+        <source>Only a Manager of the project publishes it</source>
+        <translation>プロジェクトを公開できるのはプロジェクトの管理者だけです</translation>
+    </message>
+    <message>
+        <source>No description yet</source>
+        <translation>説明はまだありません</translation>
+    </message>
+    <message>
+        <source>None yet</source>
+        <translation>まだありません</translation>
+    </message>
+    <message>
+        <source>Draft</source>
+        <translation>下書き</translation>
+    </message>
+    <message>
+        <source>Public in the Community as a draft: Publish… makes it published</source>
+        <translation>下書きとしてコミュニティに公開中: 「公開…」で正式に公開されます</translation>
+    </message>
+    <message>
+        <source>Published %1</source>
+        <translation>%1に公開</translation>
+    </message>
+    <message>
+        <source>Publish Again…</source>
+        <translation>再公開…</translation>
+    </message>
+    <message>
+        <source>No pictures: save the designs on this computer to make their previews</source>
+        <translation>画像なし: デザインをこのコンピューターに保存するとプレビューが作成されます</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n picture(s) from the designs&apos; previews</source>
+        <translation>
+            <numerusform>デザインのプレビューから%n枚の画像</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No 3D view: open the project on this computer to include one</source>
+        <translation>3Dビューなし: このコンピューターでプロジェクトを開くと含めることができます</translation>
+    </message>
+    <message numerus="yes">
+        <source>A 3D view of %n design(s) for the web, made as it is published</source>
+        <translation>
+            <numerusform>%n個のデザインのWeb用3Dビュー (公開時に作成)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Give it a title.</source>
+        <translation>タイトルを入力してください。</translation>
+    </message>
+    <message>
+        <source>Choose a category.</source>
+        <translation>カテゴリを選択してください。</translation>
+    </message>
+    <message>
+        <source>The project has no license: a publication needs one.</source>
+        <translation>プロジェクトにライセンスがありません: 公開にはライセンスが必要です。</translation>
+    </message>
+    <message>
+        <source>Publishing…</source>
+        <translation>公開中…</translation>
+    </message>
+    <message>
+        <source>Making the 3D view…</source>
+        <translation>3Dビューを作成中…</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::SubmitLibraryDialog</name>
+    <message>
+        <source>Submit to Community Library</source>
+        <translation>コミュニティライブラリに提出</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;Sends &lt;b&gt;%1&lt;/b&gt; version %2 to the MitCad Cloud Community library: the whole library, with every component and its place in the tree of groups.&lt;/p&gt;&lt;p&gt;The version goes to &lt;b&gt;review&lt;/b&gt; before it is public: a curator checks its components, their groups and licenses. Until it is approved only you see it, and the notices bring the curator&apos;s answer.&lt;/p&gt;&lt;p&gt;This is not Publish Design to MitCad Cloud, which makes one design a project of its own, public at once.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;%1&lt;/b&gt;のバージョン%2をMitCad Cloudのコミュニティライブラリに送信します: すべてのコンポーネントと、グループのツリー内でのそれぞれの位置を含む、ライブラリ全体です。&lt;/p&gt;&lt;p&gt;このバージョンは公開される前に&lt;b&gt;レビュー&lt;/b&gt;されます: キュレーターがコンポーネント、そのグループ、ライセンスを確認します。承認されるまではあなただけが閲覧でき、キュレーターの回答は通知で届きます。&lt;/p&gt;&lt;p&gt;これは「デザインをMitCad Cloudに公開」ではありません。そちらは1つのデザインを独立したプロジェクトにして、すぐに公開します。&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>Comparing with the last approved version…</source>
+        <translation>最後に承認されたバージョンと比較中…</translation>
+    </message>
+    <message>
+        <source>&amp;What changed, for people:</source>
+        <translation>変更内容 (利用者向け)(&amp;W):</translation>
+    </message>
+    <message>
+        <source>&amp;Send for Review</source>
+        <translation>レビューに送信(&amp;S)</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>キャンセル</translation>
+    </message>
+    <message>
+        <source>Could not compare with the Community library: %1</source>
+        <translation>コミュニティライブラリと比較できませんでした: %1</translation>
+    </message>
+    <message>
+        <source>%1 to %2</source>
+        <translation>%1 → %2</translation>
+    </message>
+    <message>
+        <source>Use the curators&apos; groups of the last approved version: %1</source>
+        <translation>最後に承認されたバージョンのキュレーターのグループを使用: %1</translation>
+    </message>
+    <message>
+        <source>A new library in the Community library: every component is new.</source>
+        <translation>コミュニティライブラリの新しいライブラリ: すべてのコンポーネントが新規です。</translation>
+    </message>
+    <message>
+        <source>Against the last approved version %1:</source>
+        <translation>最後に承認されたバージョン%1との比較:</translation>
+    </message>
+    <message>
+        <source>New: %1</source>
+        <translation>新規: %1</translation>
+    </message>
+    <message>
+        <source>Changed: %1</source>
+        <translation>変更: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>Removed: %n component(s)</source>
+        <translation>
+            <numerusform>削除: %n個のコンポーネント</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The library&apos;s details changed: %1</source>
+        <translation>ライブラリの詳細が変更されました: %1</translation>
+    </message>
+    <message>
+        <source>Nothing changed but the version.</source>
+        <translation>バージョン以外に変更はありません。</translation>
+    </message>
+    <message>
+        <source>Needed before it can be sent (fill it in the Library Manager):
+%1</source>
+        <translation>送信する前に必要な項目 (ライブラリマネージャーで入力してください):
+%1</translation>
+    </message>
+    <message>
+        <source>Sending a library needs a MitCad Cloud account: sign in in the browser, then press Send for Review again.</source>
+        <translation>ライブラリの送信にはMitCad Cloudアカウントが必要です: ブラウザーでサインインしてから、もう一度「レビューに送信」を押してください。</translation>
+    </message>
+    <message>
+        <source>Could not take the curators&apos; groups: %1</source>
+        <translation>キュレーターのグループを取得できませんでした: %1</translation>
+    </message>
+    <message>
+        <source>Sending the library to MitCad Cloud…</source>
+        <translation>ライブラリをMitCad Cloudに送信中…</translation>
+    </message>
+    <message>
+        <source>Could not send the library: %1</source>
+        <translation>ライブラリを送信できませんでした: %1</translation>
     </message>
 </context>
 <context>
@@ -50996,12 +56555,28 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>更新</translation>
     </message>
     <message>
+        <source>Fetches the sources&apos; newest tutorials and the courses&apos; from MitCad Cloud</source>
+        <translation>ソースの最新チュートリアルとコースのチュートリアルをMitCad Cloudから取得します</translation>
+    </message>
+    <message>
         <source>Fetches the sources&apos; newest tutorials</source>
         <translation>取得元から最新のチュートリアルを取得します</translation>
     </message>
     <message>
         <source>Could not fetch these sources: %1</source>
         <translation>次の取得元から取得できませんでした：%1</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud: %1</source>
+        <translation>MitCad Cloud: %1</translation>
+    </message>
+    <message>
+        <source>From MitCad Cloud at %1</source>
+        <translation>MitCad Cloudから取得 (%1)</translation>
+    </message>
+    <message>
+        <source>By %1, from MitCad Cloud at %2</source>
+        <translation>作成者: %1、MitCad Cloudから取得 (%2)</translation>
     </message>
     <message>
         <source>All languages</source>
@@ -52048,10 +57623,6 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>ステレオの奥行き(&amp;D)</translation>
     </message>
     <message>
-        <source>Co&amp;nvergence</source>
-        <translation>収束(&amp;N)</translation>
-    </message>
-    <message>
         <source>Anaglyph 3D:</source>
         <translation>アナグリフ3D:</translation>
     </message>
@@ -52236,16 +57807,8 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>ツールバーのラベル:</translation>
     </message>
     <message>
-        <source>Show the &amp;menu bar in the window</source>
-        <translation>ウィンドウ内にメニューバーを表示(&amp;M)</translation>
-    </message>
-    <message>
         <source>File, Edit, View, Tools, Window and Help under the title bar too</source>
         <translation>タイトルバーの下にも「ファイル」「編集」「表示」「ツール」「ウィンドウ」「ヘルプ」を表示</translation>
-    </message>
-    <message>
-        <source>Show the m&amp;enu bar</source>
-        <translation>メニューバーを表示(&amp;E)</translation>
     </message>
     <message>
         <source>Where a joint goes when its picks lie outside the active component</source>
@@ -52349,7 +57912,9 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     </message>
     <message>
         <source>%1 %</source>
-        <extracomment>The orientation cube&apos;s size in percent, e.g. &quot;125 %&quot;.</extracomment>
+        <extracomment>The orientation cube&apos;s size in percent, e.g. &quot;125 %&quot;.
+----------
+The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 %&quot;.</extracomment>
         <translation>%1 %</translation>
     </message>
     <message>
@@ -52429,8 +57994,32 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>見つからないファイルを検索するフォルダー:</translation>
     </message>
     <message>
+        <source>Circuit boards&apos; 3D model folders:</source>
+        <translation>回路基板の3Dモデルフォルダー:</translation>
+    </message>
+    <message>
         <source>The orientation cube&apos;s size, with its arrows and Home button</source>
         <translation>ビューキューブ、矢印、ホームボタンの大きさ</translation>
+    </message>
+    <message>
+        <source>The height of the names on the orientation cube&apos;s faces; their width stays</source>
+        <translation>ビューキューブの面の名前の高さ。幅は変わりません</translation>
+    </message>
+    <message>
+        <source>Label height:</source>
+        <translation>名前の高さ:</translation>
+    </message>
+    <message>
+        <source>Compact view</source>
+        <translation>コンパクト表示</translation>
+    </message>
+    <message>
+        <source>Moves the command search left and the orientation cube up beside the tabs</source>
+        <translation>コマンド検索を左へ、方向キューブを上のタブの横へ移動します</translation>
+    </message>
+    <message>
+        <source>Conv&amp;ergence</source>
+        <translation>収束(&amp;E)</translation>
     </message>
     <message>
         <source>Strip</source>
@@ -52489,6 +58078,14 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>「開発を支援」の隣にある、MitCadのDiscordサーバーを開くボタン</translation>
     </message>
     <message>
+        <source>Show the men&amp;u bar</source>
+        <translation>メニューバーを表示(&amp;U)</translation>
+    </message>
+    <message>
+        <source>Show the men&amp;u bar in the window</source>
+        <translation>ウィンドウ内にメニューバーを表示(&amp;U)</translation>
+    </message>
+    <message>
         <source>Classic</source>
         <translation>クラシック</translation>
     </message>
@@ -52513,20 +58110,12 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>ブラウザーの表示アイコン:</translation>
     </message>
     <message>
-        <source>R&amp;ows at most:</source>
-        <translation>最大行数(&amp;O):</translation>
-    </message>
-    <message>
         <source>&amp;Ghost inactive components</source>
         <translation>非アクティブなコンポーネントを薄く表示(&amp;G)</translation>
     </message>
     <message>
         <source>Draws everything outside the active component faded</source>
         <translation>アクティブなコンポーネントの外にある要素を薄く描画</translation>
-    </message>
-    <message>
-        <source>&amp;Pick the active component first</source>
-        <translation>アクティブなコンポーネントを優先して指定(&amp;P)</translation>
     </message>
     <message>
         <source>A click takes the active component&apos;s items before nearer ones of other components</source>
@@ -52649,10 +58238,6 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>スタイル(&amp;S):</translation>
     </message>
     <message>
-        <source>O&amp;rigin planes:</source>
-        <translation>原点平面(&amp;R):</translation>
-    </message>
-    <message>
         <source>Puts the settings of this page, or of all pages, back to their defaults</source>
         <translation>このページまたはすべてのページの設定を既定値に戻します</translation>
     </message>
@@ -52681,8 +58266,48 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>別のコンピューターに移せるよう設定をファイルに保存</translation>
     </message>
     <message>
+        <source>Restart Now</source>
+        <translation>今すぐ再起動</translation>
+    </message>
+    <message>
+        <source>Restarts MitCad so that the changed settings take effect</source>
+        <translation>変更した設定を有効にするためにMitCadを再起動します</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation>設定</translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation>言語</translation>
+    </message>
+    <message>
+        <source>Interface size</source>
+        <translation>インターフェースのサイズ</translation>
+    </message>
+    <message>
+        <source>Text size</source>
+        <translation>文字のサイズ</translation>
+    </message>
+    <message>
+        <source>Icon size</source>
+        <translation>アイコンのサイズ</translation>
+    </message>
+    <message>
+        <source>Font</source>
+        <translation>フォント</translation>
+    </message>
+    <message>
+        <source>Layout</source>
+        <translation>レイアウト</translation>
+    </message>
+    <message>
+        <source>%1 takes effect when MitCad starts again. Restart now?</source>
+        <translation>%1はMitCadの再起動後に有効になります。今すぐ再起動しますか?</translation>
+    </message>
+    <message>
+        <source>These changes take effect when MitCad starts again: %1. Restart now?</source>
+        <translation>次の変更はMitCadの再起動後に有効になります: %1。今すぐ再起動しますか?</translation>
     </message>
     <message>
         <source>Restart MitCad</source>
@@ -52691,6 +58316,18 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>The %1 layout takes effect when MitCad starts again. Restart now?</source>
         <translation>%1レイアウトはMitCadの再起動後に有効になります。今すぐ再起動しますか?</translation>
+    </message>
+    <message>
+        <source>&amp;Rows at most:</source>
+        <translation>最大行数(&amp;R):</translation>
+    </message>
+    <message>
+        <source>Pic&amp;k the active component first</source>
+        <translation>アクティブなコンポーネントを優先して指定(&amp;K)</translation>
+    </message>
+    <message>
+        <source>Origin &amp;planes:</source>
+        <translation>原点平面(&amp;P):</translation>
     </message>
     <message>
         <source>A design with unsaved changes is saved or asked about first, as when MitCad quits.</source>
@@ -53062,6 +58699,41 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Minimize</source>
         <translation>最小化</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::activity</name>
+    <message>
+        <source>Someone</source>
+        <translation>誰か</translation>
+    </message>
+    <message>
+        <source>%1 starred %2</source>
+        <translation>%1さんが%2にスターを付けました</translation>
+    </message>
+    <message>
+        <source>%1 remixed %2</source>
+        <translation>%1さんが%2をリミックスしました</translation>
+    </message>
+    <message>
+        <source>%1 replied to your report %2</source>
+        <translation>%1さんがあなたのレポート%2に返信しました</translation>
+    </message>
+    <message>
+        <source>%1 follows you</source>
+        <translation>%1さんがあなたをフォローしました</translation>
+    </message>
+    <message>
+        <source>%1 commented on your report %2</source>
+        <translation>%1さんがあなたのレポート%2にコメントしました</translation>
+    </message>
+    <message>
+        <source>%1 commented on %2</source>
+        <translation>%1さんが%2にコメントしました</translation>
+    </message>
+    <message>
+        <source>Opens its page in your browser, signed in</source>
+        <translation>サインインした状態でそのページをブラウザーで開きます</translation>
     </message>
 </context>
 <context>
@@ -54286,6 +59958,172 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Save as Text</source>
         <translation>テキストとして保存</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::cloudlibrary</name>
+    <message>
+        <source>Version %1 is in review: nobody else sees it until a curator approves it.</source>
+        <translation>バージョン%1はレビュー中です: キュレーターが承認するまで、他の誰も閲覧できません。</translation>
+    </message>
+    <message>
+        <source>Version %1 is approved and listed in the Community library.</source>
+        <translation>バージョン%1は承認され、コミュニティライブラリに掲載されました。</translation>
+    </message>
+    <message>
+        <source>Version %1 was not approved.</source>
+        <translation>バージョン%1は承認されませんでした。</translation>
+    </message>
+    <message>
+        <source>Version %1 was not approved: %2</source>
+        <translation>バージョン%1は承認されませんでした: %2</translation>
+    </message>
+    <message>
+        <source>A component no longer in the library</source>
+        <translation>ライブラリにもう存在しないコンポーネント</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off.</source>
+        <translation>MitCad Cloudはオフです。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not reachable just now.</source>
+        <translation>現在MitCad Cloudに接続できません。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud has had many requests from this computer. Try again in a while.</source>
+        <translation>このコンピューターからMitCad Cloudへのリクエストが多すぎます。しばらくしてからもう一度お試しください。</translation>
+    </message>
+    <message>
+        <source>Sending a library needs a MitCad Cloud account: sign in first.</source>
+        <translation>ライブラリの送信にはMitCad Cloudアカウントが必要です: 先にサインインしてください。</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud sign-in has ended. Sign in again.</source>
+        <translation>MitCad Cloudのサインインが期限切れになりました。もう一度サインインしてください。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud does not have it, or you cannot see it.</source>
+        <translation>MitCad Cloudに存在しないか、あなたには閲覧できません。</translation>
+    </message>
+    <message>
+        <source>You do not have the right for this.</source>
+        <translation>この操作の権限がありません。</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud storage is full.</source>
+        <translation>MitCad Cloudのストレージがいっぱいです。</translation>
+    </message>
+    <message>
+        <source>Stopped.</source>
+        <translation>停止しました。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud could not answer this just now.</source>
+        <translation>現在MitCad Cloudはこの要求に応答できません。</translation>
+    </message>
+    <message>
+        <source>Sent %1 %2 to MitCad Cloud: in review; it is public once a curator approves it.</source>
+        <translation>%1 %2をMitCad Cloudに送信しました: レビュー中です。キュレーターが承認すると公開されます。</translation>
+    </message>
+    <message>
+        <source>Sent %1 %2 to MitCad Cloud: approved and listed in the Community library.</source>
+        <translation>%1 %2をMitCad Cloudに送信しました: 承認され、コミュニティライブラリに掲載されました。</translation>
+    </message>
+    <message>
+        <source>Sent %1 %2 to MitCad Cloud.</source>
+        <translation>%1 %2をMitCad Cloudに送信しました。</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::community</name>
+    <message>
+        <source>Its license is not one MitCad Cloud offers for copies, so it cannot be copied into your projects.</source>
+        <translation>ライセンスがMitCad Cloudでコピーに提供されているものではないため、プロジェクトにコピーできません。</translation>
+    </message>
+    <message>
+        <source>Its license does not allow changed copies, so it cannot be copied into your projects.</source>
+        <translation>ライセンスが改変したコピーを許可していないため、プロジェクトにコピーできません。</translation>
+    </message>
+    <message>
+        <source>Copying it into your projects needs a MitCad Cloud account.</source>
+        <translation>プロジェクトにコピーするにはMitCad Cloudアカウントが必要です。</translation>
+    </message>
+    <message>
+        <source>Your copy will carry %1, as the original&apos;s license asks.</source>
+        <translation>元のライセンスの求めに従い、コピーには%1が付きます。</translation>
+    </message>
+    <message>
+        <source>No license</source>
+        <translation>ライセンスなし</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off.</source>
+        <translation>MitCad Cloudはオフです。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not reachable just now.</source>
+        <translation>現在MitCad Cloudに接続できません。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud has had many requests from this computer. Try again in a while.</source>
+        <translation>このコンピューターからMitCad Cloudへのリクエストが多すぎます。しばらくしてからもう一度お試しください。</translation>
+    </message>
+    <message>
+        <source>It is no longer in the community.</source>
+        <translation>コミュニティにもう存在しません。</translation>
+    </message>
+    <message>
+        <source>Copying needs a MitCad Cloud account: sign in first.</source>
+        <translation>コピーにはMitCad Cloudアカウントが必要です: 先にサインインしてください。</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud sign-in has ended. Sign in again.</source>
+        <translation>MitCad Cloudのサインインが期限切れになりました。もう一度サインインしてください。</translation>
+    </message>
+    <message>
+        <source>You do not have the right for this.</source>
+        <translation>この操作の権限がありません。</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud storage is full.</source>
+        <translation>MitCad Cloudのストレージがいっぱいです。</translation>
+    </message>
+    <message>
+        <source>The original&apos;s license does not allow that license for a copy.</source>
+        <translation>元のライセンスでは、コピーにそのライセンスを使用できません。</translation>
+    </message>
+    <message>
+        <source>The picture is larger than MitCad takes.</source>
+        <translation>画像がMitCadで扱えるサイズを超えています。</translation>
+    </message>
+    <message>
+        <source>Stopped.</source>
+        <translation>停止しました。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud could not answer this just now.</source>
+        <translation>現在MitCad Cloudはこの要求に応答できません。</translation>
+    </message>
+    <message>
+        <source>Opening it the first time needs a MitCad Cloud account: sign in first.</source>
+        <translation>初めて開くにはMitCad Cloudアカウントが必要です: 先にサインインしてください。</translation>
+    </message>
+    <message>
+        <source>Its license does not allow a copy, so MitCad Cloud cannot give its files to open.</source>
+        <translation>ライセンスがコピーを許可していないため、MitCad Cloudは開くためのファイルを提供できません。</translation>
+    </message>
+    <message>
+        <source>Draft</source>
+        <translation>下書き</translation>
+    </message>
+    <message>
+        <source>Published</source>
+        <translation>公開済み</translation>
+    </message>
+    <message>
+        <source>Insert %1 from the Community</source>
+        <translation>コミュニティから%1を挿入</translation>
     </message>
 </context>
 <context>
@@ -55819,6 +61657,17 @@ Signing out also signs out the other Codex programs on this computer that use th
     </message>
 </context>
 <context>
+    <name>mitcad::feedback_refine</name>
+    <message>
+        <source>Help me make my wish clear before I send it.</source>
+        <translation>送信する前に、要望を明確にするのを手伝ってください。</translation>
+    </message>
+    <message>
+        <source>Help me make my wish “%1” clear before I send it.</source>
+        <translation>送信する前に、要望「%1」を明確にするのを手伝ってください。</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::flex::FlexEditController</name>
     <message>
         <source>Drag a node to move the item (Shift: the route follows the pointer; Alt: free in space), click + to make it longer, or click the item between two nodes to add a node.</source>
@@ -55974,6 +61823,121 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>The node is let go: it hangs free.</source>
         <translation>ノードを解放しました。自由に垂れ下がります。</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::links</name>
+    <message>
+        <source>This link cannot be opened: it is not a MitCad Cloud link MitCad knows, so nothing was fetched.</source>
+        <translation>このリンクは開けません: MitCadが認識するMitCad Cloudのリンクではないため、何も取得していません。</translation>
+    </message>
+    <message>
+        <source>This link opens a project from MitCad Cloud, which is off. Turn it on in Preferences › MitCad Cloud (Connect to MitCad Cloud), then open the link again.</source>
+        <translation>このリンクはMitCad Cloudからプロジェクトを開きますが、MitCad Cloudはオフです。基本設定 › MitCad Cloud (MitCad Cloudに接続) でオンにしてから、もう一度リンクを開いてください。</translation>
+    </message>
+    <message>
+        <source>This version of MitCad does not open MitCad Cloud links.</source>
+        <translation>このバージョンのMitCadはMitCad Cloudのリンクを開きません。</translation>
+    </message>
+    <message>
+        <source>MitCad does not open MitCad Cloud links now. Preferences › Links › Open MitCad Cloud links turns them on.</source>
+        <translation>MitCadは現在MitCad Cloudのリンクを開きません。基本設定 › リンク › MitCad Cloudのリンクを開く でオンにできます。</translation>
+    </message>
+    <message>
+        <source>From MitCad Cloud at %1.</source>
+        <translation>MitCad Cloudから取得 (%1)。</translation>
+    </message>
+    <message>
+        <source>By %1, from MitCad Cloud at %2.</source>
+        <translation>作成者: %1、MitCad Cloudから取得 (%2)。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud Link</source>
+        <translation>MitCad Cloudのリンク</translation>
+    </message>
+    <message>
+        <source>By %1</source>
+        <translation>作成者: %1</translation>
+    </message>
+    <message>
+        <source>No license given</source>
+        <translation>ライセンスの指定なし</translation>
+    </message>
+    <message>
+        <source>License: %1</source>
+        <translation>ライセンス: %1</translation>
+    </message>
+    <message>
+        <source>This link opens a lesson from MitCad Cloud, which is off. Turn it on in Preferences › MitCad Cloud (Connect to MitCad Cloud), then open the link again.</source>
+        <translation>このリンクはMitCad Cloudからレッスンを開きますが、MitCad Cloudはオフです。基本設定 › MitCad Cloud (MitCad Cloudに接続) でオンにしてから、もう一度リンクを開いてください。</translation>
+    </message>
+    <message>
+        <source>Open the lesson “%1” from MitCad Cloud?</source>
+        <translation>MitCad Cloudからレッスン「%1」を開きますか?</translation>
+    </message>
+    <message>
+        <source>Its course “%1” is installed in Help › Tutorials or brought up to date, and the lesson starts in a design of its own.</source>
+        <translation>そのコース「%1」がヘルプ › チュートリアルにインストールまたは更新され、レッスンは専用のデザインで始まります。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud Links</source>
+        <translation>MitCad Cloudのリンク</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud links open another MitCad. Open them in this one?</source>
+        <translation>MitCad Cloudのリンクは別のMitCadで開かれます。このMitCadで開きますか?</translation>
+    </message>
+    <message>
+        <source>Let MitCad open MitCad Cloud links from web pages?</source>
+        <translation>WebページからのMitCad CloudのリンクをMitCadで開けるようにしますか?</translation>
+    </message>
+    <message>
+        <source>Open in MitCad on a MitCad Cloud page then opens its project in this MitCad. Preferences › Links shows where the links open.</source>
+        <translation>MitCad Cloudのページで「MitCadで開く」を押すと、そのプロジェクトがこのMitCadで開きます。リンクの開き先は基本設定 › リンクで確認できます。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud links open in this MitCad.</source>
+        <translation>MitCad CloudのリンクはこのMitCadで開きます。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud links open in another MitCad.</source>
+        <translation>MitCad Cloudのリンクは別のMitCadで開きます。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud links open nothing on this computer.</source>
+        <translation>MitCad Cloudのリンクは、このコンピューターでは何も開きません。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud links now open in this MitCad.</source>
+        <translation>MitCad Cloudのリンクは今後はこのMitCadで開きます。</translation>
+    </message>
+    <message>
+        <source>the system refused the change</source>
+        <translation>システムが変更を拒否しました</translation>
+    </message>
+    <message>
+        <source>the system kept another program for them</source>
+        <translation>システムが別のプログラムを割り当てたままにしました</translation>
+    </message>
+    <message>
+        <source>the desktop file could not be written</source>
+        <translation>デスクトップファイルを書き込めませんでした</translation>
+    </message>
+    <message>
+        <source>the list of default programs could not be written</source>
+        <translation>既定のプログラムの一覧を書き込めませんでした</translation>
+    </message>
+    <message>
+        <source>macOS 12 or newer is needed</source>
+        <translation>macOS 12以降が必要です</translation>
+    </message>
+    <message>
+        <source>the system did not answer in time</source>
+        <translation>システムが時間内に応答しませんでした</translation>
+    </message>
+    <message>
+        <source>MitCad could not register its links: %1.</source>
+        <translation>MitCadはリンクを登録できませんでした: %1。</translation>
     </message>
 </context>
 <context>
@@ -56453,6 +62417,153 @@ Signing out also signs out the other Codex programs on this computer that use th
     </message>
 </context>
 <context>
+    <name>mitcad::moving</name>
+    <message>
+        <source>1 design</source>
+        <translation>1個のデザイン</translation>
+    </message>
+    <message>
+        <source>%1 designs</source>
+        <translation>%1個のデザイン</translation>
+    </message>
+    <message>
+        <source>1 folder</source>
+        <translation>1個のフォルダー</translation>
+    </message>
+    <message>
+        <source>%1 folders</source>
+        <translation>%1個のフォルダー</translation>
+    </message>
+    <message>
+        <source>Move the project “%1” to MitCad Cloud</source>
+        <translation>プロジェクト「%1」をMitCad Cloudに移動</translation>
+    </message>
+    <message>
+        <source>%1 in %2</source>
+        <translation>%2の%1</translation>
+    </message>
+    <message>
+        <source>%1 — in %2</source>
+        <translation>%1 — %2内</translation>
+    </message>
+    <message>
+        <source>1 other file stays on this computer: only designs are uploaded.</source>
+        <translation>その他の1個のファイルはこのコンピューターに残ります: アップロードされるのはデザインだけです。</translation>
+    </message>
+    <message>
+        <source>%1 other files stay on this computer: only designs are uploaded.</source>
+        <translation>その他の%1個のファイルはこのコンピューターに残ります: アップロードされるのはデザインだけです。</translation>
+    </message>
+    <message>
+        <source>“%1” has no designs to move: only designs go to MitCad Cloud.</source>
+        <translation>「%1」には移動するデザインがありません: MitCad Cloudに移動するのはデザインだけです。</translation>
+    </message>
+    <message>
+        <source>Its versions are also in a git remote: the copy in MitCad Cloud is public.</source>
+        <translation>そのバージョンはGitリモートにもあります: MitCad Cloudのコピーは公開されます。</translation>
+    </message>
+    <message>
+        <source>Its versions are also in a git remote: the copy in MitCad Cloud is private to the organization.</source>
+        <translation>そのバージョンはGitリモートにもあります: MitCad Cloudのコピーは組織内で非公開です。</translation>
+    </message>
+    <message>
+        <source>Its versions are also on %1: the copy in MitCad Cloud is public.</source>
+        <translation>そのバージョンは%1にもあります: MitCad Cloudのコピーは公開されます。</translation>
+    </message>
+    <message>
+        <source>Its versions are also on %1: the copy in MitCad Cloud is private to the organization.</source>
+        <translation>そのバージョンは%1にもあります: MitCad Cloudのコピーは組織内で非公開です。</translation>
+    </message>
+    <message>
+        <source>In %1: private to the organization.</source>
+        <translation>%1内: 組織内で非公開。</translation>
+    </message>
+    <message>
+        <source>In %1 as drafts: public from their first save; Publish lists each in the gallery.</source>
+        <translation>%1内に下書きとして: 最初の保存から公開され、「公開」でそれぞれがギャラリーに掲載されます。</translation>
+    </message>
+    <message>
+        <source>In %1 as a draft: public from its first save; Publish lists it in the gallery.</source>
+        <translation>%1内に下書きとして: 最初の保存から公開され、「公開」でギャラリーに掲載されます。</translation>
+    </message>
+    <message>
+        <source>“%1” moved to MitCad Cloud.</source>
+        <translation>「%1」をMitCad Cloudに移動しました。</translation>
+    </message>
+    <message>
+        <source>The newest version of each design</source>
+        <translation>各デザインの最新バージョン</translation>
+    </message>
+    <message>
+        <source>All saved history (every saved version, oldest first)</source>
+        <translation>保存されたすべての履歴 (保存された全バージョン、古い順)</translation>
+    </message>
+    <message>
+        <source>This project keeps no versions on this computer.</source>
+        <translation>このプロジェクトはこのコンピューターにバージョンを保持していません。</translation>
+    </message>
+    <message>
+        <source>The local folder stays as it is; MitCad works in the MitCad Cloud copy from now on.</source>
+        <translation>ローカルフォルダーはそのまま残ります。今後MitCadはMitCad Cloudのコピーで作業します。</translation>
+    </message>
+    <message>
+        <source>%1 with its %n folders is one project: one license, one history, one card in the gallery</source>
+        <translation>%n個のフォルダーを含む%1を1つのプロジェクトに: ライセンス、履歴、ギャラリーのカードがそれぞれ1つ</translation>
+    </message>
+    <message>
+        <source>A folder %1 with one project for each of its %n top-level folders</source>
+        <translation>フォルダー%1と、その%n個の最上位フォルダーごとに1つのプロジェクト</translation>
+    </message>
+    <message>
+        <source>%1: %n designs</source>
+        <translation>%1: %n個のデザイン</translation>
+    </message>
+    <message>
+        <source>and %n more projects</source>
+        <translation>他%n個のプロジェクト</translation>
+    </message>
+    <message>
+        <source>“%1” is in MitCad Cloud as a folder with %n projects.</source>
+        <translation>「%1」は%n個のプロジェクトを含むフォルダーとしてMitCad Cloudにあります。</translation>
+    </message>
+    <message>
+        <source>Publish “%1” to MitCad Cloud</source>
+        <translation>「%1」をMitCad Cloudに公開</translation>
+    </message>
+    <message>
+        <source>A copy of this design becomes a project of its own; the design here stays as it is.</source>
+        <translation>このデザインのコピーが独立したプロジェクトになります。ここにあるデザインはそのまま残ります。</translation>
+    </message>
+    <message>
+        <source>The project is made at once, with no review; Submit to Community Library sends a library to review first.</source>
+        <translation>プロジェクトはレビューなしですぐに作成されます。「コミュニティライブラリに提出」は先にライブラリをレビューに送ります。</translation>
+    </message>
+    <message>
+        <source>A copy of “%1” is in MitCad Cloud as a project of its own.</source>
+        <translation>「%1」のコピーが独立したプロジェクトとしてMitCad Cloudにあります。</translation>
+    </message>
+    <message>
+        <source>A copy of “%1” is published in the Community gallery as a project of its own, kept in %2.</source>
+        <translation>「%1」のコピーが独立したプロジェクトとしてコミュニティギャラリーに公開され、%2に保存されています。</translation>
+    </message>
+    <message>
+        <source>“%1” is in MitCad Cloud as a draft but could not be published: %2. Publish… on its card on the Start page tries again.</source>
+        <translation>「%1」は下書きとしてMitCad Cloudにありますが、公開できませんでした: %2。スタートページのカードの「公開…」で再試行できます。</translation>
+    </message>
+    <message>
+        <source>This design is saved in MitCad Cloud as a project of its own; every save of it goes there.</source>
+        <translation>このデザインは独立したプロジェクトとしてMitCad Cloudに保存されます。保存するたびにそこに保存されます。</translation>
+    </message>
+    <message>
+        <source>“%1” is saved in MitCad Cloud as a project of its own; every save goes there.</source>
+        <translation>「%1」は独立したプロジェクトとしてMitCad Cloudに保存されます。保存するたびにそこに保存されます。</translation>
+    </message>
+    <message>
+        <source>“%1” is published in the Community gallery and saved in %2; every save goes there.</source>
+        <translation>「%1」はコミュニティギャラリーに公開され、%2に保存されます。保存するたびにそこに保存されます。</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::printing::PrintPanel</name>
     <message>
         <source>1:&amp;1, tiled over pages</source>
@@ -56532,6 +62643,13 @@ Signing out also signs out the other Codex programs on this computer that use th
     </message>
 </context>
 <context>
+    <name>mitcad::publish_suggest</name>
+    <message>
+        <source>Suggest a title, a description, tags and a category for publishing “%1” in the MitCad Cloud Community gallery.</source>
+        <translation>MitCad Cloudのコミュニティギャラリーで「%1」を公開するためのタイトル、説明、タグ、カテゴリを提案してください。</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::render::FinalRender</name>
     <message>
         <source>there is no %1 next to MitCad</source>
@@ -56584,52 +62702,20 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>フィードバックを送信</translation>
     </message>
     <message>
-        <source>Report a problem or suggest an improvement. You will see everything the report contains before anything is sent.</source>
-        <translation>問題を報告したり、改善を提案したりできます。送信する前に、レポートの内容をすべて確認できます。</translation>
-    </message>
-    <message>
-        <source>Bug</source>
-        <translation>不具合</translation>
-    </message>
-    <message>
         <source>Something is broken</source>
         <translation>正常に動作しない箇所を報告</translation>
-    </message>
-    <message>
-        <source>Tweak</source>
-        <translation>改善</translation>
     </message>
     <message>
         <source>Changes how an existing tool works</source>
         <translation>既存のツールの動作を変更する提案</translation>
     </message>
     <message>
-        <source>Feature</source>
-        <translation>新機能</translation>
-    </message>
-    <message>
         <source>Makes a wholly new tool in MitCad</source>
         <translation>MitCadに新しいツールを追加する提案</translation>
     </message>
     <message>
-        <source>&amp;Kind:</source>
-        <translation>種類(&amp;K):</translation>
-    </message>
-    <message>
         <source>A short title</source>
         <translation>短いタイトル</translation>
-    </message>
-    <message>
-        <source>&amp;Summary:</source>
-        <translation>概要(&amp;S):</translation>
-    </message>
-    <message>
-        <source>What happened, what you expected, or what you would like</source>
-        <translation>起きたこと、期待した動作、または要望</translation>
-    </message>
-    <message>
-        <source>&amp;Description:</source>
-        <translation>説明(&amp;D):</translation>
     </message>
     <message>
         <source>Optional; the report is public</source>
@@ -56644,24 +62730,96 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>連絡先(&amp;O):</translation>
     </message>
     <message>
-        <source>Include &amp;diagnostics (MitCad&apos;s version, the system, the graphics)</source>
-        <translation>診断情報(MitCadのバージョン、システム、グラフィックス)を含める(&amp;D)</translation>
-    </message>
-    <message>
-        <source>Include a &amp;screenshot of the window</source>
-        <translation>ウィンドウのスクリーンショットを含める(&amp;S)</translation>
-    </message>
-    <message>
-        <source>&amp;Whole Window</source>
-        <translation>ウィンドウ全体(&amp;W)</translation>
-    </message>
-    <message>
         <source>Undo the crop</source>
         <translation>トリミングを元に戻す</translation>
     </message>
     <message>
-        <source>Include the desi&amp;gn (a zip to attach to the issue)</source>
-        <translation>デザインを含める(イシューに添付するZIPファイル)(&amp;G)</translation>
+        <source>You see everything the report holds before anything is sent.</source>
+        <translation>送信する前に、レポートに含まれるすべての内容を確認できます。</translation>
+    </message>
+    <message>
+        <source>&amp;Bug</source>
+        <translation>バグ(&amp;B)</translation>
+    </message>
+    <message>
+        <source>&amp;Tweak</source>
+        <translation>改善(&amp;T)</translation>
+    </message>
+    <message>
+        <source>Feat&amp;ure</source>
+        <translation>新機能(&amp;U)</translation>
+    </message>
+    <message>
+        <source>&amp;Question</source>
+        <translation>質問(&amp;Q)</translation>
+    </message>
+    <message>
+        <source>Ask how something works; the answer comes as a reply</source>
+        <translation>使い方を質問します。回答は返信で届きます</translation>
+    </message>
+    <message>
+        <source>&amp;Summary</source>
+        <translation>概要(&amp;S)</translation>
+    </message>
+    <message>
+        <source>Already reported</source>
+        <translation>報告済み</translation>
+    </message>
+    <message>
+        <source>Refine with AI</source>
+        <translation>AIで改善</translation>
+    </message>
+    <message>
+        <source>The chat&apos;s AI asks what is missing and fills in the request; you send it</source>
+        <translation>会話のAIが不足している点を尋ね、要望を記入します。送信はあなたが行います</translation>
+    </message>
+    <message>
+        <source>Refined with the AI: check it before you send.</source>
+        <translation>AIで改善しました: 送信する前に確認してください。</translation>
+    </message>
+    <message>
+        <source>Attach</source>
+        <translation>添付</translation>
+    </message>
+    <message>
+        <source>&amp;Diagnostics</source>
+        <translation>診断情報(&amp;D)</translation>
+    </message>
+    <message>
+        <source>Version, system, graphics</source>
+        <translation>バージョン、システム、グラフィックス</translation>
+    </message>
+    <message>
+        <source>MitCad&apos;s version, the system and the graphics</source>
+        <translation>MitCadのバージョン、システム、グラフィックス</translation>
+    </message>
+    <message>
+        <source>S&amp;creenshot</source>
+        <translation>スクリーンショット(&amp;C)</translation>
+    </message>
+    <message>
+        <source>The region; drag on it to crop</source>
+        <translation>範囲。ドラッグして切り抜き</translation>
+    </message>
+    <message>
+        <source>Drag on it to crop</source>
+        <translation>ドラッグして切り抜き</translation>
+    </message>
+    <message>
+        <source>A screenshot of the region you dragged over; drag over the part to keep</source>
+        <translation>ドラッグした範囲のスクリーンショット。残す部分をドラッグしてください</translation>
+    </message>
+    <message>
+        <source>A screenshot of the window; drag over the part to keep</source>
+        <translation>ウィンドウのスクリーンショット。残す部分をドラッグしてください</translation>
+    </message>
+    <message>
+        <source>The desi&amp;gn</source>
+        <translation>デザイン(&amp;G)</translation>
+    </message>
+    <message>
+        <source>A zip with its linked files</source>
+        <translation>リンクされたファイルを含むzip</translation>
     </message>
     <message>
         <source>A zip of the design, the files it refers to, the report and the screenshot, to attach or e-mail</source>
@@ -56672,6 +62830,30 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>含めるデザインを開いてください</translation>
     </message>
     <message>
+        <source>&amp;Logs</source>
+        <translation>ログ(&amp;L)</translation>
+    </message>
+    <message>
+        <source>This session and the last</source>
+        <translation>今回と前回のセッション</translation>
+    </message>
+    <message>
+        <source>Whol&amp;e Region</source>
+        <translation>範囲全体(&amp;E)</translation>
+    </message>
+    <message>
+        <source>Whol&amp;e Window</source>
+        <translation>ウィンドウ全体(&amp;E)</translation>
+    </message>
+    <message>
+        <source>Add &amp;Files…</source>
+        <translation>ファイルを追加(&amp;F)…</translation>
+    </message>
+    <message>
+        <source>Attach other files that show the problem: an exported model, a picture</source>
+        <translation>問題がわかるその他のファイルを添付: エクスポートしたモデル、画像など</translation>
+    </message>
+    <message>
         <source>&amp;Preview…</source>
         <translation>プレビュー(&amp;P)…</translation>
     </message>
@@ -56680,20 +62862,329 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>送信前に、レポートのすべての内容を確認、編集できます</translation>
     </message>
     <message>
-        <source>Include the &amp;logs of this session and the last one</source>
-        <translation>今回と前回のセッションのログを含める(&amp;L)</translation>
+        <source>What would &amp;help</source>
+        <translation>役立つこと(&amp;H)</translation>
+    </message>
+    <message>
+        <source>What you would like, and what you would use it for</source>
+        <translation>希望することと、その用途</translation>
+    </message>
+    <message>
+        <source>What should &amp;work differently</source>
+        <translation>変えてほしい動作(&amp;W)</translation>
+    </message>
+    <message>
+        <source>The tool, what it does now, and what it should do instead</source>
+        <translation>ツール、現在の動作、本来あるべき動作</translation>
+    </message>
+    <message>
+        <source>What you want to &amp;know</source>
+        <translation>知りたいこと(&amp;K)</translation>
+    </message>
+    <message>
+        <source>What you want to do in MitCad, and what you tried</source>
+        <translation>MitCadでしたいことと、試したこと</translation>
+    </message>
+    <message>
+        <source>What &amp;happened</source>
+        <translation>起きたこと(&amp;H)</translation>
+    </message>
+    <message>
+        <source>What you did, what you expected, and what happened instead</source>
+        <translation>行った操作、期待した結果、実際に起きたこと</translation>
+    </message>
+    <message>
+        <source>Send Feedback to MitCad Cloud</source>
+        <translation>MitCad Cloudにフィードバックを送信</translation>
+    </message>
+    <message>
+        <source>You choose who sees each part, and see everything before it is sent.</source>
+        <translation>各部分を誰が閲覧できるかを選び、送信前にすべてを確認できます。</translation>
+    </message>
+    <message>
+        <source>Optional; only MitCad&apos;s team sees it</source>
+        <translation>任意。MitCadのチームだけが閲覧します</translation>
+    </message>
+    <message>
+        <source>An e-mail address or name for questions about the report; only MitCad&apos;s team sees it</source>
+        <translation>レポートについての問い合わせ用のメールアドレスまたは名前。MitCadのチームだけが閲覧します</translation>
+    </message>
+    <message>
+        <source>Private: only MitCad&apos;s team</source>
+        <translation>非公開: MitCadのチームのみ</translation>
+    </message>
+    <message>
+        <source>A zip of the design and the files it refers to, private unless you choose otherwise</source>
+        <translation>デザインと参照ファイルのzip。別の指定をしない限り非公開です</translation>
+    </message>
+    <message>
+        <source>MitCad&apos;s log files; they may name files and designs, so they are private unless you choose otherwise</source>
+        <translation>MitCadのログファイル。ファイル名やデザイン名が含まれることがあるため、別の指定をしない限り非公開です</translation>
+    </message>
+    <message>
+        <source>To MitCad Cloud without an account</source>
+        <translation>アカウントなしでMitCad Cloudへ</translation>
+    </message>
+    <message>
+        <source>To MitCad Cloud as &lt;b&gt;%1&lt;/b&gt;</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt;としてMitCad Cloudへ</translation>
+    </message>
+    <message>
+        <source>My &amp;Reports</source>
+        <translation>マイレポート(&amp;R)</translation>
+    </message>
+    <message>
+        <source>The reports you sent to MitCad Cloud, their status and the replies</source>
+        <translation>MitCad Cloudに送信したレポート、そのステータスと返信</translation>
+    </message>
+    <message>
+        <source>Goes to the public issue list in your browser.</source>
+        <translation>ブラウザーで公開の課題リストに送ります。</translation>
+    </message>
+    <message>
+        <source>Goes to the public issue list in your browser. With MitCad Cloud it goes directly, files included.</source>
+        <translation>ブラウザーで公開の課題リストに送ります。MitCad Cloudを使うと、ファイルも含めて直接送信されます。</translation>
+    </message>
+    <message>
+        <source>Either one turns on MitCad Cloud and accepts its Terms of Service.</source>
+        <translation>どちらを選んでもMitCad Cloudがオンになり、その利用規約に同意したことになります。</translation>
+    </message>
+    <message>
+        <source>Either one turns on MitCad Cloud and accepts its &lt;a href=&quot;%1&quot;&gt;Terms of Service&lt;/a&gt;.</source>
+        <translation>どちらを選んでもMitCad Cloudがオンになり、その&lt;a href=&quot;%1&quot;&gt;利用規約&lt;/a&gt;に同意したことになります。</translation>
+    </message>
+    <message>
+        <source>Sign &amp;In…</source>
+        <translation>サインイン(&amp;I)…</translation>
+    </message>
+    <message>
+        <source>Sign in to MitCad Cloud in your browser</source>
+        <translation>ブラウザーでMitCad Cloudにサインイン</translation>
+    </message>
+    <message>
+        <source>Once you are signed in, open Send Feedback again to send through MitCad Cloud.</source>
+        <translation>サインインしたら、もう一度「フィードバックを送信」を開いてMitCad Cloud経由で送信してください。</translation>
+    </message>
+    <message>
+        <source>Send Without an &amp;Account</source>
+        <translation>アカウントなしで送信(&amp;A)</translation>
+    </message>
+    <message>
+        <source>Send this report to MitCad Cloud from this computer, without signing in or giving an e-mail address</source>
+        <translation>サインインやメールアドレスの入力なしで、このコンピューターからこのレポートをMitCad Cloudに送信します</translation>
+    </message>
+    <message>
+        <source>Add Files to the Report</source>
+        <translation>レポートにファイルを追加</translation>
+    </message>
+    <message>
+        <source>Remove %1 from the report</source>
+        <translation>%1をレポートから削除</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>%1を削除</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 · %n vote(s)</source>
+        <translation>
+            <numerusform>%1 · %n票</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Needs %n more vote(s) before review</source>
+        <translation>
+            <numerusform>レビューまであと%n票必要</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Me Too</source>
+        <translation>私も</translation>
+    </message>
+    <message>
+        <source>Adds your vote and masked diagnostics to that report privately; tells you when it changes</source>
+        <translation>あなたの投票とマスクされた診断情報を非公開でそのレポートに追加し、変更時に通知します</translation>
+    </message>
+    <message>
+        <source>Adds your masked diagnostics privately and tells you when it changes; voting needs more karma</source>
+        <translation>マスクされた診断情報を非公開で追加し、変更時に通知します。投票にはさらにカルマが必要です</translation>
+    </message>
+    <message>
+        <source>Added</source>
+        <translation>追加済み</translation>
+    </message>
+    <message>
+        <source>Not open to you yet: it needs more karma from your earlier reports</source>
+        <translation>まだ利用できません: これまでのレポートによるカルマがさらに必要です</translation>
     </message>
     <message>
         <source>MitCad&apos;s log files, to attach to the issue; they may contain file and design names</source>
         <translation>イシューに添付するMitCadのログファイルです。ファイル名やデザイン名が含まれる場合があります</translation>
     </message>
+</context>
+<context>
+    <name>mitcad::report::MyReportsDialog</name>
     <message>
-        <source>Include the &amp;screenshot of the region</source>
-        <translation>選択範囲のスクリーンショットを含める(&amp;S)</translation>
+        <source>My Reports</source>
+        <translation>マイレポート</translation>
     </message>
     <message>
-        <source>&amp;Whole Region</source>
-        <translation>選択範囲全体(&amp;W)</translation>
+        <source>Send &amp;Now</source>
+        <translation>今すぐ送信(&amp;N)</translation>
+    </message>
+    <message>
+        <source>Sends the reports that wait on this computer</source>
+        <translation>このコンピューターで待機中のレポートを送信します</translation>
+    </message>
+    <message>
+        <source>Report</source>
+        <translation>レポート</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>ステータス</translation>
+    </message>
+    <message>
+        <source>Who sees it</source>
+        <translation>閲覧できる人</translation>
+    </message>
+    <message>
+        <source>Replies</source>
+        <translation>返信</translation>
+    </message>
+    <message>
+        <source>Changed</source>
+        <translation>変更日時</translation>
+    </message>
+    <message>
+        <source>Answer MitCad&apos;s team</source>
+        <translation>MitCadのチームに回答</translation>
+    </message>
+    <message>
+        <source>Send &amp;Answer</source>
+        <translation>回答を送信(&amp;A)</translation>
+    </message>
+    <message>
+        <source>Sends your answer to MitCad&apos;s team; it is seen as the report is</source>
+        <translation>MitCadのチームに回答を送信します。回答はレポートと同じ範囲で閲覧されます</translation>
+    </message>
+    <message>
+        <source>&amp;Open in Browser</source>
+        <translation>ブラウザーで開く(&amp;O)</translation>
+    </message>
+    <message>
+        <source>The report&apos;s page in MitCad Cloud</source>
+        <translation>MitCad Cloudのレポートのページ</translation>
+    </message>
+    <message>
+        <source>&amp;Refresh</source>
+        <translation>更新(&amp;R)</translation>
+    </message>
+    <message>
+        <source>&amp;Open in MitCad Cloud</source>
+        <translation>MitCad Cloudで開く(&amp;O)</translation>
+    </message>
+    <message>
+        <source>Opens the report (or your account) in MitCad Cloud in your browser, signed in</source>
+        <translation>サインインした状態で、MitCad Cloudのレポート (またはアカウント) をブラウザーで開きます</translation>
+    </message>
+    <message>
+        <source>Sign in to MitCad Cloud, or send a report without an account (Help › Send Feedback…), to see the reports you sent, their status and MitCad&apos;s replies here.</source>
+        <translation>送信したレポート、そのステータス、MitCadからの返信をここで確認するには、MitCad Cloudにサインインするか、アカウントなしでレポートを送信してください (ヘルプ › フィードバックを送信…)。</translation>
+    </message>
+    <message>
+        <source>Sign &amp;In…</source>
+        <translation>サインイン(&amp;I)…</translation>
+    </message>
+    <message>
+        <source>This computer&apos;s identity has an e-mail address or GitHub now: notices come by e-mail too. Sign in to MitCad Cloud for projects.</source>
+        <translation>このコンピューターのIDにメールアドレスまたはGitHubが設定されました: 通知はメールでも届きます。プロジェクトにはMitCad Cloudにサインインしてください。</translation>
+    </message>
+    <message>
+        <source>Sent from this computer without an account: replies come here, not by e-mail. Open in MitCad Cloud to add an e-mail address or link GitHub, so that notices also come by e-mail and other computers can use the account.</source>
+        <translation>アカウントなしでこのコンピューターから送信しました: 返信はメールではなくここに届きます。メールアドレスを追加するかGitHubをリンクするには、MitCad Cloudで開いてください。通知がメールでも届き、他のコンピューターでもアカウントを使えるようになります。</translation>
+    </message>
+    <message>
+        <source>Could not open MitCad Cloud: %1</source>
+        <translation>MitCad Cloudを開けませんでした: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>and %n more.</source>
+        <translation>
+            <numerusform>他%n件。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>New since you last looked:</source>
+        <translation>前回の確認以降の新着:</translation>
+    </message>
+    <message>
+        <source>New replies or a new status</source>
+        <translation>新しい返信または新しいステータス</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n report(s) wait on this computer and are sent when MitCad Cloud is reachable.</source>
+        <translation>
+            <numerusform>%n件のレポートがこのコンピューターで待機中です。MitCad Cloudに接続できると送信されます。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Reading your reports from MitCad Cloud…</source>
+        <translation>MitCad Cloudからレポートを読み込み中…</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not reachable just now. Try Refresh in a moment.</source>
+        <translation>現在MitCad Cloudに接続できません。しばらくしてから「更新」をお試しください。</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud sign-in has ended. Sign in again to see your reports.</source>
+        <translation>MitCad Cloudのサインインが期限切れになりました。レポートを見るには、もう一度サインインしてください。</translation>
+    </message>
+    <message>
+        <source>Could not read your reports: %1</source>
+        <translation>レポートを読み込めませんでした: %1</translation>
+    </message>
+    <message>
+        <source>You have not sent reports. Help › Send Feedback… sends one with the files that show the problem.</source>
+        <translation>送信したレポートはありません。ヘルプ › フィードバックを送信… で、問題がわかるファイルを付けて送信できます。</translation>
+    </message>
+    <message>
+        <source>Your reports in MitCad Cloud, newest first. Select one for its replies.</source>
+        <translation>MitCad Cloudのレポート (新しい順)。返信を見るには1つ選択してください。</translation>
+    </message>
+    <message numerus="yes">
+        <source>Reported %n time(s) in all.</source>
+        <translation>
+            <numerusform>合計%n回報告されています。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Files: %1</source>
+        <translation>ファイル: %1</translation>
+    </message>
+    <message>
+        <source>Reading the replies…</source>
+        <translation>返信を読み込み中…</translation>
+    </message>
+    <message>
+        <source>No replies yet.</source>
+        <translation>返信はまだありません。</translation>
+    </message>
+    <message>
+        <source>%1, MitCad&apos;s team</source>
+        <translation>%1、MitCadのチーム</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not reachable just now; your answer is kept here. Send it again in a moment.</source>
+        <translation>現在MitCad Cloudに接続できません。回答はここに保持されています。しばらくしてからもう一度送信してください。</translation>
+    </message>
+    <message>
+        <source>Could not send your answer: %1</source>
+        <translation>回答を送信できませんでした: %1</translation>
+    </message>
+    <message>
+        <source>Your answer is sent to MitCad&apos;s team.</source>
+        <translation>回答をMitCadのチームに送信しました。</translation>
     </message>
 </context>
 <context>
@@ -56726,6 +63217,10 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>スクリーンショット(イシュー作成フォームで手動添付)</translation>
     </message>
     <message>
+        <source>Screenshot</source>
+        <translation>スクリーンショット</translation>
+    </message>
+    <message>
         <source>An issue form opened from a link cannot take files: Send saves the screenshot and tells you where, to drag it into the form.</source>
         <translation>リンクから開いたイシュー作成フォームにはファイルを追加できません。「送信」でスクリーンショットを保存し、フォームにドラッグして添付できるように保存先を表示します。</translation>
     </message>
@@ -56734,8 +63229,20 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>デバッグログ(イシュー作成フォームで手動添付)</translation>
     </message>
     <message>
+        <source>Debug log</source>
+        <translation>デバッグログ</translation>
+    </message>
+    <message>
+        <source>The latest debug log, %1. It stays on this computer unless you check this. A log may contain file paths, design names and entity names.</source>
+        <translation>最新のデバッグログ、%1。チェックしない限り、このコンピューターに残ります。ログにはファイルパス、デザイン名、エンティティ名が含まれることがあります。</translation>
+    </message>
+    <message>
         <source>The latest debug log, %1. It stays on this computer unless you check this: Send then tells you where it is, to drag it into the form. A log may contain file paths, design names and entity names.</source>
         <translation>最新のデバッグログ%1です。チェックしなければこのコンピューター上だけに残ります。チェックして「送信」を選ぶとログの場所を表示し、フォームにドラッグできるようにします。ログにはファイルパス、デザイン名、形状要素の名前が含まれる場合があります。</translation>
+    </message>
+    <message>
+        <source>Design (a zip of it and the files it refers to)</source>
+        <translation>デザイン (デザインと参照ファイルのzip)</translation>
     </message>
     <message>
         <source>Design (a zip you attach to the issue or e-mail)</source>
@@ -56746,6 +63253,14 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>デザインのZIPファイルを作成できませんでした：%1</translation>
     </message>
     <message>
+        <source>%1, %2. It holds the open design as it is now and the designs and files it refers to. Names in it are not masked.</source>
+        <translation>%1、%2。開いているデザインの現在の状態と、参照しているデザインやファイルが含まれます。中の名前はマスクされません。</translation>
+    </message>
+    <message>
+        <source>It is larger than the %1 a report takes: leave it out.</source>
+        <translation>レポートの上限%1を超えています: 除外してください。</translation>
+    </message>
+    <message>
         <source>%1, %2. It holds the open design as it is now, the designs and files it refers to, this report, the screenshot and the log of this run. Names in it are not masked.</source>
         <translation>%1、%2。このZIPファイルには現在のデザイン、その参照先のデザインやファイル、このレポート、スクリーンショット、今回の実行のログが入ります。ZIP内の名前は伏せていません。</translation>
     </message>
@@ -56754,8 +63269,44 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>イシューに添付できる上限の25 MBを超えています。%1にメールで送り、ファイル名をイシューに記載してください。</translation>
     </message>
     <message>
+        <source>Session logs</source>
+        <translation>セッションログ</translation>
+    </message>
+    <message>
+        <source>%1.</source>
+        <translation>%1。</translation>
+    </message>
+    <message>
+        <source>Added files</source>
+        <translation>追加したファイル</translation>
+    </message>
+    <message>
+        <source>%1. Sent as they are, not masked.</source>
+        <translation>%1。マスクせずにそのまま送信されます。</translation>
+    </message>
+    <message>
         <source>Duplicate key: mitcad-%1 (the same error gives the same key, so that reports of it can be found together)</source>
         <translation>重複の確認用キー：mitcad-%1(同じエラーは同じキーになるため、同じ種類のレポートをまとめて検索できます)</translation>
+    </message>
+    <message>
+        <source>Private parts only you and MitCad&apos;s developers see.</source>
+        <translation>あなたとMitCadの開発者だけが閲覧する非公開の部分。</translation>
+    </message>
+    <message>
+        <source>Private parts only you, MitCad&apos;s developers and %1&apos;s admins and support contacts see.</source>
+        <translation>あなた、MitCadの開発者、%1の管理者とサポート担当者だけが閲覧する非公開の部分。</translation>
+    </message>
+    <message>
+        <source>Send uploads this report and the parts you keep checked to MitCad Cloud without an account. Public parts show on MitCad&apos;s feedback board.</source>
+        <translation>「送信」を押すと、このレポートとチェックした部分がアカウントなしでMitCad Cloudにアップロードされます。公開の部分はMitCadのフィードバックボードに表示されます。</translation>
+    </message>
+    <message>
+        <source>Send uploads this report and the parts you keep checked to MitCad Cloud as %1. Public parts show on MitCad&apos;s feedback board.</source>
+        <translation>「送信」を押すと、このレポートとチェックした部分が%1としてMitCad Cloudにアップロードされます。公開の部分はMitCadのフィードバックボードに表示されます。</translation>
+    </message>
+    <message>
+        <source>%1 keeps reports private.</source>
+        <translation>%1はレポートを非公開にしています。</translation>
     </message>
     <message>
         <source>Send opens the issue form of %1 in your web browser with this report filled in. Nothing is sent until you submit the form there. Issues are public. Your design and its files are never attached.</source>
@@ -56768,6 +63319,42 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>&amp;Send</source>
         <translation>送信(&amp;S)</translation>
+    </message>
+    <message>
+        <source>Only MitCad&apos;s team sees it.</source>
+        <translation>MitCadのチームだけが閲覧します。</translation>
+    </message>
+    <message>
+        <source>Who sees it: Private (always)</source>
+        <translation>閲覧できる人: 非公開 (常に)</translation>
+    </message>
+    <message>
+        <source>A design is always private: only you and MitCad&apos;s developers see it</source>
+        <translation>デザインは常に非公開です: あなたとMitCadの開発者だけが閲覧します</translation>
+    </message>
+    <message>
+        <source>A design is always private: only you, MitCad&apos;s developers and %1&apos;s admins and support see it</source>
+        <translation>デザインは常に非公開です: あなた、MitCadの開発者、%1の管理者とサポートだけが閲覧します</translation>
+    </message>
+    <message>
+        <source>Who sees it:</source>
+        <translation>閲覧できる人:</translation>
+    </message>
+    <message>
+        <source>Public: everyone on the feedback board</source>
+        <translation>公開: フィードバックボードの全員</translation>
+    </message>
+    <message>
+        <source>Private: you and MitCad&apos;s developers</source>
+        <translation>非公開: あなたとMitCadの開発者</translation>
+    </message>
+    <message>
+        <source>Private to %1 and MitCad&apos;s developers</source>
+        <translation>%1とMitCadの開発者のみに非公開</translation>
+    </message>
+    <message>
+        <source>The report&apos;s text: private makes the whole report private</source>
+        <translation>レポートの本文: 非公開にするとレポート全体が非公開になります</translation>
     </message>
     <message>
         <source>Session logs (files you attach to the issue)</source>
@@ -58639,6 +65226,267 @@ Accept keeps the %1 without them; Cancel takes it back.</source>
     <message>
         <source>Turns this sketch into a 3D sketch in place, keeping all its geometry</source>
         <translation>すべての形状を保持したまま、このスケッチをその場で3Dスケッチに変換します</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::spaces</name>
+    <message>
+        <source>nothing was moved</source>
+        <translation>何も移動されていません</translation>
+    </message>
+    <message>
+        <source>nothing was renamed</source>
+        <translation>何も名前変更されていません</translation>
+    </message>
+    <message>
+        <source>nothing was deleted</source>
+        <translation>何も削除されていません</translation>
+    </message>
+    <message>
+        <source>it is still in the trash</source>
+        <translation>まだごみ箱にあります</translation>
+    </message>
+    <message>
+        <source>nothing was made</source>
+        <translation>何も作成されていません</translation>
+    </message>
+    <message>
+        <source>nothing changed</source>
+        <translation>何も変更されていません</translation>
+    </message>
+    <message>
+        <source>Could not read the projects in MitCad Cloud</source>
+        <translation>MitCad Cloudのプロジェクトを読み込めませんでした</translation>
+    </message>
+    <message>
+        <source>Could not open %1</source>
+        <translation>%1を開けませんでした</translation>
+    </message>
+    <message>
+        <source>Could not move %1</source>
+        <translation>%1を移動できませんでした</translation>
+    </message>
+    <message>
+        <source>Could not rename %1</source>
+        <translation>%1の名前を変更できませんでした</translation>
+    </message>
+    <message>
+        <source>Could not make the folder %1</source>
+        <translation>フォルダー%1を作成できませんでした</translation>
+    </message>
+    <message>
+        <source>Could not delete %1</source>
+        <translation>%1を削除できませんでした</translation>
+    </message>
+    <message>
+        <source>Could not make %1 private</source>
+        <translation>%1を非公開にできませんでした</translation>
+    </message>
+    <message>
+        <source>Could not make %1 public</source>
+        <translation>%1を公開できませんでした</translation>
+    </message>
+    <message>
+        <source>Could not make %1</source>
+        <translation>%1を作成できませんでした</translation>
+    </message>
+    <message>
+        <source>Could not download a copy of %1</source>
+        <translation>%1のコピーをダウンロードできませんでした</translation>
+    </message>
+    <message>
+        <source>Could not publish %1</source>
+        <translation>%1を公開できませんでした</translation>
+    </message>
+    <message>
+        <source>Could not change the tags of %1</source>
+        <translation>%1のタグを変更できませんでした</translation>
+    </message>
+    <message>
+        <source>Could not change the description of %1</source>
+        <translation>%1の説明を変更できませんでした</translation>
+    </message>
+    <message>
+        <source>Could not restore %1</source>
+        <translation>%1を復元できませんでした</translation>
+    </message>
+    <message>
+        <source>Could not do it</source>
+        <translation>実行できませんでした</translation>
+    </message>
+    <message>
+        <source>Projects</source>
+        <translation>プロジェクト</translation>
+    </message>
+    <message>
+        <source>Add Project…</source>
+        <translation>プロジェクトを追加…</translation>
+    </message>
+    <message>
+        <source>My public projects</source>
+        <translation>自分の公開プロジェクト</translation>
+    </message>
+    <message>
+        <source>New Public Project…</source>
+        <translation>新しい公開プロジェクト…</translation>
+    </message>
+    <message>
+        <source>My private projects</source>
+        <translation>自分の非公開プロジェクト</translation>
+    </message>
+    <message>
+        <source>New Private Project…</source>
+        <translation>新しい非公開プロジェクト…</translation>
+    </message>
+    <message>
+        <source>New Project…</source>
+        <translation>新しいプロジェクト…</translation>
+    </message>
+    <message>
+        <source>%1 used</source>
+        <translation>%1使用</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 / %2</translation>
+    </message>
+    <message>
+        <source>%1 uses %2</source>
+        <translation>%1が%2を使用</translation>
+    </message>
+    <message>
+        <source>%1 is full: %2 of %3 used. Saving stops until there is room</source>
+        <translation>%1がいっぱいです: %3中%2を使用。空きができるまで保存は停止します</translation>
+    </message>
+    <message>
+        <source>%1 is nearly full: %2 of %3 used. Saving stops when it is full</source>
+        <translation>%1がまもなくいっぱいになります: %3中%2を使用。いっぱいになると保存は停止します</translation>
+    </message>
+    <message>
+        <source>%1 uses %2 of %3</source>
+        <translation>%1が%3中%2を使用</translation>
+    </message>
+    <message>
+        <source>Could not reach MitCad Cloud: %1. Try again when you are online.</source>
+        <translation>MitCad Cloudに接続できませんでした: %1。オンラインになってからもう一度お試しください。</translation>
+    </message>
+    <message>
+        <source>%1: private projects need MitCad Cloud Pro.</source>
+        <translation>%1: 非公開プロジェクトにはMitCad Cloud Proが必要です。</translation>
+    </message>
+    <message>
+        <source>%1: every project in My public projects is public, from its first save.</source>
+        <translation>%1: 「自分の公開プロジェクト」のプロジェクトはすべて、最初の保存から公開されます。</translation>
+    </message>
+    <message>
+        <source>%1: in %2 you may open projects but not move, rename or delete them. An admin of the organization can.</source>
+        <translation>%1: %2ではプロジェクトを開けますが、移動、名前変更、削除はできません。組織の管理者は実行できます。</translation>
+    </message>
+    <message>
+        <source>%1: you do not have the right for this.</source>
+        <translation>%1: この操作の権限がありません。</translation>
+    </message>
+    <message>
+        <source>%1: that name is taken there. Choose another one.</source>
+        <translation>%1: その名前は既に使われています。別の名前を選択してください。</translation>
+    </message>
+    <message>
+        <source>%1: it is no longer in MitCad Cloud, or you no longer have access to it.</source>
+        <translation>%1: MitCad Cloudにもう存在しないか、アクセスできなくなりました。</translation>
+    </message>
+    <message>
+        <source>%1: sign in to MitCad Cloud first.</source>
+        <translation>%1: 先にMitCad Cloudにサインインしてください。</translation>
+    </message>
+    <message>
+        <source>%1: someone is editing a design in it.</source>
+        <translation>%1: 誰かがその中のデザインを編集しています。</translation>
+    </message>
+    <message>
+        <source>%1: the storage is full.</source>
+        <translation>%1: ストレージがいっぱいです。</translation>
+    </message>
+    <message>
+        <source>%1: too many attempts. Try again in a moment.</source>
+        <translation>%1: 試行回数が多すぎます。しばらくしてからもう一度お試しください。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud refused it</source>
+        <translation>MitCad Cloudに拒否されました</translation>
+    </message>
+    <message>
+        <source>%1 is in %2 already: choose another name.</source>
+        <translation>%1は既に%2にあります: 別の名前を選択してください。</translation>
+    </message>
+    <message>
+        <source>Type a name.</source>
+        <translation>名前を入力してください。</translation>
+    </message>
+    <message>
+        <source>A name cannot hold a slash.</source>
+        <translation>名前にスラッシュは使えません。</translation>
+    </message>
+    <message>
+        <source>A name has at most 200 characters.</source>
+        <translation>名前は200文字以内です。</translation>
+    </message>
+    <message>
+        <source>Renamed %1 to %2.</source>
+        <translation>%1の名前を%2に変更しました。</translation>
+    </message>
+    <message>
+        <source>Deleted %1 from MitCad Cloud.</source>
+        <translation>%1をMitCad Cloudから削除しました。</translation>
+    </message>
+    <message>
+        <source>Moved %1 to %2.</source>
+        <translation>%1を%2に移動しました。</translation>
+    </message>
+    <message numerus="yes">
+        <source>Moved %n projects to %1.</source>
+        <translation>
+            <numerusform>%n個のプロジェクトを%1に移動しました。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Moved %n items to %1.</source>
+        <translation>
+            <numerusform>%n個の項目を%1に移動しました。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Renamed %1 back to %2.</source>
+        <translation>%1の名前を%2に戻しました。</translation>
+    </message>
+    <message>
+        <source>Restored %1.</source>
+        <translation>%1を復元しました。</translation>
+    </message>
+    <message>
+        <source>Moved %1 back.</source>
+        <translation>%1を元の場所に戻しました。</translation>
+    </message>
+    <message numerus="yes">
+        <source>Moved %n back.</source>
+        <translation>
+            <numerusform>%n個の項目を元の場所に戻しました。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Versions also in a git remote</source>
+        <translation>バージョンはGitリモートにもあります</translation>
+    </message>
+    <message>
+        <source>Versions also on %1</source>
+        <translation>バージョンは%1にもあります</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Only on this computer</source>
+        <translation>このコンピューターのみ</translation>
     </message>
 </context>
 </TS>

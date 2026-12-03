@@ -8,6 +8,11 @@
 #   5003 the Appearances dialog;
 #   5004 Preferences on its General page;
 #   5005 Preferences' language list open.
+# Preferences and its open list are also saved as their widgets draw them
+# (${MITCAD_LOOK_SHOT}-preferences-grab.png, -languages-grab.png;
+# mitcad#2851): on the hidden display without a window manager the
+# screen's picture of Preferences comes out black, although the display
+# has exposed its window.
 # Commands by their ids and dialogs by any title: the same script for every
 # language.
 wait-idle
@@ -29,9 +34,12 @@ focus-main
 command tools.preferences
 focus-dialog '.'
 wait-idle
+screenshot-dialog '${MITCAD_LOOK_SHOT}-preferences-grab.png'
 sleep 5004
 focus-widget preferencesLanguage
 key F4
+wait-idle
+screenshot-popup '${MITCAD_LOOK_SHOT}-languages-grab.png'
 sleep 5005
 key Escape
 key Escape

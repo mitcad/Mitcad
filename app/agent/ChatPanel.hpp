@@ -47,6 +47,11 @@
 // hidden, setPresented says when the card shows it, and contentChanged
 // tells the card to read its rows and state again. The message field's
 // keys (Enter, Esc) reach it from the AppKit text view too.
+//
+// The conversation keeps its end in view while it is followed (mitcad#2961,
+// framework/EndFollower.hpp): a reply's start and its streamed text as they
+// arrive. Scrolling back holds the place; back at the end, it follows
+// again; a message of the user's own goes to the end.
 
 #include <QHash>
 #include <QJsonObject>
@@ -67,6 +72,10 @@ class QScrollArea;
 class QTimer;
 class QToolButton;
 class QVBoxLayout;
+
+namespace mitcad {
+class EndFollower;
+}
 
 namespace mitcad::agent {
 
@@ -128,7 +137,10 @@ private:
   void updateState();
   void submit();
   void send(const QString& text);
-  void keepAtEnd(bool force);
+  // Goes to the conversation's end and follows it from now on (a message
+  // of the user's own); otherwise the follower keeps the end in view as
+  // long as the user has not scrolled back.
+  void followEnd();
   QString cardText(const QJsonObject& entry) const;
   // The switcher's agents and the model choice's items, when they changed.
   void updateChoices();
@@ -148,6 +160,7 @@ private:
   QToolButton* m_more = nullptr;
 
   QScrollArea* m_scroll = nullptr;
+  EndFollower* m_follower = nullptr; // keeps the conversation's end in view
   QWidget* m_list = nullptr;
   QVBoxLayout* m_listLayout = nullptr;
   QList<QWidget*> m_rows; // a tool call's row sits in its group's widget

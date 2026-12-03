@@ -23,6 +23,13 @@
 // whole slot, the low stretch too) and at z 21 (the rounding above the
 // pocket's floor only past the pocket: a step takes it away there, a lip
 // left standing in the pocket adds to it).
+//
+// The same cases on a round body (test_round_body_*): the shape class of
+// the reported design, a pocket whose far wall is curved and a slot that
+// runs out through the body's round side, with the sections worked out
+// from the circles, at z 20.5 too (a rounding of 6 is 0.02 wide there),
+// and a rounding wider than the slot's floor built at its size, taking the
+// floor away (the other wall cut back to meet it).
 
 #include <algorithm>
 #include <cmath>
@@ -178,8 +185,8 @@ double width_at(double radius, double z) {
 }
 
 // The faces on the pocket floor's plane (z 20) reaching past the pocket
-// (y beyond kPocketEnd): the top of a step left along the wall.
-int step_faces(const TopoDS_Shape& shape) {
+// (y beyond `pocket_end`): the top of a step left along the wall.
+int step_faces(const TopoDS_Shape& shape, double pocket_end = kPocketEnd) {
   int count = 0;
   for (TopExp_Explorer ex(shape, TopAbs_FACE); ex.More(); ex.Next()) {
     const TopoDS_Face& face = TopoDS::Face(ex.Current());
@@ -196,7 +203,7 @@ int step_faces(const TopoDS_Shape& shape) {
     BRepBndLib::AddOptimal(face, box, false, false);
     double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
     box.Get(x0, y0, z0, x1, y1, z1);
-    if (y1 > kPocketEnd + 1e-4) {
+    if (y1 > pocket_end + 1e-4) {
       ++count;
     }
   }
@@ -315,6 +322,244 @@ void test_both_edges_as_two_fillets() {
   check_rounded("two fillets", *body, result, 7.0, 2);
 }
 
+// The same on a round body, the shape class of the reported design: a
+// round body (radius 25, z 0..40); the part of it inside a large circle
+// (radius 150 about y -145, so up to y 5 on the axis) cut down to z 20,
+// a pocket with a curved far wall; a slot 15 wide from y 4.5 out through
+// the body's round side, down to z 15. The slot's walls stand 5 high over
+// y 4.5 up to the far wall (about 0.31 along them) and 25 high along the
+// rest, up to where they meet the round side. The sections are worked out
+// from the circles: a rounding along the walls is cut by the round side,
+// and above z 20 by the pocket's far wall.
+constexpr double kRound = 25.0;
+constexpr double kRoundHeight = 40.0;
+constexpr double kFarRadius = 150.0;
+constexpr double kFarCenter = -145.0;
+constexpr double kRoundSlotStart = 4.5;
+
+// A whole circle as a sketch names it: c<id>, region r{c<id>}.
+Region named_circle(int id, double cx, double cy, double radius) {
+  Region r = circle_region(cx, cy, radius);
+  const std::string name = "c" + std::to_string(id);
+  r.loops[0].segments[0].name = name;
+  r.name = "r{" + name + "}";
+  return r;
+}
+
+ShapePtr slotted_round_body() {
+  const ShapePtr body = extruded("F1", named_circle(1, 0.0, 0.0, kRound), 0.0, kRoundHeight);
+  const ShapePtr pocket =
+      extruded("F2", named_circle(5, 0.0, kFarCenter, kFarRadius), kPocketFloor, kRoundHeight - kPocketFloor + 5.0);
+  const ShapePtr slot =
+      extruded("F3", named_rectangle(9, -kSlot, kRoundSlotStart, 2.0 * kSlot, kRound + 5.0 - kRoundSlotStart),
+               kSlotFloor, kRoundHeight - kSlotFloor + 5.0);
+  return cut(cut(body, pocket), slot);
+}
+
+// The integral of sqrt(r^2 - t^2) over t from 0 to x.
+double under_circle(double r, double x) {
+  return 0.5 * (x * std::sqrt(r * r - x * x) + r * r * std::asin(x / r));
+}
+
+// Of the body above z 20, the area past the pocket's far wall (y above
+// sqrt(kFarRadius^2 - x^2) + kFarCenter) and within the round side, over
+// x from a to b.
+double past_far_wall(double a, double b) {
+  const double round_side = under_circle(kRound, b) - under_circle(kRound, a);
+  const double far_wall = under_circle(kFarRadius, b) - under_circle(kFarRadius, a) + kFarCenter * (b - a);
+  return round_side - far_wall;
+}
+
+// The straight edge through `middle` (within 1e-6); empty where none.
+std::string edge_through(const Shape& body, const gp_Pnt& middle) {
+  for (int e = 0; e < body.edge_count(); ++e) {
+    const BRepAdaptor_Curve curve(body.edge(e));
+    if (curve.GetType() != GeomAbs_Line) {
+      continue;
+    }
+    if (curve.Value(0.5 * (curve.FirstParameter() + curve.LastParameter())).Distance(middle) < 1e-6) {
+      return body.edge_name(e);
+    }
+  }
+  return {};
+}
+
+// The slot's floor edges on the round body, each from the slot's start to
+// the round side.
+const double kRoundSlotEnd = std::sqrt(kRound * kRound - kSlot * kSlot);
+const gp_Pnt kRoundRightMiddle(kSlot, 0.5 * (kRoundSlotStart + kRoundSlotEnd), kSlotFloor);
+const gp_Pnt kRoundLeftMiddle(-kSlot, 0.5 * (kRoundSlotStart + kRoundSlotEnd), kSlotFloor);
+
+void check_round_rounded(const char* label, const Shape& body, const ShapePtr& result, double radius, int edges) {
+  CHECK(result != nullptr);
+  if (!result) {
+    return;
+  }
+  const TopoDS_Shape& shape = result->occt();
+  for (const std::string& note : result->notes()) {
+    std::printf("%s: note: %s\n", label, note.c_str());
+  }
+  CHECK(closed_solid(shape));
+  const double before = volume_of(body.occt());
+  BRepAlgoAPI_Cut left(body.occt(), shape);
+  CHECK(left.IsDone());
+  if (left.IsDone()) {
+    CHECK(volume_of(left.Shape()) < 1e-6 * before);
+  }
+  // (The pocket's floor reaches y kFarRadius + kFarCenter on the axis only.)
+  const int steps = step_faces(shape, kFarRadius + kFarCenter);
+  if (steps != 0) {
+    std::fprintf(stderr, "%s: %d face(s) on the pocket floor's plane along the slot: a step\n", label, steps);
+  }
+  CHECK(steps == 0);
+  const double n = static_cast<double>(edges);
+  // Across the slot at y 15: the body's chord there (40) by its height, less
+  // the slot, each edge's quarter round.
+  const double chord = 2.0 * std::sqrt(kRound * kRound - 15.0 * 15.0);
+  const double across = section_area(*result, {0.0, 15.0, 0.0}, {0.0, 1.0, 0.0});
+  const double across_expected =
+      chord * kRoundHeight - 2.0 * kSlot * (kRoundHeight - kSlotFloor) + n * radius * radius * (1.0 - kPi / 4.0);
+  // Below the pocket's floor: the disc less the slot from its start out to
+  // the round side, each rounding along the whole wall.
+  const double w_low = width_at(radius, 17.5);
+  const double low = section_area(*result, {0.0, 0.0, 17.5}, {0.0, 0.0, 1.0});
+  const double slot_low = 2.0 * under_circle(kRound, kSlot) - 2.0 * kSlot * kRoundSlotStart;
+  const double low_expected = kPi * kRound * kRound - slot_low +
+                              n * (under_circle(kRound, kSlot) - under_circle(kRound, kSlot - w_low) -
+                                   w_low * kRoundSlotStart);
+  std::printf("%s: sections at y 15 %.6f (%.6f), z 17.5 %.6f (%.6f)\n", label, across, across_expected, low,
+              low_expected);
+  CHECK_NEAR_TOL(across, across_expected, 1e-6);
+  CHECK_NEAR_TOL(low, low_expected, 1e-6);
+  // Above it: past the pocket's far wall only, less the slot there, each
+  // rounding past the far wall only (at 20.5 too, where a rounding of 6 is
+  // still 0.02 wide and one cut off flat at z 20 is gone).
+  const double meet_y = (kRound * kRound - kFarRadius * kFarRadius + kFarCenter * kFarCenter) / (2.0 * kFarCenter);
+  const double meet_x = std::sqrt(kRound * kRound - meet_y * meet_y);
+  for (const double z : {20.5, 21.0}) {
+    const double w = width_at(radius, z);
+    const double high = section_area(*result, {0.0, 0.0, z}, {0.0, 0.0, 1.0});
+    const double high_expected =
+        past_far_wall(-meet_x, meet_x) - past_far_wall(-kSlot, kSlot) + n * past_far_wall(kSlot - w, kSlot);
+    std::printf("%s: section at z %.1f %.6f (%.6f)\n", label, z, high, high_expected);
+    CHECK_NEAR_TOL(high, high_expected, 1e-6);
+  }
+}
+
+// The edges through `middles` of the round body rounded with `radius` as
+// one fillet; the result, null where it failed (`error` its message).
+ShapePtr round_body_rounded(const Shape& body, double radius, const std::vector<gp_Pnt>& middles,
+                            std::string& error) {
+  FilletSet set;
+  set.radius = radius;
+  for (const gp_Pnt& middle : middles) {
+    const std::string edge = edge_through(body, middle);
+    CHECK(!edge.empty());
+    if (edge.empty()) {
+      error = "no edge";
+      return nullptr;
+    }
+    set.edges.push_back(edge);
+  }
+  try {
+    return fillet("F4", body, {set});
+  } catch (const std::exception& e) {
+    error = e.what();
+    return nullptr;
+  }
+}
+
+void round_body_check(const char* label, double radius, const std::vector<gp_Pnt>& middles) {
+  const ShapePtr body = slotted_round_body();
+  CHECK(closed_solid(body->occt()));
+  std::string error;
+  const ShapePtr result = round_body_rounded(*body, radius, middles, error);
+  if (!result) {
+    std::fprintf(stderr, "%s: the fillet failed: %s\n", label, error.c_str());
+    CHECK(false);
+    return;
+  }
+  check_round_rounded(label, *body, result, radius, static_cast<int>(middles.size()));
+}
+
+void test_round_body_right_edge_at_five() { round_body_check("round right 5", 5.0, {kRoundRightMiddle}); }
+
+void test_round_body_right_edge_at_six() { round_body_check("round right 6", 6.0, {kRoundRightMiddle}); }
+
+void test_round_body_right_edge_at_seven() { round_body_check("round right 7", 7.0, {kRoundRightMiddle}); }
+
+void test_round_body_left_edge_at_seven() { round_body_check("round left 7", 7.0, {kRoundLeftMiddle}); }
+
+void test_round_body_both_edges_as_one_fillet() {
+  round_body_check("round both 7", 7.0, {kRoundRightMiddle, kRoundLeftMiddle});
+}
+
+void test_round_body_both_edges_as_two_fillets() {
+  const ShapePtr body = slotted_round_body();
+  ShapePtr result = body;
+  int feature = 4;
+  for (const gp_Pnt& middle : {kRoundRightMiddle, kRoundLeftMiddle}) {
+    const std::string edge = edge_through(*result, middle);
+    CHECK(!edge.empty());
+    if (edge.empty()) {
+      return;
+    }
+    FilletSet set;
+    set.radius = 7.0;
+    set.edges = {edge};
+    try {
+      result = fillet("F" + std::to_string(feature++), *result, {set});
+    } catch (const std::exception& error) {
+      std::fprintf(stderr, "round two fillets: the fillet failed: %s\n", error.what());
+      CHECK(false);
+      return;
+    }
+    CHECK(result != nullptr);
+    if (!result) {
+      return;
+    }
+  }
+  check_round_rounded("round two fillets", *body, result, 7.0, 2);
+}
+
+// A rounding wider than the slot's floor (16 against 15): like any rounding
+// wider than the face beside its edge, it takes the floor away and is
+// built at its size, as if the floor went on past its far edge, the other
+// wall cut back to meet it (mitcad#121; at x -7.5 it meets the rounding
+// 0.03 above the floor's plane). One valid closed solid holding the input;
+// across the slot the whole width under the rounding's arc (centre at
+// x 7.5 - 16, z 15 + 16) is filled.
+void test_round_body_rounding_wider_than_the_floor() {
+  const ShapePtr body = slotted_round_body();
+  std::string error;
+  const double radius = 16.0;
+  const ShapePtr result = round_body_rounded(*body, radius, {kRoundRightMiddle}, error);
+  if (!result) {
+    std::fprintf(stderr, "round right 16: the fillet failed: %s\n", error.c_str());
+    CHECK(false);
+    return;
+  }
+  for (const std::string& note : result->notes()) {
+    std::printf("round right 16: note: %s\n", note.c_str());
+  }
+  CHECK(closed_solid(result->occt()));
+  const double before = volume_of(body->occt());
+  BRepAlgoAPI_Cut left(body->occt(), result->occt());
+  CHECK(left.IsDone());
+  if (left.IsDone()) {
+    CHECK(volume_of(left.Shape()) < 1e-6 * before);
+  }
+  // Under the arc over the slot's width: the width by the radius less the
+  // area under the circle over the slot (from 1 to 16 from its centre).
+  const double width = 2.0 * kSlot;
+  const double filled = width * radius - (under_circle(radius, radius) - under_circle(radius, radius - width));
+  const double chord = 2.0 * std::sqrt(kRound * kRound - 15.0 * 15.0);
+  const double across = section_area(*result, {0.0, 15.0, 0.0}, {0.0, 1.0, 0.0});
+  const double across_expected = chord * kRoundHeight - width * (kRoundHeight - kSlotFloor) + filled;
+  std::printf("round right 16: section at y 15 %.6f (%.6f)\n", across, across_expected);
+  CHECK_NEAR_TOL(across, across_expected, 1e-6);
+}
+
 } // namespace
 } // namespace test
 
@@ -325,6 +570,13 @@ MITCAD_BUNDLED_TEST(fillet_slot_wall_low_stretch) {
   test::guarded("test_left_edge_at_seven", test::test_left_edge_at_seven);
   test::guarded("test_both_edges_as_one_fillet", test::test_both_edges_as_one_fillet);
   test::guarded("test_both_edges_as_two_fillets", test::test_both_edges_as_two_fillets);
+  test::guarded("test_round_body_right_edge_at_five", test::test_round_body_right_edge_at_five);
+  test::guarded("test_round_body_right_edge_at_six", test::test_round_body_right_edge_at_six);
+  test::guarded("test_round_body_right_edge_at_seven", test::test_round_body_right_edge_at_seven);
+  test::guarded("test_round_body_left_edge_at_seven", test::test_round_body_left_edge_at_seven);
+  test::guarded("test_round_body_both_edges_as_one_fillet", test::test_round_body_both_edges_as_one_fillet);
+  test::guarded("test_round_body_both_edges_as_two_fillets", test::test_round_body_both_edges_as_two_fillets);
+  test::guarded("test_round_body_rounding_wider_than_the_floor", test::test_round_body_rounding_wider_than_the_floor);
   if (test::failures == 0) {
     std::puts("test_fillet_slot_wall_low_stretch: all checks passed");
   }

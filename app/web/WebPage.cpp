@@ -196,6 +196,34 @@ PageResult writePage(const CommandContext& context, const QString& path, const P
   return result;
 }
 
+namespace {
+
+// A design file loaded without a window: a version 3 file's B-rep data
+// from its project's store (P12a); linked components follow their files;
+// computed with the result store (P7d) as opening the design computes it.
+// Throws what loading throws.
+rust::Box<Document> loadComputed(const QFileInfo& design) {
+  rust::Box<Document> document = load_design(rustStr(design.absoluteFilePath().toUtf8()));
+  const QByteArray store = resultStoreDirectory().toUtf8();
+  const QByteArray buildId = resultStoreBuildId().toUtf8();
+  const QByteArray label = design.fileName().toUtf8();
+  document->set_result_store(rustStr(store), rustStr(buildId), rustStr(label));
+  document->command(rustStr(compactJson(
+      {{QStringLiteral("cmd"), QStringLiteral("update_links")}, {QStringLiteral("base"), design.absolutePath()}})));
+  const QJsonObject recomputed =
+      parseObject(document->command(rustStr(compactJson({{QStringLiteral("cmd"), QStringLiteral("recompute")}}))));
+  if (!store.isEmpty() && recomputed.value(QStringLiteral("recomputed")).toInt() > 0) {
+    document->persist_results(resultStoreMinMs());
+  }
+  return document;
+}
+
+QString unreadable(const QString& designPath, const std::exception& e) {
+  return QObject::tr("%1 cannot be read: %2").arg(QDir::toNativeSeparators(designPath), QString::fromUtf8(e.what()));
+}
+
+} // namespace
+
 PageResult writePageOfFile(const QString& designPath, const QString& path, const PageOptions& options) {
   const QFileInfo design(designPath);
   PageOptions own = options;
@@ -206,26 +234,32 @@ PageResult writePageOfFile(const QString& designPath, const QString& path, const
     own.designFolder = design.absolutePath();
   }
   try {
-    // A version 3 file's B-rep data from its project's store (P12a); linked
-    // components follow their files; computed with the result store (P7d)
-    // as opening the design computes it.
-    rust::Box<Document> document = load_design(rustStr(design.absoluteFilePath().toUtf8()));
-    const QByteArray store = resultStoreDirectory().toUtf8();
-    const QByteArray buildId = resultStoreBuildId().toUtf8();
-    const QByteArray label = design.fileName().toUtf8();
-    document->set_result_store(rustStr(store), rustStr(buildId), rustStr(label));
-    document->command(rustStr(compactJson(
-        {{QStringLiteral("cmd"), QStringLiteral("update_links")}, {QStringLiteral("base"), design.absolutePath()}})));
-    const QJsonObject recomputed =
-        parseObject(document->command(rustStr(compactJson({{QStringLiteral("cmd"), QStringLiteral("recompute")}}))));
-    if (!store.isEmpty() && recomputed.value(QStringLiteral("recomputed")).toInt() > 0) {
-      document->persist_results(resultStoreMinMs());
-    }
+    const rust::Box<Document> document = loadComputed(design);
     const DocumentContext model(*document);
     return writePage(model, path, own);
   } catch (const std::exception& e) {
     PageResult result;
-    result.error = QObject::tr("%1 cannot be read: %2").arg(QDir::toNativeSeparators(designPath), QString::fromUtf8(e.what()));
+    result.error = unreadable(designPath, e);
+    return result;
+  }
+}
+
+GltfResult writeGltfOfFile(const QString& designPath, const QString& path, const GltfOptions& options) {
+  const QFileInfo design(designPath);
+  GltfOptions own = options;
+  if (own.title.isEmpty()) {
+    own.title = design.completeBaseName();
+  }
+  if (own.designFolder.isEmpty()) {
+    own.designFolder = design.absolutePath();
+  }
+  try {
+    const rust::Box<Document> document = loadComputed(design);
+    const DocumentContext model(*document);
+    return writeGltf(model, path, own);
+  } catch (const std::exception& e) {
+    GltfResult result;
+    result.error = unreadable(designPath, e);
     return result;
   }
 }

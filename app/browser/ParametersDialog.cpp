@@ -35,20 +35,22 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QPainter>
+#include <QPixmap>
 #include <QPointer>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QScreen>
+#include <QScrollArea>
 #include <QSet>
 #include <QSettings>
 #include <QSignalBlocker>
 #include <QSlider>
-#include <QTabBar>
-#include <QTabWidget>
 #include <QStyle>
 #include <QStyleOptionSlider>
 #include <QStyleOptionViewItem>
 #include <QStyledItemDelegate>
+#include <QTabBar>
+#include <QTabWidget>
 #include <QTimer>
 #include <QToolButton>
 #include <QToolTip>
@@ -68,13 +70,19 @@
 #include "../framework/FormulaEditor.hpp"
 #include "../framework/IdleCall.hpp"
 #include "../framework/Theme.hpp"
+#include "../framework/UiSizes.hpp"
 #include "../framework/UserText.hpp"
 #include "../framework/WindowStyle.hpp"
 #include "../platform/MacParameters.hpp"
 #include "../platform/NativeDialogs.hpp"
 #include "../platform/MacDialogs.hpp"
+#include "../forms/FormPropertiesDialog.hpp"
+#include "../forms/ParameterForm.hpp"
+#include "../library/PartStar.hpp"
 #include "DecimalAlignDelegate.hpp"
 #include "DocumentHost.hpp"
+#include "FavoriteParameterRows.hpp"
+#include "ParameterDraftMessage.hpp"
 #include "ParameterSort.hpp"
 #include "TablesPage.hpp"
 
@@ -132,6 +140,39 @@ QString groupLeaf(const QString& path) {
   return path.mid(path.lastIndexOf(QLatin1Char('/')) + 1);
 }
 
+// The Published column's header (mitcad#2691): the favorite star, yellow
+// (docs/ui-conventions.md, Colors: the recorded exception), filled; its
+// word in the tooltip and the accessible text.
+QIcon publishedStarIcon() {
+  const int side = uiIconSize(16);
+  constexpr qreal kRatio = 2.0; // sharp on a high-density screen too
+  QPixmap pixmap(QSize(side, side) * kRatio);
+  pixmap.setDevicePixelRatio(kRatio);
+  pixmap.fill(Qt::transparent);
+  QPainter painter(&pixmap);
+  painter.setRenderHint(QPainter::Antialiasing);
+  paintPartStar(&painter, QRectF(0.0, 0.0, side, side), true, QColor());
+  painter.end();
+  return QIcon(pixmap);
+}
+
+// Whether a parameter group publishes its parameters (mitcad#2691): its
+// own choice, else its parent's, up to the top level, which publishes
+// none. `groups` is the `parameter_groups` query's `groups`.
+bool groupPublishes(const QJsonArray& groups, QString path) {
+  while (!path.isEmpty()) {
+    for (const QJsonValue& value : groups) {
+      const QJsonObject group = value.toObject();
+      if (group.value(QStringLiteral("path")).toString() == path &&
+          group.value(QStringLiteral("published")).isBool()) {
+        return group.value(QStringLiteral("published")).toBool();
+      }
+    }
+    path = parentGroup(path);
+  }
+  return false;
+}
+
 // Whether `path` is `group` or one of its subgroups.
 bool inGroup(const QString& path, const QString& group) {
   return path == group || path.startsWith(group + QLatin1Char('/'));
@@ -152,6 +193,13 @@ QString rowKey(const QTreeWidgetItem* item) {
 QHash<QString, QSet<QString>>& collapsedGroups() {
   static QHash<QString, QSet<QString>> groups;
   return groups;
+}
+
+// The designs (DocumentHost::designId) whose Published section the user
+// folded, kept for the session (mitcad#2691: it filled a low window).
+QSet<QString>& publishedFolded() {
+  static QSet<QString> designs;
+  return designs;
 }
 
 // The section (Favorites, User Parameters, Model Parameters) a row is in.
@@ -275,11 +323,13 @@ void fitWholeText(QLineEdit* edit, const QRect& cell) {
 }
 
 // The Expression column's delegate: its numbers on their decimal axis
-// (mitcad#566) and its editor showing the whole text (mitcad#2179).
-class ExpressionDelegate : public DecimalAlignDelegate {
+// (mitcad#566) and its editor showing the whole text (mitcad#2179). A
+// selected row's cells are painted as unselected on the row's band
+// (mitcad#2955), as with every column of the table.
+class ExpressionDelegate : public TableCellDelegate<DecimalAlignDelegate> {
 public:
   ExpressionDelegate(QTreeWidget* tree, std::vector<int> columns, int expressionColumn)
-      : DecimalAlignDelegate(tree, std::move(columns)), m_expressionColumn(expressionColumn) {}
+      : TableCellDelegate<DecimalAlignDelegate>(tree, std::move(columns)), m_expressionColumn(expressionColumn) {}
 
   void updateEditorGeometry(QWidget* editor, const QStyleOptionViewItem& option,
                             const QModelIndex& index) const override {
@@ -565,10 +615,11 @@ private:
 
 // The Name cells (mitcad#2202): the empty row's shows "New parameter" in
 // the placeholder colour until a name is typed, and so does its editor.
-// The other rows are painted as the table's own delegate paints them.
-class NameDelegate : public QStyledItemDelegate {
+// The other rows are painted as the table's own delegate paints them, a
+// selected row's cells as unselected on the row's band (mitcad#2955).
+class NameDelegate : public TableCellDelegate<QStyledItemDelegate> {
 public:
-  using QStyledItemDelegate::QStyledItemDelegate;
+  using TableCellDelegate<QStyledItemDelegate>::TableCellDelegate;
 
   QWidget* createEditor(QWidget* parent, const QStyleOptionViewItem& option,
                         const QModelIndex& index) const override {
@@ -820,7 +871,13 @@ ParametersDialog::ParametersDialog(DocumentHost& host, QWidget* parent)
                             tr("Min"), tr("Max"), tr("Step"), tr("Strict"), tr("Slider"), QString()});
   m_table->headerItem()->setToolTip(kDelete, tr("Delete a user parameter (when nothing uses it)"));
   m_table->headerItem()->setToolTip(kUnit, tr("Number for a number without a unit; Text for a text"));
-  m_table->headerItem()->setToolTip(kFavorite, tr("Favorites: listed first"));
+  m_table->headerItem()->setToolTip(kFavorite, tr("Published: on the design's form and listed first"));
+  // Published right after Name (mitcad#2691), in sight in a narrow window
+  // too; its header the yellow star with its word as the tooltip.
+  m_table->header()->moveSection(m_table->header()->visualIndex(kFavorite), 1);
+  m_table->headerItem()->setText(kFavorite, QString());
+  m_table->headerItem()->setIcon(kFavorite, publishedStarIcon());
+  m_table->headerItem()->setData(kFavorite, Qt::AccessibleTextRole, tr("Published"));
   m_table->headerItem()->setToolTip(kMin, tr("The smallest value: an expression, may use other parameters"));
   m_table->headerItem()->setToolTip(kMax, tr("The largest value: an expression, may use other parameters"));
   m_table->headerItem()->setToolTip(kStep, tr("Values are rounded to steps counted from the minimum"));
@@ -872,12 +929,18 @@ ParametersDialog::ParametersDialog(DocumentHost& host, QWidget* parent)
   header->setSortIndicator(m_sortColumn, m_sortOrder);
   connect(header, &QHeaderView::sortIndicatorChanged, this, &ParametersDialog::sortBy);
   // The numbers of Expression and Value on one decimal axis each (mitcad#566).
+  // A selected row's cells are painted as unselected, their text in its
+  // usual colour on the row's band (mitcad#2955): a style may paint a
+  // selected cell's fill and text in colours of its own, which hid the
+  // Name, Unit and Comment of a selected row. Every column's delegate does
+  // so; the default one serves Comment and the limits' columns.
+  m_table->setItemDelegate(new TableCellDelegate<QStyledItemDelegate>(m_table));
   m_align = new ExpressionDelegate(m_table, {kExpression, kValue}, kExpression);
   m_table->setItemDelegateForColumn(kExpression, m_align);
   m_table->setItemDelegateForColumn(kValue, m_align);
   // Unit: Number for a parameter without a unit, edited in a Unit list
   // (mitcad#1920).
-  m_table->setItemDelegateForColumn(kUnit, new ParameterUnitDelegate(m_table));
+  m_table->setItemDelegateForColumn(kUnit, new TableCellDelegate<ParameterUnitDelegate>(m_table));
   // Name: the empty row's placeholder (mitcad#2202).
   m_table->setItemDelegateForColumn(kName, new NameDelegate(m_table));
   // The native cells line them up too (mitcad#1080).
@@ -894,6 +957,42 @@ ParametersDialog::ParametersDialog(DocumentHost& host, QWidget* parent)
   layout->addWidget(m_message);
 
   m_tabs->addTab(parametersPage, tr("&Parameters"));
+  m_parametersPage = parametersPage;
+  // The design's own form, as the user of the design sees it (mitcad#2691):
+  // its edits change the design as they would there, one undo step each.
+  m_form = new ParameterForm([this](const QJsonObject& command) {
+    // Out of the control's own handling: the command refreshes the form.
+    afterEventWhenIdle(m_host, this, [this, command] { runFormCommand(command); });
+  });
+  m_form->setEmptyText(
+      tr("No published parameters yet. Click a parameter's ★ in the Parameters tab to put it on the form."));
+  // The form keeps a form's width at the left itself (ParameterForm::kWidth):
+  // its fields stay near their labels, and its controls' width does not
+  // follow what the fields hold.
+  auto* formHolder = new QWidget;
+  formHolder->setObjectName(QStringLiteral("parametersFormHolder"));
+  auto* formLayout = new QVBoxLayout(formHolder);
+  // Little under the last row: a low window would otherwise scroll for the
+  // margin alone (mitcad#2691); the bottom row's spacing follows anyway.
+  formLayout->setContentsMargins(12, 12, 12, 4);
+  formLayout->addWidget(m_form, 0, Qt::AlignTop);
+  formLayout->addStretch(1);
+  m_formPage = new QScrollArea;
+  m_formPage->setObjectName(QStringLiteral("parametersFormPage"));
+  m_formPage->setWidgetResizable(true);
+  m_formPage->setFrameShape(QFrame::NoFrame);
+  // The scroll bar's room always kept: a field shown or hidden that makes
+  // the page scroll or not must not narrow or widen the form's controls
+  // (mitcad#2691; the form keeps its 560 px at most anyway).
+  m_formPage->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
+  m_formPage->setWidget(formHolder);
+  m_tabs->addTab(m_formPage, tr("For&m"));
+  connect(m_form, &ParameterForm::fieldMenuRequested, this,
+          [this](const QString& name, const QPoint& at) { showFormMenu(name, QString(), at); });
+  connect(m_form, &ParameterForm::sectionMenuRequested, this,
+          [this](const QString& group, const QPoint& at) { showFormMenu(QString(), group, at); });
+  connect(m_form, &ParameterForm::layoutChanged, this,
+          [this] { QTimer::singleShot(0, this, &ParametersDialog::logLayout); });
   m_tablesPage = new TablesPage(host);
   m_tabs->addTab(m_tablesPage, tr("&Tables"));
   dialogLayout->addWidget(m_tabs, 1);
@@ -925,19 +1024,23 @@ ParametersDialog::ParametersDialog(DocumentHost& host, QWidget* parent)
   connect(m_tablesPage, &TablesPage::changed, this, &ParametersDialog::refresh);
   connect(m_tabs, &QTabWidget::currentChanged, this, [this](int index) {
     qDebug().noquote() << QStringLiteral("Parameters tab shown: %1").arg(m_tabs->tabText(index).remove(QLatin1Char('&')));
-    // The keys go to the tab's table (Alt+P, Alt+T).
-    const bool tables = m_tabs->widget(index) == m_tablesPage;
-    if (tables) {
+    // The keys go to the tab's table (Alt+P, Alt+T); the Form tab
+    // (Alt+M) shows the form as it is now (mitcad#2691).
+    QWidget* shown = m_tabs->widget(index);
+    const bool parameters = shown == m_parametersPage;
+    if (shown == m_tablesPage) {
       m_tablesPage->takeFocus();
+    } else if (shown == m_formPage) {
+      refreshForm();
     } else {
       m_table->setFocus();
     }
     // The bottom row offers only the shown tab's actions (mitcad#2202).
     for (QPushButton* button : {m_import, m_export, m_formula}) {
-      button->setVisible(!tables);
+      button->setVisible(parameters);
     }
     qDebug().noquote() << QStringLiteral("Parameters bottom row: %1")
-                              .arg(tables ? QStringLiteral("OK") : QStringLiteral("Import, Export, Edit Formula, OK"));
+                              .arg(parameters ? QStringLiteral("Import, Export, Edit Formula, OK") : QStringLiteral("OK"));
     m_logged.clear();
     QTimer::singleShot(0, this, &ParametersDialog::logLayout);
   });
@@ -1064,8 +1167,12 @@ QTreeWidgetItem* ParametersDialog::addRow(QTreeWidgetItem* parent, const QJsonOb
   if (reference) {
     row->setToolTip(kExpression, tr("Measured by a driven dimension; make it driving to set it"));
   }
-  row->setCheckState(kFavorite, parameter.value(QStringLiteral("favorite")).toBool() ? Qt::Checked : Qt::Unchecked);
-  row->setToolTip(kFavorite, tr("Favorite"));
+  // Published on the design's form (mitcad#2691; `favorite` before it):
+  // only a user parameter is, so a dimension's row has no star.
+  if (user) {
+    row->setCheckState(kFavorite, isPublished(parameter) ? Qt::Checked : Qt::Unchecked);
+    row->setToolTip(kFavorite, tr("Published: on the design's form"));
+  }
   const QStringList uses = parameter.value(QStringLiteral("dependencies")).toVariant().toStringList();
   if (!uses.isEmpty()) {
     row->setToolTip(kExpression, tr("Uses %1").arg(uses.join(QStringLiteral(", "))));
@@ -1291,9 +1398,9 @@ void ParametersDialog::refresh() {
   } catch (const std::exception& e) {
     setMessage(mitcad::modelMessage(e.what()));
   }
-  // Favourites first (P9); they stay in their own
-  // groups too.
-  auto* favorites = new QTreeWidgetItem(m_table, {tr("Favorites")});
+  // The published parameters first (P9, mitcad#2691: the favorites
+  // before); they stay in their own groups too.
+  auto* favorites = new QTreeWidgetItem(m_table, {tr("Published")});
   auto* users = new QTreeWidgetItem(m_table, {tr("User Parameters")});
   auto* models = new QTreeWidgetItem(m_table, {tr("Model Parameters")});
   // Section rows' stable identifiers (native tests, mitcad#814).
@@ -1370,7 +1477,7 @@ void ParametersDialog::refresh() {
   }
   for (const int index : order) {
     const QJsonObject parameter = parameters.at(index).toObject();
-    if (parameter.value(QStringLiteral("favorite")).toBool()) {
+    if (isPublished(parameter)) {
       favored << parameter.value(QStringLiteral("name")).toString();
       addRow(favorites, parameter);
     }
@@ -1447,7 +1554,8 @@ void ParametersDialog::refresh() {
     if (group == nullptr) {
       continue;
     }
-    group->setExpanded(true);
+    // Published as the user left it in this design.
+    group->setExpanded(group != favorites || !publishedFolded().contains(m_host.designId()));
     QFont font = group->font(kName);
     font.setBold(true);
     group->setFont(kName, font);
@@ -1521,6 +1629,7 @@ void ParametersDialog::refresh() {
     }
   }
   m_tablesPage->refresh(); // the tables, with the parameters that use them (mitcad#667)
+  refreshForm();           // the design's form (mitcad#2691)
   QTimer::singleShot(0, this, &ParametersDialog::logLayout);
 }
 
@@ -1665,10 +1774,11 @@ void ParametersDialog::cellEdited(QTreeWidgetItem* item, int column) {
   QJsonObject command{{QStringLiteral("name"), name}};
   switch (column) {
   case kFavorite: {
-    // The star (P9); the model makes no undo step when nothing changes.
+    // The star (P9) publishes the parameter on the design's form
+    // (mitcad#2691); the model makes no undo step when nothing changes.
     const bool on = item->checkState(kFavorite) == Qt::Checked;
     command.insert(QStringLiteral("cmd"), QStringLiteral("set_parameter"));
-    command.insert(QStringLiteral("favorite"), on);
+    command.insert(QStringLiteral("published"), on);
     text = on ? QStringLiteral("on") : QStringLiteral("off");
     break;
   }
@@ -1874,6 +1984,29 @@ void ParametersDialog::newRowEdited(QTreeWidgetItem* item, int column) {
   }
   qDebug().noquote() << QStringLiteral("New parameter %1: %2")
                             .arg(columnLogName(column), column == kUnit ? unitDisplayText(m_new.unit) : text);
+  // Enter checks the row as typed now again.
+  clearNewRowMessage();
+}
+
+void ParametersDialog::setNewRowMessage(const QString& text) {
+  m_new.message = text;
+  setMessage(text);
+}
+
+// The message line said why the row as it was could not be made a parameter
+// (mitcad#3049, GitHub mitcad/Mitcad#1070): no longer about the row as typed
+// now. A line of another row's, or a newer one, stays.
+void ParametersDialog::clearNewRowMessage() {
+  if (m_new.message.isEmpty()) {
+    return;
+  }
+  const QString shown = m_message->text();
+  const QString kept = messageAfterDraftEdit(shown, m_new.message);
+  m_new.message.clear();
+  if (kept != shown) {
+    setMessage(kept);
+    qDebug().noquote() << QStringLiteral("New parameter message cleared after the edit");
+  }
 }
 
 // An editor of the empty row closed (ParameterTable::closeEditor): Tab and
@@ -1953,7 +2086,7 @@ void ParametersDialog::createFromNewRow(bool asked) {
         return;
       }
       if (m_host.lastCancelled()) {
-        setMessage(tr("%1: the change was canceled.").arg(name));
+        setNewRowMessage(tr("%1: the change was canceled.").arg(name));
         qDebug().noquote() << QStringLiteral("New user parameter %1 cancelled").arg(name);
         refresh();
         return;
@@ -1961,7 +2094,8 @@ void ParametersDialog::createFromNewRow(bool asked) {
       problem = mitcad::modelMessage(m_host.lastError());
     }
     m_new.refusal = problem;
-    setMessage(name.isEmpty() ? tr("New parameter: %1").arg(problem) : tr("New parameter %1: %2").arg(name, problem));
+    setNewRowMessage(name.isEmpty() ? tr("New parameter: %1").arg(problem)
+                                    : tr("New parameter %1: %2").arg(name, problem));
     qDebug().noquote() << QStringLiteral("New user parameter %1 refused: %2")
                               .arg(name.isEmpty() ? QStringLiteral("(no name)") : name, problem);
     refresh();
@@ -2186,6 +2320,7 @@ void ParametersDialog::runNewRowFormula(const QString& text) {
   m_new.refusal.clear();
   qDebug().noquote() << QStringLiteral("New parameter %1 expression from Edit Formula: %2")
                             .arg(shownName, m_new.expression);
+  clearNewRowMessage();
   createFromNewRow(true);
 }
 
@@ -2393,6 +2528,10 @@ void ParametersDialog::logLayout() {
     for (const QString& line : std::as_const(lines)) {
       qDebug().noquote() << line;
     }
+  }
+  // The form's fields and sections while the Form tab shows them (mitcad#2691).
+  if (m_tabs->currentWidget() == m_formPage) {
+    m_form->logPlaces(parentWidget()->window());
   }
 }
 
@@ -2896,7 +3035,10 @@ void ParametersDialog::showContextMenu(const QPoint& at) {
       }
     });
     add(&menu, tr("Delete"), true, [this, group] { deleteGroup(group); })->setIcon(themeIcon(QStringLiteral("delete")));
-    entries << tr("New Group…") << tr("Rename") << tr("Delete");
+    // How the group shows on the design's form (mitcad#2691).
+    menu.addSeparator();
+    add(&menu, tr("Form Properties…"), true, [this, group] { openGroupFormProperties(group); });
+    entries << tr("New Group…") << tr("Rename") << tr("Delete") << tr("Form Properties…");
   } else if (item->data(kName, kKindRole).toString() == QStringLiteral("user")) {
     // A user parameter's row: the selected user parameters, this one when
     // it is not among them.
@@ -2910,7 +3052,9 @@ void ParametersDialog::showContextMenu(const QPoint& at) {
       add(&menu, tr("Add Comment…"), true, [this, name] {
         m_host.addCommentOn({{QStringLiteral("parameter"), name}}, name);
       })->setIcon(themeIcon(QStringLiteral("comment")));
-      entries << tr("Add Comment…");
+      // How the parameter shows on the design's form (mitcad#2691).
+      add(&menu, tr("Form Properties…"), true, [this, name] { openFormProperties(name); });
+      entries << tr("Add Comment…") << tr("Form Properties…");
     }
     // Move to Group ▸: User Parameters (no group), each group, New Group….
     QSet<QString> now;
@@ -2960,6 +3104,17 @@ void ParametersDialog::showContextMenu(const QPoint& at) {
 
 // A group's row opened or closed: kept for the design for the session.
 void ParametersDialog::groupExpansionChanged(QTreeWidgetItem* item, bool expanded) {
+  if (!m_building && item != nullptr && item->parent() == nullptr &&
+      item->data(kName, kSectionRole).toString() == QStringLiteral("favorites")) {
+    if (expanded) {
+      publishedFolded().remove(m_host.designId());
+    } else {
+      publishedFolded().insert(m_host.designId());
+    }
+    qDebug().noquote() << QStringLiteral("Parameters section Published %1")
+                              .arg(expanded ? QStringLiteral("expanded") : QStringLiteral("collapsed"));
+    return;
+  }
   const QString group = item != nullptr ? item->data(kName, kGroupRole).toString() : QString();
   if (m_building || group.isEmpty()) {
     return;
@@ -2974,6 +3129,190 @@ void ParametersDialog::groupExpansionChanged(QTreeWidgetItem* item, bool expande
                             .arg(group, expanded ? QStringLiteral("expanded") : QStringLiteral("collapsed"));
   logOrder();
   QTimer::singleShot(0, this, &ParametersDialog::logLayout);
+}
+
+// The design's form (mitcad#2691): the `form` query, as the design's user
+// sees it; empty when the model has none to give.
+void ParametersDialog::refreshForm() {
+  if (m_form == nullptr) {
+    return;
+  }
+  QJsonObject form;
+  try {
+    form = m_host.model().queryObject({{QStringLiteral("query"), QStringLiteral("form")}});
+  } catch (const std::exception& e) {
+    qDebug().noquote() << QStringLiteral("Parameter form not read: %1").arg(QString::fromUtf8(e.what()));
+    form = QJsonObject();
+  }
+  m_form->setPictureFolder(m_host.documentFolder());
+  m_form->setForm(form);
+}
+
+// An edit of the form: `configure` (or `apply_configuration` for a row),
+// one undo step, with the values adjusted to allowed ones as its notice;
+// refused as the Configuration bar refuses, while the design cannot change.
+void ParametersDialog::runFormCommand(const QJsonObject& command) {
+  QString blocked = m_host.readOnlyReason();
+  if (blocked.isEmpty() && !m_host.canChangeModel()) {
+    blocked = m_host.changeBlockedReason();
+  }
+  if (!blocked.isEmpty()) {
+    m_form->showRefusal(blocked);
+    qDebug().noquote() << QStringLiteral("Parameter form refused: %1").arg(blocked);
+    refreshForm();
+    return;
+  }
+  QJsonObject result;
+  if (m_host.runModelCommand(command, &result)) {
+    setMessage(QString());
+    refresh();
+    m_form->showResult(result);
+  } else if (m_host.lastCancelled()) {
+    refresh();
+  } else {
+    const QString problem = mitcad::modelMessage(m_host.lastError());
+    qDebug().noquote() << QStringLiteral("Parameter form refused: %1").arg(problem);
+    refresh();
+    m_form->showRefusal(problem);
+  }
+}
+
+// Form Properties… of a user parameter (mitcad#2691): its entry of the
+// `parameters` query as the model has it now.
+void ParametersDialog::openFormProperties(const QString& name) {
+  QJsonObject parameter;
+  QJsonArray groups;
+  try {
+    for (const QJsonValue& value : m_host.model().queryArray(QStringLiteral("parameters"))) {
+      if (value.toObject().value(QStringLiteral("name")).toString() == name) {
+        parameter = value.toObject();
+      }
+    }
+    groups = m_host.model()
+                 .queryObject({{QStringLiteral("query"), QStringLiteral("parameter_groups")}})
+                 .value(QStringLiteral("groups"))
+                 .toArray();
+  } catch (const std::exception& e) {
+    setMessage(mitcad::modelMessage(e.what()));
+    return;
+  }
+  if (parameter.isEmpty() || parameter.value(QStringLiteral("kind")).toString() != QStringLiteral("user")) {
+    return;
+  }
+  // What As its group gives (the dialog names it).
+  parameter.insert(QStringLiteral("group_published"),
+                   groupPublishes(groups, parameter.value(QStringLiteral("group")).toString()));
+  FormPropertiesDialog dialog(FormPropertiesDialog::Kind::Parameter, parameter, this);
+  if (execDialog(&dialog) == QDialog::Accepted) {
+    runFormPropertiesCommands(name, dialog.commands());
+  }
+}
+
+// Form Properties… of a parameter group: its entry of the
+// `parameter_groups` query, with its own parameters in their form order
+// (the group's `order`, then the others as they were made) and its
+// subgroups' own names in their order.
+void ParametersDialog::openGroupFormProperties(const QString& group) {
+  QJsonObject entry;
+  QStringList made; // its own parameters as they were made
+  QJsonObject labels; // their labels, where they have one
+  QJsonArray groups;
+  try {
+    groups = m_host.model()
+                 .queryObject({{QStringLiteral("query"), QStringLiteral("parameter_groups")}})
+                 .value(QStringLiteral("groups"))
+                 .toArray();
+    for (const QJsonValue& value : std::as_const(groups)) {
+      if (value.toObject().value(QStringLiteral("path")).toString() == group) {
+        entry = value.toObject();
+      }
+    }
+    for (const QJsonValue& value : m_host.model().queryArray(QStringLiteral("parameters"))) {
+      const QJsonObject parameter = value.toObject();
+      if (parameter.value(QStringLiteral("kind")).toString() == QStringLiteral("user") &&
+          parameter.value(QStringLiteral("group")).toString() == group) {
+        const QString name = parameter.value(QStringLiteral("name")).toString();
+        made << name;
+        const QString label = parameter.value(QStringLiteral("label")).toString();
+        labels.insert(name, label.isEmpty() ? QString(name).replace(QLatin1Char('_'), QLatin1Char(' ')) : label);
+      }
+    }
+  } catch (const std::exception& e) {
+    setMessage(mitcad::modelMessage(e.what()));
+    return;
+  }
+  if (entry.isEmpty()) {
+    entry.insert(QStringLiteral("path"), group);
+  }
+  QStringList ordered;
+  for (const QJsonValue& value : entry.value(QStringLiteral("order")).toArray()) {
+    if (made.contains(value.toString()) && !ordered.contains(value.toString())) {
+      ordered << value.toString();
+    }
+  }
+  for (const QString& name : std::as_const(made)) {
+    if (!ordered.contains(name)) {
+      ordered << name;
+    }
+  }
+  QStringList subgroups;
+  for (const QString& path : std::as_const(m_groupPaths)) {
+    if (parentGroup(path) == group) {
+      subgroups << groupLeaf(path);
+    }
+  }
+  entry.insert(QStringLiteral("parameters"), QJsonArray::fromStringList(ordered));
+  entry.insert(QStringLiteral("parameter_labels"), labels);
+  entry.insert(QStringLiteral("subgroups"), QJsonArray::fromStringList(subgroups));
+  // What As its parent group gives (the dialog names it).
+  entry.insert(QStringLiteral("parent_published"), groupPublishes(groups, parentGroup(group)));
+  FormPropertiesDialog dialog(FormPropertiesDialog::Kind::Group, entry, this);
+  if (execDialog(&dialog) == QDialog::Accepted) {
+    runFormPropertiesCommands(group, dialog.commands());
+  }
+}
+
+// The commands of Form Properties…: one undo step, through the parameter
+// table's path while a sketch or a panel is open; the refusal in the
+// window's message line.
+void ParametersDialog::runFormPropertiesCommands(const QString& subject, const QJsonArray& commands) {
+  if (commands.isEmpty()) {
+    return;
+  }
+  const bool done = commands.size() == 1
+                        ? m_host.runParameterCommand(commands.first().toObject())
+                        : m_host.runModelCommands(commands, tr("Edit Parameter Group %1").arg(subject));
+  if (done) {
+    setMessage(QString());
+    qDebug().noquote() << QStringLiteral("Form properties of %1 set").arg(subject);
+  } else if (!m_host.lastCancelled()) {
+    const QString problem = mitcad::modelMessage(m_host.lastError());
+    setMessage(refusalLine(subject, problem));
+    qDebug().noquote() << QStringLiteral("Form properties of %1 refused: %2").arg(subject, problem);
+  }
+  refresh();
+}
+
+// A field's or a section's context menu on the Form tab: its Form
+// Properties….
+void ParametersDialog::showFormMenu(const QString& name, const QString& group, const QPoint& global) {
+  std::function<void()> chosen;
+  QMenu menu(this);
+  QAction* action = menu.addAction(tr("Form Properties…"));
+  connect(action, &QAction::triggered, this, [&chosen, this, name, group] {
+    chosen = [this, name, group] {
+      if (!name.isEmpty()) {
+        openFormProperties(name);
+      } else {
+        openGroupFormProperties(group);
+      }
+    };
+  });
+  qDebug().noquote() << QStringLiteral("Context menu: %1").arg(tr("Form Properties…"));
+  execMenu(&menu, global);
+  if (chosen) {
+    chosen();
+  }
 }
 
 } // namespace mitcad

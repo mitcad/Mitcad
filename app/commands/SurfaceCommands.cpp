@@ -235,7 +235,9 @@ CommandDef surfaceRevolveCommand(const CommandContext& context) {
       selectionInput(QStringLiteral("axis"), QObject::tr("Axis"),
                      SelectKind::SketchCurve | SelectKind::Axis | SelectKind::Edge, 1, 1)
           .withTooltip(QObject::tr("A sketch line, an origin or construction axis, or a straight edge"))
-          .withAccepts([](const SelectionItem& item) { return item.kind == SelectKind::Axis || isLine(item); }),
+          .withAccepts([](const SelectionItem& item) { return item.kind == SelectKind::Axis || isLine(item); })
+          // A straight open edge of a surface body too (mitcad#2889).
+          .withFreeEdges(),
       choiceInput(QStringLiteral("type"), QObject::tr("Extent"),
                   {{QStringLiteral("full"), QStringLiteral("Full")}, {QStringLiteral("angle"), QStringLiteral("Angle")}},
                   QStringLiteral("full")),
@@ -258,7 +260,7 @@ CommandDef surfaceRevolveCommand(const CommandContext& context) {
     if (axis.isEmpty()) {
       return Built::failure(QObject::tr("Select the axis."), QStringLiteral("axis"));
     }
-    definition.insert(QStringLiteral("axis"), axis.first().reference());
+    definition.insert(QStringLiteral("axis"), axisReference(axis.first()));
     QJsonObject extent{{QStringLiteral("type"), QStringLiteral("full")}};
     if (state.choice(QStringLiteral("type")) == QStringLiteral("angle")) {
       const QString direction = state.choice(QStringLiteral("direction"));
@@ -276,7 +278,7 @@ CommandDef surfaceRevolveCommand(const CommandContext& context) {
   };
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
     loadSheetInputs(feature, state, context);
-    const SelectionItem axis = itemOf(feature.value(QStringLiteral("axis")), context);
+    const SelectionItem axis = axisItem(feature.value(QStringLiteral("axis")), context);
     if (axis.isValid()) {
       state.setItems(QStringLiteral("axis"), {axis});
     }
@@ -299,7 +301,7 @@ CommandDef surfaceRevolveCommand(const CommandContext& context) {
     const QString type = str(feature.value(QStringLiteral("extent")).toObject(), "type");
     return sheetEditable(feature, context) && type != QStringLiteral("to_object") &&
            !feature.value(QStringLiteral("project_axis")).toBool() &&
-           isShowable(feature.value(QStringLiteral("axis")), context);
+           isShowableAxis(feature.value(QStringLiteral("axis")), context);
   };
   def.describe = [](const CommandState& state, const CommandContext&) {
     return QStringLiteral("Added surface revolve of %1").arg(sheetCount(state));
@@ -320,7 +322,9 @@ CommandDef surfaceHelixCommand(const CommandContext& context) {
       selectionInput(QStringLiteral("axis"), QObject::tr("Axis"),
                      SelectKind::SketchCurve | SelectKind::Axis | SelectKind::Edge, 1, 1)
           .withTooltip(QObject::tr("A sketch line, an origin or construction axis, or a straight edge"))
-          .withAccepts([](const SelectionItem& item) { return item.kind == SelectKind::Axis || isLine(item); }));
+          .withAccepts([](const SelectionItem& item) { return item.kind == SelectKind::Axis || isLine(item); })
+          // A straight open edge of a surface body too (mitcad#2889).
+          .withFreeEdges());
   def.inputs += helixSizeInputs({QStringLiteral("4"), QStringLiteral("20 mm"), QStringLiteral("5 mm"),
                                  QObject::tr("How far the curves rise along the axis"),
                                  QObject::tr("How far the curves move out from the axis per turn, a conical "
@@ -345,7 +349,7 @@ CommandDef surfaceHelixCommand(const CommandContext& context) {
     if (axis.isEmpty()) {
       return Built::failure(QObject::tr("Select the axis."), QStringLiteral("axis"));
     }
-    definition.insert(QStringLiteral("axis"), axis.first().reference());
+    definition.insert(QStringLiteral("axis"), axisReference(axis.first()));
     addHelixSizes(definition, state);
     if (helixHasGrowth(state)) {
       definition.insert(QStringLiteral("growth"), state.expression(QStringLiteral("growth")));
@@ -361,7 +365,7 @@ CommandDef surfaceHelixCommand(const CommandContext& context) {
   };
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
     loadSheetInputs(feature, state, context);
-    const SelectionItem axis = itemOf(feature.value(QStringLiteral("axis")), context);
+    const SelectionItem axis = axisItem(feature.value(QStringLiteral("axis")), context);
     if (axis.isValid()) {
       state.setItems(QStringLiteral("axis"), {axis});
     }
@@ -373,7 +377,7 @@ CommandDef surfaceHelixCommand(const CommandContext& context) {
     state.setChecked(QStringLiteral("flip"), feature.value(QStringLiteral("flip")).toBool());
   };
   def.canEdit = [&context](const QJsonObject& feature) {
-    return sheetEditable(feature, context) && isShowable(feature.value(QStringLiteral("axis")), context);
+    return sheetEditable(feature, context) && isShowableAxis(feature.value(QStringLiteral("axis")), context);
   };
   def.describe = [](const CommandState& state, const CommandContext&) {
     const auto [turns, pitch] = helixTurnsAndPitch(state);
@@ -678,9 +682,10 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
   def.inputs += loftEndInputs(false);
   def.inputs += loftEndInputs(true);
   def.inputs += {
-      // Rails guide a loft of profiles; a 3D sketch's curves in any plane
-      // too, typed as a Pipe's path (mitcad#1550); a surface body's free
-      // edges, single ones (mitcad#2820).
+      // Rails guide a loft of profiles, and of closed curve sections
+      // (mitcad#3051); a 3D sketch's curves in any plane too, typed as a
+      // Pipe's path (mitcad#1550); a surface body's free edges, single
+      // ones (mitcad#2820).
       listInput(kLoftRails, QObject::tr("Rails"),
                 {selectionInput(QStringLiteral("path"), QObject::tr("Rail"), kPathKinds | SelectKind::Sketch, 1, 0)
                      .withTooltip(QObject::tr("Sketch or 3D sketch curves or edges joined end to end, meeting "
@@ -773,11 +778,6 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
       if (!result.error.isEmpty()) {
         return result;
       }
-    }
-    if (curves && !rails.isEmpty()) {
-      return Built::failure(QObject::tr("Rails guide a loft of profiles or faces: select those as sections, or "
-                                        "remove the rails."),
-                            kLoftRails);
     }
     QJsonObject definition{{QStringLiteral("type"), QStringLiteral("loft")},
                            {QStringLiteral("sections"), sections},
@@ -2364,6 +2364,43 @@ CommandDef fairSurfaceCommand(const CommandContext& context) {
 }
 
 } // namespace
+
+// Free edges as paths and axes outside the surface commands (mitcad#2889,
+// CommandSupport.hpp).
+
+QJsonValue edgePathOf(const Selection& items, bool chain, Built& error, const QString& input,
+                      const CommandContext& context, bool reversed) {
+  return sheetPathOf(items, chain, error, input, context, reversed);
+}
+
+std::optional<Selection> edgePathItems(const QJsonValue& path, const CommandContext& context, bool* chain) {
+  return sheetPathItems(path, context, chain);
+}
+
+QJsonValue axisReference(const SelectionItem& item) {
+  if (!isOpeningEdge(item)) {
+    return item.reference();
+  }
+  return QJsonObject{{QStringLiteral("body"), item.owner}, {QStringLiteral("openings"), openingEntries({item})}};
+}
+
+SelectionItem axisItem(const QJsonValue& axis, const CommandContext& context) {
+  const QJsonObject o = axis.toObject();
+  if (!o.contains(QStringLiteral("openings"))) {
+    return itemOf(axis, context);
+  }
+  if (o.contains(QStringLiteral("edges"))) {
+    return SelectionItem{};
+  }
+  const auto items = sheetPathItems(o, context);
+  return items && items->size() == 1 && isFreeEdge(items->first()) ? items->first() : SelectionItem{};
+}
+
+bool isShowableAxis(const QJsonValue& axis, const CommandContext& context) {
+  return axis.toObject().contains(QStringLiteral("openings")) ? axisItem(axis, context).isValid()
+                                                              : isShowable(axis, context);
+}
+
 } // namespace mitcad::cmd
 
 namespace mitcad {

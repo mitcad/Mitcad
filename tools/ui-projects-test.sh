@@ -20,15 +20,18 @@
 #      closes; the history keeps them. A double-click opens a design.
 #      New Design over unsaved changes asks once; Don't Save opens the new
 #      design in the window (mitcad#1317).
-#   6. A Cloud project added with Add Existing Project Folder is listed
-#      at the top of the tree (mitcad#173: no location row above it), shown
-#      by its shared folder's path, with its sync state; Remove from List
-#      takes it out and deletes nothing.
-#      (After step 2: the Projects and Browser trees indent a level by the
+#   6. (After step 2: the Projects and Browser trees indent a level by the
 #      same amount, mitcad#393.)
-#   7. Open Project (the project picker) opens the design opened last;
-#      the panel stays shown at the next start. The Floating layout has
-#      the panel in a card, hidden until shown there (mitcad#1990).
+#   7. The panel lists the open projects only (mitcad#2469): at the next
+#      start none, and it says so; Open Project (the project picker) opens
+#      the design opened last, and its project is listed; the panel stays
+#      shown at the next start. The Floating layout has the panel in a
+#      card, shown as it was left in Docked (mitcad#1990).
+#   8. In the card: no Remove from List in a project's menu (the Start
+#      page's); a Cloud project added with Add Existing Project Folder is
+#      opened and listed at the top of the tree (mitcad#173: no location row
+#      above it), shown by its shared folder's path; Shop leaves with its
+#      design (designs open in the current window), nothing is deleted.
 #
 # git's configuration and HOME are the test's own. Runs headless on Xvfb
 # (see ui-test-lib.sh); Qt's own file dialogs (--no-native-dialogs), so
@@ -120,6 +123,10 @@ ui_step "show the empty projects panel"  ui_command "Projects"
 # The plus is in the panel: it is shown before New Project, and stays.
 ui_expect_new "Projects panel: shown" "the panel shown again"
 ui_step "plain plus with no project"     ui_click_logged "Projects button New Project"
+# New Project opens the Start page's add card (mitcad#2336); More Options…
+# is the dialog.
+ui_expect_new "Start page add card more at" "the add card of Projects"
+ui_step "more options"                   ui_click_logged "Start page add card more"
 ui_focus_dialog '^New Project$'
 ui_step "a cancelled project folder"     ui_key alt+f
 ui_step "type the cancelled folder"      ui_type_text "$DOCUMENTS/CancelledProject"
@@ -127,8 +134,25 @@ ui_step "cancel creation"                ui_key Escape
 ui_focus_main
 [ ! -e "$DOCUMENTS/CancelledProject" ] || ui_fail "cancel created a project"
 ui_expect_new "New Project cancelled" "the plain plus opened New Project"
+# The visit to the Start page leaves the Projects panel as tall as it was
+# (it lost ~30 px a visit, and its rows went out of sight).
+ui_expect_new "Start page: docks given back their sizes" "the docks' sizes given back"
+projects_height() {
+  grep '^Window layout: ' | grep -o 'projectsDock [0-9]*,[0-9]* [0-9]*x[0-9]*' | tail -1 | sed 's/.*x//'
+}
+before=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | sed '/^Start page add card: /,$d' | projects_height)
+for _ in $(seq 1 25); do
+  after=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | sed -n '/^Start page: docks given back/,$p' | projects_height)
+  [ -n "$after" ] && break
+  sleep 0.2
+done
+[ -n "$before" ] && [ "$before" = "$after" ] ||
+  ui_fail "the Projects panel's height after the Start page: '$after', before it '$before'"
+echo "ok   the Projects panel keeps its height ($after)"
 ui_mark
 ui_step "plain plus creates a project"   ui_click_logged "Projects button New Project"
+ui_expect_new "Start page add card more at" "the add card of Projects"
+ui_step "more options"                   ui_click_logged "Start page add card more"
 ui_focus_dialog '^New Project$'
 ui_step "the folder (Alt+F)"             ui_key alt+f
 ui_step "type the folder"                ui_type_text "$SHOP"
@@ -321,41 +345,15 @@ ui_double_click_expect "Projects row Shop/parts/plate.mitcad" "Opened $SHOP/part
   "plate opened again, its change not kept"
 ui_focus_main
 
-echo "--- A Cloud project: Add Existing Project Folder, Remove from List"
-mkdir -p "$WORK/remotes"
-git init -q --bare "$WORK/remotes/team.git"
-TEAM=$WORK/team
-"$CLI" project create "$TEAM" --author "Ada Tester <ada@example.invalid>" --url "$WORK/remotes/team.git" \
-  > "$WORK/cli.log" 2>&1 || { cat "$WORK/cli.log"; ui_fail "mitcad-cli project create"; }
-row "Shop"
-ui_mark
-ui_step "right-click Shop"               ui_click_logged "Projects row Shop" 3
-ui_step "add existing project folder"    ui_menu_choose "Add Existing Project Folder..."
-ui_step "type the folder"                ui_type_path "Add Existing Project Folder" "$TEAM"
-ui_focus_main
-ui_expect_new "Projects panel: added $TEAM" "added to the list"
-ui_expect_new "Projects tree: team (cloud, synced): no designs" "keyed by its folder's name, synced" 20
-# No location row above it: the project's own row, shown by the shared
-# folder's path (sorted before Shop: '/' comes before 'S').
-ui_expect_new "Projects top rows: team | Shop" "only the projects at the top" 20
-ui_expect_new "Projects names: team = $WORK/remotes/team.git | Shop = Shop" \
-  "the Cloud project shown by its shared folder's path" 20
-row "team"
-ui_mark
-ui_step "right-click it"                 ui_click_logged "Projects row team" 3
-ui_step "remove from list"               ui_menu_choose "Remove from List"
-ui_expect_new "Projects panel: removed $TEAM from the list" "removed"
-ui_expect_new "Projects panel: 1 project: Shop" "only Shop is listed" 20
-ui_expect_new "Projects top rows: Shop" "only Shop at the top" 20
-[ -f "$TEAM/.mitcad/project.json" ] || ui_fail "the project's folder was touched"
-echo "ok   nothing deleted"
 ui_key ctrl+q
 expect_exit "exited"
 
-echo "--- The next start: the panel shown; Open Project opens the design opened last"
+echo "--- The next start: no project open; Open Project opens the design opened last"
 ui_start_app --no-native-dialogs
 UI_MARK=0 # a new log
-ui_expect_log "Projects panel: 1 project: Shop" "the panel is shown again" 20
+# The panel lists the open projects only (mitcad#2469): none yet, and it
+# says so; Shop stays remembered for Open Project.
+ui_expect_log "Projects panel: no project open: " "the panel shown again, with no project open" 20
 ui_mark
 ui_step "open project (search)"          ui_command "Open Project"
 # The project picker lists it (mitcad#176): no folder dialog.
@@ -366,23 +364,59 @@ ui_step "open (Enter)"                   ui_key Return
 ui_expect_new "Project picker Open a Project: chose $SHOP" "chosen in the picker"
 ui_expect_new "Open Project: parts/plate.mitcad (opened last)" "the design opened last" 20
 opened "$SHOP/parts/plate.mitcad" "opened"
+ui_expect_new "Projects panel: 1 project: Shop" "the opened project listed" 20
 ui_key ctrl+q
 expect_exit "exited"
 
-echo "--- Floating: the Projects card"
-ui_start_app --no-native-dialogs --chrome=floating
+echo "--- Floating: the Projects card; Add Existing Project Folder opens the project"
+mkdir -p "$WORK/remotes"
+git init -q --bare "$WORK/remotes/team.git"
+TEAM=$WORK/team
+"$CLI" project create "$TEAM" --author "Ada Tester <ada@example.invalid>" --url "$WORK/remotes/team.git" \
+  > "$WORK/cli.log" 2>&1 || { cat "$WORK/cli.log"; ui_fail "mitcad-cli project create"; }
+ui_start_app --no-native-dialogs --chrome=floating --open "$SHOP/parts/plate.mitcad"
 UI_MARK=0 # a new log
 # The top bar keeps one choice for both layouts (mitcad#1990,
 # mitcad#2082): shown in Docked above, shown here too.
 ui_expect_log "Projects panel at the start: shown (as chosen)" \
   "shown in Floating as it was left in Docked"
-row "Shop"
-ui_expect_log "Projects panel: 1 project: Shop" "the projects listed in the card"
-# Not the current project: collapsed until opened.
-ui_double_click_expect "Projects row Shop" "Projects row Shop/parts/plate.mitcad at " \
-  "a double-click on the project shows its designs"
-ui_double_click_expect "Projects row Shop/parts/plate.mitcad" "Opened $SHOP/parts/plate.mitcad" \
+row "Shop/parts/bolt.mitcad"
+ui_expect_log "Projects panel: 1 project: Shop" "the open project listed in the card"
+# The current project: expanded.
+ui_double_click_expect "Projects row Shop/parts/bolt.mitcad" "Opened $SHOP/parts/bolt.mitcad" \
   "a double-click in the card opens a design"
+ui_focus_main
+row "Shop"
+ui_mark
+ui_step "right-click Shop"               ui_click_logged "Projects row Shop" 3
+ui_expect_new "Context menu: " "the project's menu"
+# Remove from List is the Start page's (mitcad#2469); Add Existing Project
+# Folder is here.
+menu=$(grep -F "Context menu: " "$UI_LOG" | tail -1)
+case "$menu" in
+  *"Remove from List"*) ui_fail "the panel's menu has Remove from List: $menu" ;;
+esac
+case "$menu" in
+  *"Add Existing Project Folder"*) ;;
+  *) ui_fail "the panel's menu has no Add Existing Project Folder: $menu" ;;
+esac
+echo "ok   no Remove from List in the panel's menu"
+ui_step "add existing project folder"    ui_menu_choose "Add Existing Project Folder..."
+ui_step "type the folder"                ui_type_path "Add Existing Project Folder" "$TEAM"
+ui_focus_main
+ui_expect_new "Projects panel: added $TEAM" "added to the list"
+# Opened (designs open in the current window here): an empty project, and
+# Shop left with its design.
+ui_expect_new "Open Project: no designs in $TEAM" "the project opened" 20
+ui_expect_new "Projects tree: team (cloud" "keyed by its folder's name" 20
+ui_expect_new "Projects panel: 1 project: team" "only the open project is listed" 20
+ui_expect_new "Projects top rows: team" "the project at the top, no row above it" 20
+# No location row above it: the project's own row, shown by the shared
+# folder's path.
+ui_expect_new "Projects names: team = $WORK/remotes/team.git" \
+  "the Cloud project shown by its shared folder's path" 20
+[ -f "$TEAM/.mitcad/project.json" ] || ui_fail "the project's folder was touched"
+echo "ok   nothing deleted"
 ui_key ctrl+q
 expect_exit "exited"
 

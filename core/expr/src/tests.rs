@@ -3283,6 +3283,80 @@ fn expressions_without_columns_read_as_before() {
     }
 }
 
+#[test]
+fn typed_parameters_have_implicit_limits() {
+    // mitcad#2691: an integer snaps to whole numbers, a boolean to 0 and
+    // 1, and a type that does not fit the unit is refused with the reason.
+    let mut table = ParameterTable::new(ctx());
+    let typed = |value_type| ParamLimits {
+        value_type: Some(value_type),
+        ..ParamLimits::default()
+    };
+    let count = table
+        .add(spec("Count", "2.6", Unit::NONE).with_limits(typed(ParamType::Integer)))
+        .unwrap();
+    let p = table.get(count).unwrap();
+    assert_eq!(p.value(), 3.0);
+    assert_eq!(p.limited(), Some(Limited::Step));
+    assert_eq!(p.value_type(), ParamType::Integer);
+    // Its own step still applies.
+    table
+        .set_limits(
+            count,
+            ParamLimits {
+                step: Some("2".to_owned()),
+                ..typed(ParamType::Integer)
+            },
+        )
+        .unwrap();
+    assert_eq!(table.value(count), 2.0);
+    // A strict integer refuses a value that is not whole (2.6).
+    let e = table
+        .set_limits(
+            count,
+            ParamLimits {
+                strict: true,
+                ..typed(ParamType::Integer)
+            },
+        )
+        .and_then(|_| table.set_expression(count, "2.5"))
+        .unwrap_err();
+    assert!(e.to_string().contains("is not on a step of 1"), "{e}");
+    let holes = table
+        .add(spec("Holes", "0.8", Unit::NONE).with_limits(typed(ParamType::Boolean)))
+        .unwrap();
+    assert_eq!(table.value(holes), 1.0);
+    assert_eq!(table.get(holes).unwrap().limits().values, None);
+    assert_eq!(
+        table
+            .get(holes)
+            .unwrap()
+            .allowed_values()
+            .map(<[Value]>::len),
+        Some(2)
+    );
+    // A comparison is a driven boolean.
+    table.set_expression(holes, "Count > 1").unwrap();
+    assert_eq!(table.value(holes), 1.0);
+    // A unit that does not fit: the reason in words.
+    let e = table
+        .add(spec("Flag", "1 mm", Unit::MM).with_limits(typed(ParamType::Boolean)))
+        .unwrap_err();
+    assert_eq!(
+        e.message(None).as_deref(),
+        Some("Flag is in mm: a boolean has no unit.")
+    );
+    let e = table
+        .add(spec("Finish", "'flat'", Unit::TEXT).with_limits(typed(ParamType::Choice)))
+        .unwrap_err();
+    assert!(e.to_string().contains("a choice needs values"), "{e}");
+    // Without a type set: derived.
+    let label = table.add(spec("Label", "'Shelf'", Unit::TEXT)).unwrap();
+    assert_eq!(table.get(label).unwrap().value_type(), ParamType::Text);
+    let width = table.add(spec("Width", "40 mm", Unit::MM)).unwrap();
+    assert_eq!(table.get(width).unwrap().value_type(), ParamType::Number);
+}
+
 // ------------------------------------- the parameters table's cells (#2672)
 
 #[test]

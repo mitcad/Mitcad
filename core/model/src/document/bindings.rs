@@ -107,8 +107,9 @@ fn text_of(state: &DocState, text: &str) -> Result<String, String> {
     }
 }
 
-/// Whether a condition holds.
-fn holds(state: &DocState, text: &str) -> Result<bool, String> {
+/// Whether a condition holds; also a form's conditions (mitcad#2691,
+/// `parameter_forms.rs`).
+pub(super) fn holds(state: &DocState, text: &str) -> Result<bool, String> {
     match evaluate(state, text)? {
         Value::Number(q) => Ok(q.value != 0.0),
         Value::Text(_) => Err(format!(

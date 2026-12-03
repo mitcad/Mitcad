@@ -31,7 +31,7 @@ use mitcad_model::{
 };
 use serde_json::json;
 
-use crate::captures::INSIDE;
+use crate::captures::{INSIDE, NO_LONGER};
 use crate::components::InsertedComponent;
 use crate::report::{DesignReport, ItemReport, Outcome};
 use crate::timeline_notes::partly;
@@ -382,6 +382,17 @@ struct ItemPositions {
     grounded: Vec<(OccurrenceUid, Transform)>,
     /// Why others are left out.
     left_out: Vec<String>,
+    /// How many of its positions a later one replaces (a later captured
+    /// position, or the design's own placements at its end, places the
+    /// same occurrence again): the replay honours them for the items
+    /// between ([`Plan::trail`]), and the occurrence ends where the last
+    /// one puts it, so they are told, not left out (mitcad#3003).
+    replaced: usize,
+    /// How many of its positions put a grounded level where it is
+    /// ([`GROUNDED_IN_PLACE`]), and where the design's paths put it at the
+    /// end ([`GROUNDED_AT_END`]): told, not left out (mitcad#3057).
+    grounded_in_place: usize,
+    grounded_at_end: usize,
 }
 
 /// Two paths to one occurrence of a copy that the same captured position
@@ -433,6 +444,10 @@ fn plan_inside<K: Kernel>(
     // not, whose placements it leaves).
     let mut planned: HashMap<OccurrenceUid, Transform> = HashMap::new();
     let mut trail: Vec<(i64, OccurrenceUid, Transform)> = Vec::new();
+    // The positions of grounded levels of the timeline's captured
+    // positions: by timeline index, the level and its placement in its
+    // parent.
+    let mut grounded_positions: Vec<(i64, OccurrenceUid, Transform)> = Vec::new();
     let mut positions: Vec<_> = report.components.positions_inside.iter().collect();
     positions.sort_by_key(|p| (p.index, p.inner.len()));
     for p in positions {
@@ -499,13 +514,15 @@ fn plan_inside<K: Kernel>(
         // assembly's joint on it moved the whole wheel (mitcad#2731's first
         // round). A captured position of the timeline does not move it.
         let grounded = a.occurrence(last).is_some_and(|o| o.grounded);
-        if grounded && p.index != INSIDE_PLACEMENTS_INDEX {
-            skip("a position of a grounded occurrence");
-            continue;
-        }
-        // Where the occurrences above it are: as the positions before put
-        // them, else at the end of the timeline.
-        let parent = parents.iter().fold(Transform::IDENTITY, |t, o| {
+        // Where the occurrences above it are: the design's own ones where
+        // the same captured position lists them (mitcad#3057: the levels
+        // inside are placed relative to them as it has them), else as the
+        // positions before put them, else at the end of the timeline.
+        let (from, own) = match p.above.filter(|_| p.index != INSIDE_PLACEMENTS_INDEX) {
+            Some(above) => (above, p.outer.len()),
+            None => (Transform::IDENTITY, 0),
+        };
+        let parent = parents.iter().skip(own).fold(from, |t, o| {
             t.after(
                 &planned
                     .get(o)
@@ -515,6 +532,25 @@ fn plan_inside<K: Kernel>(
             )
         });
         let local = inverse(&parent).after(&p.placement);
+        if grounded && p.index != INSIDE_PLACEMENTS_INDEX {
+            // Whether it moves the level is told once the design's paths'
+            // placements at the end are known (below).
+            if crate::tracing() {
+                eprintln!(
+                    "import: a captured position at {} puts grounded {} at {:?} in its parent (rows {:?}); stored {:?}; path {:?}",
+                    p.index,
+                    a.occurrence_name(last),
+                    local.translation,
+                    local.linear,
+                    a.occurrence(last).map(|o| o.transform.translation),
+                    path.iter()
+                        .map(|o| a.occurrence_name(*o))
+                        .collect::<Vec<_>>(),
+                );
+            }
+            grounded_positions.push((p.index, last, local));
+            continue;
+        }
         if crate::tracing() && p.index == INSIDE_PLACEMENTS_INDEX {
             eprintln!(
                 "import: a position inside puts {}{} at {:?} in its parent (path {:?})",
@@ -561,7 +597,11 @@ fn plan_inside<K: Kernel>(
                 }
             }
             Some(entry) => {
+                // An earlier captured position's, which this one replaces
+                // (mitcad#3003).
+                let earlier = entry.0;
                 *entry = (p.index, Some(local), path.clone());
+                items.entry(earlier).or_default().replaced += 1;
                 planned.insert(last, local);
                 // (A grounded one is there all along: its stored transform.)
                 if !grounded {
@@ -574,6 +614,56 @@ fn plan_inside<K: Kernel>(
                 if !grounded {
                     trail.push((p.index, last, local));
                 }
+            }
+        }
+    }
+    // A captured position of the timeline does not move a grounded level
+    // (above). One that puts it where it is, or where the design's paths
+    // put it at the end (where `move_grounded` moves it after the
+    // timeline), places nothing more than Mitcad does: told, not left out
+    // (mitcad#3057: the reported assembly package's top design has 10
+    // captured positions whose only positions left put a wheel's hub,
+    // grounded in its own document, where the paths through the wheel
+    // place it at the end, 19.57 mm from where the wheel has it; they were
+    // skipped as failures).
+    for (index, level, local) in grounded_positions {
+        let Some(o) = doc.assembly().occurrence(level) else {
+            continue;
+        };
+        // Where it is: where the copied document leaves it (in the package,
+        // the wheel document's own Move after its timeline puts its hub
+        // where the top design's positions do, mitcad#2731).
+        let is = doc.placement(level).unwrap_or(o.transform);
+        // Where it ends: where the paths' position puts it (None where
+        // two paths disagree), else where it is.
+        let end = match placed
+            .get(&level)
+            .filter(|(at, _, _)| *at == INSIDE_PLACEMENTS_INDEX)
+        {
+            Some((_, at, _)) => *at,
+            None => Some(is),
+        };
+        let item = items.entry(index).or_default();
+        match end {
+            Some(end) if same_within(&end, &local) => {
+                if same_within(&end, &is) {
+                    item.grounded_in_place += 1;
+                } else {
+                    item.grounded_at_end += 1;
+                }
+            }
+            _ => {
+                if crate::tracing() {
+                    eprintln!(
+                        "import: a captured position at {index} puts grounded {} at {:?}, where it neither is ({:?}) nor ends ({:?})",
+                        doc.assembly().occurrence_name(level),
+                        local.translation,
+                        is.translation,
+                        end.map(|t| t.translation)
+                    );
+                }
+                item.left_out
+                    .push("a position of a grounded occurrence".to_owned());
             }
         }
     }
@@ -648,7 +738,17 @@ fn add_inside<K: Kernel>(
             *out.positions_left_out.entry(why.clone()).or_default() += 1;
         }
         if let Some(at) = at {
-            renote(doc, &mut report.items[at], &added, &left_out);
+            renote(
+                doc,
+                &mut report.items[at],
+                &added,
+                &left_out,
+                &[
+                    (positions.replaced, REPLACED),
+                    (positions.grounded_in_place, GROUNDED_IN_PLACE),
+                    (positions.grounded_at_end, GROUNDED_AT_END),
+                ],
+            );
         }
     }
 }
@@ -710,28 +810,59 @@ fn move_grounded<K: Kernel>(
 
 /// A captured position's report entry once the positions inside
 /// components of other documents came in (`added`, its new features) or
-/// not (`left_out`): its note and outcome, and its features' timeline
-/// notes.
+/// not (`left_out`), and how many of them place nothing more than Mitcad
+/// does (`told`: each count with its note, [`REPLACED`] and the grounded
+/// levels'): its note and outcome, and its features' timeline notes.
 fn renote<K: Kernel>(
     doc: &mut Document<K>,
     item: &mut ItemReport,
     added: &[FeatureUid],
     left_out: &[String],
+    counted: &[(usize, &str)],
 ) {
-    // The note's reasons, without those of the positions inside.
+    // The note's reasons, without those of the positions inside; the
+    // positions of occurrences the design no longer has are told, not
+    // left out (mitcad#3003).
     let note = item.note.clone().unwrap_or_default();
     let mut reasons: Vec<String> = Vec::new();
+    let mut told: Vec<String> = Vec::new();
     for part in note.split("; ") {
         let part = part.strip_prefix("left out: ").unwrap_or(part);
-        if !part.is_empty() && !part.ends_with(INSIDE) {
+        if part.ends_with(NO_LONGER) {
+            told.push(part.to_owned());
+        } else if !part.is_empty() && !part.ends_with(INSIDE) {
             reasons.push(part.to_owned());
         }
     }
     reasons.extend(left_out.iter().cloned());
+    // Positions a later one replaces: the occurrences end where the file
+    // leaves them (mitcad#3003); positions of grounded levels where they
+    // are or end anyway (mitcad#3057).
+    for &(count, what) in counted {
+        match count {
+            0 => {}
+            1 => told.push(what.to_owned()),
+            n => told.push(format!("{n} × {what}")),
+        }
+    }
     item.features
         .extend(added.iter().map(|uid| uid.to_string()));
     if item.features.is_empty() {
-        item.note = (!reasons.is_empty()).then(|| reasons.join("; "));
+        item.note = if reasons.is_empty() {
+            // Nothing of its own left to place: the file's positions place
+            // nothing more than what Mitcad has (said so, as an item the
+            // file leaves without geometry, not as one that failed).
+            (!told.is_empty()).then(|| format!("no geometry: {}", told.join("; ")))
+        } else {
+            Some(
+                reasons
+                    .iter()
+                    .chain(&told)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join("; "),
+            )
+        };
         return;
     }
     item.outcome = if reasons.is_empty() {
@@ -739,7 +870,12 @@ fn renote<K: Kernel>(
     } else {
         Outcome::Partial
     };
-    item.note = (!reasons.is_empty()).then(|| format!("left out: {}", reasons.join("; ")));
+    let parts: Vec<String> = (!reasons.is_empty())
+        .then(|| format!("left out: {}", reasons.join("; ")))
+        .into_iter()
+        .chain(told)
+        .collect();
+    item.note = (!parts.is_empty()).then(|| parts.join("; "));
     let timeline = match item.outcome {
         Outcome::Partial => partly(item.note.as_deref()),
         _ => String::new(),
@@ -967,6 +1103,21 @@ pub(crate) fn outer_placements<K: Kernel>(
             else {
                 continue;
             };
+            let last_stored = path
+                .placements
+                .iter()
+                .flatten()
+                .next_back()
+                .and_then(|s| crate::components::transform(s.transform.as_ref()?));
+            if last_stored.is_some_and(|l| insert_transform_only(node, &l, &inner, None)) {
+                if crate::tracing() {
+                    eprintln!(
+                        "import: occurrence object {id}: the path to {:?} ends at the occurrence's own stored transform: not a placement of its level",
+                        path.inner
+                    );
+                }
+                continue;
+            }
             let undo = inverse(&inner);
             let steps: Option<Steps> = path
                 .placements
@@ -995,8 +1146,36 @@ pub(crate) fn outer_placements<K: Kernel>(
                 groups.len()
             );
         }
-        // The largest group (the first of equal ones).
-        let best = groups.into_iter().rev().max_by_key(Vec::len);
+        // Where they part, the group that leaves the occurrence where its
+        // own last stored placement does (mitcad#2848: the paths into a
+        // wheel go on with the wheel's spin on its axle, which the design's
+        // later items turn; taken off as the wheel's stored placement, they
+        // turned the whole wheel assembly about the axle, 16.5 mm off, and
+        // the paths to its shaft and side assembly, which end where the
+        // occurrence's own placements do, were outvoted five to two); else
+        // the largest group (the first of equal ones).
+        let own_last = f3d
+            .placements
+            .iter()
+            .flatten()
+            .next_back()
+            .and_then(|s| crate::components::transform(s.transform.as_ref()?));
+        let agreeing = own_last.filter(|_| groups.len() > 1).and_then(|own| {
+            groups
+                .iter()
+                .position(|g| g[0].last().is_some_and(|(_, t)| same_within(t, &own)))
+        });
+        let best = match agreeing {
+            Some(k) => {
+                if crate::tracing() {
+                    eprintln!(
+                        "import: occurrence object {id}: the paths of group {k} end where its own placements do"
+                    );
+                }
+                Some(groups.swap_remove(k))
+            }
+            None => groups.into_iter().rev().max_by_key(Vec::len),
+        };
         if let Some(steps) = best.and_then(|g| g.into_iter().next()) {
             out.insert(id, steps);
         }
@@ -1009,6 +1188,27 @@ pub(crate) fn outer_placements<K: Kernel>(
 /// the file leaves the occurrences at its end (and no item's report entry
 /// is theirs).
 pub const INSIDE_PLACEMENTS_INDEX: i64 = i64::MAX / 2;
+
+/// The note of a captured position's positions inside components of other
+/// documents that a later one replaces ([`ItemPositions::replaced`]): told,
+/// not left out (mitcad#3003: in the reported assembly package's top design
+/// an early captured position whose every position a later one replaces
+/// was skipped with no note at all).
+pub(crate) const REPLACED: &str =
+    "a position of an occurrence placed again later (it ends where the last one puts it)";
+
+/// The note of a captured position's positions of grounded levels inside
+/// components of other documents that put them where they are
+/// ([`ItemPositions::grounded_in_place`]): told, not left out (mitcad#3057).
+pub(crate) const GROUNDED_IN_PLACE: &str =
+    "a position of a grounded occurrence where it is (it moves nothing)";
+
+/// The note of those that put them where the design's paths through the
+/// copy place them at the end, where they are moved after the timeline
+/// ([`ItemPositions::grounded_at_end`], [`move_grounded`]): told, not left
+/// out (mitcad#3057).
+pub(crate) const GROUNDED_AT_END: &str = "a position of a grounded occurrence where the design's \
+     paths place it (it is moved there after the timeline)";
 
 /// The placements the design stores for paths that go on inside
 /// occurrences of components of other documents (`_f3d.inside_placements`,
@@ -1156,13 +1356,21 @@ pub fn inside_positions<K: Kernel>(
             // document, as that document has it, puts it on the axis).
             let captured_elsewhere =
                 as_other && captured_elsewhere(source, captured, &path, &guids, &last);
-            let there = as_other && !captured_elsewhere;
+            // A path that ends at the occurrence's own stored transform
+            // keeps its insert's transform, not a placement of the level
+            // (mitcad#2848): the level stays where the other document has
+            // it.
+            let insert_only =
+                default.is_some_and(|d| insert_transform_only(node, &last, &d, own.as_ref()));
+            let there = (as_other && !captured_elsewhere) || insert_only;
             if crate::tracing() {
                 eprintln!(
                     "import: path inside occurrence object {id} to {inner:?} {:?} {guids:?}: there {there}{}, last {:?}, the other document's {:?}",
                     level_names(source, &guids),
                     if captured_elsewhere {
                         " (a captured position of the design put it elsewhere)"
+                    } else if insert_only {
+                        " (the path ends at the occurrence's own stored transform)"
                     } else {
                         ""
                     },
@@ -1177,6 +1385,7 @@ pub fn inside_positions<K: Kernel>(
                     outer: path.clone(),
                     inner: guids,
                     placement: last,
+                    above: None,
                 },
             ));
         }
@@ -1419,6 +1628,35 @@ pub fn object_guids<K: Kernel>(
         );
     }
     out
+}
+
+/// A path through `node` whose last placement `last` is the occurrence's
+/// own stored transform (its insert's), while the path's level is not at
+/// the identity in the other document (`inner`, its placement there) and,
+/// where `own` is given, the design places the occurrence elsewhere than
+/// that stored transform: the file kept the insert's transform as the
+/// path's placement, not a placement of the level (mitcad#2848: the top
+/// design's path to a wheel assembly's second side assembly ends at the
+/// identity, and at a 70 mm move in the other copy, each copy's stored
+/// transform; taken as the level's place it put the side assembly at the
+/// design's origin, 136.6 mm from the joint on it, where the STEP export
+/// has it where the wheel assembly's own document places it).
+fn insert_transform_only(
+    node: &OccurrenceNode,
+    last: &Transform,
+    inner: &Transform,
+    own: Option<&Transform>,
+) -> bool {
+    let Some(stored) = node
+        .transform
+        .as_ref()
+        .and_then(crate::components::transform)
+    else {
+        return false;
+    };
+    same_within(last, &stored)
+        && !same_within(inner, &Transform::IDENTITY)
+        && own.is_none_or(|o| !same_within(o, &stored))
 }
 
 /// Whether two placements (mm) are the same within the files' rounding

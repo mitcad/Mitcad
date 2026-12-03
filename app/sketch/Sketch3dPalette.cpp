@@ -538,6 +538,8 @@ void Sketch3dPalette::refreshTool() {
   if (!active) {
     m_toolShown = false;
     m_toolHint->clear(); // the next tool's hint is logged again
+    m_toolFieldsShown.clear();
+    m_revealToolFields = false;
     return;
   }
   m_toolTitle->setText(QStringLiteral("<b>%1</b>").arg(m_c.toolName().toHtmlEscaped()));
@@ -595,6 +597,13 @@ void Sketch3dPalette::refreshTool() {
   m_construction->setChecked(m_c.construction());
   const SegmentInput& input = m_c.input();
   const QStringList shown = m_c.fieldIds();
+  // Other fields than before (a Line's Delta X, Y and Z once its start is
+  // placed) are brought into the card's sight when the places are next
+  // read (mitcad#3026); the user's scrolling after that stays as it is.
+  if (shown != m_toolFieldsShown) {
+    m_toolFieldsShown = shown;
+    m_revealToolFields = !shown.isEmpty();
+  }
   m_modeRow->setVisible(m_c.offersAxisLength() && !shown.isEmpty());
   check(QStringLiteral("Offsets"), input.mode == SegmentInput::Mode::Offsets);
   check(QStringLiteral("Axis and Length"), input.mode == SegmentInput::Mode::AxisLength);
@@ -679,6 +688,10 @@ void Sketch3dPalette::logToolLayout() {
   if (!m_c.toolActive() || !m_toolBox->isVisible()) {
     return;
   }
+  if (m_revealToolFields) {
+    m_revealToolFields = false;
+    revealToolFields();
+  }
   for (auto it = m_controls.cbegin(); it != m_controls.cend(); ++it) {
     if (it.value()->isVisible()) {
       const QPoint at = GlassCard::mapToHost(it.value(), it.value()->rect().center());
@@ -711,6 +724,50 @@ void Sketch3dPalette::logToolLayout() {
       const QPoint at = GlassCard::mapToHost(box, box->rect().center());
       qDebug().noquote() << QStringLiteral("3D sketch control %1 at %2,%3").arg(name).arg(at.x()).arg(at.y());
     }
+  }
+}
+
+void Sketch3dPalette::revealToolFields() {
+  // A card that starts below the orientation cube scrolls (mitcad#2872):
+  // in a short window a Line's Delta X, Y and Z, below the hint and the
+  // plane's rows, appeared under its visible part once the start was
+  // placed (mitcad#3026). They are scrolled into sight vertically, as
+  // little as it takes, their top first where the card cannot show them
+  // all.
+  QScrollArea* scroll = nullptr;
+  for (QWidget* up = parentWidget(); up != nullptr && scroll == nullptr; up = up->parentWidget()) {
+    scroll = qobject_cast<QScrollArea*>(up);
+  }
+  if (scroll == nullptr || scroll->widget() == nullptr) {
+    return;
+  }
+  std::optional<int> top;
+  int bottom = 0;
+  for (const QString& id : m_toolFieldsShown) {
+    const QWidget* row = m_fieldRows.value(id);
+    if (row == nullptr || !row->isVisible()) {
+      continue;
+    }
+    const int rowTop = row->mapTo(scroll->widget(), QPoint(0, 0)).y();
+    top = top ? std::min(*top, rowTop) : rowTop;
+    bottom = std::max(bottom, rowTop + row->height());
+  }
+  if (!top) {
+    return;
+  }
+  QScrollBar* bar = scroll->verticalScrollBar();
+  const int height = std::max(scroll->viewport()->height(), 1);
+  bottom = std::min(bottom, *top + height);
+  int value = bar->value();
+  if (*top < value) {
+    value = *top;
+  } else if (bottom > value + height) {
+    value = bottom - height;
+  }
+  if (value != bar->value()) {
+    m_scrollingCard = true; // the palette's own scroll
+    bar->setValue(value);
+    m_scrollingCard = false;
   }
 }
 

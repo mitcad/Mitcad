@@ -21,6 +21,8 @@ namespace mitcad::cmd {
 const QString kClearance = QStringLiteral("clearance");
 const QString kScrewSize = QStringLiteral("clearance_size");
 const QString kFit = QStringLiteral("clearance_fit");
+const QString kScrewFamily = QStringLiteral("clearance_family");
+const QString kMetric = QStringLiteral("metric");
 const QString kCustom = QStringLiteral("custom");
 const QString kThreadMajor = QStringLiteral("thread_major");
 
@@ -35,6 +37,9 @@ const QString kTyped = QStringLiteral("sized_typed");
 const QString kSized = QStringLiteral("sized_fields");
 const QString kMissing = QStringLiteral("sized_missing");
 const QString kDepthTyped = QStringLiteral("depth_typed");
+// A loaded clearance hole's size as its definition wrote it (`written`,
+// `1/4-20`) and as the table names it (`size`, `1/4`), mitcad#3078.
+const QString kWrittenSize = QStringLiteral("clearance_written");
 
 // A string member of an answer; empty when missing. Not Json.hpp's str():
 // that header needs the bridge's headers, and test_app builds this file
@@ -119,6 +124,7 @@ bool holdsExpression(const CommandState& state, const QString& id, const Command
 HoleSize holeSizeFrom(const QJsonObject& sized) {
   HoleSize entry;
   entry.size = str(sized, "size");
+  entry.family = sized.value(QStringLiteral("family")).toString(kMetric);
   const QJsonObject clearance = sized.value(QStringLiteral("clearance")).toObject();
   for (auto it = clearance.begin(); it != clearance.end(); ++it) {
     entry.clearance.insert(it.key(), it.value().toDouble());
@@ -232,24 +238,115 @@ const HoleSizeTable& holeSizeTable(const CommandContext& context) {
   }
   QJsonObject answer;
   try {
-    answer = context.queryObject({{QStringLiteral("query"), QStringLiteral("hole_sizes")}});
+    // Both screw standards' sizes (mitcad#3034).
+    answer = context.queryObject(
+        {{QStringLiteral("query"), QStringLiteral("hole_sizes")}, {QStringLiteral("family"), QStringLiteral("all")}});
   } catch (const std::exception&) {
     return table;
   }
   for (const QJsonValue& value : answer.value(QStringLiteral("sizes")).toArray()) {
     table.sizes.append(holeSizeFrom(value.toObject()));
   }
+  const auto fitsOf = [](const QJsonArray& fits) {
+    QVector<QPair<QString, QString>> options;
+    for (const QJsonValue& value : fits) {
+      const QJsonObject fit = value.toObject();
+      options.append({str(fit, "fit"), str(fit, "title")});
+    }
+    return options;
+  };
   const QJsonArray fits = answer.value(QStringLiteral("fits")).toArray();
   if (!fits.isEmpty()) {
-    table.fits.clear();
-  }
-  for (const QJsonValue& value : fits) {
-    const QJsonObject fit = value.toObject();
-    table.fits.append({str(fit, "fit"), str(fit, "title")});
+    table.fits = fitsOf(fits);
   }
   table.defaultFit = answer.value(QStringLiteral("default_fit")).toString(QStringLiteral("normal"));
   table.defaultSize = answer.value(QStringLiteral("default_size")).toString(QStringLiteral("M6"));
+  table.families.clear();
+  for (const QJsonValue& value : answer.value(QStringLiteral("families")).toArray()) {
+    const QJsonObject family = value.toObject();
+    const QVector<QPair<QString, QString>> familyFits = fitsOf(family.value(QStringLiteral("fits")).toArray());
+    table.families.append({str(family, "family"), str(family, "title"), familyFits.isEmpty() ? table.fits : familyFits,
+                           str(family, "default_size")});
+  }
+  if (table.families.isEmpty()) {
+    table.families.append({kMetric, QStringLiteral("Metric"), table.fits, table.defaultSize});
+  }
   return table;
+}
+
+const HoleSizeFamily& holeSizeFamily(const CommandContext& context, const QString& family) {
+  const HoleSizeTable& table = holeSizeTable(context);
+  for (const HoleSizeFamily& entry : table.families) {
+    if (entry.family == family) {
+      return entry;
+    }
+  }
+  if (!table.families.isEmpty()) {
+    return table.families.first();
+  }
+  // (A model that could not answer: Metric with the default fits.)
+  static const HoleSizeFamily metric{kMetric, QStringLiteral("Metric"), HoleSizeTable().fits, QStringLiteral("M6")};
+  return metric;
+}
+
+QString holeSizeFamilyOf(const CommandContext& context, const QString& size) {
+  const HoleSize* entry = holeSizeOf(context, size);
+  return entry != nullptr ? entry->family : kMetric;
+}
+
+QString holeSizeName(const CommandContext& context, const QString& size) {
+  if (holeSizeOf(context, size) != nullptr) {
+    return size;
+  }
+  // The model reads a size as written (`1/4-20`: the 1/4 screw, whatever
+  // its pitch) and answers with the table's entry.
+  QJsonObject answer;
+  try {
+    answer = context.queryObject({{QStringLiteral("query"), QStringLiteral("hole_sizes")}, {QStringLiteral("size"), size}});
+  } catch (const std::exception&) {
+    return size;
+  }
+  const QJsonArray sizes = answer.value(QStringLiteral("sizes")).toArray();
+  const QString name = sizes.isEmpty() ? QString() : str(sizes.first().toObject(), "size");
+  return holeSizeOf(context, name) != nullptr ? name : size;
+}
+
+void loadScrewSize(const QString& written, CommandState& state, const CommandContext& context) {
+  const QString name = holeSizeName(context, written);
+  state.setChoice(kScrewFamily, holeSizeFamilyOf(context, name));
+  state.setChoice(kScrewSize, name);
+  state.setObject(kWrittenSize, {{QStringLiteral("written"), written}, {QStringLiteral("size"), name}});
+  if (name != written) {
+    qDebug().noquote() << QStringLiteral("Hole screw size %1: %2 %3")
+                              .arg(written, holeSizeFamilyOf(context, name), name);
+  }
+}
+
+QString savedScrewSize(const CommandState& state) {
+  const QString size = state.choice(kScrewSize);
+  const QJsonObject loaded = state.object(kWrittenSize);
+  const QString written = str(loaded, "written");
+  return !written.isEmpty() && str(loaded, "size") == size ? written : size;
+}
+
+QVector<QPair<QString, QString>> screwSizeChoices(const CommandState& state, const CommandContext& context) {
+  const QString family = holeSizeFamily(context, state.choice(kScrewFamily)).family;
+  QVector<QPair<QString, QString>> options;
+  for (const HoleSize& size : holeSizeTable(context).sizes) {
+    if (size.family == family) {
+      options.append({size.size, size.size});
+    }
+  }
+  return options;
+}
+
+void startScrewFamily(CommandState& state, const CommandContext& model) {
+  const HoleSizeFamily& family = holeSizeFamily(model, state.choice(kScrewFamily));
+  if (holeSizeFamilyOf(model, state.choice(kScrewSize)) != family.family) {
+    state.setChoice(kScrewSize, family.defaultSize);
+    qDebug().noquote() << QStringLiteral("Hole screw standard %1: size %2").arg(family.family, family.defaultSize);
+  }
+  fillSized(state, model);
 }
 
 const HoleSize* holeSizeOf(const CommandContext& context, const QString& size) {
@@ -487,9 +584,11 @@ void resetToSize(const QString& id, CommandState& state, const CommandContext& m
 }
 
 InputDef sizedValueInput(const QString& id, const QString& label, ValueKind kind, const QString& defaultText) {
-  // The size table's value: kept as written in every design (mitcad#1165).
+  // A size fills it in the design's unit (sizedText); without one (Simple)
+  // the default is shown in the design's unit at its own length
+  // (mitcad#3032: 6 mm is 0.2362204724 in).
   return valueInput(id, label, kind, defaultText)
-      .withExactDefault()
+      .withSameLengthDefault()
       .withOnChange(markTyped(id))
       .withMark([id](const CommandState& state) { return sizeMark(state, id); },
                 [id](CommandState& state, const CommandContext& model) { resetToSize(id, state, model); });

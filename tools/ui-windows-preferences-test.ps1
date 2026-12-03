@@ -115,11 +115,11 @@ function Expect-Cloud([string]$Pattern, [string]$Description) {
 # and frame, then its General page, then closed.
 function Preferences-Fit([string]$Pattern, [string]$Description) {
   Ui-Mark
-  Ui-Step 'Preferences: Cloud (F8)'        { Ui-Key 'F8' }
-  Ui-ExpectNew 'Preferences opened: Cloud, ' 'Preferences on its Cloud page'
+  Ui-Step 'Preferences: Git (F8)'        { Ui-Key 'F8' }
+  Ui-ExpectNew 'Preferences opened: Git, ' 'Preferences on its Cloud page'
   Expect-Cloud $Pattern $Description
   Ui-ExpectNew 'Preferences page list ' 'Preferences shown'
-  $asked = Since-Match '^Preferences opened: Cloud, (\d+) x (\d+)$'
+  $asked = Since-Match '^Preferences opened: Git, (\d+) x (\d+)$'
   if (-not $asked) { Ui-Fail 'the size Preferences asks for is not logged' }
   Fits 'the size asked for' ([int]$asked.Groups[1].Value) ([int]$asked.Groups[2].Value)
   # Each page's own size is logged (mitcad#1751), so a failure of the
@@ -127,7 +127,7 @@ function Preferences-Fit([string]$Pattern, [string]$Description) {
   $pageSizes = @(Ui-LogLines | Select-Object -Skip $script:UiMark |
                  ForEach-Object { [regex]::Match($_, '^Preferences page size: (.+), (\d+) x (\d+)$') } |
                  Where-Object { $_.Success })
-  if (-not ($pageSizes | Where-Object { $_.Groups[1].Value -eq 'Cloud' })) {
+  if (-not ($pageSizes | Where-Object { $_.Groups[1].Value -eq 'Git' })) {
     Ui-Fail "the size Preferences asks for with its Cloud page is not logged"
   }
   $minimum = Since-Match '^Preferences minimum (\d+) x (\d+), ([a-z]+)$'
@@ -264,7 +264,7 @@ try {
 }
 Preferences-Fit 'git [0-9][^ ]* at ' 'the Cloud page names the git program found'
 Page-Fills 'Navigation' 'F12' 'Navigation page: bindings table' 'navigation' 138
-Page-Fills 'Cloud' 'F8' 'Cloud page: known brokers list' 'cloud' 110
+Page-Fills 'Git' 'F8' 'Cloud page: known brokers list' 'cloud' 110
 
 Write-Host '--- 2. MITCAD_GIT naming a file that is not there'
 $env:MITCAD_GIT = Join-Path $work 'no-such-git.exe'

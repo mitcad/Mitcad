@@ -92,6 +92,12 @@ pub fn command(
         // articles (mitcad#950, `mitcad_model::supplier_shops`).
         "supplier_shops" => supplier_shops(&command),
         "supplier_links" => supplier_links(&command),
+        // The Library Manager (mitcad#2776): a library of one's own read
+        // for people, edited, and the Community tree's curated placement
+        // taken into its manifest.
+        "library_manifest" => super::edit::manifest_command(&command, Some(cache))?,
+        "library_edit" => super::edit::edit_command(&command, Some(cache))?,
+        "library_placement_apply" => super::edit::placement_command(&command, Some(cache))?,
         other => return Err(invalid(format!("unknown library command “{other}”"))),
     };
     Ok(answer.to_string())
@@ -355,9 +361,22 @@ fn component_json(
         // Not for print services (mitcad#2214): the component's, else the
         // library's; the pickers' details say so.
         "non_printable": manifest.non_printable_of(component),
+        // The parts of a design of several parts (mitcad#2909): Insert
+        // from Library makes a component of each, or of the one chosen.
+        "parts": component.parts,
     });
-    if tables
-        && let Some(design) = component_design(repo, commit, &component.path)
+    let design = if tables {
+        component_design(repo, commit, &component.path)
+    } else {
+        None
+    };
+    // With the design read, each part with its own mount frames
+    // (mitcad#2947): Insert from Library places a part chosen alone by one
+    // of them.
+    if design.is_some() && !component.parts.is_empty() {
+        value["parts"] = super::parts::parts_json(&component.parts, design.as_ref());
+    }
+    if let Some(design) = design
         && let Some(table) = design_table(&design)
     {
         let own: BTreeMap<String, build::Row> = build::rows(&design)
@@ -435,6 +454,90 @@ fn component_state(
     mitcad_model::file::load_state(&text)
         .ok()
         .map(|(state, _)| state)
+}
+
+/// The component libraries on this computer, each at its newest version,
+/// with their components (mitcad#2691): what the model's resolver lists
+/// (`LinkResolver::installed_libraries`) for the `installed_libraries`
+/// query. Read from the clones the pickers read, never fetched; a clone
+/// that is no library, or whose manifest cannot be read or has errors, is
+/// left out.
+pub(crate) fn installed_libraries(
+    cache: &LibraryCache,
+) -> Vec<mitcad_model::library::InstalledLibrary> {
+    let mut out = Vec::new();
+    for repo in cache.clones_read(&[]).read {
+        let Ok(Some(head)) = repo.head() else {
+            continue;
+        };
+        if repo.kind(head) != RepoKind::Library {
+            continue;
+        }
+        let Ok(Some(version)) = repo.newest() else {
+            continue;
+        };
+        let Ok(commit) = repo.resolve(&version.rev) else {
+            continue;
+        };
+        // A manifest with errors is not read for an insert either.
+        let Ok(manifest) = repo.manifest(commit) else {
+            continue;
+        };
+        if !manifest.problems().is_ok() {
+            continue;
+        }
+        let components = manifest
+            .components
+            .iter()
+            .map(|component| installed_component(&repo, commit, component))
+            .collect();
+        out.push(mitcad_model::library::InstalledLibrary {
+            id: manifest.id.clone(),
+            name: manifest.name.clone(),
+            url: crate::remote::redact(&repo.url().unwrap_or_default()),
+            rev: commit.to_string(),
+            label: version.label.clone(),
+            components,
+        });
+    }
+    out
+}
+
+/// A component of an installed library with its design's options, rows,
+/// default row and published parameters; a design that cannot be read
+/// has none.
+fn installed_component(
+    repo: &LibraryRepo,
+    commit: ObjectId,
+    component: &ManifestComponent,
+) -> mitcad_model::library::InstalledComponent {
+    let mut out = mitcad_model::library::InstalledComponent {
+        id: component.id.clone(),
+        name: component.name.clone(),
+        category: component.home_category().to_owned(),
+        ..Default::default()
+    };
+    if let Some(state) = component_state(repo, commit, &component.path) {
+        let table = &state.configurations;
+        out.options = table.options.clone();
+        out.rows = table.rows.iter().map(|row| row.name.clone()).collect();
+        out.default_row = table.default_row().map(|row| row.name.clone());
+        let form = state.form();
+        published_names(&form.fields, &form.sections, &mut out.published);
+    }
+    out
+}
+
+/// The names of a form's fields, its sections' in order.
+fn published_names(
+    fields: &[mitcad_model::FormField],
+    sections: &[mitcad_model::FormSection],
+    out: &mut Vec<String>,
+) {
+    out.extend(fields.iter().map(|field| field.name.clone()));
+    for section in sections {
+        published_names(&section.fields, &section.sections, out);
+    }
 }
 
 /// The pattern a library component's designation follows, with its rows'

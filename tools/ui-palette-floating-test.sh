@@ -10,7 +10,11 @@
 #   - The palette's rows (the Options and Finish Sketch) keep at least
 #     their size hint and none overlaps the next: the palette sits in a
 #     scroll area that scrolls when the card is shorter than the rows (the
-#     stacked page was squeezed below its hint before).
+#     stacked page was squeezed below its hint before). Finish Sketch sits
+#     below that scroll area, so it is checked against the palette's view:
+#     at 1280 x 800 the card starts below the orientation cube and scrolls
+#     (mitcad#2872), and rows scrolled out of sight lie under Finish Sketch,
+#     clipped by the view (mitcad#3022).
 #   - The wheel over the palette scrolls it to the end (when the card is
 #     shorter than the rows): then the last row, Finish Sketch, is within
 #     the card.
@@ -60,15 +64,34 @@ check_rows() {
     [ "$h" -ge "$hh" ] || ui_fail "$1: $name is $h high, below its size hint $hh"
     places+="$y $h $name"$'\n'
   done <<< "$rows"
+  # Finish Sketch is not one of the scrolling rows: it sits below the
+  # palette's view (mitcad#1027), and rows scrolled out of sight lie under
+  # it, clipped by the view (the card starts below the orientation cube and
+  # scrolls, mitcad#2872). It must start at or below the view's bottom; the
+  # other rows must not overlap each other.
+  local view vy vh fy=""
+  view=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -E '^Palette view at ' | tail -n 1)
+  [ -n "$view" ] || ui_fail "$1: no Palette view line in the log"
+  echo "     $view"
+  read -r _ _ _ vxy _ vsize <<< "$view"
+  vy=${vxy#*,}
+  vh=${vsize#*x}
   while read -r y h name; do
     [ -n "$name" ] || continue
+    if [ "$name" = paletteFinish ]; then
+      fy=$y
+      continue
+    fi
     if [ -n "$previous" ] && [ "$y" -lt "$previous_bottom" ]; then
       ui_fail "$1: $name (y $y) overlaps $previous (bottom $previous_bottom)"
     fi
     previous=$name
     previous_bottom=$((y + h))
   done < <(sort -n <<< "$places")
-  echo "ok   $1: the rows keep their size hint and do not overlap"
+  [ -n "$fy" ] || ui_fail "$1: no paletteFinish among the Palette row lines"
+  [ "$fy" -ge $((vy + vh)) ] ||
+    ui_fail "$1: paletteFinish (y $fy) overlaps the palette's view (bottom $((vy + vh)))"
+  echo "ok   $1: the rows keep their size hint and do not overlap, Finish Sketch is below the palette's view"
   palette=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -E '^Palette size ' | tail -n 1)
   echo "     $palette"
 }

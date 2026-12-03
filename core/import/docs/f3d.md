@@ -287,10 +287,66 @@ their components are in their own coordinates (`Options::upright` is set
 for the design opened only). A Front view off the model axes (set by the
 user at an angle) leaves the design as it is.
 
+**When the design is not turned, the report says so (mitcad#2898).** A
+design modelled with Y up and left as it is shows the sketches of its
+source Top plane (XZ) in MitCad's Front view, which is how the report of
+mitcad#2898 described it. The turn above handles that case where the
+file supplies the views; every design of the test corpora (534 designs)
+keeps the four standard views under these names. Where the design opened
+is left as modelled for another reason, `upright` and a warning say why
+instead of saying nothing:
+
+- The file keeps no standard Front view, or one that is not along the
+  model axes: `upright` has no `up`, `turned: false` and `error` (`the
+  file keeps no standard Front view`, `its Front view is not along the
+  model axes`), and the warning says that the file does not tell which
+  way is up and that Reorient Design turns the design.
+- The import was stopped (the user's Stop, or a try run again from where
+  a stopped one stopped): the turn recomputes every feature, which the
+  stop is there to cut short, so a design modelled with Y up is not
+  turned; `upright` has its `up` and `matrix`, `turned: false` and
+  `error` `the import was stopped before the design was turned`, with a
+  warning. A design modelled with Z up gets neither.
+
+The documents a design refers to get none of this: they are never
+turned, and their placements assume their own coordinates.
+
+**A Front view set by the user is not told apart (mitcad#2959).** The
+source app lets the user set any view as Front. A design modelled with Z
+up whose Front was set to look down on it keeps the Front view of a
+design modelled with Y up; the import turns it, and its sketches of the
+XY plane show in MitCad's Front view. A survey of 1052 design files
+(`MITCAD_F3D_BACKUP`, `MITCAD_F3D_MODELS`, `MITCAD_F3D_CORPUS` and
+`MITCAD_MITCAD_REPORTED`, read-only; 1053 design segments with views: 963 Z up, 90
+Y up) found no record that tells the two apart:
+
+- Every design segment keeps exactly the four standard views, named
+  `TOP`, `FRONT`, `RIGHT` and `HOME` in English and listed in that order
+  by one collection record that holds nothing else. Each set is
+  exactly the Z-up one or exactly the Y-up one (only `HOME` is
+  sometimes off the axes); no file has a mixed set, so no file shows a
+  Front view the user redefined.
+- Every camera record belongs to one of these views: the segment keeps no
+  current camera or view-cube orientation of its own, and no string of
+  the design or browser segment names an up direction or an orientation.
+  The strings that differ between Y-up and Z-up designs come with the
+  writer's version (newer unit-system and browser records) and with
+  library components, not with the up direction.
+
+So a design whose Front was set by the user cannot be told from one
+modelled with Y up, and Reorient Design is the remedy for the rare
+design turned so. No file has translated view names, so the import still
+finds the Front view by its name. Without a file from a translated app,
+the survey cannot show whether such an app would write other names.
+
 Tests: `build::settings::tests` (`mitcad-f3d-design`: the unit system the
 settings refer to, the named views' cameras), `tests::upright_tests`
 (`mitcad-import`, mock kernel: a Y-up block stands on Z up in inches, a
-Z-up one and a referred document are not turned), Reorient Design's own
+Z-up one and a referred document are not turned; mitcad#2898: a block
+without a Front view, without the Front one of its standard views or
+with one at an angle lies as modelled with the report's reason and one
+warning, and a stopped import of a Y-up block says it was not turned,
+of a Z-up one nothing), Reorient Design's own
 in `reorient_tests` (a base feature without bodies, a Move Face). The
 diagnosis script `tools/cli/f3d-reported-house-test.py` (a reported Y-up
 design in inches under `MITCAD_MITCAD_REPORTED`; no ctest since

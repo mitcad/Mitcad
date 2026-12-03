@@ -136,6 +136,7 @@ fn insert<K: Kernel>(doc: &mut Document<K>, c: InsertBoard) -> Result<Value, Api
         "holes": inserted.holes,
         "options": options_json(&options),
         "messages": inserted.messages,
+        "layers_left_out": inserted.layers_left_out,
     }))
 }
 

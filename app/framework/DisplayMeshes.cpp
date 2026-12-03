@@ -154,6 +154,29 @@ bool takeStandInMeshes(const geometry::Shape& shape) {
   return true;
 }
 
+// A preview's body whose stand-in has a face the interactive tier gave up
+// for its time (io::MeshOptions::face_seconds, mitcad#3031): the body
+// takes the stand-in's triangulations, that face without one, and counts
+// as meshed for display (the view then draws it without that face and
+// never meshes it on the UI thread), so that neither the preview's
+// refinement nor the commit meshes it again in the final tier, where the
+// same face would hold the job for kViewFaceSeconds more. The body is a
+// result just computed, not drawn yet: the job's alone. When the stand-in's
+// meshes cannot be taken, the body is left as it was.
+void keepPreviewMeshes(const geometry::Shape& body, const geometry::Shape& standIn) {
+  if (body.display_meshed()) {
+    return;
+  }
+  try {
+    io::restore_triangulations(body.occt(), *io::capture_triangulations(standIn.occt()));
+  } catch (const Standard_Failure&) {
+    return;
+  } catch (const std::exception&) {
+    return;
+  }
+  body.set_display_meshed();
+}
+
 // A display mesh request of the document: the bodies and the options.
 QByteArray meshRequest(const std::vector<std::string>& uids, const QByteArray& options) {
   QJsonArray bodies;
@@ -287,6 +310,7 @@ DisplayMeshing meshBeside(const DisplayShapes& shapes, const std::vector<std::st
     meshing.ready += more.ready;
     meshing.report.meshed += more.report.meshed;
     meshing.report.abandoned += more.report.abandoned;
+    meshing.report.overdue += more.report.overdue;
   }
   countDuring(meshing, taken, during);
   return meshing;
@@ -441,17 +465,23 @@ DisplayMeshing meshForDisplay(const DisplayShapes& shapes, ModelJob& job, Displa
       // again could hold the window without end (mitcad#589). So too when
       // a cancel abandoned a face that did not end (mitcad#846): the view
       // draws the faces meshed by then, and never meshes that face itself.
-      const bool abandoned = meshing.report.abandoned > 0;
+      // So too when a face was given up for its time (io::MeshOptions::
+      // face_seconds, mitcad#3031).
+      const bool abandoned = meshing.report.abandoned > 0 || meshing.report.overdue > 0;
       if ((!job.control().is_cancelled() && meshing.bodies == pending.size()) || abandoned) {
         for (std::size_t i = 0; i < pending.size(); ++i) {
           meshed[i]->set_display_meshed();
-          if (!io::has_triangulation(pending[i])) {
+          const bool incomplete = !io::has_triangulation(pending[i]);
+          if (incomplete) {
             ++meshing.incomplete;
           }
           if (tier == DisplayTier::Interactive) {
             meshed[i]->set_stand_in_for(bodies[i]);
             bodies[i]->set_display_stand_in(meshed[i]);
             meshing.standIns.push_back(meshed[i]);
+            if (incomplete && meshing.report.overdue > 0) {
+              keepPreviewMeshes(*bodies[i], *meshed[i]);
+            }
           } else {
             bodies[i]->set_display_stand_in(nullptr);
           }
@@ -520,7 +550,10 @@ DisplayRemeshing remeshForDisplay(const DisplayShapes& shapes, ModelJob& job) {
   try {
     const std::size_t meshed = meshForView(copies, sectionsOf(remeshing.bodies), viewMeshOptions(), viewMeshOptions(),
                                            progress->Start(), &remeshing.report);
-    if (meshed == copies.size() && !job.control().is_cancelled() && remeshing.report.abandoned == 0) {
+    // (A face given up for its time keeps the bodies' meshes as they were,
+    // mitcad#3031.)
+    if (meshed == copies.size() && !job.control().is_cancelled() && remeshing.report.abandoned == 0 &&
+        remeshing.report.overdue == 0) {
       for (const TopoDS_Shape& copy : copies) {
         remeshing.meshes.push_back(io::capture_triangulations(copy));
         remeshing.triangles += io::mesh_stats(copy).triangles;
@@ -646,7 +679,9 @@ DisplayMeshing meshOpenedForDisplay(Document& document, ModelJob& job, bool stor
   meshing.restoredFaces = static_cast<std::size_t>(restored.value(QStringLiteral("faces")).toInteger());
   meshing.restoreMilliseconds = restoreMilliseconds;
   meshing.waitMilliseconds = waited;
-  if (!job.control().is_cancelled() && meshing.report.abandoned == 0) {
+  // (Nothing stored after a face was given up for its time, mitcad#3031:
+  // a slower moment is no reason to keep the body without it.)
+  if (!job.control().is_cancelled() && meshing.report.abandoned == 0 && meshing.report.overdue == 0) {
     std::vector<std::string> meshed;
     std::vector<std::size_t> indices;
     for (std::size_t i = 0; i < shapes.size(); ++i) {
@@ -1217,6 +1252,16 @@ void logDisplayMeshing(const DisplayMeshing& meshing, const QString& label) {
                               .arg(meshing.milliseconds)
                               .arg(meshing.tier == DisplayTier::Interactive ? QStringLiteral(" (interactive)")
                                                                             : QString());
+  }
+  if (meshing.report.overdue > 0) {
+    qWarning().noquote() << QStringLiteral("Display meshes of %1: %2 faces given up after %3 s each (%4 tier), "
+                                           "their bodies drawn without them")
+                                .arg(label)
+                                .arg(static_cast<qulonglong>(meshing.report.overdue))
+                                .arg(meshing.tier == DisplayTier::Interactive ? kPreviewFaceSeconds
+                                                                              : kViewFaceSeconds)
+                                .arg(meshing.tier == DisplayTier::Interactive ? QStringLiteral("interactive")
+                                                                              : QStringLiteral("final"));
   }
   if (meshing.report.abandoned > 0) {
     qWarning().noquote() << QStringLiteral("Display meshes of %1: cancelled, %2 faces that did not end abandoned; "

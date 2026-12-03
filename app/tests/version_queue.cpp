@@ -151,6 +151,9 @@ void wordTests() {
   state.queued = false;
   state.busy = QStringLiteral("sync");
   CHECK(syncWords(state, today).logged == QStringLiteral("syncing"));
+  // Newer versions taken by themselves (mitcad#2348).
+  state.busy = QStringLiteral("background_sync");
+  CHECK(syncWords(state, today).logged == QStringLiteral("syncing"));
   state.busy = QStringLiteral("fetch");
   CHECK(syncWords(state, today).logged == QStringLiteral("checking"));
   // Up to date, with the time of the last sync.

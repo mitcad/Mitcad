@@ -1,0 +1,19 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Gridfinity bins in the Gridfinity Carry Case (mitcad#2691), run in the folder where tools/libraries/script_designs.py put the library's designs (gridfinity-library-test.cmake), each linked with its options. A 3 x 2 x 6 case, closed, at the origin: its grid from (-63, -42) on the grid's top at z = 7, so a bin stands in a socket with its feet's bottom at 7 - 4.65 = 2.35, the cells' centres at -42, 0 and 42 along X and -21, 21 along Y. The tallest, 6 units with its lip, reaches 2.35 + 42 + 4.4 = 48.75, under the lid's inside at 49.25."},
+  {"cmd": "insert_component", "path": "gridfinity-case.mitcad",
+   "parameters": {"Width": "3", "Depth": "2", "Height": "6", "Part": "'closed'"}},
+  {"comment": "Bins 1x1x6 (cell (0, 0)), 2x1x6 with two compartments (cells (1, 0) and (2, 0)) and 3x1x3 (the back row): five bodies with the case's shell and lid."},
+  {"cmd": "insert_component", "path": "gridfinity-bin.mitcad",
+   "parameters": {"Width": "1", "Depth": "1", "Height": "6"},
+   "transform": {"translation": [-42, -21, 2.35]}},
+  {"cmd": "insert_component", "path": "gridfinity-bin.mitcad",
+   "parameters": {"Width": "2", "Depth": "1", "Height": "6", "Dividers_X": "2"},
+   "transform": {"translation": [21, -21, 2.35]}},
+  {"cmd": "insert_component", "path": "gridfinity-bin.mitcad",
+   "parameters": {"Width": "3", "Depth": "1", "Height": "3"},
+   "transform": {"translation": [0, 21, 2.35]}},
+  {"expect": {"instances": 5}},
+  {"comment": "The bins in the sockets, under the lid, clear of the walls (0.5 mm), and the lid clear of the shell."},
+  {"expect": {"query": {"query": "interference"}, "result": {"pairs": []}}}
+]

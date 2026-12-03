@@ -1,0 +1,121 @@
+# SPDX-License-Identifier: MIT
+# The pick list of sketch editing (mitcad#2957, GitHub mitcad/Mitcad#966)
+# on sketch-pick-list.json's Sketch2 (F2): a projected line along y = -10
+# from x = -30 to 30, a construction line along it from x = -10 to 10, a
+# construction line along y = 10 from x = -10 to 10 and an ordinary line
+# over it from x = -15 to 15; two free points frame the fit.
+#   1. A press held still on the projected line where the construction line
+#      runs along it lists both, equally near, in the sketch's order and in
+#      words; its release selects nothing and drags nothing.
+#   2. The pointer over the second row highlights the construction line; a
+#      click on it selects the construction line alone.
+#   3. Held again, the first row selects the projected line alone.
+#   4. Held again, Ctrl with a click on the second row adds the
+#      construction line.
+#   5. Held on the ordinary line over the construction line: both listed;
+#      Esc closes the list and nothing is dragged.
+#   6. A short click on the overlap selects as before, without a list.
+#   7. A press on the ordinary line alone, held still, opens no list and
+#      still drags the line.
+#   8. With the Line tool running, a press held still on the overlap is the
+#      tool's: no list.
+# The wrapper replaces ENTER_SKETCH with the timeline's double-click and
+# runs it in the Floating and the Docked layout. Run by
+# tools/ui-sketch-pick-list-test.sh (Linux).
+wait-idle
+ENTER_SKETCH
+expect-log '^Editing sketch F2 \(Sketch2\)'
+key F6
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/sketch-pick-list-start.png'
+
+# 1. Held still on the overlap: both curves, the projected one first.
+mark
+sketch-pointer press 0 -10
+wait-log '^Sketch pick list at [0-9]+,[0-9]+: 2 curves: c[0-9]+ \[Line \(projected\)\]; c[0-9]+ \[Line \(construction\)\]$'
+capture projected '^Sketch pick list row 1 (c[0-9]+) \[Line \(projected\)\] at '
+capture construction '^Sketch pick list row 2 (c[0-9]+) \[Line \(construction\)\] at '
+sketch-pointer release 0 -10
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/sketch-pick-list-open.png'
+expect-no-log '^Selected: '
+expect-no-log '^Dragged '
+expect-no-log '^Pick list at '
+
+# 2. The second row hovered, then chosen: the construction line alone.
+mark
+hover-logged '^Sketch pick list row 2 '
+wait-log '^Sketch pick list hover ${construction}$'
+screenshot '${MITCAD_TEST_WORK}/sketch-pick-list-hover.png'
+click-logged '^Sketch pick list row 2 '
+wait-log '^Sketch pick list chose ${construction} \[Line \(construction\)\]$'
+wait-log '^Sketch pick list closed: chosen$'
+wait-log '^Selected: 1 sketch curve \[sketch curve ${construction} of F2\]$'
+wait-idle
+
+# 3. Held again, the first row: the projected line alone.
+mark
+sketch-pointer press 0 -10
+wait-log '^Sketch pick list at '
+sketch-pointer release 0 -10
+click-logged '^Sketch pick list row 1 '
+wait-log '^Sketch pick list chose ${projected} \[Line \(projected\)\]$'
+wait-log '^Selected: 1 sketch curve \[sketch curve ${projected} of F2\]$'
+expect-no-log '^Dragged '
+wait-idle
+
+# 4. Ctrl with a click on the second row adds the construction line.
+mark
+sketch-pointer press 0 -10
+wait-log '^Sketch pick list at '
+sketch-pointer release 0 -10
+click-logged '^Sketch pick list row 2 ' ctrl
+wait-log '^Sketch pick list chose ${construction} '
+wait-log '^Selected: 2 sketch curves \['
+expect-log '^Selected: 2 sketch curves \[.*sketch curve ${projected} of F2'
+expect-log '^Selected: 2 sketch curves \[.*sketch curve ${construction} of F2'
+wait-idle
+
+# 5. The ordinary line over the construction line: both; Esc closes.
+mark
+sketch-pointer press 0 10
+wait-log '^Sketch pick list at [0-9]+,[0-9]+: 2 curves: c[0-9]+ \[Line \(construction\)\]; c[0-9]+ \[Line\]$'
+sketch-pointer release 0 10
+key Escape
+wait-log '^Sketch pick list closed: Esc$'
+wait-idle
+expect-no-log '^Dragged '
+
+# 6. A short click on the overlap: a click as before, no list.
+mark
+sketch-click 0 -10
+wait-log '^Selected: 1 sketch curve '
+wait-idle
+expect-no-log '^Sketch pick list at '
+
+# 7. Held still on the ordinary line alone (one curve), then moved: no
+# list, the line is dragged.
+mark
+sketch-pointer press 12 10
+sleep 800
+sketch-pointer move 12 13
+sketch-pointer move 12 16
+sketch-pointer release 12 16
+wait-log '^Dragged c[0-9]+ to '
+wait-idle
+expect-no-log '^Sketch pick list at '
+
+# 8. The Line tool takes a held press on the overlap: no list.
+command sketch.line
+wait-log '^Sketch tool Line$'
+mark
+sketch-pointer press 0 -10
+sleep 800
+sketch-pointer release 0 -10
+wait-idle
+expect-no-log '^Sketch pick list at '
+expect-no-log '^Pick list at '
+key Escape
+key Escape
+wait-idle
+expect-never 'OCCT view event failed|Recompute failed'

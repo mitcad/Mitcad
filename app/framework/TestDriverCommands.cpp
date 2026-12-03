@@ -434,8 +434,10 @@ void TestDriver::runCommandStep(const QString& name, const QStringList& a, int l
     }
     try {
       const QJsonObject result = window->mcpTool(a.at(0), arguments.object());
-      qDebug().noquote() << QStringLiteral("TestDriver: mcp-tool %1: %2")
-                                .arg(a.at(0), QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact)));
+      const QString shown = QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact));
+      qDebug().noquote() << QStringLiteral("TestDriver: mcp-tool %1: %2").arg(a.at(0), shown);
+      // A line the scripts can wait for (TestDriver lines are not read).
+      qInfo().noquote() << QStringLiteral("MCP tool run by the test: %1: %2").arg(a.at(0), shown);
     } catch (const std::exception& refused) {
       const QString reason = QString::fromUtf8(refused.what());
       QRegularExpression re;
@@ -444,6 +446,7 @@ void TestDriver::runCommandStep(const QString& name, const QStringList& a, int l
           fail(line, QStringLiteral("mcp-tool %1 refused with '%2', not '%3'").arg(a.at(0), reason, a.at(3)));
         } else {
           qDebug().noquote() << QStringLiteral("TestDriver: mcp-tool %1 refused: %2").arg(a.at(0), reason);
+          qInfo().noquote() << QStringLiteral("MCP tool run by the test: %1 refused: %2").arg(a.at(0), reason);
         }
         return;
       }

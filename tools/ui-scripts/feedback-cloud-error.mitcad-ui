@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: MIT
+# An internal error's report through MitCad Cloud (mitcad#1961), for
+# tools/ui-feedback-cloud-test.sh (Linux): signed in first, then the design
+# opened, whose fillet crashes in the kernel for the test
+# (MITCAD_TEST_OCCT_CRASH=fillet): the error report offered says reports of
+# the same fault are counted together; Review Report previews it for
+# MitCad Cloud with its duplicate key; Send uploads it (the wrapper checks
+# that a second run's offer says the error is known, with Look at Report,
+# and that its report joins the first's issue as an occurrence).
+wait-idle
+
+mark
+command cloud.sign_in
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as Ada Example$' 60
+focus-main
+wait-log '^Cloud: signed in as Ada Example$'
+
+# The error, offered.
+mark
+open-file ${MITCAD_FEEDBACK_DESIGN}
+wait-log '^Error report offered \(error\): An internal error occurred:' 120
+focus-dialog '^Error Report$' 30
+screenshot-dialog ${MITCAD_FEEDBACK_SHOTS}/a16-error-offer.png
+
+# The preview for MitCad Cloud, with the key.
+mark
+button '^Review Report$'
+focus-dialog '^Review Report$' 30
+wait-log '^Report to MitCad Cloud as Ada Example: text public, diagnostics public, ' 60
+wait-log '^Report key: mitcad-[0-9a-f]{12}$'
+screenshot-dialog ${MITCAD_FEEDBACK_SHOTS}/a16-error-preview.png
+
+# Sent with its key.
+mark
+button '^Send$'
+wait-log '^Cloud report sending: .Internal error: .*, bug, text public, diagnostics public, key mitcad-[0-9a-f]{12}; attachments: none$' 60
+wait-log '^Cloud report sent: issue [0-9]+, public, 0 attachments, (new|known) issue; [0-9]+ occurrences$' 120
+focus-dialog '^Report Sent$' 30
+screenshot-dialog ${MITCAD_FEEDBACK_SHOTS}/a16-error-sent.png
+button '^Close$'
+focus-main

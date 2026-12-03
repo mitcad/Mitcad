@@ -1,0 +1,973 @@
+// SPDX-License-Identifier: MIT
+//! The fake service's Community library (mitcad#2776; the service's
+//! mitcad-cloud#89, `api/openapi.yaml` tag `libraries`): the curated tree
+//! of groups with synonyms and its `q` search, the catalogue of the
+//! approved versions' components by group (its id or path, its subgroups
+//! too) and words, a library's page with its versions' review states (the
+//! publisher sees those in review and rejected ones), its placement, a
+//! version's snapshot and blobs, and a project's files sent as a version
+//! in review (the manifest checked, the library's id kept for its first
+//! project, a version sent twice refused).
+//!
+//! What it simplifies: no curators' queue or group proposals' endpoints;
+//! the test script's control `/fake/library-review` is the curator: it
+//! approves (each manifest category placed in the group the control names
+//! for its path, else the group of the same path, made when there is none)
+//! or rejects with a reason, also per component, and puts a
+//! `library_review` entry in the publisher's activity. `/fake/libraries`:
+//! every library's versions with their states, and the tree's paths.
+
+use mitcad_model::file::{empty_design, utc_text};
+use mitcad_vcs::library::edit::{place_text, same_place, valid_library_version};
+use mitcad_vcs::library::manifest::{LIBRARY_MANIFEST, Manifest, read_json};
+use serde_json::{Value, json};
+
+use super::activity::NewEntry;
+use super::{World, now};
+use crate::fake::http::{Request, Response};
+use crate::types::Role;
+
+/// A group of the curated Community tree.
+pub struct GroupRow {
+    pub id: String,
+    pub parent: Option<String>,
+    pub name: String,
+    /// Other names (lower case) `q` finds it by.
+    pub synonyms: Vec<String>,
+}
+
+/// A file of a library version: its path, content blob and the blobs it
+/// references (hash, size).
+pub struct VersionFile {
+    pub path: String,
+    pub content: (String, u64),
+    pub refs: Vec<(String, u64)>,
+}
+
+/// A version sent.
+pub struct LibraryVersionRow {
+    pub version: String,
+    /// `in_review`, `approved` or `rejected`.
+    pub state: String,
+    pub reason: String,
+    /// The components a rejection names, with their reasons.
+    pub rejected: Vec<(String, String)>,
+    pub notes: String,
+    pub manifest: Value,
+    pub files: Vec<VersionFile>,
+    pub created: u64,
+    pub reviewed: Option<u64>,
+}
+
+/// A placed category: the manifest's id and path, its group, the version
+/// that placed it.
+pub struct PlacementRow {
+    pub category: String,
+    pub path: String,
+    pub group: String,
+    pub version: String,
+    pub updated: u64,
+}
+
+/// A library of the Community library.
+pub struct LibraryRow {
+    pub key: String,
+    /// The project its versions come from (its first one).
+    pub project: String,
+    pub space: String,
+    pub publisher: String,
+    /// Oldest first.
+    pub versions: Vec<LibraryVersionRow>,
+    pub placement: Vec<PlacementRow>,
+}
+
+#[derive(Default)]
+pub struct LibraryWorld {
+    pub groups: Vec<GroupRow>,
+    pub libraries: Vec<LibraryRow>,
+}
+
+impl LibraryRow {
+    /// The newest approved version.
+    fn current(&self) -> Option<&LibraryVersionRow> {
+        self.versions.iter().rev().find(|v| v.state == "approved")
+    }
+}
+
+fn not_found() -> Response {
+    Response::error(
+        404,
+        "not_found",
+        "It does not exist, or you cannot see it.",
+        None,
+    )
+}
+
+fn manifest_of(version: &LibraryVersionRow) -> Manifest {
+    serde_json::from_value(version.manifest.clone()).unwrap_or_default()
+}
+
+/// The manifest's paths of a component's categories, its home first.
+fn component_paths(manifest: &Manifest, id: &str) -> Vec<(String, String)> {
+    manifest
+        .component(id)
+        .map(|c| {
+            manifest
+                .component_groups(c)
+                .into_iter()
+                .map(|g| (g.category.clone(), place_text(&g.names)))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+impl World {
+    /// The path of names of a group.
+    fn group_path(&self, id: &str) -> String {
+        let mut names = Vec::new();
+        let mut at = Some(id.to_owned());
+        let mut steps = 0;
+        while let Some(current) = at {
+            let Some(group) = self.libraries.groups.iter().find(|g| g.id == current) else {
+                break;
+            };
+            names.push(group.name.clone());
+            at = group.parent.clone();
+            steps += 1;
+            if steps > 64 {
+                break;
+            }
+        }
+        names.reverse();
+        names.join("/")
+    }
+
+    fn group_ref(&self, id: &str) -> Value {
+        let name = self
+            .libraries
+            .groups
+            .iter()
+            .find(|g| g.id == id)
+            .map(|g| g.name.clone())
+            .unwrap_or_default();
+        json!({"id": id, "name": name, "path": self.group_path(id)})
+    }
+
+    /// The group whose path is `path` (any case), made level by level when
+    /// `make` and it is not there.
+    fn group_of_path(&mut self, path: &str, make: bool) -> Option<String> {
+        let names: Vec<String> = path
+            .split('/')
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .map(str::to_owned)
+            .collect();
+        let mut parent: Option<String> = None;
+        for name in names {
+            let found = self
+                .libraries
+                .groups
+                .iter()
+                .find(|g| g.parent == parent && g.name.eq_ignore_ascii_case(&name))
+                .map(|g| g.id.clone());
+            let id = match found {
+                Some(id) => id,
+                None if make => {
+                    let id = self.id();
+                    self.libraries.groups.push(GroupRow {
+                        id: id.clone(),
+                        parent: parent.clone(),
+                        name,
+                        synonyms: Vec::new(),
+                    });
+                    id
+                }
+                None => return None,
+            };
+            parent = Some(id);
+        }
+        parent
+    }
+
+    /// Adds a group below `parent` (a path, "" the top); returns its id.
+    pub fn add_community_group(&mut self, parent: &str, name: &str, synonyms: &[&str]) -> String {
+        let parent = if parent.is_empty() {
+            None
+        } else {
+            self.group_of_path(parent, true)
+        };
+        let id = self.id();
+        self.libraries.groups.push(GroupRow {
+            id: id.clone(),
+            parent,
+            name: name.to_owned(),
+            synonyms: synonyms.iter().map(|s| s.to_lowercase()).collect(),
+        });
+        id
+    }
+
+    /// Whether `group` is `ancestor` or below it.
+    fn in_group(&self, group: &str, ancestor: &str) -> bool {
+        let mut at = Some(group.to_owned());
+        let mut steps = 0;
+        while let Some(current) = at {
+            if current == ancestor {
+                return true;
+            }
+            at = self
+                .libraries
+                .groups
+                .iter()
+                .find(|g| g.id == current)
+                .and_then(|g| g.parent.clone());
+            steps += 1;
+            if steps > 64 {
+                return false;
+            }
+        }
+        false
+    }
+
+    /// The listed components: each approved library's current version's
+    /// components with their home group (None until placed).
+    fn listed_components(&self) -> Vec<(usize, Value, Option<String>)> {
+        let mut out = Vec::new();
+        for (index, library) in self.libraries.libraries.iter().enumerate() {
+            let Some(current) = library.current() else {
+                continue;
+            };
+            let manifest = manifest_of(current);
+            for component in &manifest.components {
+                let home = component_paths(&manifest, &component.id).into_iter().next();
+                let group = home.as_ref().and_then(|(category, _)| {
+                    library
+                        .placement
+                        .iter()
+                        .find(|p| &p.category == category)
+                        .map(|p| p.group.clone())
+                });
+                let card = json!({
+                    "library": {"key": library.key, "name": manifest.name, "official": false,
+                                "version": current.version},
+                    "key": component.id,
+                    "name": component.name,
+                    "standard": component.standard,
+                    "category": home.map(|(_, path)| path).unwrap_or_default(),
+                    "group": group.as_deref().map(|g| self.group_ref(g)),
+                    "licence": manifest.license_of(component).unwrap_or_default(),
+                    "tags": component.keywords,
+                    "rows": 0, "ups": 0, "downs": 0, "score": 0.0, "my_vote": 0,
+                    "verified": false, "open_reports": 0, "used_in": 0,
+                    "preview_url": null, "viewer_url": null,
+                    "updated_at": utc_text(current.reviewed.unwrap_or(current.created)),
+                });
+                out.push((index, card, group));
+            }
+        }
+        out
+    }
+
+    fn library_version_json(version: &LibraryVersionRow) -> Value {
+        let size: u64 = version
+            .files
+            .iter()
+            .map(|f| f.content.1 + f.refs.iter().map(|r| r.1).sum::<u64>())
+            .sum();
+        let rejected: Vec<Value> = version
+            .rejected
+            .iter()
+            .map(|(component, reason)| json!({"component": component, "reason": reason}))
+            .collect();
+        json!({
+            "version": version.version, "notes": version.notes,
+            "components": manifest_of(version).components.len(),
+            "size_bytes": size, "created_at": utc_text(version.created),
+            "hidden": false, "hidden_reason": "",
+            "state": version.state, "review_reason": version.reason,
+            "rejected_components": rejected,
+            "reviewed_at": version.reviewed.map(utc_text),
+        })
+    }
+
+    /// A library's page as `me` (None: no sign-in) sees it; None when it
+    /// may not.
+    fn library_json(&self, me: Option<&str>, index: usize) -> Option<Value> {
+        let library = &self.libraries.libraries[index];
+        let sees_review = me == Some(library.publisher.as_str())
+            || me.is_some_and(|me| {
+                self.role(me, &library.project)
+                    .is_some_and(Role::can_manage)
+            });
+        let current = library.current();
+        if current.is_none() && !sees_review {
+            return None;
+        }
+        let shown = current.or_else(|| library.versions.last())?;
+        let manifest = manifest_of(shown);
+        let versions: Vec<Value> = library
+            .versions
+            .iter()
+            .rev()
+            .filter(|v| sees_review || v.state == "approved")
+            .map(Self::library_version_json)
+            .collect();
+        let mut page = json!({
+            "key": library.key, "name": manifest.name, "description": manifest.description,
+            "licence": manifest.license.clone().unwrap_or_default(), "authors": manifest.authors,
+            "official": false, "ups": 0, "downs": 0, "score": 0.0,
+            "version": current.map(|c| c.version.clone()).unwrap_or_default(),
+            "publisher": {"handle": "publisher", "name": self.name_of(&library.publisher)},
+            "components": manifest.components.len(), "verified_components": 0, "my_vote": 0,
+            "updated_at": utc_text(shown.created), "homepage": manifest.homepage,
+            "can_see_review": sees_review, "followers": 0, "following": false, "comments": 0,
+            "can_see_reports": false, "part_reports": 0, "versions": versions,
+            "open_reports": 0, "hidden": false, "can_curate": false, "can_manage": sees_review,
+            "can_mark_official": false, "url": format!("/libraries/{}", library.key),
+        });
+        if let Some(current) = current {
+            page["current"] = Self::library_version_json(current);
+        }
+        Some(page)
+    }
+
+    fn library_index(&self, key: &str) -> Option<usize> {
+        self.libraries.libraries.iter().position(|l| l.key == key)
+    }
+
+    /// The version `name` of a library (`latest`: the current approved
+    /// one) when `me` may read it.
+    fn readable_version(&self, me: Option<&str>, index: usize, name: &str) -> Option<usize> {
+        let library = &self.libraries.libraries[index];
+        let at = if name == "latest" {
+            library
+                .versions
+                .iter()
+                .rposition(|v| v.state == "approved")?
+        } else {
+            library.versions.iter().position(|v| v.version == name)?
+        };
+        let approved = library.versions[at].state == "approved";
+        (approved || me == Some(library.publisher.as_str())).then_some(at)
+    }
+
+    /// The Community library's public calls; None for any other.
+    pub(super) fn libraries_public(
+        &mut self,
+        request: &Request,
+        parts: &[&str],
+    ) -> Option<Response> {
+        let me = self.caller(request);
+        let me = me.as_deref();
+        let response = match (request.method.as_str(), parts) {
+            ("GET", ["community-groups"]) => {
+                let q = request
+                    .query
+                    .get("q")
+                    .map(|q| q.trim().to_lowercase())
+                    .unwrap_or_default();
+                let listed = self.listed_components();
+                let mut items: Vec<Value> = self
+                    .libraries
+                    .groups
+                    .iter()
+                    .filter(|g| {
+                        q.is_empty()
+                            || g.name.to_lowercase().contains(&q)
+                            || g.synonyms.iter().any(|s| s.contains(&q))
+                    })
+                    .map(|g| {
+                        let path = self.group_path(&g.id);
+                        let count = listed
+                            .iter()
+                            .filter(|(_, _, group)| {
+                                group
+                                    .as_deref()
+                                    .is_some_and(|group| self.in_group(group, &g.id))
+                            })
+                            .count();
+                        json!({"id": g.id, "parent_id": g.parent, "name": g.name,
+                               "depth": path.matches('/').count(), "path": path,
+                               "synonyms": g.synonyms, "components": count})
+                    })
+                    .collect();
+                items.sort_by(|a, b| {
+                    a["path"]
+                        .as_str()
+                        .unwrap_or("")
+                        .to_lowercase()
+                        .cmp(&b["path"].as_str().unwrap_or("").to_lowercase())
+                });
+                Response::json(200, &json!({"items": items}))
+            }
+            ("GET", ["library-components"]) => {
+                let q = request
+                    .query
+                    .get("q")
+                    .map(|q| q.trim().to_lowercase())
+                    .unwrap_or_default();
+                let category = request.query.get("category").cloned().unwrap_or_default();
+                let only = request.query.get("library").cloned().unwrap_or_default();
+                let limit = request
+                    .query
+                    .get("limit")
+                    .and_then(|l| l.parse::<usize>().ok())
+                    .unwrap_or(24)
+                    .clamp(1, 48);
+                // A group by its id or its path (any case); one that names
+                // no group finds nothing.
+                let wanted = if category.is_empty() {
+                    None
+                } else {
+                    let by_id = self
+                        .libraries
+                        .groups
+                        .iter()
+                        .any(|g| g.id == category)
+                        .then(|| category.clone());
+                    Some(by_id.or_else(|| self.group_of_path(&category, false)))
+                };
+                let items: Vec<Value> = self
+                    .listed_components()
+                    .into_iter()
+                    .filter(|(index, card, group)| {
+                        let library = &self.libraries.libraries[*index];
+                        let in_wanted = match &wanted {
+                            None => true,
+                            Some(None) => false,
+                            Some(Some(wanted)) => {
+                                group.as_deref().is_some_and(|g| self.in_group(g, wanted))
+                            }
+                        };
+                        let words = q.is_empty()
+                            || [&card["name"], &card["standard"]]
+                                .iter()
+                                .filter_map(|v| v.as_str())
+                                .any(|t| t.to_lowercase().contains(&q))
+                            || card["tags"]
+                                .as_array()
+                                .into_iter()
+                                .flatten()
+                                .filter_map(Value::as_str)
+                                .any(|t| t.to_lowercase().contains(&q));
+                        in_wanted && words && (only.is_empty() || library.key == only)
+                    })
+                    .take(limit)
+                    .map(|(_, card, _)| card)
+                    .collect();
+                Response::json(200, &json!({"items": items, "next_cursor": null}))
+            }
+            ("GET", ["libraries", key]) => match self.library_index(key) {
+                Some(index) => match self.library_json(me, index) {
+                    Some(page) => Response::json(200, &page),
+                    None => not_found(),
+                },
+                None => not_found(),
+            },
+            ("GET", ["libraries", key, "placement"]) => {
+                let Some(index) = self.library_index(key) else {
+                    return Some(not_found());
+                };
+                let library = &self.libraries.libraries[index];
+                let items: Vec<Value> = library
+                    .placement
+                    .iter()
+                    .map(|p| {
+                        json!({"category": p.category, "path": p.path,
+                               "group": self.group_ref(&p.group), "version": p.version,
+                               "updated_at": utc_text(p.updated)})
+                    })
+                    .collect();
+                let version = library
+                    .current()
+                    .map(|c| c.version.clone())
+                    .unwrap_or_default();
+                Response::json(
+                    200,
+                    &json!({"library": library.key, "version": version, "items": items}),
+                )
+            }
+            ("GET", ["libraries", key, "versions", version]) => {
+                let Some(index) = self.library_index(key) else {
+                    return Some(not_found());
+                };
+                let Some(at) = self.readable_version(me, index, version) else {
+                    return Some(not_found());
+                };
+                let library = &self.libraries.libraries[index];
+                let row = &library.versions[at];
+                let manifest = manifest_of(row);
+                let files: Vec<Value> = row
+                    .files
+                    .iter()
+                    .map(|f| {
+                        let mut blobs = vec![json!({"sha256": f.content.0, "size": f.content.1})];
+                        blobs.extend(
+                            f.refs
+                                .iter()
+                                .map(|(sha, size)| json!({"sha256": sha, "size": size})),
+                        );
+                        json!({"path": f.path, "content_sha256": f.content.0,
+                               "content_size": f.content.1, "blobs": blobs})
+                    })
+                    .collect();
+                Response::json(
+                    200,
+                    &json!({"library": library.key, "name": manifest.name,
+                            "licence": manifest.license.clone().unwrap_or_default(),
+                            "version": Self::library_version_json(row), "manifest": row.manifest,
+                            "files": files, "viewers": [],
+                            "blob_url": format!("/api/v1/libraries/{}/versions/{}/blobs/{{sha256}}",
+                                                library.key, row.version)}),
+                )
+            }
+            ("GET", ["libraries", key, "versions", version, "blobs", sha]) => {
+                let Some(index) = self.library_index(key) else {
+                    return Some(not_found());
+                };
+                let Some(at) = self.readable_version(me, index, version) else {
+                    return Some(not_found());
+                };
+                let library = &self.libraries.libraries[index];
+                let named = library.versions[at]
+                    .files
+                    .iter()
+                    .any(|f| f.content.0 == *sha || f.refs.iter().any(|r| r.0 == *sha));
+                match self.blobs.get(&(library.space.clone(), (*sha).to_owned())) {
+                    Some(data) if named => Response::bytes(data.clone()),
+                    _ => not_found(),
+                }
+            }
+            _ => return None,
+        };
+        Some(response)
+    }
+
+    /// The newest version of each of a project's files: path, content and
+    /// references.
+    fn project_files(&self, project: &str) -> Vec<VersionFile> {
+        self.resources
+            .values()
+            .filter(|r| r.kind == "file" && r.parent.as_deref() == Some(project))
+            .filter_map(|r| {
+                let newest = self.versions.get(&r.id)?.last()?;
+                Some(VersionFile {
+                    path: r.name.clone(),
+                    content: newest.content.clone(),
+                    refs: newest.refs.clone(),
+                })
+            })
+            .collect()
+    }
+
+    /// `POST /projects/{id}/library-versions`: the project's files as a
+    /// new version of its library, in review.
+    pub(super) fn publish_library_version(
+        &mut self,
+        me: &str,
+        project: &str,
+        body: &Value,
+    ) -> Response {
+        let is_project = self
+            .resources
+            .get(project)
+            .is_some_and(|r| r.kind == "project");
+        let role = self.role(me, project);
+        if !is_project || role.is_none() {
+            return not_found();
+        }
+        if !role.is_some_and(Role::can_manage) {
+            return Response::error(
+                403,
+                "forbidden",
+                "Only a project's Manager may send its library.",
+                None,
+            );
+        }
+        let check = |problems: Vec<String>| {
+            let message = if problems.len() == 1 {
+                format!("The library check found a problem: {}", problems[0])
+            } else {
+                format!(
+                    "The library check found {} problems. The first: {}",
+                    problems.len(),
+                    problems[0]
+                )
+            };
+            Response::error(
+                400,
+                "library_check",
+                &message,
+                Some(json!({"problems": problems})),
+            )
+        };
+        let files = self.project_files(project);
+        let space = self.resources[project].space.clone();
+        let Some(manifest_file) = files.iter().find(|f| f.path == LIBRARY_MANIFEST) else {
+            return Response::error(
+                400,
+                "no_manifest",
+                "The project has no mitcad-library.json at its top.",
+                None,
+            );
+        };
+        let Some(raw) = self
+            .blobs
+            .get(&(space.clone(), manifest_file.content.0.clone()))
+        else {
+            return not_found();
+        };
+        let manifest: Manifest = match read_json(raw, LIBRARY_MANIFEST) {
+            Ok(manifest) => manifest,
+            Err(_) => {
+                return check(vec!["The manifest is not valid JSON.".to_owned()]);
+            }
+        };
+        let mut problems = Vec::new();
+        if manifest.license.as_deref().is_none_or(str::is_empty) {
+            problems.push("The library has no license.".to_owned());
+        }
+        if manifest.name.trim().is_empty() {
+            problems.push("Give the library a name of 1 to 200 characters.".to_owned());
+        }
+        if !valid_library_version(&manifest.library_version) {
+            problems.push("The library_version must be a version such as 1.0.0.".to_owned());
+        }
+        if manifest.components.is_empty() {
+            problems.push("The library has no components.".to_owned());
+        }
+        for component in &manifest.components {
+            if !files.iter().any(|f| f.path == component.path) {
+                problems.push(format!(
+                    "Component “{}”: “{}” is not in the project.",
+                    component.name, component.path
+                ));
+            }
+        }
+        if !problems.is_empty() {
+            return check(problems);
+        }
+        let index = match self.library_index(&manifest.id) {
+            Some(index) if self.libraries.libraries[index].project != project => {
+                return Response::error(
+                    409,
+                    "library_taken",
+                    "Another project publishes a library with this id.",
+                    None,
+                );
+            }
+            Some(index) => index,
+            None => {
+                self.libraries.libraries.push(LibraryRow {
+                    key: manifest.id.clone(),
+                    project: project.to_owned(),
+                    space,
+                    publisher: me.to_owned(),
+                    versions: Vec::new(),
+                    placement: Vec::new(),
+                });
+                self.libraries.libraries.len() - 1
+            }
+        };
+        let library = &mut self.libraries.libraries[index];
+        if library
+            .versions
+            .iter()
+            .any(|v| v.version == manifest.library_version)
+        {
+            return Response::error(
+                409,
+                "version_exists",
+                "This version of the library was sent before. Give it a newer version.",
+                None,
+            );
+        }
+        library.versions.push(LibraryVersionRow {
+            version: manifest.library_version.clone(),
+            state: "in_review".to_owned(),
+            reason: String::new(),
+            rejected: Vec::new(),
+            notes: body["notes"].as_str().unwrap_or("").to_owned(),
+            manifest: serde_json::to_value(&manifest).unwrap_or(Value::Null),
+            files,
+            created: now(),
+            reviewed: None,
+        });
+        match self.library_json(Some(me), index) {
+            Some(page) => Response::json(201, &page),
+            None => not_found(),
+        }
+    }
+
+    /// `GET /account/libraries`.
+    pub(super) fn my_libraries(&self, me: &str) -> Response {
+        let items: Vec<Value> = self
+            .libraries
+            .libraries
+            .iter()
+            .filter(|l| l.publisher == me)
+            .filter_map(|l| {
+                let newest = l.versions.last()?;
+                let manifest = manifest_of(newest);
+                Some(json!({
+                    "key": l.key, "name": manifest.name,
+                    "licence": manifest.license.clone().unwrap_or_default(),
+                    "version": l.current().map(|c| c.version.clone()).unwrap_or_default(),
+                    "newest_version": newest.version, "newest_state": newest.state,
+                    "newest_reason": newest.reason, "official": false, "hidden": false,
+                    "ups": 0, "downs": 0, "score": 0.0, "project_id": l.project,
+                    "updated_at": utc_text(newest.created),
+                }))
+            })
+            .collect();
+        Response::json(200, &json!({"items": items}))
+    }
+
+    /// The curator's answer (`/fake/library-review`): `library`, `version`
+    /// (the newest in review when left out), `decision` (`approve` or
+    /// `reject`), `reason`, `components` (`component`, `reason`) and
+    /// `groups` (a manifest path → the group's path it goes to).
+    pub(super) fn library_review_control(&mut self, body: &Value) -> Response {
+        let key = body["library"].as_str().unwrap_or("");
+        let Some(index) = self.library_index(key) else {
+            return Response::error(404, "not_found", "no such library", None);
+        };
+        let wanted = body["version"].as_str().map(str::to_owned);
+        let Some(at) = self.libraries.libraries[index]
+            .versions
+            .iter()
+            .rposition(|v| {
+                v.state == "in_review" && wanted.as_ref().is_none_or(|w| *w == v.version)
+            })
+        else {
+            return Response::error(409, "not_in_review", "no version in review", None);
+        };
+        let approve = body["decision"].as_str() == Some("approve");
+        let reason = body["reason"].as_str().unwrap_or("").to_owned();
+        if !approve && reason.trim().is_empty() {
+            return Response::error(400, "bad_request", "a rejection needs a reason", None);
+        }
+        let mut placed = Vec::new();
+        if approve {
+            let manifest = manifest_of(&self.libraries.libraries[index].versions[at]);
+            let mut categories: Vec<(String, String)> = Vec::new();
+            for component in &manifest.components {
+                for pair in component_paths(&manifest, &component.id) {
+                    if !categories.contains(&pair) {
+                        categories.push(pair);
+                    }
+                }
+            }
+            for (category, path) in categories {
+                let target = body["groups"]
+                    .as_object()
+                    .and_then(|groups| {
+                        groups
+                            .iter()
+                            .find(|(from, _)| same_place(from, &path))
+                            .and_then(|(_, to)| to.as_str())
+                    })
+                    .map_or_else(|| path.clone(), str::to_owned);
+                if let Some(group) = self.group_of_path(&target, true) {
+                    placed.push((category, path, group));
+                }
+            }
+        }
+        let version = self.libraries.libraries[index].versions[at].version.clone();
+        let publisher = self.libraries.libraries[index].publisher.clone();
+        let name = manifest_of(&self.libraries.libraries[index].versions[at]).name;
+        let row = &mut self.libraries.libraries[index].versions[at];
+        row.state = if approve { "approved" } else { "rejected" }.to_owned();
+        row.reason = if approve {
+            String::new()
+        } else {
+            reason.clone()
+        };
+        row.rejected = body["components"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|_| !approve)
+            .filter_map(|c| {
+                Some((
+                    c["component"].as_str()?.to_owned(),
+                    c["reason"].as_str().unwrap_or("").to_owned(),
+                ))
+            })
+            .collect();
+        row.reviewed = Some(now());
+        let library = &mut self.libraries.libraries[index];
+        for (category, path, group) in placed {
+            library.placement.retain(|p| p.category != category);
+            library.placement.push(PlacementRow {
+                category,
+                path,
+                group,
+                version: version.clone(),
+                updated: now(),
+            });
+        }
+        let title = if approve {
+            format!("Your library {name} {version} was approved")
+        } else {
+            format!("Your library {name} {version} was not approved")
+        };
+        let link = format!("/libraries/{key}");
+        self.add_activity(
+            &publisher,
+            &NewEntry {
+                kind: "library_review",
+                actor: "MitCad curators",
+                actor_handle: None,
+                title: &title,
+                detail: &reason,
+                link: &link,
+                subject_kind: "library",
+                subject_ref: key,
+                read: false,
+            },
+            0,
+        );
+        let state = self.libraries.libraries[index].versions[at].state.clone();
+        Response::json(
+            200,
+            &json!({"library": key, "version": version, "state": state}),
+        )
+    }
+
+    /// `/fake/libraries`: every library's versions with their states, and
+    /// the tree's paths.
+    pub(super) fn libraries_control(&self) -> Response {
+        let libraries: Vec<Value> = self
+            .libraries
+            .libraries
+            .iter()
+            .map(|l| {
+                let versions: Vec<Value> = l
+                    .versions
+                    .iter()
+                    .map(|v| json!({"version": v.version, "state": v.state, "notes": v.notes}))
+                    .collect();
+                json!({"key": l.key, "versions": versions,
+                       "placement": l.placement.iter().map(|p| json!({"category": p.category,
+                           "group": self.group_path(&p.group)})).collect::<Vec<_>>()})
+            })
+            .collect();
+        let mut groups: Vec<String> = self
+            .libraries
+            .groups
+            .iter()
+            .map(|g| self.group_path(&g.id))
+            .collect();
+        groups.sort();
+        Response::json(200, &json!({"libraries": libraries, "groups": groups}))
+    }
+
+    /// An approved library of `publisher` in a new project of their
+    /// personal space, its components placed by their paths.
+    pub fn add_approved_library(&mut self, publisher: &str, manifest: &Value) -> String {
+        let space = self
+            .accounts
+            .iter()
+            .find(|a| a.id == publisher)
+            .map(|a| a.personal_space.clone())
+            .expect("the publisher's account");
+        let name = manifest["name"].as_str().unwrap_or("Library").to_owned();
+        let project = self.add_resource(&space, "project", &name);
+        self.resources.get_mut(&project).expect("added").licence =
+            manifest["license"].as_str().map(str::to_owned);
+        let mut files = Vec::new();
+        let mut put = |world: &mut Self, path: &str, data: &[u8]| {
+            let file = world.add_resource(&project, "file", path);
+            world.put_version(&file, publisher, data, &[]);
+            let sha = crate::workcopy::sha256_hex(data);
+            files.push(VersionFile {
+                path: path.to_owned(),
+                content: (sha, data.len() as u64),
+                refs: Vec::new(),
+            });
+        };
+        put(self, LIBRARY_MANIFEST, manifest.to_string().as_bytes());
+        put(self, "LICENSE", b"MIT\n");
+        let design = empty_design();
+        for component in manifest["components"].as_array().into_iter().flatten() {
+            if let Some(path) = component["path"].as_str() {
+                put(self, path, design.as_bytes());
+            }
+        }
+        let parsed: Manifest = serde_json::from_value(manifest.clone()).unwrap_or_default();
+        let key = parsed.id.clone();
+        let mut placement = Vec::new();
+        for component in &parsed.components {
+            for (category, path) in component_paths(&parsed, &component.id) {
+                if placement
+                    .iter()
+                    .any(|p: &PlacementRow| p.category == category)
+                {
+                    continue;
+                }
+                if let Some(group) = self.group_of_path(&path, true) {
+                    placement.push(PlacementRow {
+                        category,
+                        path,
+                        group,
+                        version: parsed.library_version.clone(),
+                        updated: now(),
+                    });
+                }
+            }
+        }
+        self.libraries.libraries.push(LibraryRow {
+            key: key.clone(),
+            project,
+            space,
+            publisher: publisher.to_owned(),
+            versions: vec![LibraryVersionRow {
+                version: parsed.library_version.clone(),
+                state: "approved".to_owned(),
+                reason: String::new(),
+                rejected: Vec::new(),
+                notes: "First version".to_owned(),
+                manifest: manifest.clone(),
+                files,
+                created: now(),
+                reviewed: Some(now()),
+            }],
+            placement,
+        });
+        key
+    }
+}
+
+/// The seeded world (`seeded`) with the Community library (the UI tests'
+/// scenario `libraries`, mitcad#2776):
+///
+/// - the curated tree Fasteners (synonyms hardware), Fasteners/Screws
+///   (synonyms bolts), Fasteners/Nuts, Bearings and Brackets (synonyms
+///   angles, mounts);
+/// - Ben Example's approved library `example-bolts` 1.0.0 ("Example
+///   bolts", MIT) with the Hex bolt in Fasteners/Screws, in his project
+///   "Example bolts".
+pub fn seeded_libraries() -> World {
+    let mut world = super::seeded();
+    world.add_community_group("", "Fasteners", &["hardware"]);
+    world.add_community_group("Fasteners", "Screws", &["bolts"]);
+    world.add_community_group("Fasteners", "Nuts", &[]);
+    world.add_community_group("", "Bearings", &[]);
+    world.add_community_group("", "Brackets", &["angles", "mounts"]);
+    let ben = world
+        .account_by_email("ben@example.invalid")
+        .expect("Ben")
+        .id
+        .clone();
+    world.add_approved_library(
+        &ben,
+        &json!({"format": "mitcad-library", "version": 1, "id": "example-bolts",
+                "name": "Example bolts", "license": "MIT", "library_version": "1.0.0",
+                "categories": [{"id": "screws", "name": "Fasteners/Screws"}],
+                "components": [{"id": "hex-bolt", "path": "screws/hex-bolt.mitcad",
+                                "name": "Hex bolt", "standard": "ISO 4017",
+                                "category": "screws", "keywords": ["bolt", "hexagon"]}]}),
+    );
+    world.log.clear();
+    world
+}

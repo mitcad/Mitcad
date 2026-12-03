@@ -17,6 +17,8 @@
 #include <QPixmap>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QStyleOptionToolButton>
+#include <QStylePainter>
 #include <QStringList>
 #include <QTextLayout>
 #include <QTextOption>
@@ -67,6 +69,30 @@ QString fitLines(const QString& text, const QFont& font, int width, int lines) {
 
 // The level's colour role on a widget's text: the error's and the
 // warning's own; the plain text colour for the others.
+// A row of the message history. Only a row that does something when
+// clicked (a message about a feature selects it) looks like it can be
+// clicked: the others take no hover or pressed look and keep the arrow
+// pointer.
+class HistoryRow : public QToolButton {
+public:
+  explicit HistoryRow(bool clickable) : m_clickable(clickable) {}
+
+protected:
+  void paintEvent(QPaintEvent*) override {
+    QStylePainter painter(this);
+    QStyleOptionToolButton option;
+    initStyleOption(&option);
+    if (!m_clickable) {
+      option.state &= ~(QStyle::State_MouseOver | QStyle::State_Sunken | QStyle::State_On | QStyle::State_Raised);
+      option.activeSubControls = QStyle::SC_None;
+    }
+    painter.drawComplexControl(QStyle::CC_ToolButton, option);
+  }
+
+private:
+  bool m_clickable;
+};
+
 void styleForLevel(QWidget* widget, NoticeLevel level) {
   if (level == NoticeLevel::Error) {
     setErrorStyleSheet(widget);
@@ -613,7 +639,7 @@ void MessageHistory::fill() {
   int index = 0;
   for (const MessageEntry& entry : entries) {
     ++index;
-    auto* row = new QToolButton;
+    auto* row = new HistoryRow(!entry.feature.isEmpty());
     row->setObjectName(QStringLiteral("messageHistoryRow"));
     row->setAutoRaise(true);
     row->setFocusPolicy(Qt::NoFocus);

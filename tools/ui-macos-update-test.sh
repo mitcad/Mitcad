@@ -37,6 +37,13 @@ swapper=$(dirname "$original_app")/mitcad-updater
 bundle=$(dirname "$(dirname "$(dirname "$original_app")")")
 executable=$(basename "$original_app")
 version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$bundle/Contents/Info.plist")
+# The release asset of the build's architecture (app/update/UpdatePlatform.hpp):
+# macos-arm64 on Apple Silicon, macos-x64 for the Intel Mac build (mitcad#2994).
+case " $(lipo -archs "$original_app") " in
+  *" arm64 "*) asset=macos-arm64 ;;
+  *" x86_64 "*) asset=macos-x64 ;;
+  *) echo "FAIL: $original_app is neither an arm64 nor an x86_64 executable"; exit 1 ;;
+esac
 work=$UI_ROOT/update
 mkdir -p "$work/www" "$work/image" "$work/apps"
 # macOS aliases /var to /private/var. Launch Services starts the canonical
@@ -112,7 +119,7 @@ run_app() {
 fresh_settings() { rm -rf "$MITCAD_SETTINGS_DIR"; mkdir -p "$MITCAD_SETTINGS_DIR"; }
 sign_image() {
   MITCAD_RELEASE_KEY=$seed "$release_tool" manifest --version "$version" \
-    --notes "$base/notes.html" --asset macos-arm64 "$work/www/update.dmg" "$base/update.dmg" \
+    --notes "$base/notes.html" --asset "$asset" "$work/www/update.dmg" "$base/update.dmg" \
     --out "$work/www/update-manifest.json" > /dev/null
 }
 
@@ -164,7 +171,7 @@ if [ "$hooks" = OFF ]; then
   fresh_settings
   # Its check would go to GitHub: checks off, the source is logged anyway.
   MITCAD_NO_UPDATE_CHECK=1 MITCAD_TEST_INPUT=$work/ignored.script run_app ignored --ui=qt --no-recovery
-  ui_expect_log "^Updates: MitCad $version for macos-arm64, " 'its own version, not MITCAD_TEST_VERSION'
+  ui_expect_log "^Updates: MitCad $version for $asset, " 'its own version, not MITCAD_TEST_VERSION'
   ui_expect_log '^Update source: manifest at https://github[.]com/mitcad/Mitcad/releases/latest/download/update-manifest[.]json, releases at https://api[.]github[.]com/repos/mitcad/Mitcad/releases[?]per_page=20, ' \
     "GitHub's addresses, not MITCAD_UPDATE_URL nor MITCAD_UPDATE_RELEASES_URL"
   ui_expect_log '^Update source: this build ignores MITCAD_UPDATE_URL, MITCAD_UPDATE_RELEASES_URL, MITCAD_UPDATE_TEST_KEY, MITCAD_UPDATE_TEST_CA, MITCAD_TEST_VERSION [(]MITCAD_UPDATE_TEST_HOOKS off[)]' \
@@ -257,10 +264,10 @@ cp "$work/tampered-bundle.dmg" "$work/reject-helper/update.dmg"
 cp "$here/../app/update/UpdaterMacos.sh" "$work/reject-helper/updater.sh"
 cp "$swapper" "$work/reject-helper/mitcad-updater"
 MITCAD_RELEASE_KEY=$seed "$release_tool" manifest --version "$version" \
-  --notes "$base/notes.html" --asset macos-arm64 "$work/reject-helper/update.dmg" "$base/rejected.dmg" \
+  --notes "$base/notes.html" --asset "$asset" "$work/reject-helper/update.dmg" "$base/rejected.dmg" \
   --out "$work/reject-helper/manifest.json" > /dev/null
 "$release_tool" verify --manifest "$work/reject-helper/manifest.json" --key "$public" \
-  --asset macos-arm64 "$work/reject-helper/update.dmg" > /dev/null
+  --asset "$asset" "$work/reject-helper/update.dmg" > /dev/null
 # Disable checks in the restarted old fixture and keep all data in UI_ROOT.
 MITCAD_NO_UPDATE_CHECK=1 /bin/bash "$work/reject-helper/updater.sh" 99999999 \
   "$work/reject-helper/update.dmg" "$work/apps/Mitcad.app" "$version" "$UI_OUT/reject-helper.log" && {

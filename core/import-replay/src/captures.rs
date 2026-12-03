@@ -31,6 +31,12 @@
 //! out, and so are grounded occurrences (Mitcad does not move them),
 //! except one of a component of another document that the file places
 //! only along the paths inside it (mitcad#1892, mitcad#2449).
+//!
+//! A path level of this design that no occurrence object of the file
+//! holds (the decoder's `unknown_levels`) and that the ids learnt above
+//! do not name is an occurrence the design no longer has: the file's
+//! captured position still lists it, but it places nothing there either,
+//! so it is counted apart ([`Captured::gone`]), not left out (mitcad#3003).
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -48,6 +54,9 @@ use crate::references::Steps;
 pub struct Captured {
     pub positions: Vec<(OccurrenceUid, Transform)>,
     pub left_out: Vec<String>,
+    /// The positions of occurrences the design no longer has (see the
+    /// module documentation).
+    pub gone: usize,
 }
 
 /// A captured position of an occurrence inside a component of another
@@ -65,6 +74,15 @@ pub struct InsidePosition {
     /// The last level's placement in the captured position's component
     /// (mm).
     pub placement: Transform,
+    /// The placement in the same component of the last of `outer`, where
+    /// the same captured position lists that occurrence too: the levels
+    /// inside are placed relative to it, as the captured position has
+    /// them, not relative to where the timeline has the occurrence at its
+    /// end (mitcad#3057: a captured position of the reported assembly
+    /// package's top design lists a wheel assembly 90 mm from where it
+    /// ends, and the side parts inside it, where their side assembly has
+    /// them, read as 94 to 109 mm off).
+    pub above: Option<Transform>,
 }
 
 /// The file's captured positions in Mitcad's terms.
@@ -280,6 +298,8 @@ struct Entry {
     context: ComponentUid,
     path: Vec<Option<u64>>,
     guids: Vec<String>,
+    /// The levels whose GUID no occurrence object of the file holds.
+    unknown: Vec<usize>,
     matrix: Option<Mat4>,
 }
 
@@ -322,6 +342,12 @@ pub(crate) fn read(
         let Some(positions) = detail["positions"].as_array() else {
             continue;
         };
+        if crate::tracing() && !detail["_f3d"]["joint_values"].is_null() {
+            eprintln!(
+                "import: captured position at {index}: joint values {}",
+                detail["_f3d"]["joint_values"]
+            );
+        }
         out.items.insert(index, Captured::default());
         for p in positions {
             let f3d = &p["occurrence"]["_f3d"];
@@ -336,6 +362,10 @@ pub(crate) fn read(
                 guids: ids("path_guids")
                     .iter()
                     .map(|g| g.as_str().unwrap_or_default().to_owned())
+                    .collect(),
+                unknown: ids("unknown_levels")
+                    .iter()
+                    .filter_map(|k| usize::try_from(k.as_u64()?).ok())
                     .collect(),
                 matrix: serde_json::from_value(p["transform"].clone()).ok(),
             });
@@ -378,23 +408,64 @@ pub(crate) fn read(
     for (index, mut list) in by_index {
         list.sort_by_key(|e| e.path.len());
         let captured = out.items.entry(index).or_default();
+        // The occurrences of this design it lists, by their paths, at
+        // their placements in the item's component.
+        let mut listed: HashMap<Vec<OccurrenceUid>, Transform> = HashMap::new();
         for e in list {
             let path = match resolve(e, components, assembly, &learnt) {
                 Ok(path) => path,
                 Err(Unresolved::Inside(outer, inner)) => {
                     if let Some(placement) = e.matrix.as_ref().and_then(components::transform) {
+                        if crate::tracing() {
+                            eprintln!(
+                                "import: captured position at {index} in {}: inside {} {inner:?} at {:?} (rows {:?})",
+                                assembly.name(e.context),
+                                outer
+                                    .iter()
+                                    .map(|o| assembly.occurrence_name(*o))
+                                    .collect::<Vec<_>>()
+                                    .join("/"),
+                                placement.translation,
+                                placement.linear,
+                            );
+                        }
+                        let above = listed.get(&outer).copied();
                         out.inside.push(InsidePosition {
                             index,
                             outer,
                             inner,
                             placement,
+                            above,
                         });
                     }
                     captured.left_out.push(INSIDE.to_owned());
                     continue;
                 }
                 Err(Unresolved::Why(why)) => {
+                    if crate::tracing() {
+                        eprintln!(
+                            "import: captured position at {index}: {why}: path {:?}, GUIDs {:?}, \
+                             in {}",
+                            e.path,
+                            e.guids,
+                            assembly.name(e.context)
+                        );
+                    }
                     captured.left_out.push(why);
+                    continue;
+                }
+                Err(Unresolved::Gone) => {
+                    if crate::tracing() {
+                        eprintln!(
+                            "import: captured position at {index}: an occurrence no longer in \
+                             the design: path {:?}, GUIDs {:?}, unknown levels {:?}, in {}",
+                            e.path,
+                            e.guids,
+                            e.unknown,
+                            assembly.name(e.context)
+                        );
+                    }
+                    captured.gone += 1;
                     continue;
                 }
             };
@@ -404,10 +475,30 @@ pub(crate) fn read(
                     .push("its placement is not rigid".to_owned());
                 continue;
             };
+            listed.insert(path.clone(), world);
             let (&last, parents) = path.split_last().expect("a path");
             let Some(occurrence) = assembly.occurrence(last) else {
                 continue;
             };
+            if crate::tracing() {
+                eprintln!(
+                    "import: captured position at {index} in {}: {}{} at {:?} (rows {:?}), stored {:?} (rows {:?})",
+                    assembly.name(e.context),
+                    path.iter()
+                        .map(|o| assembly.occurrence_name(*o))
+                        .collect::<Vec<_>>()
+                        .join("/"),
+                    if occurrence.grounded {
+                        " (grounded)"
+                    } else {
+                        ""
+                    },
+                    world.translation,
+                    world.linear,
+                    occurrence.transform.translation,
+                    occurrence.transform.linear,
+                );
+            }
             if occurrence.grounded {
                 captured
                     .left_out
@@ -433,6 +524,7 @@ pub(crate) fn read(
         }
     }
     read_steps(dump, components, assembly, outer, &mut out);
+    follow_own_steps(assembly, &mut out);
     // What the occurrences' placements say a captured position placed
     // beyond the positions decoded: all of them where none are (those of
     // joints' values), else those its paths do not name (an empty path).
@@ -483,6 +575,69 @@ pub(crate) fn read(
         captured.left_out.extend(grounded);
     }
     out
+}
+
+/// A captured position's decoded placement of an occurrence and where the
+/// occurrence's own placements put it after that item agree within the
+/// import's geometric tolerance (0.01 mm, mitcad#224).
+fn agrees(a: &Transform, b: &Transform) -> bool {
+    (0..3).all(|r| {
+        (0..3).all(|c| (a.linear[r][c] - b.linear[r][c]).abs() <= 1e-5)
+            && (a.translation[r] - b.translation[r]).abs() <= 0.01
+    })
+}
+
+/// Each captured position's occurrences where the occurrences' own
+/// placements put them after its item, where those say otherwise than the
+/// position decoded (mitcad#3057). The positions are what the captured
+/// position recorded; the occurrences' placements are where the file left
+/// them once its item was recomputed, and they win, as at the end of the
+/// timeline ([`Captures::last`]). In the reported assembly package a geared
+/// motor's captured position of joints' values records its motor group
+/// 58.52 mm along the motor's axis and turned 22.1° about it, with the
+/// motor's stator, which its own document grounds: the file keeps the
+/// stator, and the group joined to it, where they are (the occurrences'
+/// placements after the item: the bearing and gear where they were, no
+/// step at all for the gearbox's shell and lid). The decoded placements
+/// left the gearbox's lid, shell and bearing 58.52 mm off at the end, and
+/// the top design's two joints on the lids no longer held.
+fn follow_own_steps(assembly: &Assembly, out: &mut Captures) {
+    let mut indices: Vec<i64> = out.items.keys().copied().collect();
+    indices.sort_unstable();
+    for index in indices {
+        let positions = out.items[&index].positions.clone();
+        let mut followed = Vec::with_capacity(positions.len());
+        for (o, local) in positions {
+            let Some(step) = out
+                .placement_after(assembly, o, index)
+                .filter(|step| !agrees(step, &local))
+            else {
+                followed.push((o, local));
+                continue;
+            };
+            if crate::tracing() {
+                eprintln!(
+                    "import: captured position at {index} puts {} at {:?} (rows {:?}); its own placements have it at {:?} (rows {:?}) after the item: those taken",
+                    assembly.occurrence_name(o),
+                    local.translation,
+                    local.linear,
+                    step.translation,
+                    step.linear,
+                );
+            }
+            if let Some((_, by_index)) = out.placements.get_mut(&o) {
+                for (at, t) in by_index.iter_mut() {
+                    if *at == index {
+                        *t = step;
+                    }
+                }
+            }
+            followed.push((o, step));
+        }
+        if let Some(captured) = out.items.get_mut(&index) {
+            captured.positions = followed;
+        }
+    }
 }
 
 /// The occurrences' placements (mitcad#81): each step in the root
@@ -749,6 +904,8 @@ fn resolve(
                 .is_some_and(|o| components.is_inserted(o.component));
             return Err(if inside {
                 Unresolved::Inside(path, e.guids.get(k..).unwrap_or_default().to_vec())
+            } else if id.is_none() && e.unknown.contains(&k) {
+                Unresolved::Gone
             } else {
                 Unresolved::Why("a position of an occurrence not in the occurrence tree".to_owned())
             });
@@ -773,8 +930,17 @@ enum Unresolved {
     /// down to the one of that component, and the GUIDs of the levels
     /// inside it.
     Inside(Vec<OccurrenceUid>, Vec<String>),
+    /// An occurrence of this design that no occurrence object of the file
+    /// holds: one the design no longer has (mitcad#3003).
+    Gone,
 }
 
 /// Why a captured position inside a component of another document is left
 /// out of the replay.
 pub(crate) const INSIDE: &str = "a position inside a component of another document";
+
+/// The note of a captured position's positions of occurrences the design
+/// no longer has ([`Captured::gone`]): not left out, the file's own
+/// position places nothing either (mitcad#3003).
+pub const NO_LONGER: &str =
+    "a position of an occurrence no longer in the design (it places nothing in the file either)";

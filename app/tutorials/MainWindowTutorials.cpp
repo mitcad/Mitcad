@@ -12,7 +12,15 @@
 // (mitcad#2371), Leave Tutorial or back to the tutorials list (mitcad#2610),
 // and the guide's events back. No file access and no model edits through
 // it. A tutorial in progress continues in the design it was left in while a
-// window still shows it (mitcad#2610).
+// window still shows it (mitcad#2610). Every page is treated as someone
+// else's (mitcad#2615, docs/tutorials.md "What a page cannot do"): it runs
+// in a design of its own and reads no other design, opens only the starting
+// designs its manifest lists, into its own window, a few times; a link to
+// the web goes to the system's browser after a question; the pane says where
+// the tutorial comes from (a course from MitCad Cloud by its author and
+// service, mitcad#2401), and a tutorial of another source than the public
+// repository (a course from MitCad Cloud too) shows no outward command and
+// opens only where the browser keeps its pages in a sandbox (mitcad#2679).
 #include "../MainWindow.hpp"
 #include "../WindowManager.hpp"
 
@@ -46,6 +54,7 @@
 #include <QtLogging>
 
 #include "../WindowManager.hpp"
+#include "../cloud/CloudCourses.hpp"
 #include "../files/Libraries.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Dialogs.hpp"
@@ -154,14 +163,33 @@ void MainWindow::showTutorials() {
   qInfo().noquote() << QStringLiteral("Start page tutorials shown");
 }
 
-void MainWindow::openListedTutorial(const QString& url, const QJsonObject& tutorial) {
-  const QString id = tutorial.value(QStringLiteral("id")).toString();
-  const QString title = tutorial.value(QStringLiteral("title")).toString();
-  const QString oldest = tutorial.value(QStringLiteral("min_mitcad")).toString();
+bool MainWindow::tutorialRunsHere(const QString& id, const QString& title, const QString& oldest) {
   const QString version = QCoreApplication::applicationVersion();
   if (!version.isEmpty() && compareVersions(version, oldest) < 0) {
     qInfo().noquote() << QStringLiteral("Tutorial: %1 needs MitCad %2, this is %3").arg(id, oldest, version);
     sheetWarning(this, tr("Tutorials"), tr("%1 needs MitCad %2 or newer.").arg(title, oldest));
+    return false;
+  }
+  return true;
+}
+
+void MainWindow::openCloudLesson(const QString& folder, const QString& page, const QJsonObject& tutorial,
+                                 const QString& course) {
+  // A lesson of a course from MitCad Cloud (mitcad#2401): installed
+  // already, started from its folder.
+  const QString id = tutorial.value(QStringLiteral("id")).toString();
+  const QString title = tutorial.value(QStringLiteral("title")).toString();
+  if (!tutorialRunsHere(id, title, tutorial.value(QStringLiteral("min_mitcad")).toString())) {
+    return;
+  }
+  qInfo().noquote() << QStringLiteral("Tutorial: %1 of the MitCad Cloud course %2").arg(id, course);
+  openTutorialInDesign(folder, page, title);
+}
+
+void MainWindow::openListedTutorial(const QString& url, const QJsonObject& tutorial) {
+  const QString id = tutorial.value(QStringLiteral("id")).toString();
+  const QString title = tutorial.value(QStringLiteral("title")).toString();
+  if (!tutorialRunsHere(id, title, tutorial.value(QStringLiteral("min_mitcad")).toString())) {
     return;
   }
   // Installed, or updated, at the version of its source fetched last.
@@ -276,7 +304,10 @@ bool MainWindow::tutorialMayOpen(const BrowserComponentInfo& component, const QS
   }
   const QString id = QFileInfo(folder).fileName();
   const std::optional<InstalledTutorial> installed = installedTutorial(QFileInfo(folder).absolutePath(), id);
-  const bool fromPublic = installed && tutorialFromPublicSource(installed->url);
+  // A lesson of a course from MitCad Cloud is another source, whatever
+  // record its package brought (mitcad#2401).
+  const bool fromPublic = !tutorialInCloudStore(tutorialsDirectory(), folder) && installed &&
+                          tutorialFromPublicSource(installed->url);
   const tutorialrules::BrowserIsolation isolation = loadedTutorialIsolation();
   const tutorialrules::TutorialOpening opening =
       tutorialrules::tutorialOpening(fromPublic, isolation, tutorialrules::unsandboxedTutorialsAllowedForTest());
@@ -429,13 +460,36 @@ bool MainWindow::showTutorialPane(const BrowserComponentInfo& component, const Q
   m_tutorialLeftDesign.clear();
   m_tutorialTitle->setText(title);
   // Where it comes from, so that the user knows whose page it is
-  // (mitcad#2615).
-  const QString id = QFileInfo(folder).fileName();
-  const std::optional<InstalledTutorial> installed = installedTutorial(QFileInfo(folder).absolutePath(), id);
-  const QString source = installed ? tutorialSourceName(installed->url) : QString();
-  m_tutorialTrusted = installed && tutorialFromPublicSource(installed->url);
-  m_tutorialSource->setText(source.isEmpty() ? QString() : tr("From %1").arg(source));
+  // (mitcad#2615): a course from MitCad Cloud by its author and service
+  // (told apart by where it is installed, never by a file its package
+  // brought), a source's tutorial by its repository or folder.
+  QString source;
+  m_tutorialTrusted = false;
+  const QString store = tutorialsDirectory();
+  if (tutorialInCloudStore(store, folder)) {
+    source = tr("From MitCad Cloud");
+    for (const CloudLesson& lesson : installedCloudLessons(store)) {
+      if (QFileInfo(lesson.folder) == QFileInfo(folder)) {
+        source = lesson.author.isEmpty()
+                     ? tr("From MitCad Cloud at %1").arg(lesson.serviceHost)
+                     : tr("By %1, from MitCad Cloud at %2").arg(lesson.author, lesson.serviceHost);
+        break;
+      }
+    }
+  } else {
+    const std::optional<InstalledTutorial> installed =
+        installedTutorial(QFileInfo(folder).absolutePath(), QFileInfo(folder).fileName());
+    const QString name = installed ? tutorialSourceName(installed->url) : QString();
+    m_tutorialTrusted = installed && tutorialFromPublicSource(installed->url);
+    source = name.isEmpty() ? QString() : tr("From %1").arg(name);
+  }
+  m_tutorialSource->setText(source);
   m_tutorialSource->setVisible(!source.isEmpty());
+  // The kind only: the log names no author.
+  qInfo().noquote() << QStringLiteral("Tutorial: from %1")
+                           .arg(tutorialInCloudStore(store, folder) ? QStringLiteral("MitCad Cloud")
+                                : m_tutorialTrusted                 ? QStringLiteral("the public repository")
+                                                                    : QStringLiteral("another source"));
   static_cast<QVBoxLayout*>(m_tutorialPane->layout())->addWidget(widget, 1);
   // The guide's events to the page while it lives.
   connect(guide(), &TutorialGuide::guideEvent, widget, [this](const QJsonObject& event) {
@@ -717,9 +771,10 @@ bool MainWindow::tutorialBridgeCall(const QString& request, QString* answer, QSt
   QJsonObject result;
   if (call == QLatin1String("start_step")) {
     const QJsonObject stepJson = args.value(QStringLiteral("step")).toObject();
-    // A tutorial of another source than MitCad's public repository shows or
-    // allows no command that sends the design or data out, changes MitCad's
-    // settings or account, or runs code (mitcad#2615).
+    // A tutorial of another source than MitCad's public repository (a
+    // course from MitCad Cloud too) shows or allows no command that sends
+    // the design or data out, changes MitCad's settings or account, or runs
+    // code (mitcad#2615).
     if (!m_tutorialTrusted) {
       QString ignored;
       const GuideStep step = GuideStep::parse(stepJson, &ignored);

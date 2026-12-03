@@ -18,9 +18,29 @@
 # selected one after another show which rows a folded folder hides, and the
 # current row is scrolled into sight whatever the panel's height (the
 # Docked panel shows only a few rows). All designs are synthetic.
+#
+# The panel lists the open projects only, in the order they were opened
+# (mitcad#2469): the runner opened Shop's plate, Yard's gate opens here in a
+# second tab, whose panel the steps use. Its project's row starts open:
+# both rows are closed first, as the steps start from them, and Shop is
+# selected.
 wait-idle
+open-file '${MITCAD_PROJECTS_DIR}/Yard/gates/gate.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle 30
+expect-document-windows 2
+wait-log '^Projects panel: 2 projects: Shop \| Yard$' 30
 expect-ever '^Projects row Shop at ' 30
 expect-ever '^Projects row Yard at ' 30
+mark
+click-logged '^Projects row Yard at '
+focus-widget projectsTree
+expect-ever '^Projects panel selected Yard$' 10
+key Left
+key Home
+wait-log '^Projects panel selected Shop$' 10
+key Left
+wait-idle
 
 # 0. A fresh profile: every folder open, as before.
 expect-ever '^Projects folders Shop: frame/ open, frame/posts/ open, frame/rails/ open, frame/rails/ends/ open, parts/ open, parts/small/ open$' 10

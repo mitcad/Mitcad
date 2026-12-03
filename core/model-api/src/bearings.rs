@@ -85,8 +85,15 @@ impl Purchased {
     /// Whether two parts are one row of the parts list: the same article
     /// in the same component.
     fn same_row(&self, other: &Self) -> bool {
-        self.component == other.component
-            && self.designation == other.designation
+        self.component == other.component && self.same_article(other)
+    }
+
+    /// Whether two parts are the same article: the designation, the
+    /// length, the supplier, the part number and the product page (a
+    /// drawing's parts list grouping identical parts lists them as one,
+    /// mitcad#2941).
+    pub(crate) fn same_article(&self, other: &Self) -> bool {
+        self.designation == other.designation
             && self.length.map(f64::to_bits) == other.length.map(f64::to_bits)
             && self.supplier == other.supplier
             && self.part_number == other.part_number
@@ -95,7 +102,7 @@ impl Purchased {
 
     /// The row's name: the designation, with the length of an item cut to
     /// one (`Hinge pin, 98 mm`).
-    fn name(&self) -> String {
+    pub(crate) fn name(&self) -> String {
         match self.length {
             Some(length) => format!(
                 "{}, {} mm",

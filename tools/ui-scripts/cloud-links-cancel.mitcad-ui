@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: MIT
+# MitCad links (mitcad#2403, mitcad#2459), a fresh MitCad started with a
+# link to someone else's public design (${MITCAD_LINK_OTHER}, the
+# wrapper's): signed in first, then the link's panel lists the
+# publication's designs (Hex key holder: hex-key-holder.mitcad, the linked
+# one selected, and hex-key-tray.mitcad); Cancel. The wrapper then checks
+# that the stand-in sent no file and forked nothing.
+# The link carries a hand-over id the wrapper got from the stand-in
+# (mitcad#2460): MitCad reports `received`, then `cancelled`, which the
+# wrapper reads in the stand-in's state.
+# Run by tools/ui-cloud-links-test.sh (Linux), tools/ui-windows-cloud-links-
+# test.ps1 (Windows) and tools/ui-macos-cloud-links-test.sh (macOS) against
+# mitcad-cli cloud test-server --scenario links.
+wait-idle
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as Ada Example$' 60
+focus-main
+wait-log '^Cloud link panel: shown, 2 designs [(]hex-key-holder[.]mitcad [|] hex-key-tray[.]mitcad[)], selected hex-key-holder[.]mitcad$' 60
+wait-log '^Cloud link panel: in sight$'
+wait-log '^Cloud link panel cancel at [0-9]+,[0-9]+$'
+wait-idle
+screenshot ${MITCAD_CLOUD_SHOTS}/l1-panel.png
+button '^Cancel$' cloudLinkCancel
+wait-log '^Cloud link: answer: cancel$'
+wait-log '^Cloud link panel: hidden$'
+wait-log '^Cloud link: handoff reported received$'
+wait-log '^Cloud link: handoff reported cancelled$' 30
+expect-ever '^Cloud link from argument: cloud/open project [0-9a-f-]{36} file [0-9a-f-]{36}; parser: ok; policy: ask$'
+expect-ever '^Cloud link: target copy, title hex-key-holder$'
+expect-never '^Cloud link question:'
+expect-never '^Cloud link: opened'
+expect-never 'TestDriver: FAIL'

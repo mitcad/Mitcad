@@ -18,13 +18,15 @@ namespace mitcad {
 // (thumbnailers/mitcad.thumbnailer) running that copy, and the .mitcad
 // MIME type with the import types the system lacks
 // (mime/packages/mitcad.xml), after which the MIME database is updated.
-// The bundled desktop file's Exec takes the file (%f) and its MimeType
-// lists those types, so that file managers open them in MitCad
-// (mitcad#2527).
+// The bundled desktop file's Exec takes the file or a mitcad:// link (%u,
+// after "--"; a file as its path or a file: URL, app/main.cpp) and its
+// MimeType lists those types and the link scheme, so that file managers
+// open them in MitCad (mitcad#2527, mitcad#2403).
 
 // The bundled desktop file with Exec running the program (the bundled
-// Exec's arguments after it), TryExec naming it, X-AppImage-Name (the
-// bundled Name) and X-AppImage-Version (version, when given), for AppImage
+// Exec's arguments after it: "-- %u", a mitcad:// link of mitcad#2403 or a
+// file), TryExec naming it, X-AppImage-Name (the bundled Name) and
+// X-AppImage-Version (version, when given), for AppImage
 // managers that list programs by them (mitcad#2413), merged into the
 // earlier entry at the same place (empty when there is none), which an
 // AppImage manager may have written: the keys and groups the bundled file

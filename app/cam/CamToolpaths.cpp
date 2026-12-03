@@ -87,7 +87,11 @@ MoveStyle styleOf(const QString& kind, const Point3& from, const Point3& to) {
   if (kind == QStringLiteral("rapid")) {
     return MoveStyle::Rapid;
   }
-  return to[2] < from[2] - 1e-6 ? MoveStyle::Entry : MoveStyle::Feed;
+  if (!(to[2] < from[2] - 1e-6)) {
+    return MoveStyle::Feed;
+  }
+  const bool along = kind == QStringLiteral("arc") || std::hypot(to[0] - from[0], to[1] - from[1]) > 1e-6;
+  return along ? MoveStyle::Ramp : MoveStyle::Entry;
 }
 
 std::vector<Point3> arcPoints(const Point3& from, const Point3& to, const std::array<double, 2>& center, bool ccw) {
@@ -132,7 +136,7 @@ std::vector<Point3> arcPoints(const Point3& from, const Point3& to, const std::a
   return points;
 }
 
-PathLines pathLines(const QJsonArray& moves, const WorkFrame& frame, std::optional<Point3>& at) {
+PathLines pathLines(const QJsonArray& moves, const WorkFrame& frame, std::optional<Point3>& at, bool ramps) {
   PathLines lines;
   for (const QJsonValue& value : moves) {
     const QJsonObject move = value.toObject();
@@ -145,9 +149,13 @@ PathLines pathLines(const QJsonArray& moves, const WorkFrame& frame, std::option
       continue;
     }
     const Point3 from = *at;
-    const MoveStyle style = styleOf(kind, from, to);
+    MoveStyle style = styleOf(kind, from, to);
+    if (style == MoveStyle::Ramp && !ramps) {
+      style = MoveStyle::Entry;
+    }
     std::vector<float>& out = style == MoveStyle::Rapid  ? lines.rapids
                               : style == MoveStyle::Entry ? lines.entries
+                              : style == MoveStyle::Ramp  ? lines.ramps
                                                           : lines.feeds;
     switch (style) {
     case MoveStyle::Rapid:
@@ -155,6 +163,9 @@ PathLines pathLines(const QJsonArray& moves, const WorkFrame& frame, std::option
       break;
     case MoveStyle::Entry:
       ++lines.entryMoves;
+      break;
+    case MoveStyle::Ramp:
+      ++lines.rampMoves;
       break;
     case MoveStyle::Feed:
       ++lines.feedMoves;
@@ -219,6 +230,7 @@ QString ToolpathScene::log() const {
       feed += count;
       break;
     case Look::Entry:
+    case Look::Ramp: // counted with the entries: the log lines read as before
       entry += count;
       break;
     case Look::Stale:
@@ -252,7 +264,7 @@ QString pathLinesLog(const QString& name, const PathLines& lines) {
       .arg(lines.moves)
       .arg(lines.rapidMoves)
       .arg(lines.feedMoves)
-      .arg(lines.entryMoves)
+      .arg(lines.entryMoves + lines.rampMoves) // the ramps with the entries, as before mitcad#3017
       .arg(lines.segments());
 }
 

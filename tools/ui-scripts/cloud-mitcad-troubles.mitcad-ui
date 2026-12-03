@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: MIT
+# MitCad Cloud projects in the app (mitcad#1957), the shared steps of the
+# app journey's troubles against the stand-in service (mitcad-cli cloud
+# test-server --scenario troubles; the wrapper sets MITCAD_CLOUD_SERVICE,
+# MITCAD_TEST_CLOUD_BROWSER, MITCAD_TEST_KEYCHAIN=off and
+# MITCAD_CLOUD_SHOTS):
+#   1. Sign in, open Gearbox, a box added and saved: uploaded. The scenario
+#      makes Ben save the same design and the service go offline for 6 s.
+#   2. Saved offline: the save waits ("Offline: 1 saves wait"); Retry
+#      Uploads Now after the outage: someone saved first, the whole-file
+#      choice; Keep Mine uploads on Ben's version.
+#   3. The scenario fills the storage for 6 s: the next save is kept on this
+#      computer and the band says the storage is full; Retry Now after it
+#      uploads; Sign Out.
+# Run by tools/ui-cloud-mitcad-test.sh (Linux), tools/ui-windows-cloud-
+# mitcad-test.ps1 (Windows) and tools/ui-macos-cloud-mitcad-test.sh (macOS).
+wait-idle
+
+# 1. Sign in, open, save.
+mark
+command cloud.sign_in
+focus-dialog '^Sign In to MitCad Cloud$'
+key Return
+wait-log '^Cloud sign-in: signed in as Ada Example$' 60
+focus-main
+mark
+command cloud.open
+focus-dialog '^Open from MitCad Cloud$'
+wait-log '^Cloud open row Example Machines at '
+dialog-click-logged '^Cloud open row Example Machines at '
+wait-log '^Cloud open row Drivetrain at '
+dialog-dblclick-logged '^Cloud open row Drivetrain at '
+wait-log '^Cloud open row Gearbox at '
+dialog-click-logged '^Cloud open row Gearbox at '
+dialog-dblclick-logged '^Cloud open row Gearbox at '
+wait-log '^Cloud open: chose Gearbox$'
+focus-main
+wait-log '^Cloud: holds the edit lock of ' 60
+wait-idle
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[0,0],"length":20,"width":10,"height":5,"operation":"new_body"}}'
+wait-idle
+mark
+command file.save
+# The design and the project's picture (mitcad#2357).
+wait-log '^Cloud: upload: 2 sent, 0 held, done$' 60
+
+# 2. Offline: the save waits; after the outage someone saved first.
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[30,0],"length":10,"width":10,"height":5,"operation":"new_body"}}'
+wait-idle
+mark
+command file.save
+wait-log '^Cloud: upload: 0 sent, 0 held, network$' 60
+# The design, and its picture when the box changed it (mitcad#2357; the
+# picture goes first and is never held).
+wait-log '^Project indicator: Gearbox, mitcad cloud, offline, [12] saves wait' 30
+screenshot ${MITCAD_CLOUD_SHOTS}/a4-offline.png
+sleep 7000
+mark
+command cloud.retry
+wait-log '^Cloud: upload: [01] sent, 1 held, done$' 60
+focus-dialog 'was saved by Ben Example'
+wait-log '^Cloud choice: '
+screenshot-dialog ${MITCAD_CLOUD_SHOTS}/a5-someone-saved-first.png
+wait-log '^Cloud choice Continue at '
+dialog-click-logged '^Cloud choice Continue at '
+wait-log '^Cloud choice: keep_mine$'
+focus-main
+wait-log '^Cloud: upload: 1 sent, 0 held, done$' 60
+
+# 3. The storage full: kept here, the band says so; Retry Now after it.
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[0,30],"length":10,"width":10,"height":5,"operation":"new_body"}}'
+wait-idle
+mark
+command file.save
+wait-log '^Cloud band: Could not upload: Example Machines.s storage is full[.]' 60
+wait-log 'storage full' 30
+wait-log '^Cloud band Retry Now at '
+screenshot ${MITCAD_CLOUD_SHOTS}/a8-quota-full.png
+sleep 7000
+mark
+click-logged '^Cloud band Retry Now at '
+wait-log '^Cloud: upload: [12] sent, 0 held, done$' 60
+mark
+command cloud.sign_out
+wait-log '^Cloud: signed out$' 30
+expect-never 'TestDriver: FAIL'

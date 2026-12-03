@@ -14,14 +14,16 @@
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use super::board_design::{BoardDesign, ModelReach, board_design, board_models};
+use super::board_design::{
+    BoardDesign, ModelReach, board_design, board_model_folders, board_models,
+};
 use super::components::{check_transform, digest, file_label, followed_link, recorded_link_path};
 use super::copy::CopySource;
 use super::link_updates::{LinkRead, LinksUpdated};
 use super::{DocState, Document, ModelError, invalid};
 use crate::assembly::{BoardLink, ExternalLink};
 use crate::features::{BaseDef, FeatureDef};
-use crate::ids::{ComponentUid, OccurrenceUid};
+use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
 use crate::properties::{PropertyGroup, PropertyOwner, Source, same_name};
 use crate::transform::Transform;
@@ -75,6 +77,10 @@ pub struct BoardInserted {
     pub holes: usize,
     /// What did not come in as the file has it, one line each.
     pub messages: Vec<String>,
+    /// The copper and silkscreen layers asked for that could not be built
+    /// and are left out (mitcad#3009): `copper_top`, `copper_bottom`,
+    /// `silkscreen_top`, `silkscreen_bottom`.
+    pub layers_left_out: Vec<String>,
 }
 
 /// The environment's variables, for the 3D models' paths.
@@ -95,7 +101,14 @@ pub(super) fn board_digest(text: &str, file: &Path, options: &BoardLink) -> Stri
     ));
     if let Ok(board) = mitcad_pcb::parse_board(text) {
         let dir = file.parent().unwrap_or(Path::new("."));
-        for model in board_models(&board, dir) {
+        // The models found as the board's design finds them (mitcad#3110).
+        let mapped = board_model_folders();
+        let reach = ModelReach {
+            env: &environment,
+            mapped: &mapped,
+            folders: None,
+        };
+        for model in board_models(&board, dir, &reach) {
             let meta = std::fs::metadata(&model).ok();
             let size = meta.as_ref().map_or(0, |m| m.len());
             let time = meta
@@ -141,6 +154,33 @@ pub(super) fn board_properties(source: &DocState, component: ComponentUid) -> Ve
 }
 
 impl DocState {
+    /// A linked board's bodies (the base feature `feature`) take the names
+    /// the board's design gives them (`Copper top`, `Silkscreen bottom`, …;
+    /// mitcad#3006), as an import's bodies take theirs: the link carries
+    /// them on its bodies, which would otherwise be listed as `Body<n>`.
+    /// Read again, the bodies are named anew (a layer added or left out
+    /// moves the bodies after it); a body without a name has none.
+    pub(super) fn name_board_bodies(&mut self, feature: FeatureUid) {
+        let Some(FeatureDef::Base(base)) = self.entry(feature).map(|f| &f.def) else {
+            return;
+        };
+        let names: Vec<(BodyUid, Option<String>)> = (0u32..)
+            .zip(&base.bodies)
+            .map(|(i, body)| {
+                (
+                    BodyUid::new(feature, body.number.unwrap_or(i)),
+                    body.name.clone().filter(|n| !n.trim().is_empty()),
+                )
+            })
+            .collect();
+        self.body_names.retain(|uid, _| uid.feature != feature);
+        for (uid, name) in names {
+            if let Some(name) = name {
+                self.body_names.insert(uid, name);
+            }
+        }
+    }
+
     /// A linked board's component takes the properties the file gives it
     /// (`read`): a value the user changed stays (it keeps the file's as its
     /// source value), and one the file no longer gives goes unless the user
@@ -213,8 +253,10 @@ impl<K: Kernel> Document<K> {
         options: &BoardLink,
         folders: Option<&[PathBuf]>,
     ) -> Result<BoardDesign, ModelError> {
+        let mapped = board_model_folders();
         let reach = ModelReach {
             env: &environment,
+            mapped: &mapped,
             folders,
         };
         board_design(&self.kernel, text, file, options, reach).map_err(invalid)
@@ -300,6 +342,7 @@ impl<K: Kernel> Document<K> {
                 ..BaseDef::new(bodies)
             };
             let added = state.add_feature_in(&FeatureDef::Base(base), None, made)?;
+            state.name_board_bodies(added.uid);
             state.give_new_link_looks(added.uid, &looks)?;
             let tree = state.build_link_tree(made, &tree, &label)?;
             state.assembly.component_mut(made).expect("made").link = Some(ExternalLink {
@@ -325,6 +368,12 @@ impl<K: Kernel> Document<K> {
             boxes: read.design.boxes,
             holes: read.design.holes,
             messages: read.design.messages,
+            layers_left_out: read
+                .design
+                .layers_left_out
+                .iter()
+                .map(|k| (*k).to_owned())
+                .collect(),
         })
     }
 

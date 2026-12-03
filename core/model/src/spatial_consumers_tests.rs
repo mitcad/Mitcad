@@ -348,7 +348,7 @@ fn a_loft_takes_a_3d_sketch_as_center_line_rails_and_sections() {
 
     // A surface loft of the profiles through a 3D sketch's rail, as the
     // Surface Loft panel makes it (mitcad#1550); a surface loft of curve
-    // sections takes no rails.
+    // sections through it too (mitcad#3051).
     let surface = add(
         &mut doc,
         json!({"type": "loft", "surface": true, "operation": "new_body", "sections": sections,
@@ -366,13 +366,16 @@ fn a_loft_takes_a_3d_sketch_as_center_line_rails_and_sections() {
              "chain": true},
             {"type": "curves", "sketch": route, "curves": [rail.line.curve_name()]}],
         "rails": [spatial(route, &[rail.line])]});
-    let error = doc
-        .add_feature(&def(curves_railed), None)
-        .unwrap_err()
-        .to_string();
-    // End conditions are taken since mitcad#2345; rails still not.
-    let refused = "has no center line or rails";
-    assert!(error.contains(refused), "{error}");
+    // End conditions are taken since mitcad#2345, rails since mitcad#3051:
+    // the kernel's loft with the chains as sections and the rail.
+    let curves_through_rail = add(&mut doc, curves_railed);
+    assert_eq!(status(&doc, curves_through_rail), FeatureStatus::Ok);
+    let made = spec(&doc, &format!("loft {curves_through_rail} "));
+    assert!(made.contains(" sections chain "), "{made}");
+    assert!(
+        made.contains(&format!(" surface rails {}", rail.line.curve_name())),
+        "{made}"
+    );
 }
 
 /// A construction plane and a point along a 3D sketch's route, an axis

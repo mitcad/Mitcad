@@ -22,6 +22,11 @@
 //      or highlighted text colours (pure red and green here), the band
 //      inset from the viewport's edges; the same tree without it shows the
 //      red, which proves the check sees it.
+//   8. the same table's cells painted through TableCellDelegate on a style
+//      that fills a selected cell and colours its text in its own colours,
+//      not the palette's (mitcad#2955; pure red and green here): none of
+//      them shows, the band does and the row's text reads on it at least
+//      3:1; the table's plain delegate shows the red.
 // The run's style, palette and Icon size are put back.
 #include "UnitTests.hpp"
 
@@ -40,6 +45,7 @@
 #include <QPalette>
 #include <QPlainTextEdit>
 #include <QPoint>
+#include <QProxyStyle>
 #include <QPushButton>
 #include <QSpinBox>
 #include <QString>
@@ -47,6 +53,7 @@
 #include <QStyle>
 #include <QStyleFactory>
 #include <QStyleOption>
+#include <QStyledItemDelegate>
 #include <QTextEdit>
 #include <QTreeWidget>
 #include <QWidget>
@@ -329,6 +336,86 @@ void tableRowTests(bool dark) {
   }
 }
 
+// Item 8: a style that paints a selected cell's fill and text in colours of
+// its own (pure red and green), whatever the palette says.
+class OwnSelectionStyle : public QProxyStyle {
+public:
+  using QProxyStyle::QProxyStyle;
+
+  void drawControl(ControlElement element, const QStyleOption* option, QPainter* painter,
+                   const QWidget* widget) const override {
+    const auto* cell = qstyleoption_cast<const QStyleOptionViewItem*>(option);
+    if (element == CE_ItemViewItem && cell != nullptr && cell->state.testFlag(State_Selected)) {
+      painter->save();
+      painter->fillRect(cell->rect, kSystemHighlight);
+      painter->setPen(kSystemHighlightedText);
+      painter->drawText(cell->rect, static_cast<int>(Qt::AlignLeft) | static_cast<int>(Qt::AlignVCenter), cell->text);
+      painter->restore();
+      return;
+    }
+    QProxyStyle::drawControl(element, option, painter, widget);
+  }
+};
+
+void ownSelectionTests(bool dark, const QString& portable) {
+  QPalette palette = mitcad::themePalette(dark);
+  for (const QPalette::ColorGroup group : {QPalette::Active, QPalette::Inactive}) {
+    palette.setColor(group, QPalette::Highlight, kSystemHighlight);
+    palette.setColor(group, QPalette::HighlightedText, kSystemHighlightedText);
+  }
+  QApplication::setPalette(palette);
+  const QString theme = dark ? QStringLiteral("dark") : QStringLiteral("light");
+  OwnSelectionStyle style(QStyleFactory::create(portable));
+  for (const bool cells : {true, false}) {
+    for (const bool groupRow : {true, false}) {
+      BandTable table;
+      table.setStyle(&style);
+      if (cells) {
+        table.setItemDelegate(new mitcad::TableCellDelegate<QStyledItemDelegate>(&table));
+      }
+      table.setColumnCount(3);
+      table.setHeaderHidden(true);
+      table.setRootIsDecorated(false);
+      table.resize(320, 140);
+      auto* group = new QTreeWidgetItem(&table, {QStringLiteral("Dimensions")});
+      group->setFirstColumnSpanned(true);
+      auto* row = new QTreeWidgetItem(group, {QStringLiteral("Width"), QStringLiteral("mm"), QStringLiteral("Wide")});
+      group->setExpanded(true);
+      QTreeWidgetItem* chosen = groupRow ? group : row;
+      table.setCurrentItem(chosen);
+      chosen->setSelected(true);
+      const QImage whole = table.grab().toImage();
+      const QImage image = whole.isNull() ? QImage() : whole.copy(table.viewport()->geometry());
+      const QString name =
+          QStringLiteral("%1 table on a style with its own selection, %2, %3")
+              .arg(theme, cells ? QStringLiteral("cell delegate") : QStringLiteral("plain delegate"),
+                   groupRow ? QStringLiteral("group row") : QStringLiteral("cell row"));
+      CHECK(!image.isNull(), name);
+      if (image.isNull()) {
+        continue;
+      }
+      if (!cells) {
+        // The style's own fill: what the check finds.
+        CHECK(systemColoured(image) > 0, name + QStringLiteral(": no own selection to find"));
+        continue;
+      }
+      CHECK(systemColoured(image) == 0,
+            name + QStringLiteral(": %1 pixel(s) in the style's own selection colours").arg(systemColoured(image)));
+      // The band is there, and the row's text reads on it.
+      const QRect rect = table.visualItemRect(chosen);
+      const QColor inside = image.pixelColor(image.width() - 6, rect.center().y());
+      CHECK(inside.blue() > inside.red(), name + QStringLiteral(": the band %1 is not the accent's").arg(inside.name()));
+      double best = 1.0;
+      for (int y = rect.top(); y <= rect.bottom() && y < image.height(); ++y) {
+        for (int x = 0; x < image.width(); ++x) {
+          best = std::max(best, mitcad::contrastRatio(image.pixelColor(x, y), inside));
+        }
+      }
+      CHECK(best >= 3.0, name + QStringLiteral(": the text reads %1:1 on the band %2").arg(best, 0, 'f', 2).arg(inside.name()));
+    }
+  }
+}
+
 } // namespace
 
 int controlContrastTests() {
@@ -394,6 +481,8 @@ int controlContrastTests() {
   }
   tableRowTests(false);
   tableRowTests(true);
+  ownSelectionTests(false, portable);
+  ownSelectionTests(true, portable);
 
   QApplication::setStyle(keptStyle);
   QApplication::setPalette(keptPalette);

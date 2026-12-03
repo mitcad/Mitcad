@@ -37,12 +37,13 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"inspect.print_analysis", QT_TRANSLATE_NOOP("RibbonLabel", "Analysis")},
     {"sheet.export_dxf", QT_TRANSLATE_NOOP("RibbonLabel", "Flat DXF")},
     {"make.export_face_dxf", QT_TRANSLATE_NOOP("RibbonLabel", "Face DXF")},
+    {"make.split_for_bed", QT_TRANSLATE_NOOP("RibbonLabel", "Split")},
     // Manage
     {"solid.parameters", QT_TRANSLATE_NOOP("RibbonLabel", "Parameters")},
     {"solid.configurations", QT_TRANSLATE_NOOP("RibbonLabel", "Configs")},
     {"manage.recompute_all", QT_TRANSLATE_NOOP("RibbonLabel", "Recompute")},
     {"manage.plastic_rules", QT_TRANSLATE_NOOP("RibbonLabel", "Plastic")},
-    {"manage.favorite_parameters", QT_TRANSLATE_NOOP("RibbonLabel", "Favorites")},
+    {"manage.favorite_parameters", QT_TRANSLATE_NOOP("RibbonLabel", "Published")},
     // Sketch
     {"sketch.rectangle", QT_TRANSLATE_NOOP("RibbonLabel", "Rectangle")},
     {"sketch.circle", QT_TRANSLATE_NOOP("RibbonLabel", "Circle")},
@@ -80,6 +81,10 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     // Manage's Libraries (mitcad#2774).
     {"tools.library_parts", QT_TRANSLATE_NOOP("RibbonLabel", "Components")},
     {"tools.publish_library", QT_TRANSLATE_NOOP("RibbonLabel", "Publish")},
+    // The Library Manager (mitcad#2776).
+    {"tools.library_manager", QT_TRANSLATE_NOOP("RibbonLabel", "Manager")},
+    // Manage's Share (mitcad#2777): apart from Libraries' Publish.
+    {"cloud.publish_design", QT_TRANSLATE_NOOP("RibbonLabel", "Cloud")},
     // The Manage and Laser tabs' long names, elided under their icons
     // (mitcad#2791).
     {"solid.materials", QT_TRANSLATE_NOOP("RibbonLabel", "Materials")},

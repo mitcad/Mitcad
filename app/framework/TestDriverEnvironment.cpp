@@ -99,6 +99,7 @@
 #include "../sketch/SketchOverlay.hpp"
 #include "../sketch/SketchTool.hpp"
 #include "../browser/TimelineWidget.hpp"
+#include "../cloud/CloudLinks.hpp"
 #include "GlassCard.hpp"
 #include "Ribbon.hpp"
 #include "TestSync.hpp"
@@ -135,6 +136,8 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // Every shown window told that its screen changed, as when the system
     // announces its screens again (mitcad#2125).
     {"screen-change", 0, 0, TestDriver::kPlain},
+    // A MitCad link handed to the app as the system hands one (mitcad#2403).
+    {"open-link", 1, 1, TestDriver::kIdle},
 };
 
 } // namespace
@@ -215,6 +218,15 @@ void TestDriver::runEnvironmentStep(const QString& name, const QStringList& a, i
       ++told;
     }
     qDebug().noquote() << QStringLiteral("Screen change told to %1 window(s)").arg(told);
+  } else if (name == QLatin1String("open-link")) {
+    // Through the links' receiver, as a link the system or a later start
+    // hands over: queued until no dialog is open (mitcad#2403).
+    LinkReceiver* receiver = LinkReceiver::instance();
+    if (receiver == nullptr) {
+      fail(line, QStringLiteral("open-link: no links' receiver in this run"));
+      return;
+    }
+    receiver->deliver(a.at(0), LinkReceiver::Source::Test);
   }
 }
 

@@ -336,6 +336,10 @@ void SpaceMouseController::windowPlaced() {
   m_connection->windowPlaced();
 }
 
+void SpaceMouseController::targetChanged() {
+  apply();
+}
+
 void SpaceMouseController::reportRotationLock() {
   if (m_hooks.rotationLock) {
     m_hooks.rotationLock(rotationLocked());
@@ -360,9 +364,13 @@ void SpaceMouseController::apply() {
   SpaceMouseSettings settings = m_hooks.settings ? m_hooks.settings() : SpaceMouseSettings();
   const bool flat = inSketch();
   settings.lockRotation = spaceMouseRotationLocked(settings, flat, m_sketchFree);
+  // A drawing's sheet takes the pan and the zoom only (mitcad#3132): its
+  // rotation stays off whatever Lock Rotation says, so that a turn of the
+  // cap neither tilts the sheet nor holds Dominant axis only's axis.
+  const bool planar = m_hooks.planar && m_hooks.planar();
   // The memory learns the device's reach and holds Dominant axis only's
   // axis until the cap comes to rest (mitcad#1720).
-  const SpaceMouseRates rates = spaceMouseRates(settings, m_axes, flat && !m_sketchFree, &m_memory);
+  const SpaceMouseRates rates = spaceMouseRates(settings, m_axes, planar || (flat && !m_sketchFree), &m_memory);
   // The motion's axes in the debug log (mitcad#1720), written as the cap
   // comes to rest, before the view's own line of the motion.
   if (rates.moving()) {

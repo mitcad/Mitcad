@@ -1080,6 +1080,23 @@ void FlexEditController::loadPorts() {
   // the item's own. A port of another component is asked for again where
   // its component is seen, so that its place is in the item's coordinates
   // and its reference says where it was picked.
+  if (m_host.modelBusy()) {
+    // In a session an edit may begin while the model computes the panel's
+    // preview or refines its display meshes (the next end node of an armed
+    // "+", mitcad#3092): the document is the job's then and is not read.
+    // The ends read before stay (an edit in the session changes the panel's
+    // nodes only, not the other items' ends); they are read again once the
+    // model is idle, while this edit is still under way.
+    log(QStringLiteral("Flex edit: end ports read once the model is idle; %1 known").arg(m_ports.size()));
+    m_host.whenIdle(this, [this, generation = m_generation] {
+      if (isActive() && generation == m_generation && m_edit.action != Action::None &&
+          m_edit.action != Action::Twist && !m_host.modelBusy()) {
+        loadPorts();
+        log(QStringLiteral("Flex edit: end ports read, %1").arg(m_ports.size()));
+      }
+    });
+    return;
+  }
   m_ports.clear();
   const auto take = [this](const QJsonArray& ports, const QString& occurrence) {
     for (const QJsonValue& value : ports) {
@@ -1193,9 +1210,10 @@ bool FlexEditController::begin(Action action) {
   if (def.isEmpty()) {
     return false;
   }
-  m_ports.clear();
   if (action != Action::Twist) {
     loadPorts();
+  } else {
+    m_ports.clear();
   }
   m_edit.action = action;
   m_edit.def = def;

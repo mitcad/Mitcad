@@ -275,12 +275,25 @@ impl<K: Kernel> Document<K> {
     /// (absolute), None for a design never saved: it is then
     /// [`UNSAVED_DESIGN_NAME`] in the zip and follows no link. The open
     /// design goes in as it is now, saved or not, as a single file.
+    /// `marker` is the timeline marker the zip's design keeps instead of
+    /// the open one (mitcad#2853): the one an open edit restores, as the
+    /// autosave writes it, so that a report made while a feature's edit
+    /// has rolled the timeline back carries the design as its user has it.
     pub fn write_design_package(
         &self,
         file: Option<&Path>,
         zip: &Path,
         extra: &[PackageExtra],
+        marker: Option<usize>,
     ) -> Result<DesignPackage, ModelError> {
+        if let Some(marker) = marker
+            && marker > self.state.features.len()
+        {
+            return Err(invalid(format!(
+                "marker position {marker} is past the end of the timeline ({})",
+                self.state.features.len()
+            )));
+        }
         let file = match file {
             Some(file) => {
                 Some(normalized(&std::path::absolute(file).map_err(|e| {
@@ -310,7 +323,10 @@ impl<K: Kernel> Document<K> {
             .unwrap_or_else(|| UNSAVED_DESIGN_NAME.to_owned());
         // The open design first, so that a design that links itself is not
         // read again from its file.
-        let text = self.to_json();
+        let text = match marker {
+            Some(marker) => self.to_json_with_marker(marker),
+            None => self.to_json(),
+        };
         packer.names.insert(design.clone());
         packer.entries.push((design.clone(), Vec::new()));
         if let Some(file) = &file {

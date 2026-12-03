@@ -11,13 +11,15 @@
 # view-face-zoom-restored.mitcad-ui (a new process with the same settings,
 # the Docked layout) on a design that mitcad-cli makes
 # (tools/ui-scripts/view-face-zoom.json): a cube with an oblique bevel.
-# Keep zoom on face views (Preferences › Navigation) is off by default and
-# the cube's faces, the standard face views and Look At fit the model into
-# the part of the view the panels leave free; turned on, they keep the
-# height the view shows at the target from a close-up and from a wide
-# view, in Orthographic, Perspective and Perspective with Orthographic
-# Faces (orthographic at the face); Fit still fits; the setting is saved,
-# read back and turned off again.
+# Keep zoom on cube turns and face views (Preferences › Navigation) is off
+# by default and the cube's faces, edges and corners (mitcad#3096), the
+# standard face views and Look At fit the model into the part of the view
+# the panels leave free; turned on, they keep the target and the height
+# the view shows there from a close-up and from a wide view, in
+# Orthographic, Perspective and Perspective with Orthographic Faces
+# (orthographic at the face), also face to corner and corner to face;
+# Isometric View, Home and Fit still fit; the setting is saved, read back
+# and turned off again.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-view-face-zoom-test.sh
@@ -50,7 +52,7 @@ for run in view-face-zoom:floating view-face-zoom-restored:docked; do
   kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "$script: the driver timed out"; exit 1; }
   wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; ui_fail "$script: the driver failed"; exit 1; }
   UI_RUNNER=""
-  ui_expect_log 'View turn keeps the zoom' "$script: a face turn keeps the zoom with Keep zoom on face views"
+  ui_expect_log 'View turn keeps the zoom' "$script: a cube or face turn keeps the zoom with Keep zoom on cube turns and face views"
   ui_expect_log 'TestDriver: the model is framed in the free part of the view' \
     "$script: a face turn with automatic Fit frames the model in the free part of the view"
   ui_expect_log 'TestDriver: done' "$script: the steps completed"

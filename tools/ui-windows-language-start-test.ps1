@@ -42,9 +42,10 @@ $menus | ForEach-Object { Write-Host "     $_" }
 # Qt owns the strings in these contexts (the same list as the Linux start
 # test's, tools/ui-language-start-log.sh). Its file-dialog labels below are
 # expected to be translated by Qt itself, as in the Linux start test. The
-# model's messages are logged as "Untranslated model message:", which this
-# check does not count.
-$qtOwn = '^(Untranslated|Fallback): (QShortcut|QKeySequence|QFileDialog|QFileSystemModel|QAbstractFileIconProvider|QProgressBar|QGuiApplication|QPlatformTheme|QDialogButtonBox|QMessageBox|QLineEdit|QWidgetTextControl|QUnicodeControlCharacterMenu|QScrollBar|QColorDialog|QInputDialog|QSpinBox|QAbstractSpinBox|QCalendarWidget|QToolButton|QDockWidget|QMdiSubWindow|QTabBar|QComboBox|QErrorMessage|QSystemTrayIcon|QAccessibleButton|QAccessibleActionInterface|QPlainTextEdit|QTextControl|QMenuBar|QCocoaMenuBar): '
+# keychain library's own messages (QtKeychain, contexts QKeychain::...) are
+# not MitCad's texts either (mitcad#3145). The model's messages are logged
+# as "Untranslated model message:", which this check does not count.
+$qtOwn = '^(Untranslated|Fallback): (QShortcut|QKeySequence|QFileDialog|QFileSystemModel|QAbstractFileIconProvider|QProgressBar|QGuiApplication|QPlatformTheme|QDialogButtonBox|QMessageBox|QLineEdit|QWidgetTextControl|QUnicodeControlCharacterMenu|QScrollBar|QColorDialog|QInputDialog|QSpinBox|QAbstractSpinBox|QCalendarWidget|QToolButton|QDockWidget|QMdiSubWindow|QTabBar|QComboBox|QErrorMessage|QSystemTrayIcon|QAccessibleButton|QAccessibleActionInterface|QPlainTextEdit|QTextControl|QMenuBar|QCocoaMenuBar|QKeychain::[A-Za-z]+): '
 $qtFileDialog = '^(Untranslated|Fallback): QFileDialog: (&?Look in:|Files of &?type:|File &?name:)'
 $where = ''
 $missing = @(foreach ($line in $lines) {

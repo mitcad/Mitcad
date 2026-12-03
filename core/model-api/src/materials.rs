@@ -345,7 +345,8 @@ impl<K: Kernel> MaterialsOps<K> for Document<K> {
 
     fn material_conflicts_json(&self, query: &MaterialConflictsQuery) -> Result<Value, ApiError> {
         let conflicts = self.appearance_conflicts(&query.bodies, query.material.as_deref())?;
-        let attributes = |uid: BodyUid| self.body_attributes(uid).appearance;
+        // A copy's appearance is its source's too (mitcad#3103).
+        let attributes = |uid: BodyUid| self.body_appearance(uid).map(str::to_owned);
         Ok(json!({
             "bodies": conflicts
                 .into_iter()

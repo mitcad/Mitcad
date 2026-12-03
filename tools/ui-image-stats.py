@@ -9,6 +9,7 @@ Usage: ui-image-stats.py dump.xwd x y width height [other.xwd]
        ui-image-stats.py --image-silhouette shot.xwd x y width height image.png fx fy fwidth fheight
        ui-image-stats.py --png-changed a.png b.png x y width height
        ui-image-stats.py --vertical-lines dump.xwd x y width height length
+       ui-image-stats.py --line-runs shot.png x0 y0 x1 y1
 
 Prints JSON with pixel counts in the region:
   pixels   all of them
@@ -74,6 +75,21 @@ pixels bridged; the columns whose run is that long, within 2 pixels of
 each other, are one line. Prints JSON:
   lines    how many lines
   places   each line's middle column in the region and its longest run
+
+--line-runs reads a PNG (ui_capture's screenshot of a drawing sheet, dark
+ink on light paper, tools/ui-drawing-hidden-runs-look.sh, mitcad#2780) along
+the screen segment x0 y0 x1 y1, clipped to the image: the line is looked for
+up to 3 pixels to either side of the segment (the offset whose pixels are
+darkest most often), then each pixel step along it is ink when a pixel up
+to 1 pixel across the line has a luminance below 160, else paper. Prints
+JSON:
+  length       the segment's length in pixels
+  sampled      the pixel steps inside the image
+  offset       the line's offset across the segment, pixels
+  ink          the steps of ink
+  dashes       runs of ink
+  gaps         runs of paper between two dashes
+  longest_ink, longest_gap   in pixel steps
 """
 
 import json
@@ -349,7 +365,68 @@ def vertical_lines(path, region, length):
     return {"lines": len(places), "places": places}
 
 
+def line_runs(path, x0, y0, x1, y1):
+    """--line-runs: the dashes and gaps of the line along a screen segment."""
+    width, height, bpp, rows = read_png(path)
+    dx, dy = x1 - x0, y1 - y0
+    length = (dx * dx + dy * dy) ** 0.5
+    steps = int(length)
+    result = {"length": round(length, 1), "sampled": 0, "offset": 0, "ink": 0, "dashes": 0, "gaps": 0,
+              "longest_ink": 0, "longest_gap": 0}
+    if steps < 1:
+        return result
+    ux, uy = dx / length, dy / length
+    nx, ny = -uy, ux
+
+    def luminance(x, y):
+        x, y = int(round(x)), int(round(y))
+        if x < 0 or y < 0 or x >= width or y >= height:
+            return None
+        p = rows[y][x * bpp:x * bpp + 3]
+        return 0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2]
+
+    inside = [t for t in range(steps + 1) if luminance(x0 + ux * t, y0 + uy * t) is not None]
+    result["sampled"] = len(inside)
+    if not inside:
+        return result
+
+    def dark(t, across):
+        v = luminance(x0 + ux * t + nx * across, y0 + uy * t + ny * across)
+        return v is not None and v < 160
+
+    # The line's own offset: drawing coordinates logged in whole pixels may
+    # put the segment a pixel or two beside it. The nearest offset with at
+    # least half the ink of the darkest one: a dashed line beside a
+    # continuous one a few pixels away is still found.
+    order = (0, -1, 1, -2, 2, -3, 3)
+    counts = {across: sum(1 for t in inside if dark(t, across)) for across in order}
+    most = max(counts.values())
+    offset = next(across for across in order if 2 * counts[across] >= most)
+    result["offset"] = offset
+    ink = [any(dark(t, offset + d) for d in (-1, 0, 1)) for t in inside]
+    result["ink"] = sum(ink)
+    runs = []
+    for value in ink:
+        if runs and runs[-1][0] == value:
+            runs[-1][1] += 1
+        else:
+            runs.append([value, 1])
+    # Paper before the first dash and after the last one is not a gap.
+    while runs and not runs[0][0]:
+        runs.pop(0)
+    while runs and not runs[-1][0]:
+        runs.pop()
+    dashes = [n for value, n in runs if value]
+    gaps = [n for value, n in runs if not value]
+    result.update({"dashes": len(dashes), "gaps": len(gaps), "longest_ink": max(dashes, default=0),
+                   "longest_gap": max(gaps, default=0)})
+    return result
+
+
 def main():
+    if len(sys.argv) == 7 and sys.argv[1] == "--line-runs":
+        print(json.dumps(line_runs(sys.argv[2], *[float(v) for v in sys.argv[3:7]])))
+        return
     if len(sys.argv) == 8 and sys.argv[1] == "--vertical-lines":
         print(json.dumps(vertical_lines(sys.argv[2], [int(v) for v in sys.argv[3:7]], int(sys.argv[7]))))
         return

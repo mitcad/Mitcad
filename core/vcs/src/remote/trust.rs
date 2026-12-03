@@ -529,19 +529,27 @@ impl RepositoryConfig {
             .iter()
             .map(|path| path.display().to_string())
             .collect();
+        // One whole message for one key and for several (mitcad#3005).
+        let (files, keys_listed) = (files.join(", "), keys.join(", "));
         Err(RemoteError::new(
             ErrorClass::UntrustedConfig,
-            format!(
-                "MitCad does not run git in this project: its repository's own configuration \
-                 ({}) sets {}, which could start programs or send your sign-in elsewhere. If \
-                 you set {} yourself, remove {} from the project (git config --local --unset \
-                 <key>) and keep what you need in your own configuration (git config --global). \
-                 The versions on this computer are not affected.",
-                files.join(", "),
-                keys.join(", "),
-                if keys.len() == 1 { "it" } else { "them" },
-                if keys.len() == 1 { "it" } else { "them" },
-            ),
+            if keys.len() == 1 {
+                format!(
+                    "MitCad does not run git in this project: its repository's own configuration \
+                     ({files}) sets {keys_listed}, which could start programs or send your sign-in \
+                     elsewhere. If you set it yourself, remove it from the project (git config \
+                     --local --unset <key>) and keep what you need in your own configuration (git \
+                     config --global). The versions on this computer are not affected."
+                )
+            } else {
+                format!(
+                    "MitCad does not run git in this project: its repository's own configuration \
+                     ({files}) sets {keys_listed}, which could start programs or send your sign-in \
+                     elsewhere. If you set them yourself, remove them from the project (git config \
+                     --local --unset <key>) and keep what you need in your own configuration (git \
+                     config --global). The versions on this computer are not affected."
+                )
+            },
         ))
     }
 
@@ -558,18 +566,27 @@ impl RepositoryConfig {
             .iter()
             .map(|path| path.display().to_string())
             .collect();
+        // One whole message for one key and for several (mitcad#3005).
+        let (files, keys_listed) = (files.join(", "), keys.join(", "));
         Err(RemoteError::new(
             ErrorClass::UntrustedConfig,
-            format!(
-                "MitCad does not use the remote {address}: the configuration of the repository \
-                 in that folder ({}) sets {}, which could start programs on this computer when \
-                 git sends to it or reads from it. If you trust that repository, remove {} from \
-                 its configuration (git config --file <its config> --unset <key>). The versions \
-                 on this computer are not affected.",
-                files.join(", "),
-                keys.join(", "),
-                if keys.len() == 1 { "it" } else { "them" },
-            ),
+            if keys.len() == 1 {
+                format!(
+                    "MitCad does not use the remote {address}: the configuration of the repository \
+                     in that folder ({files}) sets {keys_listed}, which could start programs on this \
+                     computer when git sends to it or reads from it. If you trust that repository, \
+                     remove it from its configuration (git config --file <its config> --unset \
+                     <key>). The versions on this computer are not affected."
+                )
+            } else {
+                format!(
+                    "MitCad does not use the remote {address}: the configuration of the repository \
+                     in that folder ({files}) sets {keys_listed}, which could start programs on this \
+                     computer when git sends to it or reads from it. If you trust that repository, \
+                     remove them from its configuration (git config --file <its config> --unset \
+                     <key>). The versions on this computer are not affected."
+                )
+            },
         ))
     }
 

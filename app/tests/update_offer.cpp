@@ -6,10 +6,13 @@
 // Install, no Skip This Version, and an automatic check shows nothing).
 #include "UnitTests.hpp"
 #include "update/UpdateOffer.hpp"
+#include "update/UpdatePlatform.hpp"
 
 #include <cstdio>
+#include <initializer_list>
 
 #include <QString>
+#include <QSysInfo>
 
 namespace {
 
@@ -48,6 +51,41 @@ void platformNameTests() {
   CHECK(mitcad::platformName(text("macos-x64")) == text("macOS"));
   CHECK(mitcad::platformName(text("plan9-mips")).isEmpty());
   CHECK(mitcad::platformName(QString()).isEmpty());
+}
+
+// Which asset a build installs (mitcad#2994): the Intel Mac build its own
+// macos-x64 disk image, the Apple Silicon build still macos-arm64, and no
+// build an asset of another architecture or system.
+void updatePlatformTests() {
+  CHECK(mitcad::updatePlatform(text("macos"), text("x86_64")) == text("macos-x64"));
+  CHECK(mitcad::updatePlatform(text("macos"), text("arm64")) == text("macos-arm64"));
+  CHECK(mitcad::updatePlatform(text("linux"), text("x86_64")) == text("linux-x64"));
+  CHECK(mitcad::updatePlatform(text("linux"), text("arm64")) == text("linux-arm64"));
+  CHECK(mitcad::updatePlatform(text("windows"), text("x86_64")) == text("windows-x64"));
+  // No release builds these: announce only.
+  CHECK(mitcad::updatePlatform(text("windows"), text("arm64")).isEmpty());
+  CHECK(mitcad::updatePlatform(text("macos"), text("i386")).isEmpty());
+  CHECK(mitcad::updatePlatform(text("macos"), QString()).isEmpty());
+  CHECK(mitcad::updatePlatform(QString(), text("x86_64")).isEmpty());
+  // Every platform maps to a system name the notice knows.
+  for (const char* cpu : {"x86_64", "arm64"}) {
+    const QString platform = mitcad::updatePlatform(text("macos"), text(cpu));
+    CHECK(mitcad::platformName(platform) == text("macOS"));
+  }
+  // This build's own platform is the one its system and architecture map to.
+  CHECK(mitcad::updateBuildPlatform() ==
+        mitcad::updatePlatform(mitcad::updateBuildSystem(), QSysInfo::buildCpuArchitecture()));
+#if defined(__APPLE__) && defined(__x86_64__)
+  CHECK(mitcad::updateBuildPlatform() == text("macos-x64"));
+#elif defined(__APPLE__) && defined(__aarch64__)
+  CHECK(mitcad::updateBuildPlatform() == text("macos-arm64"));
+#elif defined(__linux__) && defined(__x86_64__)
+  CHECK(mitcad::updateBuildPlatform() == text("linux-x64"));
+#elif defined(__linux__) && defined(__aarch64__)
+  CHECK(mitcad::updateBuildPlatform() == text("linux-arm64"));
+#elif defined(_WIN32) && (defined(_M_X64) || defined(__x86_64__))
+  CHECK(mitcad::updateBuildPlatform() == text("windows-x64"));
+#endif
 }
 
 void noticeTests() {
@@ -147,6 +185,7 @@ void noticeTests() {
 
 int updateOfferTests() {
   platformNameTests();
+  updatePlatformTests();
   noticeTests();
   return failures;
 }

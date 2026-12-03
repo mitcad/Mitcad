@@ -283,6 +283,7 @@ pub(crate) fn make_piece(
             operation: Operation::NewBody,
             cuts: Vec::new(),
             cut_back: CutBack::none(),
+            bodies: Vec::new(),
         }),
         made,
     )?;

@@ -177,6 +177,8 @@ fn row_limits(
         step: cell(&row.step, &current.step),
         strict: row.strict.unwrap_or(current.strict),
         values,
+        // The table has no type: the parameter keeps its own (mitcad#2691).
+        value_type: current.value_type,
     })
 }
 
@@ -227,7 +229,15 @@ impl CsvImport {
 impl<K: Kernel> Document<K> {
     /// The parameters as Mitcad's CSV table.
     pub fn parameters_csv(&self) -> String {
-        parameters_csv::write(&self.state.parameters, &self.state.favorites)
+        // The `favorite` column is published (mitcad#2691).
+        let published = self
+            .state
+            .parameters
+            .iter()
+            .map(|p| p.id())
+            .filter(|id| self.state.is_published(*id))
+            .collect();
+        parameters_csv::write(&self.state.parameters, &published)
     }
 
     /// What importing a parameter CSV would do; nothing changes.
@@ -565,7 +575,8 @@ fn change_existing(
     let id = state.parameters.find(&p.name).expect("found by the caller");
     let before = state.parameters.get(id).expect("found").clone();
     let user = before.kind() == ParamKind::User;
-    let favorite_before = state.favorites.contains(&id);
+    // The `favorite` column is published (mitcad#2691).
+    let favorite_before = state.is_published(id);
     let mut changes = Vec::new();
     // A feature's parameter keeps its unit, comment and favourite.
     let unit = if user {
@@ -646,11 +657,7 @@ fn change_existing(
         if let Some(favorite) = row.favorite
             && favorite != favorite_before
         {
-            if favorite {
-                state.favorites.insert(id);
-            } else {
-                state.favorites.remove(&id);
-            }
+            state.parameter_forms.entry(id).or_default().published = Some(favorite);
             changes.push("favorite");
         }
     }
@@ -702,7 +709,7 @@ fn add_new(
     if row.favorite == Some(true)
         && let Some(id) = state.parameters.find(&p.name)
     {
-        state.favorites.insert(id);
+        state.parameter_forms.entry(id).or_default().published = Some(true);
     }
     Ok(CsvAction::Add)
 }

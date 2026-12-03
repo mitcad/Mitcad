@@ -3,6 +3,7 @@
 # check-all sources: app/commands app/framework core/model-api/src tools/cli
 # check-all sources: app/MainWindowMeasureHistory.cpp
 # check-all sources: app/MainWindowMeasurements.cpp app/MainWindowSelection.cpp app/PickContext.cpp app/PickContext.hpp
+# check-all sources: app/view/MeasurementWire.cpp app/view/MeasurementWire.hpp
 # Measure through the real UI, in the Docked layout, on two cylinders of
 # radius 5, 20 high (Body1 about Z through the origin, Body2 through
 # (30, 40)) and a block 10 x 10 x 20 at (20, -30) (Body3). Axes
@@ -31,7 +32,9 @@
 # its shown sketch, from the top: the two corners where the sketch's points
 # lie give the body's vertices; with Sketch Curves and Points the two
 # sketch points. The panel has no Keep as Dimension or Annotate: keeping
-# is the Make tab's (mitcad#1049).
+# is the Make tab's (mitcad#1049). Each distance's line has two end marks;
+# a sketch corner against the line that ends there is a zero distance with
+# one end mark and no line (mitcad#2989).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-measure-test.sh [screenshot.png]
@@ -343,6 +346,9 @@ ui_expect_new "Measure Selection 1: 1 vertex" "the body's vertex, not the sketch
 ui_step "pick the other top corner"        xdotool mousemove $((X + c2x * UI_SCALE)) $((Y + c2y * UI_SCALE)) click 1
 ui_expect_new "Measure Selection 2: 1 vertex" "the other body vertex"
 ui_expect_new "distance 120" "the corners 120 apart"
+# Its dimension line with an end mark at each corner (mitcad#2989).
+ui_expect_new "Preview measurement wire lines: from " "the line between the corners drawn"
+ui_expect_new "; end marks 2" "with its two end marks"
 ui_sync
 tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "Measure Selection [12]: 1 sketch point" && ui_fail "a sketch point was picked"
 ui_step "close (Enter)"                    ui_key Return
@@ -358,6 +364,25 @@ ui_step "pick its corner p6"               ui_click_logged "Sketch entity F1/p6"
 ui_expect_new "Measure Selection 2: 1 sketch point" "the other sketch point"
 ui_expect_new "distance 120" "the points 120 apart"
 ui_expect_new "Panel Measure result Selection 1: sketch point: Position = (" "the sketch points' groups"
+ui_expect_new "; end marks 2" "the points' line with its two end marks"
+ui_step "close (Enter)"                    ui_key Return
+ui_expect_new "Closed Measure" "measure closed"
+
+echo "--- Coincident points: a zero distance and one mark (mitcad#2989)"
+# The sketch's corner p5 against the line c1 that ends there: the closest
+# points coincide, so the view draws one end mark and no line, and Measure
+# stays open for new picks.
+ui_mark
+ui_step "measure (I)"                      ui_key i
+ui_expect_new "Command Measure started" "measure started"
+ui_step "Selection Filter: Sketch Curves and Points" ui_choose "Panel Measure input filter" 2
+ui_expect_new "Sketch entity F1/c1 at" "the sketch's curves pickable"
+ui_step "pick the sketch's corner p5"      ui_click_logged "Sketch entity F1/p5"
+ui_expect_new "Measure Selection 1: 1 sketch point" "the sketch point"
+ui_step "pick the line c1 through it"      ui_click_logged "Sketch entity F1/c1"
+ui_expect_new "Measure Selection 2: 1 sketch curve" "the line it ends"
+ui_expect_new "Preview measurement wire lines: none; end marks 1" "a zero distance: one end mark, no line"
+ui_expect_new "Panel Measure result values: Minimum distance = 0 mm" "the zero distance in the panel"
 ui_step "close (Enter)"                    ui_key Return
 ui_expect_new "Closed Measure" "measure closed"
 

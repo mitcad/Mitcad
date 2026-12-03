@@ -133,6 +133,21 @@ private:
   TopoDS_Shape m_own;
 };
 
+// Puts a colored shape's own colors back after a Compute that drew the
+// copy with the colors on its faces' copies.
+template <typename Map>
+class MapBack {
+public:
+  MapBack(Map& own, Map& drawn) : m_own(own), m_drawn(drawn) { m_own.Exchange(m_drawn); }
+  ~MapBack() { m_own.Exchange(m_drawn); }
+  MapBack(const MapBack&) = delete;
+  MapBack& operator=(const MapBack&) = delete;
+
+private:
+  Map& m_own;
+  Map& m_drawn;
+};
+
 } // namespace
 
 std::shared_ptr<const MeshShading> MeshShading::of(const TopoDS_Shape& shape) {
@@ -180,6 +195,18 @@ TopoDS_Shape MeshShading::copyOf(const TopoDS_Shape& face) const {
   return placed;
 }
 
+TopoDS_Shape MeshShading::drawnOf(const TopoDS_Shape& shape) const {
+  if (shape.IsNull()) {
+    return shape;
+  }
+  if (shape.IsSame(m_source)) {
+    TopoDS_Shape drawn = m_drawn;
+    drawn.Orientation(shape.Orientation());
+    return drawn;
+  }
+  return rebuilt(shape);
+}
+
 TopoDS_Shape MeshShading::rebuilt(const TopoDS_Shape& shape) const {
   switch (shape.ShapeType()) {
   case TopAbs_FACE: {
@@ -222,7 +249,41 @@ void ShadedMeshBody::Compute(const occ::handle<PrsMgr_PresentationManager>& mana
 
 void ShadedMeshBody::ComputeSelection(const occ::handle<SelectMgr_Selection>& selection, const int mode) {
   AIS_Shape::ComputeSelection(selection, mode);
-  if (selection.IsNull() || !m_shading) {
+  if (m_shading) {
+    highlightFacesFromCopies(selection, *m_shading);
+  }
+}
+
+ColoredMeshBody::ColoredMeshBody(std::shared_ptr<const MeshShading> shading, const TopoDS_Shape& shape)
+    : AIS_ColoredShape(shape), m_shading(std::move(shading)) {}
+
+void ColoredMeshBody::Compute(const occ::handle<PrsMgr_PresentationManager>& manager,
+                              const occ::handle<Prs3d_Presentation>& presentation, const int mode) {
+  if (mode != AIS_Shaded || !m_shading || m_shading->drawn().IsNull()) {
+    AIS_ColoredShape::Compute(manager, presentation, mode);
+    return;
+  }
+  // AIS_ColoredShape's shaded presentation, of the copy: the colors set on
+  // the model's faces (and on the body) bound to their copies, which are
+  // the faces it finds in the copy.
+  decltype(myShapeColors) drawnColors;
+  for (decltype(myShapeColors)::Iterator it(myShapeColors); it.More(); it.Next()) {
+    drawnColors.Bind(m_shading->drawnOf(it.Key()), it.Value());
+  }
+  const ShapeBack back(myshape, m_shading->drawn());
+  const MapBack<decltype(myShapeColors)> colors(myShapeColors, drawnColors);
+  AIS_ColoredShape::Compute(manager, presentation, mode);
+}
+
+void ColoredMeshBody::ComputeSelection(const occ::handle<SelectMgr_Selection>& selection, const int mode) {
+  AIS_ColoredShape::ComputeSelection(selection, mode);
+  if (m_shading) {
+    highlightFacesFromCopies(selection, *m_shading);
+  }
+}
+
+void highlightFacesFromCopies(const occ::handle<SelectMgr_Selection>& selection, const MeshShading& shading) {
+  if (selection.IsNull()) {
     return;
   }
   // One new owner for each owner of a face with a copy (its entities may
@@ -242,7 +303,7 @@ void ShadedMeshBody::ComputeSelection(const occ::handle<SelectMgr_Selection>& se
     }
     auto known = replaced.find(owner.get());
     if (known == replaced.end()) {
-      const TopoDS_Shape drawn = m_shading->copyOf(owner->Shape());
+      const TopoDS_Shape drawn = shading.copyOf(owner->Shape());
       if (drawn.IsNull()) {
         continue;
       }

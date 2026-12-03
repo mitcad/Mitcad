@@ -12,10 +12,12 @@
 //   ... . Editing / Read-only (Alex)            (the open design's edit lock)
 //   Not in a project
 //
-// A click opens its menu: Sync Now, Check for Newer Versions, Version
-// History..., Project Settings..., Open in Browser, New Design... (mitcad#145,
-// in the Projects panel's selected folder); for a loose file Save to
-// Project.... The lock controller (a later change) adds the lock's text,
+// A click opens its menu: Sync Now (Check for Newer Versions folded in,
+// mitcad#2628), Version History..., Project Settings..., Open in Browser,
+// New Design... (mitcad#145, in the Projects panel's selected folder); a
+// MitCad Cloud project's Sync Now, Retry Uploads Now only while its uploads
+// fail, Project Settings...; for a loose file Save to Project.... The lock
+// controller (a later change) adds the lock's text,
 // the live updates' state and its own entries through the hooks below.
 
 #include <functional>
@@ -56,6 +58,21 @@ public:
     QString newest; // " (the newest by Name, 14:02)"
   };
 
+  // A MitCad Cloud project's upload state (mitcad#1957, CloudController):
+  // the words shown ("Saved to MitCad Cloud 14:02", "Offline: 3 saves
+  // wait"), the ones logged and the tooltip's lines.
+  struct Cloud {
+    QString shown;
+    QString logged;
+    QString tip;
+    // MitCad Cloud is off (mitcad#2322): the working copy is a local folder
+    // for now, and the menu offers Turn on MitCad Cloud….
+    bool off = false;
+    // Saves wait and their upload stopped (offline, storage full): the
+    // menu offers Retry Uploads Now (mitcad#2628), only then.
+    bool failing = false;
+  };
+
   // `trigger` runs a command of the registry by its id (file.sync, ...).
   ProjectIndicator(std::function<void(const QString& id)> trigger, QWidget* parent = nullptr);
 
@@ -63,6 +80,7 @@ public:
   // The open design's versions (its history's length), 0 when it has none.
   void setVersions(int versions);
   void setRemote(const Remote& remote);
+  void setCloud(const Cloud& cloud);
   // Hooks of the lock controller: the open design's lock ("Editing",
   // "Read-only (Alex)"; "" none), live updates' state ("Live", "Live offline
   // (polling)"; "" none), and its entries at the end of the menu (with a
@@ -101,6 +119,7 @@ private:
   ProjectState m_project;
   int m_versions = 0;
   Remote m_remote;
+  Cloud m_cloud;
   QString m_lockText;
   QString m_liveText;
   QList<QPointer<QAction>> m_lockActions;

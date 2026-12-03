@@ -1,14 +1,18 @@
 # SPDX-License-Identifier: MIT
-# Keep zoom on face views read back in a new process (mitcad#2684), after
-# view-face-zoom.mitcad-ui saved it on, in the Docked layout, on the same
-# design (view-face-zoom.json) and with the same runners and
-# MITCAD_TEST_PREFERENCES_DONE:
-#   1. Preferences show Keep zoom on face views on.
-#   2. Perspective: the cube's right face from a close-up and Look At on the
-#      oblique bevel from a wide view keep the height at the target.
-#   3. Turned off again (saved): from a close-up View › Front and the
-#      cube's top face fit the view again, the model centered in the view
-#      the docked panels bound.
+# Keep zoom on cube turns and face views read back in a new process
+# (mitcad#2684), after view-face-zoom.mitcad-ui saved it on, in the Docked
+# layout, on the same design (view-face-zoom.json) and with the same
+# runners and MITCAD_TEST_PREFERENCES_DONE:
+#   1. Preferences show Keep zoom on cube turns and face views on.
+#   2. Perspective: the cube's right face from a close-up, its
+#      front-right-top corner from there (face to corner, mitcad#3096) and
+#      its front-top edge from there keep the target and the height at it;
+#      Look At on the oblique bevel from a wide view keeps the height at the
+#      target.
+#   3. Turned off again (saved): from a close-up View › Front, the cube's
+#      top face, its front-top edge and its front-right-top corner
+#      (mitcad#3096) fit the view again, the model centered in the view the
+#      docked panels bound.
 expect-ever 'View area' 30
 wait-idle
 expect-viewport
@@ -42,12 +46,31 @@ wheel-view-point 15,15,15 6
 wait-idle
 sleep 500
 capture-view-height close
+capture-view-target target
 mark
 click-logged '^Orientation cube right at '
 wait-log '^View turn keeps the zoom$' 30
 wait-log '^Camera direction -1 -?0 -?0 up .* [(]perspective[)]$' 30
+wait-log '^Orientation cube front-right-top at ' 30
 wait-idle
 expect-view-zoom ${close} unchanged
+expect-view-pan ${target} unchanged
+# Face to corner, then corner to edge (mitcad#3096).
+mark
+click-logged '^Orientation cube front-right-top at '
+wait-log '^View turn keeps the zoom$' 30
+wait-log '^Camera direction -0[.]577 0[.]577 -0[.]577 up .* [(]perspective[)]$' 30
+wait-log '^Orientation cube front-top at ' 30
+wait-idle
+expect-view-zoom ${close} unchanged
+expect-view-pan ${target} unchanged
+mark
+click-logged '^Orientation cube front-top at '
+wait-log '^View turn keeps the zoom$' 30
+wait-log '^Camera direction -?0 0[.]707 -0[.]707 up .* [(]perspective[)]$' 30
+wait-idle
+expect-view-zoom ${close} unchanged
+expect-view-pan ${target} unchanged
 mark
 command view.home
 wait-log '^Orientation cube top at ' 30
@@ -104,6 +127,34 @@ capture-view-height close
 mark
 click-logged '^Orientation cube top at '
 wait-log '^Camera direction -?0 -?0 -1 up ' 30
+wait-idle
+expect-view-zoom ${close} out
+expect-view-framed-free
+expect-no-log '^View turn keeps the zoom$'
+# The cube's front-top edge and front-right-top corner (mitcad#3096).
+mark
+command view.home
+wait-log '^Orientation cube front-top at ' 30
+wait-idle
+wheel-view-point 15,15,15 6
+wait-idle
+sleep 500
+capture-view-height close
+mark
+click-logged '^Orientation cube front-top at '
+wait-log '^Camera direction -?0 0[.]707 -0[.]707 up ' 30
+wait-log '^Orientation cube front-right-top at ' 30
+wait-idle
+expect-view-zoom ${close} out
+expect-view-framed-free
+expect-no-log '^View turn keeps the zoom$'
+wheel-view-point 15,15,15 6
+wait-idle
+sleep 500
+capture-view-height close
+mark
+click-logged '^Orientation cube front-right-top at '
+wait-log '^Camera direction -0[.]577 0[.]577 -0[.]577 up ' 30
 wait-idle
 expect-view-zoom ${close} out
 expect-view-framed-free

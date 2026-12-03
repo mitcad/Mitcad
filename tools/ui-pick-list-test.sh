@@ -10,7 +10,8 @@
 # press held still on the square lists the profile and the block's top face
 # behind it, nearest first and in words; the second row hovered highlights
 # the face and chosen selects it, Ctrl adds a row, Esc and a click
-# elsewhere close the list, and inside Extrude a row goes to its input.
+# elsewhere close the list, and inside Extrude a row goes to its input; in
+# the Floating layout and in the Docked one.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-pick-list-test.sh
@@ -22,16 +23,24 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-pick-list.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/pick-list.mitcad-ui
 "$cli" run "$here/ui-scripts/pick-list.json" --save "$work/pick-list.mitcad" || exit 1
 ui_start_display
-ui_start_app --ui=qt --no-mcp --open "$work/pick-list.mitcad"
-for _ in $(seq 1 900); do
-  kill -0 "$UI_RUNNER" 2> /dev/null || break
-  sleep 0.2
+# In both layouts (mitcad#2957: the list the sketch reuses stays as it was).
+for layout in floating docked; do
+  echo "=== $layout"
+  export MITCAD_TEST_WORK=$work/$layout
+  mkdir -p "$MITCAD_TEST_WORK"
+  ui_start_app --ui=qt --no-mcp "--chrome=$layout" --open "$work/pick-list.mitcad"
+  for _ in $(seq 1 900); do
+    kill -0 "$UI_RUNNER" 2> /dev/null || break
+    sleep 0.2
+  done
+  kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "pick list driver timed out ($layout)"; exit 1; }
+  wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
+  UI_RUNNER=""
+  ui_expect_log 'TestDriver: done' \
+    "$layout: a held press lists the profile and the face behind it; rows hovered, chosen, added, closed"
 done
-kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'pick list driver timed out'; exit 1; }
-wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
-ui_expect_log 'TestDriver: done' 'a held press lists the profile and the face behind it; rows hovered, chosen, added, closed'
 ui_finish 'UI pick list'

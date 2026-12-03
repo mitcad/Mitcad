@@ -109,7 +109,9 @@ impl Control {
         self.progress.lock().expect("not poisoned").clone()
     }
 
-    pub(crate) fn report(&self, text: &str, percent: Option<u8>) {
+    /// Sets what the operation is doing (also for MitCad Cloud's
+    /// transfers, `mitcad_cloud`).
+    pub fn report(&self, text: &str, percent: Option<u8>) {
         *self.progress.lock().expect("not poisoned") = Progress {
             text: text.to_owned(),
             percent,

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
-# Constraint, one assembly constraint at a time (mitcad#2293): Apply adds
-# one and keeps the panel open with its type, OK adds and closes, each its
+# Constraint, one assembly constraint at a time (mitcad#2293): Shift + click
+# on OK adds one and opens Constraint again with its type (mitcad#3027, no
+# Apply), OK adds and closes, each its
 # own feature and undo step; a constraint of one row edited in the
 # Constraint panel. The Linux test's shared input script
 # (tools/ui-constraint-apply-test.sh).

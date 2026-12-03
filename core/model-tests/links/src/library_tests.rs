@@ -149,6 +149,7 @@ impl LinkResolver for Library {
             build: None,
             rows: self.rows.lock().unwrap().clone(),
             non_printable: false,
+            parts: Vec::new(),
         })
     }
 }
@@ -161,6 +162,7 @@ fn part(rev: &str, config: Option<&str>) -> LibraryPart {
         component: "pin".to_owned(),
         config: config.map(str::to_owned),
         standard: String::new(),
+        part: None,
     }
 }
 

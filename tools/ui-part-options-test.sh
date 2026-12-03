@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/library app/files app/browser/BrowserController.cpp app/browser/DocumentSnapshot.cpp
+# check-all sources: app/commands/EditOptionsCommand.cpp app/MainWindowComponentOptions.cpp
 # Options of configurable library parts in the part pickers (mitcad#810;
 # docs/configurations.md, "Part pickers and BUILD") through the real UI,
 # on synthetic parts mitcad-cli makes in a local git library (no network):
@@ -153,15 +154,19 @@ ui_mark
 ui_step "right-click $NAME:1"              ui_click_logged "Browser Root/$NAME:1" 3
 ui_expect_new "Context menu: " "its menu opened"
 ui_step "choose Edit Options..."           ui_menu_choose "Edit Options…"
-ui_focus_dialog "^Edit Options - $NAME\$"
+# A tool card since mitcad#2778, in the main window.
 ui_expect_new "Edit Options opened for $NAME" "Edit Options opened"
 ui_expect_new "Edit Options options: Color = Black, Length = 800" "the component's own options"
 ui_expect_log "Edit Options Length expression at" "the expression fields are logged"
+ui_expect_log "Panel Edit Options OK at" "the card's OK is logged"
 ui_mark
-ui_step "Length = Shelf_L"                 ui_type_in "Edit Options Length expression" "Shelf_L"
+# Typed in the card's field (ui_type_in reads a dialog's fields only): the
+# field's suggestions say what it holds.
+ui_step "Length = Shelf_L"                 eval 'ui_click_logged "Edit Options Length expression"; ui_sync;
+  ui_key ctrl+a; xdotool type --delay 40 -- "Shelf_L"; ui_sync'
+ui_expect_new 'Parameter suggestions for Option Length "Shelf_L"' "Shelf_L typed in the card's Length field"
 # OK by a click: Return in the field may take the open suggestion instead.
-ui_step "OK (click)"                       ui_click_logged "Edit Options OK"
-ui_focus_main
+ui_step "OK (click)"                       ui_click_logged "Panel Edit Options OK"
 ui_expect_new "Edit Options bound Length = Shelf_L" "Length bound to Shelf_L"
 ui_expect_new "Edit Options accepted: Color = 'Black', Length = Shelf_L" "the expressions kept"
 ui_expect_new "Edit Options of $NAME: Color = 'Black', Length = Shelf_L" "one command"

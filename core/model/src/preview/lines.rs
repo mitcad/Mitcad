@@ -115,12 +115,13 @@ impl<K: Kernel> Document<K> {
             refused.push("edges: false");
         }
         if !refused.is_empty() {
-            return Err(invalid(format!(
-                "{} {} drawn in a PNG only: leave {} out of an SVG",
-                refused.join(", "),
-                if refused.len() == 1 { "is" } else { "are" },
-                if refused.len() == 1 { "it" } else { "them" }
-            )));
+            // One whole message for one and for several (mitcad#3005).
+            let listed = refused.join(", ");
+            return Err(invalid(if refused.len() == 1 {
+                format!("{listed} is drawn in a PNG only: leave it out of an SVG")
+            } else {
+                format!("{listed} are drawn in a PNG only: leave them out of an SVG")
+            }));
         }
         if args.projection == Some(Projection::Perspective) {
             return Err(invalid(

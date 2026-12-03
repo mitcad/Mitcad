@@ -38,6 +38,17 @@
 //! copies of the faces they thread; a mirror's image of a modelled one turns
 //! the other way, and a modelled copy is turned as its original moved there
 //! (mitcad#733).
+//!
+//! Drafts among the objects (mitcad#3069: a boss with drafted sides
+//! mirrored) are repeated alike, on the copies of the faces they draft (and
+//! of their fixed edges): each copy turns about the draft's fixed plane
+//! moved as the original moved there, pulled along the moved pull
+//! direction, with the draft's angles, so a mirror's image of a drafted
+//! boss narrows away from its base as the original does. A face or plane
+//! the draft turns about is measured where it is (a face of the draft's own
+//! body on the body before the draft); the copies of one element are
+//! drafted in one operation, element after element, as each has a plane of
+//! its own.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -51,12 +62,16 @@ use crate::topo::{EdgeName, FaceName, RoleKey, VertexName};
 use crate::transform::{Instance, Transform};
 
 /// Fillets and chamfers: what a pattern repeats on its copies' edges; and
-/// threads, which it repeats on its copies' faces (mitcad#719: a tapped
-/// hole's modelled thread among a pattern's features).
+/// threads and drafts, which it repeats on its copies' faces (mitcad#719:
+/// a tapped hole's modelled thread among a pattern's features; mitcad#3069:
+/// a drafted boss mirrored).
 pub(crate) fn is_dressup(def: &FeatureDef) -> bool {
     matches!(
         def,
-        FeatureDef::Fillet(_) | FeatureDef::Chamfer(_) | FeatureDef::Thread(_)
+        FeatureDef::Fillet(_)
+            | FeatureDef::Chamfer(_)
+            | FeatureDef::Thread(_)
+            | FeatureDef::Draft(_)
     )
 }
 
@@ -77,11 +92,12 @@ pub(crate) fn copied_features(
     out
 }
 
-/// The edges a fillet's or chamfer's sets name.
+/// The edges a fillet's or chamfer's sets name; a draft's fixed edges.
 fn named_edges(def: &FeatureDef) -> Vec<EdgeName> {
     match def {
         FeatureDef::Fillet(f) => f.sets.iter().flat_map(|s| s.edges.clone()).collect(),
         FeatureDef::Chamfer(c) => c.sets.iter().flat_map(|s| s.edges.clone()).collect(),
+        FeatureDef::Draft(d) => d.fixed_edges.clone(),
         _ => Vec::new(),
     }
 }
@@ -300,6 +316,28 @@ impl CopyNames<'_> {
                     .collect();
                 (!copy.faces.is_empty()).then_some(FeatureDef::Thread(copy))
             }
+            // A draft on the copies of the faces it drafts, each with the
+            // copy of its fixed edge (where it has fixed edges).
+            FeatureDef::Draft(draft) => {
+                let mut copy = draft.clone();
+                copy.faces = Vec::new();
+                copy.fixed_edges = Vec::new();
+                for (i, face) in draft.faces.iter().enumerate() {
+                    let face_copy = self.face(face);
+                    if draft.faces.contains(&face_copy) {
+                        continue;
+                    }
+                    if let Some(edge) = draft.fixed_edges.get(i) {
+                        let edge_copy = match self.placed.get(edge).and_then(|p| p.first()) {
+                            Some(placed) => placed.clone(),
+                            None => self.edge(edge),
+                        };
+                        copy.fixed_edges.push(edge_copy);
+                    }
+                    copy.faces.push(face_copy);
+                }
+                (!copy.faces.is_empty()).then_some(FeatureDef::Draft(copy))
+            }
             _ => None,
         }
     }
@@ -368,6 +406,26 @@ fn present<K: Kernel>(
                 .collect();
             lost |= copy.faces.len() < thread.faces.len();
             (!copy.faces.is_empty()).then_some(FeatureDef::Thread(copy))
+        }
+        // A face is kept with its fixed edge, both found.
+        FeatureDef::Draft(draft) => {
+            let mut copy = draft.clone();
+            copy.faces = Vec::new();
+            copy.fixed_edges = Vec::new();
+            for (i, face) in draft.faces.iter().enumerate() {
+                let Some(face) = face_now(face) else {
+                    continue;
+                };
+                if let Some(edge) = draft.fixed_edges.get(i) {
+                    let Some(edge) = edge_now(edge) else {
+                        continue;
+                    };
+                    copy.fixed_edges.push(edge);
+                }
+                copy.faces.push(face);
+            }
+            lost |= copy.faces.len() < draft.faces.len();
+            (!copy.faces.is_empty()).then_some(FeatureDef::Draft(copy))
         }
         _ => None,
     }?;
@@ -469,6 +527,9 @@ fn dress<K: Kernel>(
     body: BodyUid,
     shape: &K::Shape,
 ) -> Result<K::Shape, String> {
+    if matches!(group.first(), Some((_, FeatureDef::Draft(_)))) {
+        return dress_drafts(ctx, (pattern, feature), group, moves, shape);
+    }
     let def = merged(group);
     let result = match &def {
         FeatureDef::Fillet(fillet) => fillet.round(ctx, pattern, shape),
@@ -520,6 +581,36 @@ fn failure<K: Kernel>(
     }
 }
 
+/// [`dress`] for drafts (mitcad#3069): each element's copy in turn, about
+/// draft `feature`'s fixed plane moved by the element's transform
+/// (`moves`); the plane is measured once, where the original is.
+fn dress_drafts<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    (pattern, feature): (FeatureUid, FeatureUid),
+    group: &[(u32, FeatureDef)],
+    moves: &HashMap<u32, Transform>,
+    shape: &K::Shape,
+) -> Result<K::Shape, String> {
+    let entry = ctx.feature_entry(feature)?;
+    let FeatureDef::Draft(original) = &entry.def else {
+        return Err(format!("{} is not a draft", entry.name));
+    };
+    let before = input_shape(ctx, feature, original.body);
+    let plane = original.pull_plane(ctx, before.as_ref())?;
+    let mut drafted = shape.clone();
+    for (index, copy) in group {
+        let FeatureDef::Draft(copy) = copy else {
+            continue;
+        };
+        let transform = moves
+            .get(index)
+            .copied()
+            .ok_or_else(|| format!("the copy of {} at element {index} has no place", entry.name))?;
+        drafted = copy.draft_copy(ctx, pattern, &drafted, plane, &transform)?;
+    }
+    Ok(drafted)
+}
+
 /// [`dress`] for threads.
 fn dress_threads<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
@@ -546,7 +637,7 @@ fn dress_threads<K: Kernel>(
                 .collect();
             thread.thread_on(ctx, pattern, body, shape, &faces)
         }
-        _ => Err("only fillets, chamfers and threads are repeated on copies".to_owned()),
+        _ => Err("only fillets, chamfers, threads and drafts are repeated on copies".to_owned()),
     }
 }
 
@@ -577,7 +668,13 @@ pub(crate) fn repeat_dressup<K: Kernel>(
             .first()
             .map(|f| f.body)
             .ok_or_else(|| format!("{} threads no face", entry.name))?,
-        _ => return Err(format!("{} is not a fillet, chamfer or thread", entry.name)),
+        FeatureDef::Draft(draft) => draft.body,
+        _ => {
+            return Err(format!(
+                "{} is not a fillet, chamfer, thread or draft",
+                entry.name
+            ));
+        }
     };
     let pattern = ctx.uid;
     // The bodies to look on: the fillet's own first, then those the
@@ -727,13 +824,18 @@ pub(crate) fn repeat_dressup<K: Kernel>(
         return Ok(false);
     }
     if !missing.is_empty() {
-        let list: Vec<String> = missing.iter().map(u32::to_string).collect();
-        ctx.warn(format!(
-            "{} is not repeated where the copies lack its edges (element{} {})",
-            entry.name,
-            if missing.len() > 1 { "s" } else { "" },
-            list.join(", ")
-        ));
+        let list = missing
+            .iter()
+            .map(u32::to_string)
+            .collect::<Vec<_>>()
+            .join(", ");
+        let name = &entry.name;
+        // One whole message for one element and for several (mitcad#3005).
+        ctx.warn(if missing.len() > 1 {
+            format!("{name} is not repeated where the copies lack its edges (elements {list})")
+        } else {
+            format!("{name} is not repeated where the copies lack its edges (element {list})")
+        });
     }
     for (body, copies) in work {
         let mut dressed = set.get(body).cloned().expect("the body has the copies");

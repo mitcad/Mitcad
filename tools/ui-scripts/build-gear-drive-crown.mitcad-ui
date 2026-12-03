@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: MIT
+# Gear Drive (mitcad#2932), Crown Drive, on build-gear-drive.json: a shaft
+# (F1.b0) 8 mm across standing on XY, 30 high.
+#   1. Gear Drive, Type Crown Drive, Place On the shaft's top edge: a pinion
+#      of 20 teeth on a crown gear of 40 (module 2); the default face width
+#      of 10 mm is longer than the crown gear's teeth can be and is refused
+#      in words.
+#   2. A face width of 4 mm previews; the note shows the ratio 2 : 1 and the
+#      pinion's axis 28.5 mm above the crown gear's back (its rim of three
+#      modules, the dedendum and the pinion's pitch radius).
+#   3. Housing checked, OK makes the drive in one undo step; the model's
+#      drive has the ratio 2 and a housing of 4 mm walls (twice the module).
+# Run by tools/ui-build-gear-drive-test.sh (Linux),
+# tools/ui-windows-build-gear-drive-test.ps1 (Windows) and
+# tools/ui-macos-build-gear-drive-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+window-resize 1400 990
+command view.fit
+wait-idle
+
+# 1. The crown gear on the shaft's axis; its teeth too long (refused as
+# soon as the type is chosen or when the drive is placed: one mark for
+# both).
+mark
+command build.gear_drive
+wait-log '^Command Gear Drive started' 30
+wait-idle
+mark
+click-logged '^Panel Gear Drive input type=crown_drive at '
+wait-idle
+click-logged '^Panel Gear Drive input at at '
+wait-log '^Pick places:' 20
+click-pick 'edge F1[.]b0/E[{]F1:side0[|]F1:top[}] at'
+wait-log '^Place Gear Drive: axis edge E[{]F1:side0[|]F1:top[}] of F1[.]b0' 30
+wait-log '^Preview Gear Drive: not built: The crown gear.s teeth come to a point within its face width' 120
+wait-idle
+
+# 2. Teeth 4 mm long: previewed, the ratio in the note.
+mark
+type-in '^Panel Gear Drive input face_width at ' '4'
+wait-log '^Preview Gear Drive: ok' 120
+wait-log '^Panel Gear Drive note: Ratio 2 : 1, the pinion driving the crown gear' 30
+# The note's later lines are in the same log record as its first: not
+# anchored.
+expect-log 'Pinion axis 28[.]5 mm above the crown gear.s back'
+wait-idle
+
+# 3. In a housing; OK: one undo step.
+mark
+click-logged '^Panel Gear Drive input housing at '
+wait-log '^Preview Gear Drive: ok' 120
+wait-idle
+capture-undo-depth start
+mark
+button '^OK$'
+wait-log '^Added gear drive [(]crown_drive[)], ratio 2$' 120
+wait-idle 30
+expect-undo-depth ${start} 1
+capture-model-number ratio '{"query": "gear_drive", "component": "Crown Drive"}' values.ratio
+expect-near ${ratio} 2
+capture-model-number wall '{"query": "gear_drive", "component": "Crown Drive"}' values.housing.wall
+expect-near ${wall} 4
+expect-never 'TestDriver: FAIL'

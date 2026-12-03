@@ -30,7 +30,10 @@
 //!   of them along the direction where they lie (FreeCAD's prism of the
 //!   curve), a helix (mitcad#2856; a Part helix's from its sizes) a
 //!   `helix_curve` about a fixed axis that the 3D sketch takes in as a
-//!   reference curve, extruded with them.
+//!   reference curve, extruded with them. A Part helix's Helix Curve takes
+//!   its radius, pitch and turns (Height / Pitch), each FreeCAD's
+//!   expression where one drives it (mitcad#2896): the extrusion is then
+//!   parametric, not partial.
 //! - Face of sketches (Part::Face) → `patch` of each sketch's regions.
 //! - Revolution of a sketch (solid) → `revolve` about its axis (a fixed
 //!   axis through its base point).
@@ -60,6 +63,7 @@ use mitcad_model::{
 };
 use serde_json::{Value, json};
 
+use super::fixed_paths::HelixSizes;
 use super::history::{Candidate, Target};
 use super::params::{Kind, Q};
 use super::{Importer, NOT_CONSUMING};
@@ -139,7 +143,38 @@ impl<K: Kernel> Importer<'_, '_, K> {
             (Err(problems.join("; ")), "")
         };
         let (report, _) = self.replay_object(o, &target, candidates, mitcad);
+        self.helix_sizes_used(o, report.outcome);
         self.push_feature(o, report);
+    }
+
+    /// After a Part extrusion of a Part helix (mitcad#2896): its Helix
+    /// Curve adopts the parameters made of the helix's sizes that it uses
+    /// as they are; when the extrusion was not replayed, the expressions
+    /// of the sizes keep FreeCAD's values.
+    fn helix_sizes_used(&mut self, o: &Object, outcome: super::report::ObjectOutcome) {
+        if o.type_name != "Part::Extrusion" {
+            return;
+        }
+        let Some(helix) = o
+            .link("Base")
+            .and_then(|l| self.sources[0].object(&l.object))
+            .filter(|h| h.type_name == "Part::Helix")
+            .cloned()
+        else {
+            return;
+        };
+        if matches!(
+            outcome,
+            super::report::ObjectOutcome::Parametric | super::report::ObjectOutcome::Partial
+        ) {
+            if let Some(uids) = self.replay.features.get(&o.name).cloned() {
+                self.adopt_properties(&helix.name, &uids);
+            }
+        } else {
+            for size in ["Radius", "Pitch", "Height"] {
+                self.left_out(&helix, size, "the extrusion of the helix was not replayed");
+            }
+        }
     }
 
     /// Whether an object the replay has no translation of is edges without
@@ -661,15 +696,20 @@ impl<K: Kernel> Importer<'_, '_, K> {
             .object(base)
             .cloned()
             .ok_or_else(|| format!("{base} is not in the document"))?;
-        // A Part helix (mitcad#547): its own helix, from its sizes (a
-        // conical one its stored curves, mitcad#548).
+        // A Part helix (mitcad#547): its own helix, from its sizes, whose
+        // Helix Curve takes them, each FreeCAD's expression where one
+        // drives it (mitcad#2896); a conical one its stored curves
+        // (mitcad#548), which keep no sizes.
         if base_object.type_name == "Part::Helix" {
             let helix = self.part_helix(&base_object, target)?;
-            let partial = format!(
-                "{base} is a helix of FreeCAD's sizes, not linked to them (FreeCAD's object \
-                 keeps no sketch of it)"
-            );
-            return self.helix_extrusion(o, target, base, &helix.curves, consumed, partial);
+            let carried = match helix.curves.as_slice() {
+                [Curve3::Helix { .. }] => Carried::Sizes(&base_object),
+                _ => Carried::Partial(format!(
+                    "{base} is a conical helix: its stored curves are fixed splines of a 3D sketch \
+                     (FreeCAD's sizes are not carried over)"
+                )),
+            };
+            return self.helix_extrusion(o, target, base, &helix.curves, consumed, carried);
         }
         let shape = self
             .stored_in(base, &target.place.transform)
@@ -691,8 +731,8 @@ impl<K: Kernel> Importer<'_, '_, K> {
         }
         // One helix (mitcad#547): FreeCAD's prism of it (mitcad#2856).
         if let [Curve3::Helix { .. }] = curves.as_slice() {
-            let partial = edges_partial(base);
-            return self.helix_extrusion(o, target, base, &curves, consumed, partial);
+            let carried = Carried::Partial(edges_partial(base));
+            return self.helix_extrusion(o, target, base, &curves, consumed, carried);
         }
         // A helix among other edges (mitcad#548): its walls in pieces
         // (below: no one plane).
@@ -716,8 +756,8 @@ impl<K: Kernel> Importer<'_, '_, K> {
             ));
         } else {
             // Walls of edges in several planes (mitcad#547).
-            let partial = edges_partial(base);
-            return self.walls_of_pieces(o, base, &curves, dir, consumed, partial);
+            let carried = Carried::Partial(edges_partial(base));
+            return self.walls_of_pieces(o, base, &curves, dir, consumed, carried);
         };
         // The sketch: the edges as fixed geometry.
         let projected = project(&curves, &frame);
@@ -782,8 +822,9 @@ impl<K: Kernel> Importer<'_, '_, K> {
     /// taken into a 3D sketch, a conical helix's stored curves (splines,
     /// [`super::fixed_paths`]) fixed splines of it, and a surface extrusion
     /// of the sketch's curves along the direction where they lie. `curves`:
-    /// the helix as model curves; `partial`: what the report says is not
-    /// carried over. No taper.
+    /// the helix as model curves; `carried`: what the report says is not
+    /// carried over, or the Part helix whose sizes its Helix Curve takes
+    /// (mitcad#2896). No taper.
     fn helix_extrusion(
         &mut self,
         o: &Object,
@@ -791,7 +832,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
         base: &str,
         curves: &[Curve3],
         consumed: Option<BodyUid>,
-        partial: String,
+        carried: Carried<&Object>,
     ) -> Result<Vec<Candidate>, String> {
         if o.bool("Solid") == Some(true) {
             return Err(format!(
@@ -816,7 +857,13 @@ impl<K: Kernel> Importer<'_, '_, K> {
             "a helix along the base's normal: FreeCAD finds no normal of a helix (its own \
              extrusion fails)",
         )?;
-        self.walls_of_pieces(o, base, curves, dir, consumed, partial)
+        // The sizes once nothing more refuses the helix (taking them marks
+        // their expressions as carried over).
+        let carried = match carried {
+            Carried::Partial(note) => Carried::Partial(note),
+            Carried::Sizes(helix) => Carried::Sizes(self.part_helix_sizes(helix)),
+        };
+        self.walls_of_pieces(o, base, curves, dir, consumed, carried)
     }
 
     /// Walls of edges that lie in no one plane (mitcad#547; Solid off,
@@ -828,8 +875,9 @@ impl<K: Kernel> Importer<'_, '_, K> {
     /// 3D sketch, helices (mitcad#2856) `helix_curve`s about fixed axes
     /// that sketch takes in as reference curves, and a surface `extrude`
     /// of the sketch's curves along the `direction` where they lie.
-    /// Together FreeCAD's prism of the wire. `partial`: what the report
-    /// says is not carried over.
+    /// Together FreeCAD's prism of the wire. `carried`: what the report
+    /// says is not carried over, or a Part helix's sizes, which the Helix
+    /// Curve of the one helix takes (mitcad#2896).
     fn walls_of_pieces(
         &mut self,
         o: &Object,
@@ -837,7 +885,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
         curves: &[Curve3],
         dir: [f64; 3],
         consumed: Option<BodyUid>,
-        partial: String,
+        carried: Carried<HelixSizes>,
     ) -> Result<Vec<Candidate>, String> {
         let d = unit(dir).ok_or(
             "edges in no one plane along the base's normal: FreeCAD finds no normal of them (its \
@@ -862,7 +910,11 @@ impl<K: Kernel> Importer<'_, '_, K> {
         let mut helices: Vec<Value> = Vec::new();
         for curve in curves {
             if let Curve3::Helix { .. } = curve {
-                helices.push(helix_curve(curve)?);
+                let mut def = helix_curve(curve)?;
+                if let Carried::Sizes(sizes) = &carried {
+                    sizes.apply(&mut def);
+                }
+                helices.push(def);
                 continue;
             }
             let one = std::slice::from_ref(curve);
@@ -1011,11 +1063,15 @@ impl<K: Kernel> Importer<'_, '_, K> {
                     " (base removed)",
                 ));
             }
-            out.push(
-                Candidate::several(defs)
-                    .note(walls_note(groups.len(), spatial.len(), helices.len()))
-                    .partial(partial.clone()),
-            );
+            let mut candidate = Candidate::several(defs).note(walls_note(
+                groups.len(),
+                spatial.len(),
+                helices.len(),
+            ));
+            if let Carried::Partial(note) = &carried {
+                candidate = candidate.partial(note.clone());
+            }
+            out.push(candidate);
             if symmetric {
                 break;
             }
@@ -1601,6 +1657,14 @@ const WALL_SUFFIXES: [&str; 9] = [
     " (wall 9)",
 ];
 
+/// What Part extrusion walls carry over of their base (mitcad#2896): the
+/// report's note of what they do not (`partial`), or a Part helix's sizes,
+/// which its Helix Curve takes (`T`: the helix, then its sizes).
+enum Carried<T> {
+    Partial(String),
+    Sizes(T),
+}
+
 /// The name suffixes of the Helix Curves of a Part extrusion's helices
 /// (mitcad#2856).
 const HELIX_SUFFIXES: [&str; 9] = [
@@ -1875,7 +1939,12 @@ fn combine(o: &Object, target: BodyUid, tools: &[BodyUid]) -> Candidate {
         "Part::Common" | "Part::MultiCommon" => "intersect",
         _ => "join",
     };
-    Candidate::new(json!({"type": "combine", "target": target.to_string(),
+    let mut def = json!({"type": "combine", "target": target.to_string(),
         "tools": tools.iter().map(ToString::to_string).collect::<Vec<_>>(),
-        "operation": operation, "keep_tools": false}))
+        "operation": operation, "keep_tools": false});
+    // A union's shape is one, its pieces apart in it (mitcad#2986).
+    if operation == "join" {
+        def["one_body"] = json!(true);
+    }
+    Candidate::new(def)
 }

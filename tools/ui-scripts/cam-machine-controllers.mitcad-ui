@@ -9,7 +9,10 @@
 #
 #   1. Machines and Tools… shows both machines, the router first;
 #   2. the router's Edit Machine offers the milling dialects only;
-#   3. the lathe's Edit Machine offers the lathe dialects only.
+#   3. the lathe's Edit Machine offers the lathe dialects only;
+#   4. Import from Library offers MitCad's example machine (the user's
+#      library is empty), the Haas Mini Mill on the classic control
+#      (mitcad#2901), which comes into the design and is edited there.
 wait-idle
 
 mark
@@ -29,7 +32,7 @@ wait-log '^CAM machine shown: router: no tools$'
 mark
 button '.*' camEditMachine
 focus-dialog '^Edit Machine$'
-wait-log '^CAM machine controllers: router: grbl, grblhal, reprapfirmware, millenniumos, mach3, mach4, linuxcnc, carvera, carvera_air, estlcam$'
+wait-log '^CAM machine controllers: router: grbl, grblhal, reprapfirmware, millenniumos, mach3, mach4, linuxcnc, carvera, carvera_air, estlcam, haas_pre_ngc$'
 key Escape
 focus-dialog '^Machines and Tools$'
 
@@ -43,6 +46,21 @@ mark
 button '.*' camEditMachine
 focus-dialog '^Edit Machine$'
 wait-log '^CAM machine controllers: lathe: fanuc_turning, linuxcnc_turning, linuxcnc_turning_t_station_offset, linuxcnc_turning_t_offset_station$'
+key Escape
+focus-dialog '^Machines and Tools$'
+
+# 4. The example machine: imported from the examples, then its Edit
+# Machine offers the milling dialects, its own among them.
+mark
+button '.*' camImportMachine
+focus-dialog '^Import from Library$'
+button '^OK$'
+wait-log '^CAM machine imported: haas-mini-mill-pre-ngc from examples library$'
+focus-dialog '^Machines and Tools$'
+mark
+button '.*' camEditMachine
+focus-dialog '^Edit Machine$'
+wait-log '^CAM machine controllers: haas-mini-mill-pre-ngc: grbl, grblhal, reprapfirmware, millenniumos, mach3, mach4, linuxcnc, carvera, carvera_air, estlcam, haas_pre_ngc$'
 key Escape
 focus-dialog '^Machines and Tools$'
 key Escape

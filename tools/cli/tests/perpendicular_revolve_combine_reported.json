@@ -1,9 +1,31 @@
 [
-  {"comment": "SPDX-License-Identifier: MIT. GitHub #914's design (mitcad#2860; opened with --open, never committed; tools/cli/perpendicular-revolve-combine-reported-test.cmake): one profile, a spline from the origin to (50, 50) with its tangent across the axis at the origin, a line across the top and the axis line, turned a full turn about Z in the XZ plane (Sketch1 F6, Revolve1 F7) and about Y in the XY plane (Sketch2 F11, Revolve2 F12): two bowls filled to their rims, 56250 pi each, their apexes both at the origin, the box of each 100 across and 50 along its axis. Checked here: the design's two bodies before Combine1 (F13) are the ones geometry.perpendicular_revolve_combine builds alone, where Join, Cut and Intersect are checked (each the correct body, or failing in words where the geometry kernel does not find where the walls cross)."},
+  {"comment": "SPDX-License-Identifier: MIT. GitHub #914's design (mitcad#2860, mitcad#2934; opened with --open, never committed; tools/cli/perpendicular-revolve-combine-reported-test.cmake): one profile, a spline from the origin to (50, 50) with its tangent across the axis at the origin, a line across the top and the axis line, turned a full turn about Z in the XZ plane (Sketch1 F6, Revolve1 F7) and about Y in the XY plane (Sketch2 F11, Revolve2 F12): two bowls filled to their rims, 56250 pi each, their apexes both at the origin, the box of each 100 across and 50 along its axis. First the design's two bodies before Combine1 (F13), the ones geometry.perpendicular_revolve_combine builds alone; then Combine1 as the design has it (Join) and as Cut, Cut keeping the tool and Intersect: the common volume is 15267.1139 (integrated in that test), so Join holds 2 V - I, Cut V - I and Intersect I."},
   {"cmd": "set_marker", "position": 4},
   {"expect": {"bodies": 2}},
   {"expect": {"body": "F7.b0", "volume": 176714.586764, "tolerance": 1e-6}},
   {"expect": {"body": "F12.b0", "volume": 176714.586764, "tolerance": 1e-6}},
   {"expect": {"body": "F7.b0", "bbox": {"min": [-50, -50, 0], "max": [50, 50, 50]}, "tolerance": 1e-3}},
-  {"expect": {"body": "F12.b0", "bbox": {"min": [-50, 0, -50], "max": [50, 50, 50]}, "tolerance": 1e-3}}
+  {"expect": {"body": "F12.b0", "bbox": {"min": [-50, 0, -50], "max": [50, 50, 50]}, "tolerance": 1e-3}},
+
+  {"comment": "Combine1 as saved, Join: one body, both bowls less what they share once."},
+  {"cmd": "set_marker", "position": 5},
+  {"expect": {"feature": "Combine1", "status": "ok", "bodies": 1}},
+  {"expect": {"body": "F7.b0", "volume": 338162.059629, "tolerance": 1e-5}},
+  {"expect": {"body": "F7.b0", "bbox": {"min": [-50, -50, -50], "max": [50, 50, 50]}, "tolerance": 1e-3}},
+
+  {"comment": "Cut: the bowl about Z less the common part; the tool is used up."},
+  {"cmd": "edit_feature", "uid": "F13", "def": {"type": "combine", "target": "F7.b0", "tools": ["F12.b0"], "operation": "cut"}},
+  {"expect": {"feature": "Combine1", "status": "ok", "bodies": 1}},
+  {"expect": {"body": "F7.b0", "volume": 161447.472864, "tolerance": 1e-5}},
+
+  {"comment": "Cut keeping the tool: the cut body and the bowl about Y as it was."},
+  {"cmd": "edit_feature", "uid": "F13", "def": {"type": "combine", "target": "F7.b0", "tools": ["F12.b0"], "operation": "cut", "keep_tools": true}},
+  {"expect": {"feature": "Combine1", "status": "ok", "bodies": 2}},
+  {"expect": {"body": "F7.b0", "volume": 161447.472864, "tolerance": 1e-5}},
+  {"expect": {"body": "F12.b0", "volume": 176714.586764, "tolerance": 1e-6}},
+
+  {"comment": "Intersect: the common part, between the two walls above the plane y = 0 and z = 0."},
+  {"cmd": "edit_feature", "uid": "F13", "def": {"type": "combine", "target": "F7.b0", "tools": ["F12.b0"], "operation": "intersect"}},
+  {"expect": {"feature": "Combine1", "status": "ok", "bodies": 1}},
+  {"expect": {"body": "F7.b0", "volume": 15267.1139, "tolerance": 1e-5}}
 ]

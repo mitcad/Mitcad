@@ -106,7 +106,9 @@ popup 'All Settings'
 wait-log '^Preferences restore defaults asked: Restore the defaults of all settings[?] Every setting in Preferences goes back to its default[.] .*Kept: recent files'
 focus-dialog '^(Restore Defaults|Restore the defaults of (the Display|all) settings[?])$'
 button '^Restore Defaults$'
-wait-log '^Preferences: restore defaults, all settings: general, navigation, display, .*sketch, suppliers, assembly$'
+# Every page Preferences shows: MitCad Cloud's and Links where the Cloud
+# is available (mitcad#2988), as it is by default (mitcad#3094).
+wait-log '^Preferences: restore defaults, all settings: general, navigation, display, .*sketch, suppliers, assembly, mitcad_cloud, links$'
 focus-dialog '^(Preferences|Settings)$'
 wait-idle
 expect-widget-property openInCurrentWindow checked false

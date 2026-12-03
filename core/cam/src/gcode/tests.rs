@@ -452,7 +452,16 @@ fn every_dialects_program_reads_back_as_its_moves_within_the_rounding() {
                         assert!(near3(end(last), mv.to(), tol), "{at}: {last:?} {mv:?}");
                         match *mv {
                             Move::Rapid { .. } => {
-                                assert!(got.iter().all(|g| g.motion == Motion::Rapid), "{at}");
+                                // Across in X and Y together a G1 at the
+                                // machine's fastest feed where the rapids
+                                // do not go straight (mitcad#2901).
+                                let straight = d.straight_reposition_feed(Some(&m));
+                                assert!(
+                                    got.iter().all(|g| g.motion == Motion::Rapid
+                                        || straight.is_some_and(|f| g.motion == Motion::Feed
+                                            && (g.feed.unwrap() - f).abs() <= feed_tol)),
+                                    "{at}"
+                                );
                             }
                             Move::Line { feed, .. } => {
                                 assert_eq!(got.len(), 1, "{at}");

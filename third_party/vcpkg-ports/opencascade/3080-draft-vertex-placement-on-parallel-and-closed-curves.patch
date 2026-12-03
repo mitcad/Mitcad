@@ -1,0 +1,127 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Draft: a vertex whose new place lies on a curve that keeps one distance to
+the face it must meet is refused, not a crash; a vertex at the closing
+point of a drafted free-form side's section is placed there (mitcad#3080).
+
+1. Draft_Modification::Perform places each vertex of the drafted faces
+where an edge's new curve meets a face's new surface (Choose picks them).
+Where they do not meet, it took the nearest points of the two from
+Extrema_ExtCS. A curve that keeps one distance to the surface (a circle
+about the axis of a cylinder or cone, a line along a plane) has no nearest
+points: Extrema_ExtCS::IsParallel() holds and it reports that one distance
+but no points, and Points(1) read an empty sequence (SIGSEGV). Now that
+case, and any where no extremum is nearer than RealLast(), sets
+Draft_VertexRecomputation on the vertex, as a failed intersection does.
+
+The case: a cone frustum (radius 25 at z = 0, 10 at z = 50) with a boss of
+radius 1.2 on its top whose side overhangs the top rim by 1e-5, its side
+drafted 3 degrees about the bottom plane. The draft widens the top to
+radius 22.38, so the rim's new circle no longer meets the boss's cylinder
+(both about vertical axes) at the vertices where the boss crossed the rim.
+
+2. The new curve of an edge between a drafted free-form side (patch 2971)
+and a plane is their intersection: a closed B-spline that is not periodic,
+starting at the side's seam. Draft_Modification::NewParameter and the
+check at the end of Perform took a vertex for the closing point only where
+its parameter lay within Precision::PConfusion() (1e-9) of the last one.
+The seam vertex's parameter, projected onto the curve, came out 7e-8 short
+of it (8e-7 mm in space, within the vertex's tolerance of 5e-5), so the
+edge from the seam to the next vertex was given the range from there to
+the curve's last parameter, or a whole turn more past it: the edge left its
+curve (BRepCheck_InvalidPointOnCurve) and the side's wire did not close.
+Now a vertex whose point lies within its tolerance of the closing point is
+the closing point (the start), and a whole turn is added only on a
+periodic curve; on any other the edge is reported as not recomputed
+instead of leaving its curve.
+
+The case: a closed spline through eight points extruded 2 up, a blind hole
+of radius 0.145, 1 deep, in its top 0.0001 inside the rim and cutting the
+side beside the spline's closing point; the hole's faces taken away with
+BRepAlgoAPI_Defeaturing (which leaves a vertex on the top edge where the
+hole met it, 0.04 from the seam) and the side drafted 3 degrees inward
+about the bottom: invalid before, valid now, 17.7315 mm3 (the extrusion
+made without the hole drafts to 17.7323).
+
+diff --git a/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification.cxx b/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification.cxx
+index 599f0ea2..75b31086 100644
+--- a/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification.cxx
++++ b/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification.cxx
+@@ -532,7 +532,14 @@ bool Draft_Modification::NewParameter(const TopoDS_Vertex& V,
+     // Patch
+     double           FirstPar = GC->FirstParameter(), LastPar = GC->LastParameter();
+     constexpr double pconf = Precision::PConfusion();
+-    if (std::abs(paramf - LastPar) <= pconf)
++    // mitcad#3080: the first vertex at the closing point of a curve that is
++    // closed but not periodic (a drafted free-form side's section by a
++    // plane) may take a parameter short of the last one by more than
++    // PConfusion; where its point lies within the vertex's tolerance of the
++    // closing point, it is the closing point, the curve's start.
++    const double aTolFV = std::max(BRep_Tool::Tolerance(FV), Precision::Confusion());
++    if (std::abs(paramf - LastPar) <= pconf
++        || (paramf > FirstPar + pconf && GC->Value(paramf).Distance(GC->Value(FirstPar)) <= aTolFV))
+     {
+       paramf = FirstPar;
+       FV.Orientation(E.Orientation());
+diff --git a/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx b/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx
+index 9cd230b4..c2e76772 100644
+--- a/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx
++++ b/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx
+@@ -1737,7 +1737,11 @@ void Draft_Modification::Perform()
+       {
+         Extrema_ExtCS extr(AC, AS, Precision::PConfusion(), Precision::PConfusion());
+ 
+-        if (!extr.IsDone() || extr.NbExt() == 0)
++        // mitcad#3080: a curve that keeps one distance to the surface (a
++        // circle about the axis of a cylinder or cone, a line along a plane)
++        // meets it nowhere; Extrema gives that distance but no points, and
++        // the vertex has no new place.
++        if (!extr.IsDone() || extr.IsParallel() || extr.NbExt() == 0)
+         {
+           errStat  = Draft_VertexRecomputation;
+           badShape = TVV;
+@@ -1758,6 +1762,12 @@ void Draft_Modification::Perform()
+             iref   = i;
+           }
+         }
++        if (iref == 0)
++        {
++          errStat  = Draft_VertexRecomputation;
++          badShape = TVV;
++          return;
++        }
+         extr.Points(iref, Pc, Ps);
+         pvt = Pc.Value();
+       }
+@@ -1920,16 +1930,27 @@ void Draft_Modification::Perform()
+         // pf >= pl
+         double           FirstPar = theCurve->FirstParameter(), LastPar = theCurve->LastParameter();
+         constexpr double pconf = Precision::PConfusion();
+-        if (std::abs(pf - LastPar) <= pconf)
++        // mitcad#3080: a vertex at the closing point of a curve that is closed
++        // but not periodic (a drafted free-form side's section by a plane)
++        // may take a parameter short of the last one (or past the first) by
++        // more than PConfusion: where its point lies within the vertex's
++        // tolerance of the closing point, it is the closing point.
++        const gp_Pnt aClosing = theCurve->Value(FirstPar);
++        const double aTolF    = std::max(BRep_Tool::Tolerance(Vf), Precision::Confusion());
++        const double aTolL    = std::max(BRep_Tool::Tolerance(Vl), Precision::Confusion());
++        if (std::abs(pf - LastPar) <= pconf || theCurve->Value(pf).Distance(aClosing) <= aTolF)
+         {
+           pf = FirstPar;
+         }
+-        else if (std::abs(pl - FirstPar) <= pconf)
++        else if (std::abs(pl - FirstPar) <= pconf || theCurve->Value(pl).Distance(aClosing) <= aTolL)
+         {
+           pl = LastPar;
+         }
+ 
+-        if (pl <= pf)
++        // A whole turn more is a parameter on the curve only where it is
++        // periodic; past the last parameter of any other, the edge would
++        // leave its curve.
++        if (pl <= pf && theCurve->IsPeriodic())
+         {
+           pl += (LastPar - FirstPar);
+         }

@@ -1331,7 +1331,7 @@ impl Carry<'_> {
                 let mut held = mine;
                 held.push(top);
                 Ok(CarriedChange {
-                    def: FeatureDef::RigidGroup(RigidGroupDef::new(others)),
+                    def: FeatureDef::RigidGroup(g.of_members(others)),
                     component: None,
                     split: Some(FeatureDef::RigidGroup(RigidGroupDef::new(held))),
                     params: Vec::new(),

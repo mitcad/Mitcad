@@ -68,8 +68,17 @@ With --diagnose the solids, fallbacks and findings are listed in full (for
 the package's journal), else the first 20 of each. Skipped when the folder
 or the files are not there.
 
+With --from-run the package is not imported again: the counts are made from
+an import that was run already, with the same options, its trace on, as the
+import lab runs it (mitcad#2848): the folder's run.mitcad, run.json and
+run.out (the saved design, the report and the output). With
+--reference-bodies the STEP file is not imported either: its placed bodies
+come from the `reference.mitcad.bodies.json` an earlier run of this script
+kept beside its STEP import (the STEP file does not change).
+
   python3 f3d-reported-package-test.py --cli <mitcad-cli> --work <folder>
-          [--compare-serial] [--diagnose]
+          [--compare-serial] [--diagnose] [--from-run <folder>]
+          [--reference-bodies <file>]
 """
 
 import argparse
@@ -126,8 +135,25 @@ VOLUME = 0.01  # relative volume difference of a body taken for a solid
 # it after the timeline: the input gears, which the planetary assembly's
 # Position3 put 13 mm off the motor's axis, on it. 22 expected (the wheel
 # assemblies 20, the connectors 2); the limit stays at the measured 24
-# until a check measures it.)
-MISPLACED_AT_MOST = 24
+# until a check measures it. Measured in the import lab on dev 199398ccd7
+# (mitcad#2848, 1.12.2026, four threads, with --from-run): 24, the input
+# gears and sun gears placed, but the front motor part 129.9 mm and the
+# blade's three parts 2.7 to 11.6 mm off, as joints of the top design were
+# left out (below). The connectors' body is read as a solid now (four
+# embedded double-sided faces left out); the paths that end where the wheel
+# assembly stores itself place it (the larger group carried the wheel's
+# spin on its axle and turned the whole assembly 16.5 mm about it); a path
+# that ends at the occurrence's own stored transform does not place its
+# level (the second side assembly): 16, the axle groups of the two wheel
+# assemblies, each 6.000 mm above the STEP export, the file's own
+# placement (mitcad#2597). With mitcad#3003's captured positions of joints'
+# values 20 (2.12.2026, import lab): the geared motors' gearbox lid, shell
+# and bearing 58.52 mm off and a gear 3.43 mm off, as a geared motor's
+# captured position recorded its motor group 58.52 mm along the motor's
+# axis; with its occurrences' own placements winning (mitcad#3057, import
+# lab, four threads, with --from-run): 14, the two axle groups, 7 solids
+# each, 6.000 mm.)
+MISPLACED_AT_MOST = 14
 # Without mitcad#2492's documents: 33 before mitcad#2493's decoder fixes,
 # 16 in its first run (the board holes' flat bottoms and the derive of one
 # body at two placements were fixed after it). With both, measured in the
@@ -164,8 +190,18 @@ MISPLACED_AT_MOST = 24
 # board item, a component mirror and a circular pattern of faces. The
 # base's Fillet8 (mitcad#2713) and Chamfer3 at once (mitcad#2714), the
 # two-face delete (mitcad#2715), the one-face offset (mitcad#2716) and the
-# base's path pattern read.
-FALLBACKS_AT_MOST = 5
+# base's path pattern read. Measured in the import lab (mitcad#2848,
+# 1.12.2026): 4, the base's Mirror4, the electronics board item, the
+# component mirror and the circular pattern of faces (the base's
+# rectangular pattern reads since mitcad#2846). mitcad#3002 (the import lab, dev2, each document imported
+# alone, 1.12.2026): the base's mirror of a cut that changed nothing reads
+# (its held-tool candidates no longer ask MitCad's mirror of features to
+# join), the circular pattern of a notch's walls reads (the body's faces
+# beside openings that lie in no plane close them), the electronics board
+# reads as its board's extrusion and the component mirror as a derive, a
+# mirror and the copies taken out in its new component: 0 expected (the
+# narrow tests cli.f3d_reported_package_<case>, f3d-reported-package-items-test.py).
+FALLBACKS_AT_MOST = 0
 # Sketches whose light bulb the decoder does not read (sketch class 12).
 UNKNOWN_BULBS_AT_MOST = 0
 # Construction features whose light bulb the decoder does not read: 11
@@ -196,8 +232,14 @@ SHOWN_PLANES_AT_MOST = 5
 # grounded in its own document and stays where its side assembly puts it:
 # the top design stores no path to it, and its path to the second side
 # assembly ends at the top occurrence's stored transform (mitcad#2731's
-# traced run).
-TOP_NOT_JOINTS_AT_MOST = 1
+# traced run). Measured in the import lab on dev 199398ccd7 (mitcad#2848):
+# 18, Assemble5 kept as an as-built joint where the wheel assembly was
+# before Position4 and 16 later joints left out as each moved the wheel
+# assembly 105.8 mm back there, Assemble8 kept too. With the wheel
+# assembly placed by the paths that end where it stores itself, and the
+# second side assembly where its document has it, Assemble5's sides meet
+# exactly: 0.
+TOP_NOT_JOINTS_AT_MOST = 0
 # The joints that come in as joints, the top design's and each document's
 # once: 36 before mitcad#2530 (2 of the top design); with the top design's
 # 28 more at least, and the joints of the documents whose sides (class
@@ -211,8 +253,13 @@ TOP_NOT_JOINTS_AT_MOST = 1
 # mitcad#2731's first round placed them so again with the wheel's copied
 # joints left out: still 93 (the wheel's second bearing fell back 103 mm
 # and Assemble6 moved the wheel). They now move after the timeline, where
-# no joint follows them: 95 expected.
-JOINTS_AT_LEAST = 95
+# no joint follows them: 95 expected. Measured in the import lab
+# (mitcad#2848): 80 on dev 199398ccd7 (the top design's 18 above), 98 with
+# mitcad#2848's placements (the top design's joints all come in as joints).
+# 99 with mitcad#3003 (the top design's Assemble8 and Assemble9 kept as
+# as-built joints, the gearbox lids 58.52 mm off), 101 with mitcad#3057
+# (the lids where the geared motor's own placements have them).
+JOINTS_AT_LEAST = 101
 # The joints that fail on recompute because neither side can move. 8 at
 # 0.76.0 and dev b2e5ed15 (mitcad#2706): four as-built joints in each
 # planetary gear set, between gears, rings and sun gears the planetary
@@ -408,6 +455,8 @@ def main():
     parser.add_argument("--work", required=True)
     parser.add_argument("--diagnose", action="store_true")
     parser.add_argument("--compare-serial", action="store_true")
+    parser.add_argument("--from-run")
+    parser.add_argument("--reference-bodies")
     options = parser.parse_args()
     root = folder()
     if not root or not os.path.isdir(root):
@@ -434,13 +483,24 @@ def main():
             findings.append(f"{what}: {len(items)}:\n    " + "\n    ".join(shown)
                             + (f"\n    and {more} more" if more else ""))
 
-    # The import, saved with its report.
-    saved = os.path.join(work, "imported.mitcad")
-    report_path = os.path.join(work, "report.json")
-    clock = time.monotonic()
-    status, out, err = run([options.cli, "import-f3d", package, "--save", saved,
-                            "--report", report_path, "--threads", "4", "--hang-limit", "600"])
-    seconds = time.monotonic() - clock
+    # The import, saved with its report (or the one of --from-run).
+    if options.from_run:
+        given = os.path.abspath(options.from_run)
+        saved = os.path.join(given, "run.mitcad")
+        report_path = os.path.join(given, "run.json")
+        with open(os.path.join(given, "run.out"), encoding="utf-8", errors="replace") as f:
+            out, err = f.read(), ""
+        status = 0 if os.path.isfile(saved) and os.path.isfile(report_path) else 1
+        seconds = 0.0
+        print(f"note the import of {given} (not run here)")
+    else:
+        saved = os.path.join(work, "imported.mitcad")
+        report_path = os.path.join(work, "report.json")
+        clock = time.monotonic()
+        status, out, err = run([options.cli, "import-f3d", package, "--save", saved,
+                                "--report", report_path, "--threads", "4", "--hang-limit",
+                                "600"])
+        seconds = time.monotonic() - clock
     # Its text report and, with MITCAD_IMPORT_TRACE, its trace, kept.
     with open(os.path.join(work, "import-output.txt"), "w", encoding="utf-8") as f:
         f.write(out)
@@ -591,12 +651,16 @@ def main():
              f"{STILL_JOINTS_AT_MOST}", still)
 
     # Placements against the STEP file's solids.
-    reference = os.path.join(work, "reference.mitcad")
-    status, out, err = run([options.cli, "import", step, "--save", reference])
-    if status != 0:
-        print(f"FAIL the STEP file's import failed ({status}):\n{(out + err)[-4000:]}")
-        return 1
-    theirs = placed_bodies(options.cli, reference)
+    if options.reference_bodies:
+        with open(options.reference_bodies, encoding="utf-8") as f:
+            theirs = json.load(f)
+    else:
+        reference = os.path.join(work, "reference.mitcad")
+        status, out, err = run([options.cli, "import", step, "--save", reference])
+        if status != 0:
+            print(f"FAIL the STEP file's import failed ({status}):\n{(out + err)[-4000:]}")
+            return 1
+        theirs = placed_bodies(options.cli, reference)
     ours = placed_bodies(options.cli, saved)
     # Features whose occurrence paths go through the wrong component
     # (mitcad#2705), as the saved design recomputes.

@@ -210,6 +210,7 @@ fn library_show_and_the_resolver_give_the_flag() {
             component: component.to_owned(),
             config: None,
             standard: String::new(),
+            part: None,
         };
         let (uid, _) = doc
             .insert_library_component(&part, &InsertOptions::default())

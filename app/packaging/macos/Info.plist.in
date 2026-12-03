@@ -53,6 +53,23 @@
   <key>NSSupportsAutomaticGraphicsSwitching</key>
   <true/>
 
+  <!-- MitCad links (mitcad#2403): a mitcad:// link clicked on a web page
+       (Open in MitCad) comes to MitCad as an open request with the URL
+       (app/files/FileOpenFilter.cpp, app/cloud/CloudLinks.hpp). -->
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>@MITCAD_BUNDLE_ID@.link</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>mitcad</string>
+      </array>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+    </dict>
+  </array>
+
   <key>CFBundleDocumentTypes</key>
   <array>
     <dict>

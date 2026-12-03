@@ -32,6 +32,8 @@ use crate::profile::SegmentGeometry;
 pub mod crown;
 /// Cycloidal teeth (mitcad#2607).
 pub mod cycloid;
+/// Lantern gears and their drivers (mitcad#2607).
+pub mod lantern;
 /// Worms and worm wheels (mitcad#2607).
 pub mod worm;
 // Named segments and points along segments, below the model with the

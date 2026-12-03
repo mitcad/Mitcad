@@ -310,6 +310,10 @@ private:
     // The highlighted sketch curves' line types, once per curve
     // ("solid", "dashed", "dash-dot"; mitcad#1619).
     QStringList curveLines;
+    // The strokes of dashed and dash-dot curves painted as the view's
+    // pieces of the curve (mitcad#3076), and how many pieces.
+    int laidStrokes = 0;
+    int laidPieces = 0;
   };
   // The highlights with no tool or a picking tool running: the selection's
   // curves and points, the axes a command's input holds, a tool's picks and
@@ -367,6 +371,7 @@ private:
   QString m_loggedHighlights;
   // The last "Sketch overlay lines:" line logged (mitcad#1619).
   QString m_loggedHighlightLines;
+  QString m_loggedLaidDashes; // "Sketch overlay laid dashes:" (mitcad#3076)
   // The last "Sketch overlay highlight look:" line logged (mitcad#1803).
   QString m_loggedHighlightLook;
   // The last "Sketch badge" line logged (mitcad#1756); cleared when the

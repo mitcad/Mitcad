@@ -41,6 +41,14 @@
 //! makes the pinion. A spur gear meshing with it lies along the radius
 //! `mesh_with.angle`, its axis at its pitch radius above the crown's pitch
 //! plane, its face centred on the crown's teeth.
+//!
+//! `kind: lantern` (mitcad#2607, `gear_profile/lantern.rs`) makes a
+//! lantern gear: `teeth` pins of `pin_diameter` on its pitch circle,
+//! `face_width` long between two discs `rim` thick (the first below the
+//! plane, the second beyond the pins). The spur gear that drives it has
+//! `tooth_form: lantern`, the lantern's pins as its `mate_teeth` and their
+//! `pin_diameter`: its flanks are the envelope of the pins' paths. The two
+//! mesh on parallel axes as external gears do.
 
 use std::f64::consts::{PI, TAU};
 
@@ -51,6 +59,7 @@ use mitcad_vec3::{add_scaled, combine};
 use super::extrude::{Operation, apply_operation, check_participants, participant_bodies};
 use super::gear_profile::crown::{self, Crown};
 use super::gear_profile::cycloid::{self, Cycloid};
+use super::gear_profile::lantern::{self, Driver, Lantern};
 use super::gear_profile::worm::Worm;
 use super::gear_profile::{
     self, Bevel, NamedSegment, Rack, Tooth, bore_outline, circle, mesh_distance,
@@ -89,6 +98,8 @@ pub enum GearKind {
     /// A face gear for a spur pinion at 90 degrees (mitcad#2607,
     /// `gear_profile/crown.rs`).
     Crown,
+    /// Pins between two discs (mitcad#2607, `gear_profile/lantern.rs`).
+    Lantern,
 }
 
 impl GearKind {
@@ -103,6 +114,7 @@ impl GearKind {
             Self::Worm => "worm",
             Self::WormWheel => "worm wheel",
             Self::Crown => "crown gear",
+            Self::Lantern => "lantern gear",
         }
     }
 
@@ -118,14 +130,17 @@ impl GearKind {
     }
 }
 
-/// The teeth's form (mitcad#2607): involute, or cycloidal (the epicycloid
-/// and the hypocycloid of two rolling circles, `gear_profile/cycloid.rs`).
+/// The teeth's form (mitcad#2607): involute, cycloidal (the epicycloid
+/// and the hypocycloid of two rolling circles, `gear_profile/cycloid.rs`),
+/// or a lantern gear's driver's (the envelope of its pins' paths,
+/// `gear_profile/lantern.rs`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ToothForm {
     #[default]
     Involute,
     Cycloid,
+    Lantern,
 }
 
 impl ToothForm {
@@ -219,7 +234,7 @@ pub struct GearDef<P = ParamId> {
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
     pub gap: Option<P>,
     /// A ring gear's rim outside its roots; a crown gear's disc below its
-    /// roots (mitcad#2607).
+    /// roots, a lantern gear's discs' thickness (mitcad#2607).
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
     pub rim: Option<P>,
     /// A rack's height from its back to its tips, and its length (the
@@ -230,6 +245,7 @@ pub struct GearDef<P = ParamId> {
     pub length: Option<P>,
     /// A bevel gear's shaft angle (90 degrees without it) and its mate's
     /// teeth (its own without them); a crown gear's pinion's teeth
+    /// (needed, mitcad#2607); a lantern gear's driver's lantern's pins
     /// (needed, mitcad#2607).
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
     pub shaft_angle: Option<P>,
@@ -293,6 +309,10 @@ pub struct GearDef<P = ParamId> {
     /// crown's teeth's length and two modules without it.
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
     pub mate_face_width: Option<P>,
+    /// A lantern gear's pins' diameter, and its driver's (mitcad#2607):
+    /// half the circular pitch without it.
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub pin_diameter: Option<P>,
 }
 
 fn is_origin(center: &[f64; 2]) -> bool {
@@ -327,6 +347,7 @@ impl<P> GearDef<P> {
             option("dedendum_rolling_diameter", &self.dedendum_rolling_diameter)?;
         let lead_angle = option("lead_angle", &self.lead_angle)?;
         let mate_face_width = option("mate_face_width", &self.mate_face_width)?;
+        let pin_diameter = option("pin_diameter", &self.pin_diameter)?;
         let seat = match &self.seat {
             None => None,
             Some(seat) => Some(seat.map_params("seat.", &mut *f)?),
@@ -400,6 +421,7 @@ impl<P> GearDef<P> {
             drive: self.drive.clone(),
             lead_angle,
             mate_face_width,
+            pin_diameter,
         })
     }
 }
@@ -561,10 +583,51 @@ impl GearDef<f64> {
         }
     }
 
+    /// Whether the teeth are a lantern gear's driver's (mitcad#2607).
+    pub fn is_lantern_driver(&self) -> bool {
+        self.tooth_form == ToothForm::Lantern
+    }
+
+    /// A lantern gear's pins' diameter, and its driver's (mitcad#2607):
+    /// given, or half the circular pitch.
+    pub fn pins_diameter(&self) -> f64 {
+        self.pin_diameter
+            .unwrap_or_else(|| lantern::default_pin_diameter(self.module))
+    }
+
+    /// A lantern gear's values (mitcad#2607): its pins are its `teeth`.
+    pub fn lantern(&self) -> Lantern {
+        Lantern {
+            module: self.module,
+            pins: self.teeth,
+            pin_diameter: self.pins_diameter(),
+        }
+    }
+
+    /// A lantern gear's discs' thickness (mitcad#2607): its `rim`, or a
+    /// pin's diameter.
+    pub fn disc_thickness(&self) -> f64 {
+        self.rim.unwrap_or_else(|| self.pins_diameter())
+    }
+
+    /// A lantern gear's driver's values (mitcad#2607): the lantern's pins
+    /// are its `mate_teeth`.
+    pub fn driver(&self) -> Driver {
+        Driver {
+            module: self.module,
+            teeth: self.teeth,
+            pins: self.mate_teeth.unwrap_or(f64::NAN),
+            pin_diameter: self.pins_diameter(),
+            backlash: self.backlash.unwrap_or(0.0),
+        }
+    }
+
     /// An external gear's outline in its form, tooth 1 centred at `phase`.
     fn external_teeth(&self, phase: f64) -> Result<Vec<NamedSegment>, String> {
         if self.is_cycloid() {
             cycloid::external_outline(&self.cycloid(), phase)
+        } else if self.is_lantern_driver() {
+            lantern::driver_outline(&self.driver(), phase)
         } else {
             gear_profile::external_outline(&self.tooth(), phase)
         }
@@ -604,10 +667,24 @@ impl GearDef<f64> {
         given.unwrap_or_else(|| {
             hub_diameter(
                 self.bore_diameter().ok().flatten(),
-                2.0 * self.tooth().root_radius(),
+                2.0 * self.root_radius(),
                 None,
             )
         })
+    }
+
+    /// The teeth's root radius: a lantern gear's inside its pins, a
+    /// lantern driver's below the pins (mitcad#2607).
+    fn root_radius(&self) -> f64 {
+        if self.kind == GearKind::Lantern {
+            self.lantern().inner_radius()
+        } else if self.is_lantern_driver() {
+            self.driver()
+                .shape()
+                .map_or(self.tooth().root_radius(), |s| s.root_radius)
+        } else {
+            self.tooth().root_radius()
+        }
     }
 
     /// A seated gear without a bore gets the plain bore of its shaft of
@@ -616,7 +693,10 @@ impl GearDef<f64> {
         // A placement on a shaft too (mitcad#656); an axis of its own has no
         // diameter, and a ring or a rack no bore.
         let bored = self.kind.external()
-            || matches!(self.kind, GearKind::Bevel | GearKind::Crown)
+            || matches!(
+                self.kind,
+                GearKind::Bevel | GearKind::Crown | GearKind::Lantern
+            )
             || self.kind.worm_pair();
         if (self.seat.is_some() || self.at.is_some())
             && self.bore.is_none()
@@ -654,7 +734,9 @@ impl GearDef<f64> {
                     .map_or(tooth.root_radius(), |l| l.inner)
                     - tooth.module
             }
-            _ => tooth.root_radius() - tooth.module,
+            // Inside the pins, or the driver's roots, less a module
+            // (mitcad#2607).
+            _ => self.root_radius() - tooth.module,
         }
     }
 
@@ -697,7 +779,12 @@ impl GearDef<f64> {
                     "a {name}'s helix angle must be greater than zero (left_handed turns it), got {a}"
                 ));
             }
-            Some(_) if matches!(kind, GearKind::Spur | GearKind::Bevel | GearKind::Crown) => {
+            Some(_)
+                if matches!(
+                    kind,
+                    GearKind::Spur | GearKind::Bevel | GearKind::Crown | GearKind::Lantern
+                ) =>
+            {
                 return Err(format!("a {name} has no helix angle (a helical gear has)"));
             }
             Some(_) if kind.worm_pair() => {
@@ -750,6 +837,11 @@ impl GearDef<f64> {
             (GearKind::Ring | GearKind::Crown, Some(rim)) => {
                 positive(rim, "rim thickness")?;
             }
+            // A lantern gear's discs (mitcad#2607).
+            (GearKind::Lantern, Some(rim)) => {
+                positive(rim, "discs' thickness")?;
+            }
+            (GearKind::Lantern, None) => {}
             (_, Some(_)) => not(true, "rim")?,
             _ => {}
         }
@@ -761,9 +853,11 @@ impl GearDef<f64> {
         }
         not(self.length.is_some() && kind != GearKind::Rack, "length")?;
         let bevel = kind == GearKind::Bevel;
+        // A lantern gear's driver names the lantern's pins (mitcad#2607).
+        let driver = self.is_lantern_driver();
         not(!bevel && self.shaft_angle.is_some(), "shaft angle")?;
         not(
-            !bevel && !worm && !crown && self.mate_teeth.is_some(),
+            !bevel && !worm && !crown && !driver && self.mate_teeth.is_some(),
             "mate",
         )?;
         not(!bevel && !worm && !crown && self.pair, "pair")?;
@@ -823,8 +917,50 @@ impl GearDef<f64> {
             || self.dedendum_rolling_diameter.is_some()
         {
             return Err(format!(
-                "a {name} with involute teeth has no rolling circles (cycloidal teeth have)"
+                "a {name} without cycloidal teeth has no rolling circles (cycloidal teeth have)"
             ));
+        }
+        // A lantern gear and its driver (mitcad#2607): pins, and teeth
+        // shaped by them.
+        let lantern = kind == GearKind::Lantern;
+        if lantern && self.tooth_form != ToothForm::Involute {
+            return Err("a lantern gear has pins: it takes no tooth form".to_owned());
+        }
+        if driver && kind != GearKind::Spur {
+            return Err(format!(
+                "lantern teeth are for a spur gear that drives a lantern gear, not for a {name}"
+            ));
+        }
+        if lantern || driver {
+            let what = if lantern {
+                "lantern gear"
+            } else {
+                "gear with lantern teeth"
+            };
+            if self.pressure_angle.is_some() {
+                return Err(format!(
+                    "a {what} has no pressure angle: the pins shape the teeth"
+                ));
+            }
+            if self.profile_shift.is_some_and(|x| x != 0.0) {
+                return Err(format!("a {what} has no profile shift"));
+            }
+        } else if self.pin_diameter.is_some() {
+            return Err(format!(
+                "a {name} has no pin diameter (a lantern gear and its driver have)"
+            ));
+        }
+        if lantern && self.backlash.is_some_and(|b| b != 0.0) {
+            return Err(
+                "a lantern gear takes no backlash: the backlash of the gear driving it makes the play"
+                    .to_owned(),
+            );
+        }
+        if driver && self.mate_teeth.is_none() {
+            return Err(
+                "a gear with lantern teeth needs the number of pins of the lantern gear it drives"
+                    .to_owned(),
+            );
         }
         // The teeth.
         match kind {
@@ -899,6 +1035,20 @@ impl GearDef<f64> {
                     positive(self.paired_pinion().face_width, "pinion's face width")?;
                 }
             }
+            GearKind::Lantern => self.lantern().check()?,
+            _ if driver => {
+                let pins = self.mate_teeth.unwrap_or(f64::NAN);
+                if (pins - pins.round()).abs() > 1.0e-9 || pins < gear_profile::MIN_TEETH {
+                    return Err(mitcad_model_base::internal::parameters::count_error(
+                        format!(
+                            "the lantern gear's number of pins must be whole and at least {}, got {pins}",
+                            gear_profile::MIN_TEETH
+                        ),
+                        pins,
+                    ));
+                }
+                self.driver().check()?;
+            }
             _ if cycloidal => self.cycloid().check_external()?,
             _ => self.tooth().check()?,
         }
@@ -960,6 +1110,14 @@ pub struct Placement {
 /// pinion's axis to the rack's reference line) and the radii a motion link
 /// couples (the pitch radii; a rack's none).
 pub fn mesh_values(new: &GearDef<f64>, mate: &GearDef<f64>) -> Result<(f64, f64, f64), String> {
+    // A lantern gear and its driver (mitcad#2607).
+    if new.kind == GearKind::Lantern
+        || mate.kind == GearKind::Lantern
+        || new.is_lantern_driver()
+        || mate.is_lantern_driver()
+    {
+        return lantern_mesh_values(new, mate);
+    }
     // A worm and its wheel (mitcad#2607).
     if new.kind.worm_pair() || mate.kind.worm_pair() {
         return worm_mesh_values(new, mate);
@@ -1060,6 +1218,90 @@ pub fn mesh_values(new: &GearDef<f64>, mate: &GearDef<f64>) -> Result<(f64, f64,
         }
     };
     Ok((distance, a.pitch_radius(), b.pitch_radius()))
+}
+
+/// The values of a lantern gear's mesh with its driver (mitcad#2607): the
+/// centre distance r + R on parallel axes and the pitch radii. The driver's
+/// teeth are made for the lantern's module, pins and pin diameter; it is no
+/// wider than the pins are long between the discs, and its tips stay clear
+/// of the lantern's bore.
+fn lantern_mesh_values(new: &GearDef<f64>, mate: &GearDef<f64>) -> Result<(f64, f64, f64), String> {
+    use GearKind::*;
+    let (lantern, driver) = match (new.kind, mate.kind) {
+        (Lantern, Lantern) => {
+            return Err(
+                "two lantern gears do not mesh: a lantern gear meshes with a spur gear with lantern teeth"
+                    .to_owned(),
+            );
+        }
+        (Lantern, _) if mate.is_lantern_driver() => (new, mate),
+        (_, Lantern) if new.is_lantern_driver() => (mate, new),
+        (Lantern, _) | (_, Lantern) => {
+            return Err(
+                "a lantern gear meshes only with a spur gear with lantern teeth".to_owned(),
+            );
+        }
+        _ => return Err("a gear with lantern teeth meshes only with a lantern gear".to_owned()),
+    };
+    if (lantern.module - driver.module).abs() > 1.0e-9 * lantern.module {
+        return Err(format!(
+            "a lantern gear and its driver of different modules do not mesh ({} and {} mm)",
+            mm(lantern.module),
+            mm(driver.module)
+        ));
+    }
+    let pins = driver.mate_teeth.unwrap_or(f64::NAN).round();
+    if (pins - lantern.teeth.round()).abs() > 0.5 {
+        return Err(format!(
+            "the driver's teeth are made for a lantern gear of {pins} pins, the lantern gear has {}",
+            lantern.teeth.round()
+        ));
+    }
+    let (made, has) = (driver.pins_diameter(), lantern.pins_diameter());
+    if (made - has).abs() > 1.0e-9 * has.max(1.0) {
+        return Err(format!(
+            "the driver's teeth are made for pins of {} mm, the lantern gear's pins are {} mm across",
+            mm(made),
+            mm(has)
+        ));
+    }
+    if driver.face_width > lantern.face_width + 1.0e-9 {
+        return Err(format!(
+            "the driver must be no wider than the lantern gear's pins are long between its discs ({} mm), got {} mm",
+            mm(lantern.face_width),
+            mm(driver.face_width)
+        ));
+    }
+    let (r, big) = (
+        driver.tooth().pitch_radius(),
+        lantern.tooth().pitch_radius(),
+    );
+    if let (Ok(Some(bore)), Ok(shape)) = (lantern.bore_diameter(), driver.driver().shape()) {
+        // How near the driver's tips come to the lantern's axis, and how
+        // far out the shaft and its key reach.
+        let reach = r + big - shape.tip_radius;
+        let key = if lantern.keyway {
+            gear_profile::keyway(bore).map_or(0.0, |(_, depth)| depth)
+        } else {
+            0.0
+        };
+        if bore / 2.0 + key >= reach {
+            let most = mm(2.0 * (reach - key));
+            return Err(if key > 0.0 {
+                format!(
+                    "the driver's tips reach into the key of the lantern gear's bore: with its keyway the bore must be less than {most} mm across, got {} mm",
+                    mm(bore)
+                )
+            } else {
+                format!(
+                    "the driver's tips reach into the lantern gear's bore: the bore must be less than {most} mm across, got {} mm",
+                    mm(bore)
+                )
+            });
+        }
+    }
+    let (ra, rb) = (new.tooth().pitch_radius(), mate.tooth().pitch_radius());
+    Ok((r + big, ra, rb))
 }
 
 /// The values of a worm's mesh with its wheel (mitcad#2607): the centre
@@ -1617,6 +1859,21 @@ fn mesh_phase<K: Kernel>(
             "the gear's axis points the opposite way from its mate's: the gears are built from their placements in opposite directions; flip one so that both point the same way",
         );
     }
+    // A lantern gear's driver between its discs (mitcad#2607): its face
+    // within the pins' length from the lantern's plane.
+    if gear.kind == Lantern || mate.kind == Lantern {
+        let along = dot(sub(frame.origin, m.origin), n);
+        let (start, width, length) = if gear.kind == Lantern {
+            (-along, mate.face_width, gear.face_width)
+        } else {
+            (along, gear.face_width, mate.face_width)
+        };
+        if start < -1.0e-6 || start + width > length + 1.0e-6 {
+            ctx.warn(
+                "the driver does not lie between the lantern gear's discs along their axes: its teeth run into a disc",
+            );
+        }
+    }
     let theta = dot(across, m.y_axis).atan2(dot(across, m.x_axis));
     let (new_teeth, mate_teeth) = (gear.teeth.round(), mate.teeth.round());
     let fraction = |angle: f64, phase: f64, teeth: f64| (angle - phase) * teeth / TAU;
@@ -1728,10 +1985,20 @@ fn helix_steps(gear: &GearDef<f64>, length: f64) -> GearStep {
     }
 }
 
-/// A worm's long twist in steps of at most a turn each (mitcad#2607), so
-/// that each face follows its screw motion over one turn.
+/// The most a worm's face turns about its axis (mitcad#2937): a quarter
+/// turn.
+const WORM_FACE_TURN: f64 = TAU / 4.0;
+
+/// A worm's long twist in steps of at most a quarter turn each, so that
+/// each face follows its screw motion over a part of a turn (mitcad#2607:
+/// a turn at most). A face of a whole turn reached all round the worm, so
+/// that its box met every face of a wheel beside it, and a boolean of the
+/// two (the pair's interference check, on every thread) intersected each
+/// such pair of faces, sampling the worm's face knot by knot along its
+/// whole turn: a quarter of a turn meets only the wheel's faces on its side,
+/// with a quarter of the knots each (mitcad#2937).
 fn turns(step: GearStep) -> Vec<GearStep> {
-    let count = (step.twist.abs() / TAU).ceil().max(1.0) as usize;
+    let count = (step.twist.abs() / WORM_FACE_TURN).ceil().max(1.0) as usize;
     let n = count as f64;
     vec![
         GearStep {
@@ -1963,15 +2230,63 @@ fn gear_solid<K: Kernel>(
             let top = crown_pitch_height(gear) + gear.crown().tip_height();
             (solid, 0.0, top)
         }
+        // A lantern gear (mitcad#2607): its pins from the middle of one
+        // disc to the middle of the other, the discs below the plane and
+        // beyond the pins' length.
+        GearKind::Lantern => {
+            let l = gear.lantern();
+            l.check()?;
+            let rim = gear.disc_thickness();
+            let along = |length: f64| GearStep {
+                length,
+                twist: 0.0,
+                shift: 0.0,
+            };
+            let outside = l.disc_radius();
+            let first = sweep(
+                ctx,
+                frame,
+                &[circle("disc_a", outside)],
+                0.0,
+                -rim,
+                &[along(rim)],
+                ("end_a", "face_a"),
+            )?;
+            let second = sweep(
+                ctx,
+                frame,
+                &[circle("disc_b", outside)],
+                0.0,
+                b,
+                &[along(rim)],
+                ("face_b", "end_b"),
+            )?;
+            let mut pins = Vec::new();
+            for k in 1..=gear.teeth.round() as usize {
+                pins.push(sweep(
+                    ctx,
+                    frame,
+                    &[l.pin(at.phase, k)],
+                    0.0,
+                    -rim / 2.0,
+                    &[along(b + rim)],
+                    ("pin_start", "pin_end"),
+                )?);
+            }
+            let mut shapes = vec![&first, &second];
+            shapes.extend(pins.iter());
+            (unite(ctx, &shapes)?, -rim, b + rim)
+        }
     };
     let mut low = low;
     let mut high = high;
     if let Some(hub) = &gear.hub {
-        // On the back of a bevel or a crown gear.
+        // On the back of a bevel or a crown gear; on the end face of the
+        // others (a lantern gear's second disc's, mitcad#2607).
         let (start, names) = if matches!(gear.kind, GearKind::Bevel | GearKind::Crown) {
             (-hub.length, ("hub_end", "hub_start"))
         } else {
-            (b, ("hub_start", "hub_end"))
+            (high, ("hub_start", "hub_end"))
         };
         let tool = sweep(
             ctx,
@@ -2401,6 +2716,15 @@ pub fn derived_values(gear: &GearDef<f64>) -> serde_json::Value {
     {
         computed.push("mate_face_width");
     }
+    // A lantern gear's and its driver's pins, a lantern gear's discs
+    // (mitcad#2607).
+    let lantern = gear.kind == GearKind::Lantern;
+    if (lantern || gear.is_lantern_driver()) && gear.pin_diameter.is_none() {
+        computed.push("pin_diameter");
+    }
+    if lantern && gear.rim.is_none() {
+        computed.push("rim");
+    }
     if !computed.is_empty() {
         map.insert("computed".into(), json!(computed));
     }
@@ -2554,6 +2878,49 @@ pub fn derived_values(gear: &GearDef<f64>) -> serde_json::Value {
             map.insert("mate_pitch_angle".into(), json!(shaft - delta));
             map.insert("shaft_angle".into(), json!(shaft));
         }
+        // A lantern gear (mitcad#2607): its pins and its discs.
+        GearKind::Lantern => {
+            let l = gear.lantern();
+            map.remove("transverse_module");
+            map.remove("pressure_angle");
+            map.insert("pins".into(), json!(l.pins));
+            map.insert("pitch_diameter".into(), json!(2.0 * l.pitch_radius()));
+            map.insert("pin_diameter".into(), json!(l.pin_diameter));
+            map.insert("inside_diameter".into(), json!(2.0 * l.inner_radius()));
+            map.insert("outside_diameter".into(), json!(2.0 * l.disc_radius()));
+            map.insert("rim".into(), json!(gear.disc_thickness()));
+            map.insert(
+                "length".into(),
+                json!(gear.face_width + 2.0 * gear.disc_thickness()),
+            );
+        }
+        // A lantern gear's driver (mitcad#2607): its teeth's extent, the
+        // pins it is made for and how long a pin stays in contact.
+        _ if gear.is_lantern_driver() => {
+            let d = gear.driver();
+            map.remove("transverse_module");
+            map.remove("pressure_angle");
+            map.insert("tooth_form".into(), json!(gear.tooth_form));
+            map.insert("pitch_diameter".into(), json!(2.0 * d.pitch_radius()));
+            map.insert("mate_teeth".into(), json!(d.pins));
+            map.insert(
+                "mate_pitch_diameter".into(),
+                json!(2.0 * d.lantern_radius()),
+            );
+            map.insert("pin_diameter".into(), json!(d.pin_diameter));
+            if let Ok(shape) = d.shape() {
+                map.insert("outside_diameter".into(), json!(2.0 * shape.tip_radius));
+                map.insert("root_diameter".into(), json!(2.0 * shape.root_radius));
+                map.insert("contact_ratio".into(), json!(shape.contact_ratio));
+                // At the pitch circle the space is the slot, as wide as a
+                // pin and the backlash.
+                let r = d.pitch_radius();
+                map.insert(
+                    "tooth_thickness".into(),
+                    json!(r * (d.step() - 2.0 * (d.clear_radius() / r).asin())),
+                );
+            }
+        }
         _ if cycloidal => {
             map.insert("pitch_diameter".into(), json!(2.0 * tooth.pitch_radius()));
             map.insert("outside_diameter".into(), json!(2.0 * circles.tip_radius()));
@@ -2591,7 +2958,7 @@ pub fn derived_values(gear: &GearDef<f64>) -> serde_json::Value {
             let outside = tooth.internal_root_radius() + gear.rim.unwrap_or(0.0);
             PI * outside * outside - gear_profile::loop_area(&o)
         }),
-        GearKind::Bevel | GearKind::Crown => None,
+        GearKind::Bevel | GearKind::Crown | GearKind::Lantern => None,
         GearKind::Worm => gear
             .worm()
             .outline(0.0)
@@ -2618,5 +2985,52 @@ fn frame_transform(frame: &SketchFrame) -> crate::transform::Transform {
     crate::transform::Transform {
         linear: std::array::from_fn(|r| [frame.x_axis[r], frame.y_axis[r], n[r]]),
         translation: frame.origin,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A worm's twist in quarter turns at most (mitcad#2937): the worm of
+    /// `gears_worm` (40 mm, a turn per 2 pi mm: 40 radians) in 26 equal
+    /// steps, a left-handed one turning the other way, a short one in one.
+    #[test]
+    fn a_worms_faces_turn_a_quarter_turn_at_most() {
+        let whole = GearStep {
+            length: 40.0,
+            twist: 40.0,
+            shift: 0.0,
+        };
+        let steps = turns(whole);
+        assert_eq!(steps.len(), 26);
+        for step in &steps {
+            assert!(step.twist > 0.0 && step.twist <= TAU / 4.0, "{step:?}");
+            assert!((step.length - 40.0 / 26.0).abs() < 1.0e-12, "{step:?}");
+        }
+        let twist: f64 = steps.iter().map(|s| s.twist).sum();
+        let length: f64 = steps.iter().map(|s| s.length).sum();
+        assert!((twist - 40.0).abs() < 1.0e-9 && (length - 40.0).abs() < 1.0e-9);
+
+        let left = turns(GearStep {
+            twist: -40.0,
+            ..whole
+        });
+        assert_eq!(left.len(), 26);
+        assert!(left.iter().all(|s| s.twist < 0.0 && s.twist >= -TAU / 4.0));
+
+        let short = turns(GearStep {
+            length: 1.0,
+            twist: 1.0,
+            shift: 0.0,
+        });
+        assert_eq!(
+            short,
+            vec![GearStep {
+                length: 1.0,
+                twist: 1.0,
+                shift: 0.0
+            }]
+        );
     }
 }

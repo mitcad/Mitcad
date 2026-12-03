@@ -1,0 +1,15 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"The pick list of sketch editing (mitcad#2957, GitHub mitcad/Mitcad#966). Sketch1 (F1) on XY with a line from (-30, -10) to (30, -10). Sketch2 (F2) on XY: that line projected into it (linked), two free points that frame the view's fit at (-40, -30) and (40, 30), a construction line from (-10, -10) to (10, -10) drawn along the projected line, a construction line from (-10, 10) to (10, 10) and an ordinary line from (-15, 10) to (15, 10) over all of it. All geometry is synthetic."},
+  {"cmd":"add_feature","def":{"type":"sketch","plane":"xy","entities":[
+    {"id":"p1","type":"point","at":[-30,-10]},
+    {"id":"p2","type":"point","at":[30,-10]},
+    {"id":"c3","type":"line","start":"p1","end":"p2"}]}},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.project","sketch":"F2","source":{"sketch":"F1","curve":"c3"},"linked":true},
+  {"cmd":"sketch.add_point","sketch":"F2","at":[-40,-30]},
+  {"cmd":"sketch.add_point","sketch":"F2","at":[40,30]},
+  {"cmd":"sketch.add_line","sketch":"F2","start":[-10,-10],"end":[10,-10],"construction":true},
+  {"cmd":"sketch.add_line","sketch":"F2","start":[-10,10],"end":[10,10],"construction":true},
+  {"cmd":"sketch.add_line","sketch":"F2","start":[-15,10],"end":[15,10]}
+]

@@ -1,0 +1,23 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. GitHub #974 (mitcad#2952; opened with --open, never committed; tools/cli/shell-sharp-reported-test.cmake): Body1 (F2.b0), a plate 3 thick under Sketch1's square with its corners cut 10 along each side (Extrude1 F2, five regions, flipped below the sketch), and on it Sketch1's octagon, the square with its corners cut 30 along each side, 12 high leaning in by 30 degrees (Extrude2 F3, joined). The report's Shell: the octagon's top and the plate's bottom removed, Inside 3 mm, Sharp, Tangent Chain on. It failed ('the faces that meet at a corner have inside walls that do not meet there'): where the plate's side runs on up into a tapered side beside the step, four faces meet and the inside of the wall needs an edge the body has not there. It builds into one solid, the steps solid (the plate under them is the wall), as cli.shell_stepped_taper_sharp."},
+  {"expect": {"bodies": 1}},
+  {"expect": {"body": "Body1", "volume": 114730.6265}},
+  {"cmd": "add_feature", "def": {"type": "shell", "body": "F2.b0",
+    "faces": ["F3:end(r{c1[c25,c31],c2[c31,c15],c3[c15,c19],c4[c19,c25],c15[c3,c2],c19[c4,c3],c25[c1,c4],c31[c2,c1]})",
+              "F2:end(r{c1[c25,c31],c2[c31,c15],c3[c15,c19],c4[c19,c25],c15[c3,c2],c19[c4,c3],c25[c1,c4],c31[c2,c1]})"],
+    "inside": 3, "tangent_chain": true, "rounded": false}},
+  {"expect": {"feature": "Shell1", "status": "warning", "error_contains": "left solid there"}},
+  {"expect": {"bodies": 1}},
+  {"comment": "The wall 3 mm from the tapered side and corner faces; the shell's volume and sections as cli.shell_stepped_taper_sharp's, the plate here from z = -3 to 0."},
+  {"expect": {"body": "Body1", "has_face": "F4:offset(F3:side(c3[c15,c19]))"}},
+  {"expect": {"body": "Body1", "has_face": "F4:offset(F3:side(c15[c3,c2]))"}},
+  {"expect": {"query": {"query": "measure", "a": "Body1/F3:side(c3[c15,c19])", "b": "Body1/F4:offset(F3:side(c3[c15,c19]))"},
+    "result": {"between": {"offset": 3}}}},
+  {"expect": {"query": {"query": "measure", "a": "Body1/F3:side(c15[c3,c2])", "b": "Body1/F4:offset(F3:side(c15[c3,c2]))"},
+    "result": {"between": {"offset": 3}}}},
+  {"expect": {"body": "Body1", "volume": 19791.832}},
+  {"expect": {"query": {"query": "section", "plane": {"origin": [0, 0, -1.5], "normal": [0, 0, 1]}, "bodies": ["F2.b0"]},
+    "result": {"area": 2495.726523, "bodies": [{"uid": "F2.b0", "faces": 1}]}}},
+  {"expect": {"query": {"query": "section", "plane": {"origin": [0, 0, 6], "normal": [0, 0, 1]}, "bodies": ["F2.b0"]},
+    "result": {"area": 1022.840291, "bodies": [{"uid": "F2.b0", "faces": 1}]}}}
+]

@@ -1678,6 +1678,41 @@ record! {
         "transform" => transform: [[f64; 4]; 4],
         /// Why its placement is not read.
         "error" => error: String,
+        /// The timeline items after `feature` that take it as an input
+        /// (`timeline.items[]._f3d.object_id`, mitcad#2899).
+        "steps" => steps: Vec<u64>,
+        /// Its earlier containers, before steps that stored a new version
+        /// of its triangles (mitcad#2899); `file` names the newest.
+        "versions" => versions: Vec<MeshVersion>,
+        /// The steps that moved it, in timeline order (mitcad#2899);
+        /// `transform` is where it stands after all of them.
+        "moves" => moves: Vec<MeshMove>,
+    }
+}
+
+record! {
+    /// A step that moved a mesh body by a rigid motion (mitcad#2899).
+    pub struct MeshMove {
+        /// The step (`timeline.items[]._f3d.object_id`).
+        "item" => item: u64,
+        /// The motion, row-major, the translation in centimetres.
+        "transform" => transform: [[f64; 4]; 4],
+    }
+}
+
+record! {
+    /// An earlier container of a mesh body (mitcad#2899): the body's
+    /// triangles before a timeline step stored a new version of them
+    /// (grouped into faces), placed as the body is; no mesh body record
+    /// names it.
+    pub struct MeshVersion {
+        /// The step that stored the newer version
+        /// (`timeline.items[]._f3d.object_id`).
+        "item" => item: u64,
+        /// The container's entry name `ParaMeshGeometry.<uuid>.paramesh`.
+        "file" => file: String,
+        /// The GUID the container's registry repeats (lower case).
+        "key" => key: String,
     }
 }
 

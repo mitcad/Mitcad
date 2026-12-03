@@ -11,6 +11,7 @@
 #include <QSet>
 
 #include "Language.hpp"
+#include "ModelMessagePluralTemplates.h"
 
 namespace mitcad {
 namespace {
@@ -30,13 +31,28 @@ int placeholderAt(const QString& text, int i) {
   return i + 2 < text.size() && asciiDigit(text.at(i + 2)) ? 3 : 2;
 }
 
+// Whether a template has its count (%n, mitcad#3005) at `i`.
+bool countAt(const QString& text, int i) {
+  return text.at(i) == QLatin1Char('%') && i + 1 < text.size() && text.at(i + 1) == QLatin1Char('n');
+}
+
 // A template's fixed pieces: the text before, between and after its
-// placeholders.
-QStringList piecesOf(const QString& text) {
+// placeholders; with `countPiece`, the number of the placeholder that is
+// its count (%n: 1 for the first placeholder), or 0.
+QStringList piecesOf(const QString& text, int* countPiece = nullptr) {
   QStringList pieces;
   QString piece;
+  if (countPiece != nullptr) {
+    *countPiece = 0;
+  }
   for (int i = 0; i < text.size();) {
-    const int length = placeholderAt(text, i);
+    int length = placeholderAt(text, i);
+    if (length == 0 && countAt(text, i)) {
+      length = 2;
+      if (countPiece != nullptr && *countPiece == 0) {
+        *countPiece = static_cast<int>(pieces.size()) + 1;
+      }
+    }
     if (length > 0) {
       pieces << piece;
       piece.clear();
@@ -78,16 +94,25 @@ ModelMessageCatalogue::ModelMessageCatalogue(const char* const* templates, int c
   m_templates.reserve(static_cast<std::size_t>(std::max(count, 0)));
   std::vector<QStringList> words;
   QHash<QString, int> frequency;
+  // Each template's fixed text, its placeholders marked alike, and that of
+  // the plural forms (mitcad#3005).
+  std::vector<QString> shapes;
+  QSet<QString> pluralShapes;
   for (int i = 0; i < count; ++i) {
     const QString text = QString::fromUtf8(templates[i]);
-    const QStringList pieces = piecesOf(text);
     Template entry;
+    const QStringList pieces = piecesOf(text, &entry.countGroup);
+    shapes.push_back(pieces.join(QChar(1)));
+    if (entry.countGroup > 0) {
+      pluralShapes.insert(shapes.back());
+    }
     entry.source = templates[i];
     QString pattern = QStringLiteral("\\A");
     QStringList own;
     for (int p = 0; p < pieces.size(); ++p) {
       if (p > 0) {
-        pattern += QStringLiteral("(.*?)");
+        // A count is a number; the other values anything on the line.
+        pattern += p == entry.countGroup ? QStringLiteral("([0-9]+)") : QStringLiteral("(.*?)");
       }
       pattern += QRegularExpression::escape(pieces.at(p));
       entry.fixed += static_cast<int>(pieces.at(p).size());
@@ -105,8 +130,17 @@ ModelMessageCatalogue::ModelMessageCatalogue(const char* const* templates, int c
     m_templates.push_back(std::move(entry));
   }
   // Each template under its rarest word: few templates to try per word of a
-  // message.
+  // message. Not a template whose plural form is listed too (the generated
+  // list's "%1 edges of %2 …" beside "%n edges of %1 …", mitcad#3005): its
+  // first value would take any text before the count ("Hole1: 12"), so
+  // "Hole1: 12 edges …" would match it rather than "%1: %2" with the plural
+  // form for its second value, and "some edges …" would match at all. It
+  // stays in the list (translated like the others) but is not matched.
   for (int i = 0; i < count; ++i) {
+    if (m_templates[static_cast<std::size_t>(i)].countGroup == 0 &&
+        pluralShapes.contains(shapes[static_cast<std::size_t>(i)])) {
+      continue;
+    }
     const QStringList& own = words[static_cast<std::size_t>(i)];
     if (own.isEmpty()) {
       m_everywhere.push_back(i);
@@ -153,7 +187,14 @@ ModelMessageMatch ModelMessageCatalogue::match(const QString& message) const {
     bestFixed = entry.fixed;
     result.index = index;
     result.values.clear();
+    result.count = -1;
     for (int g = 1; g <= found.lastCapturedIndex(); ++g) {
+      if (g == entry.countGroup) {
+        bool number = false;
+        const int count = found.captured(g).toInt(&number);
+        result.count = number ? count : 0;
+        continue;
+      }
       result.values << found.captured(g);
     }
   }
@@ -168,8 +209,16 @@ QString ModelMessageCatalogue::translateWhole(const QString& message, const Tran
     return message;
   }
   const char* english = source(found.index);
-  const QString target = translated(english);
-  if (target.isEmpty() || (target == QString::fromUtf8(english) && !wordsOf(target).isEmpty())) {
+  QString target = translated(english, found.count);
+  QString untouched = QString::fromUtf8(english);
+  if (found.count >= 0) {
+    // A plural template's form for the count (mitcad#3005); a form that
+    // kept %n, and the English, with the number in it.
+    const QString number = QString::number(found.count);
+    target.replace(QStringLiteral("%n"), number);
+    untouched.replace(QStringLiteral("%n"), number);
+  }
+  if (target.isEmpty() || (target == untouched && !wordsOf(target).isEmpty())) {
     // A template without its translation: the whole message stays English
     // rather than mixing languages. (One without words, "%1: %2", reads
     // the same in every language.)
@@ -191,6 +240,12 @@ QString ModelMessageCatalogue::translateWhole(const QString& message, const Tran
     }
   }
   return fillTemplate(target, values);
+}
+
+QString ModelMessageCatalogue::translate(const QString& message, const TranslateText& translated,
+                                         bool* untranslated) const {
+  return translate(
+      message, [&translated](const char* source, int) { return translated(source); }, untranslated);
 }
 
 QString ModelMessageCatalogue::translate(const QString& message, const Translate& translated,
@@ -250,6 +305,14 @@ QString fillTemplate(const QString& text, const QStringList& values) {
   return out;
 }
 
+std::vector<const char*> modelMessageTemplates() {
+  std::vector<const char*> all(kModelMessageTemplates, kModelMessageTemplates + kModelMessageTemplateCount);
+  for (const char* const* plural = kModelMessagePluralTemplates; *plural != nullptr; ++plural) {
+    all.push_back(*plural);
+  }
+  return all;
+}
+
 QString modelMessage(const QString& english) {
   if (english.isEmpty() || interfaceLanguage() == QLatin1String("en")) {
     return english;
@@ -275,10 +338,13 @@ QString modelMessage(const QString& english) {
       return english;
     }
   }
-  static const ModelMessageCatalogue catalogue(kModelMessageTemplates, kModelMessageTemplateCount);
+  static const std::vector<const char*> templates = modelMessageTemplates();
+  static const ModelMessageCatalogue catalogue(templates.data(), static_cast<int>(templates.size()));
   bool untranslated = false;
   const QString shown = catalogue.translate(
-      english, [](const char* source) { return QCoreApplication::translate("ModelMessage", source); }, &untranslated);
+      english,
+      [](const char* source, int count) { return QCoreApplication::translate("ModelMessage", source, nullptr, count); },
+      &untranslated);
   bool log = false;
   {
     QMutexLocker lock(&mutex);

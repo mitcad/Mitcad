@@ -474,6 +474,10 @@ The live catalogue has these tools:
 - `ui_guide` (a guide step shown to the user, mitcad#2012;
   [Guided tutorials](#guided-tutorials))
 - `document_new` (a new design beside the open ones, mitcad#1266)
+- `cloud_publish_suggest` (Suggest with AI's fill of MitCad Cloud's open
+  publish form, mitcad#2609; [Publish suggestions](#publish-suggestions))
+- `feedback_refine` (Refine with AI's fill of Send Feedback's open form
+  with a wish, mitcad#2626; [Refined wishes](#refined-wishes))
 - In an application started with `--mcp-folder` only: `ui_click`,
   `ui_type` and `ui_dialog` (mitcad#1735,
   [Clicks, keys and dialogs](#clicks-keys-and-dialogs))
@@ -802,6 +806,39 @@ words, and its print imports stay in the design (mitcad#1570).
 `core/mcp/src/print_library.rs` holds the rule, and the commands'
 schemas (`model_reference`) say when their library forms run.
 
+**Installed component libraries** (mitcad#2691). An agent inserts and
+configures a library's component, a configurable design among them,
+with `model_command` alone, in both servers:
+
+- the query `installed_libraries`: the libraries on this computer, each
+  at its newest version (`id`, `name`, `url`, `rev`, `label`), with their
+  components (`id`, `name`, `category`, `configurable`, `options`,
+  `published`, `rows`, `default_row`), as the resolver lists them
+  (`LinkResolver::installed_libraries`);
+- `insert_component` with `library` (`{"id", "rev", "component",
+  "config"}`; `rev` left out: the newest version installed) and
+  `parameters` (a boolean option's value `true` or `false`, written 1 or
+  0 as `configure` writes it), `mount`, `transform`, `name` and `link`;
+- the queries `mount_preview` with the same fields (where a mount
+  placement would put it) and `configure` with `library` and `values`
+  (its options before it is inserted, as the library command
+  `library_configure` answers them);
+- after it, `set_component_parameters` and `configure` with `component`,
+  which read only the source the design keeps.
+
+The library resolver reads the libraries on this computer only (the
+cache of fetched libraries and the extra folders), never the network.
+Before such a call runs, MCP asks the resolver whether the library is
+there at that version (`LinkResolver::installed`); when it is not, the
+call is refused with "the library <id> is not installed: install it in
+MitCad first" (the headless server configures no libraries, so it
+refuses every one). The forms that read a design file stay file IO and
+are refused: `insert_component` and `mount_preview` with `path`,
+`base`, `copy_into_project` or `parts`. `classes::command_class_with`
+and `query_class_with` (`core/model-api/src/classes.rs`) hold the rule,
+`classes::uninstalled_library` the check; the library commands
+themselves (`library_fetch`, `library_search`, …) stay out of MCP.
+
 Each change that an AI assistant makes is labelled `… (agent)` in the undo text
 and in the version history. Examples are `Add Line (agent)` and `Edit
 Sketch2 (agent)`. The second occurs when an assistant changed the open
@@ -858,6 +895,8 @@ A new bridge can connect again to the same document. `--workspace`,
 | `ui_select` | `document`. `items` (entities) or `comment` (a comment's id). `reveal` (`none`, `pan` default, `fit`). | `document`, `selected`, `selection`, `view` (`none`, `pan`, `zoom`), `camera`. With a command panel open, also `picked`, `into_command` and `command`. With `comment`, also `comment`. Refer to the text below the table. |
 | `ui_command` | `document`. `id` or `edit`. `inputs`. `finish` (`ok` default, `cancel`, `keep_open`). Or `search` alone (words, `""` for all) to list the commands. | `document`, `command`, `panel`, `committed`, `open`, `mode`, `sketch`, `undo`, `previews`, `log`, `hint`. For a `view.*` command, also `camera`. A listing: `document`, `mode`, `search`, `commands` (`id`, `name`, `kind`, `agents`, `why`, `available`), `count`, `total`, and `note` when there was nothing to finish. Refer to the text below the table. |
 | `ui_guide` | `action` (`start`, `end`, `state` default). `step` with `start` ([docs/tutorials.md](tutorials.md#guide-steps)). | `active`, `holding`, `sequence`, `step`, `last_event`, `target_shown` while active, `document`. Refer to [Guided tutorials](#guided-tutorials). |
+| `cloud_publish_suggest` | Optional `title`, `description`, `tags` (at most 8), `category` (one of the gallery's), `extra_categories` (at most 3). | `form` (`add_card`, `project_card`), `filled` (the fields filled), the values filled (`title`, `description`, `tags`, `category`), `extra_categories`, `published` (always false), `note`, `document`. Refer to [Publish suggestions](#publish-suggestions). |
+| `feedback_refine` | `summary`, `what`, `why`, `how` (required, not empty; 200 and 2000 characters). Optional `existing` (at most 5: `name`, `where`, `tried`, optional `enough` and `missing`) and `replaces_user_text`. | `form` (`send_feedback`), `filled`, `summary`, `description`, `existing` (their number), `user_text_kept`, `sent` (always false), `note`, `document`. Refer to [Refined wishes](#refined-wishes). |
 | `ui_camera` | `eye`, `target`, `up`, `height`, `fov`, `projection`. `box`, `frame` (`none` default, `shown`, `selection`) or `comment` (a comment's id), optional `aspect` with them. | `camera`, `framed` (`none`, `box`, `shown`, `selection`, `comment`), `changed`, `aspect` when given, `comment` with it. Refer to the text below the table. |
 
 **`document_save`** without `path` saves to the document's own path, as
@@ -1407,6 +1446,85 @@ it.
 - The chat panel's agent may read it freely; a start or an end is an edit
   for its approvals.
 
+### Publish suggestions
+
+MitCad Cloud's publish forms on the Start page (Publish Design to MitCad
+Cloud…'s form and a cloud project's Publish…) have **Suggest with AI**
+beside Description while the chat panel's agent is ready (mitcad#2609).
+It opens the chat with one message; its context tells the agent the
+design's name, the form's title, description, tags and category, and the
+gallery's categories (their ids and names). The agent looks at the part
+(`ui_screenshot`, `model_render`, `model_query`; it changes nothing), asks
+the user in one short message what it is and what it is used for (unless
+the name and the look already say it), and then calls
+`cloud_publish_suggest`:
+
+```json
+{"name": "cloud_publish_suggest", "arguments": {"title": "Garden Bench", "description": "A slatted bench for the garden.", "tags": ["outdoor", "slatted seat"], "category": "Household", "extra_categories": ["Furniture"]}}
+```
+
+- It fills only the fields given in the open form: the add card's
+  publish form first, else the project card's Publish…. An empty text is
+  left as it is. In Publish Design's form the title is also the new
+  project's name, so a title with a slash is refused.
+- `tags` are kept as typed ones are (lower case, spaces as hyphens, no
+  repeats), at most 8.
+- `category` is one of the gallery's categories, by its id (its id or name
+  in any case is taken); another one is refused, naming the categories.
+- `extra_categories` (at most 3; trimmed, empty and repeated ones left out)
+  become the description's last line, `Extra categories: A, B`, after an
+  empty line. An earlier such line is replaced, never doubled.
+- A refusal changes nothing: no publish form open, an unknown category,
+  categories not read yet, nothing to fill.
+- It never publishes, saves or changes the design. A note under the form,
+  "Filled in by the AI: check it before you publish.", stays until the
+  user edits a field; Publish is the user's.
+- The chat panel's approvals run it in every mode without a card (its kind
+  is `form_edit`). The headless server does not have it.
+
+### Refined wishes
+
+Help › Send Feedback has **Refine with AI** beside the description while
+the kind is Tweak or Feature and the chat panel's agent is ready (mitcad#2626). The
+form does not block the window, so the chat takes input beside it. The
+button opens the chat with one message; its context gives the agent the
+summary and the description as typed so far, the open design's name (not
+its content), whether the screenshot goes with it (then it is attached),
+the similar reports the form shows (title and votes), and the task, which
+points at the guide `model_reference {"guide": "feature-request"}`
+(`mitcad://guide/feature-request`, `core/mcp/guide/mitcad-modeling/references/feature-request.md`;
+it can be improved without code changes): a wish says what is wanted, why
+and how it would be used; the agent asks only what is missing, one or two
+short questions at a time, a few rounds at most, without leading
+questions or promises; it looks for what MitCad has (`ui_command` with
+search, `model_reference`), names a related feature with where it is and
+asks whether the user tried it and whether it is enough; a similar report
+that is the same wish is offered for Me Too. Then it calls
+`feedback_refine`:
+
+```json
+{"name": "feedback_refine", "arguments": {"summary": "Hole positions from a table", "what": "Holes placed from a table of X and Y coordinates.", "why": "My customers send drilling tables.", "how": "On a plate's face, paste the table and pick the hole size.", "existing": [{"name": "Hole", "where": "Design › Solid", "tried": true, "enough": false, "missing": "each hole is placed by hand"}]}}
+```
+
+- It fills the open form's summary and description; the description
+  becomes `What: …`, `Why: …`, `How it would be used: …` and `Existing
+  features: Hole (Design › Solid) — tried: yes; enough: no, because each
+  hole is placed by hand` (`none found` without `existing`; several each
+  on a line of their own). `enough` left out is written `not known`.
+- The user's own earlier text stays below, under `In my own words:`,
+  unless `replaces_user_text` is true (the fields hold it, with the user's
+  answers). A second fill keeps that text once, not the first fill's.
+- A refusal changes nothing: no feedback form open, its kind not Tweak or Feature, a
+  text empty or longer than the form takes (the schema's limits; the
+  description at most 8000 characters).
+- It never sends. A note under the description, "Refined with the AI:
+  check it before you send.", stays until the user edits the summary or
+  the description; Preview and Send are the user's. The report's
+  diagnostics end with "Pre-triaged by an AI agent"; nothing of the
+  conversation goes with it.
+- The chat panel's approvals run it in every mode without a card (its kind
+  is `form_edit`). The headless server does not have it.
+
 ## Tools and results
 
 `tools/list` supplies the full input schemas. The table lists the
@@ -1732,7 +1850,9 @@ One sentence of the server instructions points at the index, and the
 description of `model_reference` names `guide`. The topic `bug-reporting`
 (mitcad#1897) says what evidence to collect after an unexpected result
 and how, with a report template; the instructions and `model_command`'s
-description point at it in a few words.
+description point at it in a few words. The topic `feature-request`
+(mitcad#2626) is the instruction of Send Feedback's Refine with AI for a
+wish ([Refined wishes](#refined-wishes)); its context points at it.
 
 To add a topic, write `references/<id>.md`, add its line to the index in
 `SKILL.md` and its `include_str!` to `TOPICS` in `core/mcp/src/guide.rs`.
@@ -1754,7 +1874,10 @@ allows it (without `path`, which writes a file). It needs no display and
 no GPU, and involves no UI state. The bodies are shaded with their
 appearances (the body's, and those of single faces) and drawn with
 their face boundaries and silhouettes, as the 3D view shows them, over
-the view's default light gradient.
+the view's default light gradient. A mesh body (STL, OBJ, 3MF) is shaded
+as the 3D view shades it (mitcad#2852): its hard edges sharp and its flat
+faces flat where neighboring triangles meet at 40° or more, smooth below
+that.
 
 | Argument | Default | Meaning |
 |---|---|---|

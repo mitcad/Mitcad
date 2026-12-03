@@ -385,6 +385,14 @@ pub use wood_joint::{WoodJointDef, WoodJointKind};
 // Bead: ribs pressed into a sheet along sketch lines (mitcad#2645).
 pub mod sheet_bead;
 pub use sheet_bead::SheetBeadDef;
+// Split for the print bed: a body cut into pieces that fit the printer's
+// bed, joined by pins or dovetails (mitcad#2691).
+pub mod split_for_bed;
+pub use split_for_bed::{BedCuts, Connector, SplitForBedDef};
+// Table Pattern: a copy of features for each row of a design table, at
+// the row's place and with the row's values (mitcad#2691).
+pub mod table_pattern;
+pub use table_pattern::{TablePatternDef, TablePlacement};
 // Shaft Spline: ISO 4156, DIN 5480 and ISO 14 splines on shafts and in
 // bores (mitcad#2646).
 pub mod shaft_spline;
@@ -396,6 +404,10 @@ pub use midsurface::{FacePair, MidsurfaceDef};
 // beads solid bodies or cosmetic curves (mitcad#2644).
 pub mod weld;
 pub use weld::{WeldBead, WeldDef, WeldPiece, WeldRuns, WeldSides, WeldType};
+// Kerf Cuts: kerfs cut into a board so that it bends to a radius
+// (mitcad/Mitcad#964).
+pub mod kerf_cuts;
+pub use kerf_cuts::{KerfCutsDef, KerfCutsOutput};
 
 use crate::assembly::Assembly;
 use crate::datum::Datum;
@@ -610,12 +622,18 @@ feature_types! {
     WoodJoint(WoodJointDef),
     // Bead (mitcad#2645).
     SheetBead(SheetBeadDef),
+    // Split for the print bed (mitcad#2691).
+    SplitForBed(SplitForBedDef),
+    // Table Pattern (mitcad#2691).
+    TablePattern(TablePatternDef),
     // Shaft Spline (mitcad#2646).
     ShaftSpline(ShaftSplineDef),
     // Midsurface (mitcad#2643).
     Midsurface(MidsurfaceDef),
     // Weld: welds between parts in the 3D model (mitcad#2644).
     Weld(WeldDef),
+    // Kerf Cuts (mitcad/Mitcad#964).
+    KerfCuts(KerfCutsDef),
 }
 
 /// Brings a feature definition in an earlier form up to date before it is
@@ -898,6 +916,12 @@ pub struct FeatureOutput<S> {
     /// it set (in `changes`, owned by `assembly_cut::MACHINED_HOLDER`) and
     /// the definition bodies they stand for there.
     pub machined: Vec<crate::assembly_cut::MachinedChange>,
+    /// The body each new body was made from (mitcad#3103): a pattern's or
+    /// mirror's copies, Move/Copy's copies, a split's or a combine's
+    /// further pieces, by the body they came from. A body without a
+    /// material or appearance of its own shows and weighs as that body
+    /// does (`Document::made_from`).
+    pub made_from: BTreeMap<BodyUid, BodyUid>,
 }
 
 impl<S> Default for FeatureOutput<S> {
@@ -920,6 +944,7 @@ impl<S> Default for FeatureOutput<S> {
             curve: None,
             drawn: None,
             machined: Vec::new(),
+            made_from: BTreeMap::new(),
         }
     }
 }
@@ -1107,10 +1132,23 @@ pub(crate) struct Env<'a, S> {
     /// without one: a Flex item with a fixed length hangs its slack that
     /// way (mitcad#1713), through [`EvalContext::gravity`].
     pub gravity: Option<[f64; 3]>,
+    /// The design's printer's bed, X and Y, and its height (0 without
+    /// one), mm (`DocState::design_print_volume`), None without a bed
+    /// size: Split for the print bed reads it (mitcad#2691), through
+    /// [`EvalContext::print_volume`].
+    pub print_volume: Option<[f64; 3]>,
     /// The occurrences assembly cuts machined before this point
     /// (mitcad#2131): a cut that reaches one cuts its pieces, which are in
     /// `components` under `assembly_cut::MACHINED_HOLDER`.
     pub machined: &'a crate::assembly_cut::Machined,
+    /// The design's tables (mitcad#2691): a table pattern's rows, read
+    /// through [`EvalContext::table`].
+    pub tables: &'a crate::tables::Tables,
+    /// The conditions under which features are suppressed
+    /// (`Bindings::suppressed_when`): a table pattern's row evaluates its
+    /// features' conditions with its own values (mitcad#2691), through
+    /// [`EvalContext::suppression_condition`].
+    pub conditions: &'a BTreeMap<FeatureUid, String>,
 }
 
 // (References only: an evaluation and its preview's extra see the same,
@@ -1208,9 +1246,30 @@ pub struct EvalContext<'a, K: Kernel> {
     /// its panel's dots: kept with its result also when it failed (no
     /// piece left to keep).
     pub(crate) piece_choices: Vec<split_body::PieceChoice>,
+    /// A table pattern's rows' values, by element (mitcad#2691): Adjust
+    /// builds each copy's tool with its row's (`table_pattern::row_tool`).
+    pub(crate) table_rows: Option<Arc<table_pattern::Rows>>,
+    /// A table pattern's row (mitcad#2691): [`Evaluate::placed_tool`]
+    /// builds the tool again even where moving the finished one would do,
+    /// since the row's values may change it.
+    pub(crate) rebuild_tools: bool,
     /// A Midsurface's patches with their walls' thicknesses (mitcad#2643):
     /// the `midsurface_patches` query.
     pub(crate) midsurface: Vec<crate::kernel::MidsurfacePatch>,
+    /// A pattern's copies Adjust made (mitcad#3050): the box around each
+    /// element's copies, by element number, as built there (a tool rebuilt
+    /// at the copy's place), for [`Self::element_points`].
+    pub(crate) copy_boxes: BTreeMap<u32, crate::kernel::BoundingBox>,
+    /// A pattern of faces' original faces' box (mitcad#3050), for
+    /// [`Self::element_points`].
+    pub(crate) faces_box: Option<crate::kernel::BoundingBox>,
+    /// Where a pattern's elements are, by element number as
+    /// [`Self::elements`] (mitcad#3050: its panel's dots): None where the
+    /// originals have no box to place one by.
+    pub(crate) element_points: Vec<Option<[f64; 3]>>,
+    /// What a Kerf Cuts feature's evaluation found (mitcad/Mitcad#964): kept with
+    /// its result also when the cut failed (the layout and the board).
+    pub(crate) kerf_cuts: Option<kerf_cuts::KerfCutsOutput>,
 }
 
 impl<'a, K: Kernel> EvalContext<'a, K> {
@@ -1241,7 +1300,13 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
             next_body: 0,
             unpack_time: std::time::Duration::ZERO,
             piece_choices: Vec::new(),
+            table_rows: None,
+            rebuild_tools: false,
             midsurface: Vec::new(),
+            copy_boxes: BTreeMap::new(),
+            faces_box: None,
+            element_points: Vec::new(),
+            kerf_cuts: None,
         }
     }
 
@@ -1376,6 +1441,19 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
             self.reads.push(read);
         }
         gravity
+    }
+
+    /// The design's printer's bed, X and Y, and its height (0 without
+    /// one), mm, None without a bed size (mitcad#2691); a read, so that a
+    /// result that used it is evaluated again when it changes (Split for
+    /// the print bed).
+    pub(crate) fn print_volume(&mut self) -> Option<[f64; 3]> {
+        let volume = self.env.print_volume;
+        let read = Read::PrintVolume(volume.map(|v| v.map(f64::to_bits)));
+        if !self.reads.contains(&read) {
+            self.reads.push(read);
+        }
+        volume
     }
 
     /// Information about the feature that needs no action (mitcad#1106).
@@ -1526,6 +1604,35 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
 
     pub fn param_name(&self, id: ParamId) -> String {
         self.env.params.name(id)
+    }
+
+    /// The design's table `name` (mitcad#2691); a read, so that a result
+    /// that used it is evaluated again when it changes.
+    pub(crate) fn table(&mut self, name: &str) -> Result<&'a crate::tables::Table, String> {
+        let tables = self.env.tables;
+        let table = tables.get(name);
+        self.reads.push(Read::Table(
+            name.to_owned(),
+            crate::tables::fingerprint(table),
+        ));
+        table.ok_or_else(|| {
+            if tables.is_empty() {
+                format!("the design has no table {name}")
+            } else {
+                format!("the design has no table {name} (its tables: {tables})")
+            }
+        })
+    }
+
+    /// The condition under which feature `uid` is suppressed, None without
+    /// one (mitcad#2691: a table pattern's rows evaluate it with their
+    /// values).
+    pub(crate) fn suppression_condition(&mut self, uid: FeatureUid) -> Option<&'a str> {
+        let conditions = self.env.conditions;
+        let text = conditions.get(&uid).map(String::as_str);
+        self.reads
+            .push(Read::Condition(uid, crate::recompute::condition_key(text)));
+        text
     }
 
     /// The evaluated output of a sketch before this feature.

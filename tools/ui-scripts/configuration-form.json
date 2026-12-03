@@ -1,0 +1,21 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/configuration-form.mitcad-ui (mitcad#2691, one card, not two): a cabinet with the options Width (600 mm, 300 mm to 1200 mm in 10 mm steps, published, a slider on the form) and Height (400 mm, 100 mm to 600 mm in 10 mm steps, not published: a chooser of the Configuration bar), the published parameter Depth (300 mm, no option), and the open table's preset Small; a 10 x 10 mm board extruded Height high."},
+  {"cmd": "add_parameter", "name": "Width", "unit": "mm", "expression": "600 mm",
+   "min": "300 mm", "max": "1200 mm", "step": "10 mm"},
+  {"cmd": "set_parameter", "name": "Width", "widget": "slider", "published": true},
+  {"cmd": "add_parameter", "name": "Depth", "unit": "mm", "expression": "300 mm"},
+  {"cmd": "set_parameter", "name": "Depth", "published": true},
+  {"cmd": "add_parameter", "name": "Height", "unit": "mm", "expression": "400 mm",
+   "min": "100 mm", "max": "600 mm", "step": "10 mm"},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 10, "height": 10},
+  {"cmd": "add_feature", "def": {"type": "extrude",
+    "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": "Height"}, "operation": "new_body"}},
+  {"cmd": "set_configurations", "configurations": {
+    "options": ["Width", "Height"], "closed": false,
+    "rows": [{"name": "Small", "values": {"Width": "400 mm", "Height": "200 mm"}}],
+    "rules": []}},
+  {"expect": {"bodies": 1}}
+]

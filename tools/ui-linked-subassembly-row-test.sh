@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/files/FileDialogs.cpp app/files/MainWindowFiles.cpp app/library/EditOptionsDialog.cpp
+# check-all sources: app/files/FileDialogs.cpp app/files/MainWindowFiles.cpp app/library/EditOptionsPanel.cpp
+# check-all sources: app/commands/EditOptionsCommand.cpp app/MainWindowComponentOptions.cpp
 # check-all sources: app/browser/BrowserController.cpp app/browser/BrowserPanel.cpp app/browser/DocumentSnapshot.cpp
 # check-all sources: app/MainWindowContextMenu.cpp app/framework/TestDriverModel.cpp tools/cli
 # check-all sources: core/model/src/document/link_tree.rs core/model/src/document/component_options.rs

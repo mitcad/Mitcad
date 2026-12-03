@@ -518,7 +518,9 @@ impl<K: Kernel> Document<K> {
     /// (mitcad#1807); and the placements on no plate,
     /// which print on the first.
     pub fn print_plates_json(&self) -> Value {
-        let unplaced = self.unplaced();
+        // The alike pieces of a Split for the print bed counted together
+        // (mitcad#2691).
+        let unplaced = self.unplaced_counted();
         let instances = self.instances();
         let plates: Vec<Value> = self
             .state
@@ -573,7 +575,14 @@ impl<K: Kernel> Document<K> {
             .collect();
         let unplaced: Vec<Value> = unplaced
             .iter()
-            .map(|(uid, path)| self.placement_json(*uid, path.as_deref()))
+            .map(|(uid, path, copies)| {
+                let mut out = self.placement_json(*uid, path.as_deref());
+                if !copies.is_empty() {
+                    out["count"] = json!(copies.len() + 1);
+                    out["copies"] = json!(copies);
+                }
+                out
+            })
             .collect();
         json!({"plates": plates, "unplaced": unplaced})
     }

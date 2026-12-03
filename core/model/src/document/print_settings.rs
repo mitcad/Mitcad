@@ -843,11 +843,7 @@ impl<K: Kernel> Document<K> {
         let Some(print) = self.material(PRINT_DEFAULT_MATERIAL) else {
             return (material, self.body_look(body, path));
         };
-        let own = self
-            .state
-            .body_attributes
-            .get(&body)
-            .and_then(|a| a.appearance.as_deref());
+        let own = self.body_appearance(body);
         (print, own.or(print.appearance.as_deref()))
     }
 
@@ -867,15 +863,10 @@ impl<K: Kernel> Document<K> {
         let Some(material) = self.material(id) else {
             return base;
         };
-        let own = self
-            .state
-            .body_attributes
-            .get(&body)
-            .and_then(|a| a.appearance.as_deref())
-            .filter(|a| {
-                material.appearance.as_deref() == Some(*a)
-                    || material.appearances.iter().any(|m| m == a)
-            });
+        let own = self.body_appearance(body).filter(|a| {
+            material.appearance.as_deref() == Some(*a)
+                || material.appearances.iter().any(|m| m == a)
+        });
         let look = own.or(material.appearance.as_deref());
         let mut out = match self.change_filament_print(&base, id, look) {
             Some(out) => out,

@@ -3465,3 +3465,33 @@ fn a_chamfer_of_one_edge_of_a_chain_without_its_tangent_chain_evaluates() {
         shape.faces
     );
 }
+
+#[test]
+fn non_uniform_scales_take_positive_factors_on_each_axis() {
+    // mitcad#2963: factors below one on one axis scale that axis only; a
+    // factor of zero or below on any axis is refused, when added and when
+    // edited, and the body stays as the last valid Scale left it.
+    let mut b = block();
+    let scale_def = |x: f64, y: f64, z: f64| {
+        json!({"type": "scale", "bodies": ["F2.b0"], "point": {"type": "origin"},
+               "scale": {"type": "non_uniform", "x": x, "y": y, "z": z}})
+    };
+    let scale = add(&mut b.doc, scale_def(0.9, 1.0, 1.0));
+    assert_eq!(status(&b.doc, scale), FeatureStatus::Ok);
+    assert_bounds(&b.doc, "F2.b0", [0.0, 0.0, 0.0], [54.0, 40.0, 20.0]);
+    for (x, y, z) in [(0.0, 1.0, 1.0), (1.0, -0.9, 1.0), (1.0, 1.0, 0.0)] {
+        let added = b
+            .doc
+            .add_feature(&def(scale_def(x, y, z)), None)
+            .unwrap_err()
+            .to_string();
+        assert!(added.contains("greater than zero"), "{added}");
+        let edited = b
+            .doc
+            .edit_feature(scale, &def(scale_def(x, y, z)))
+            .unwrap_err()
+            .to_string();
+        assert!(edited.contains("greater than zero"), "{edited}");
+        assert_bounds(&b.doc, "F2.b0", [0.0, 0.0, 0.0], [54.0, 40.0, 20.0]);
+    }
+}

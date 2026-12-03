@@ -83,6 +83,7 @@
 #include "mitcad/analysis/section.hpp"
 #include "drawing_outline.hpp"
 #include "mitcad/geometry/trimmed_box.hpp"
+#include "mitcad/geometry/smooth_seams.hpp"
 #include "util.hpp"
 
 namespace mitcad::geometry {
@@ -1482,21 +1483,38 @@ int see_outer_contour(std::vector<PolygonalLines>& all, OuterSpace& space, doubl
   if (count == 0) {
     return 0;
   }
+  // The segments moved go to the seen lines of their kind and shape, so that
+  // they are fitted together with the seen segments they join (mitcad#2976):
+  // apart, each hidden piece of the contour became a curve of its own, a few
+  // tenths of a millimetre long between two seen ones, and a sheet leaves
+  // out lines shorter than its pen is wide.
   const std::size_t before = all.size();
   for (std::size_t i = 0; i < before; ++i) {
     std::vector<Segment> kept;
-    PolygonalLines seen;
-    seen.visible = true;
-    seen.kind = all[i].kind;
-    seen.source = all[i].source;
+    std::vector<Segment> seen;
     for (std::size_t k = 0; k < all[i].lines.segments.size(); ++k) {
-      (moved[i][k] ? seen.lines.segments : kept).push_back(all[i].lines.segments[k]);
+      (moved[i][k] ? seen : kept).push_back(all[i].lines.segments[k]);
     }
-    if (seen.lines.segments.empty()) {
+    if (seen.empty()) {
       continue;
     }
     all[i].lines.segments = std::move(kept);
-    all.push_back(std::move(seen));
+    std::size_t to = all.size();
+    for (std::size_t j = 0; j < before; ++j) {
+      if (all[j].visible && all[j].kind == all[i].kind && all[j].source == all[i].source) {
+        to = j;
+        break;
+      }
+    }
+    if (to == all.size()) {
+      PolygonalLines lines;
+      lines.visible = true;
+      lines.kind = all[i].kind;
+      lines.source = all[i].source;
+      all.push_back(std::move(lines));
+    }
+    std::vector<Segment>& into = all[to].lines.segments;
+    into.insert(into.end(), seen.begin(), seen.end());
   }
   return count;
 }
@@ -1710,6 +1728,11 @@ void encode_tangent_edges(TopoDS_Shape& copy) {
     if (seam && !is_seam(edge, first)) {
       continue;
     }
+    // A face without a surface (mitcad#3047): nothing to sample, and its
+    // empty adaptor would be read unchecked. The edge keeps what it carries.
+    if (!has_surface(first) || !has_surface(second)) {
+      continue;
+    }
     try {
       if (BRep_Tool::Continuity(edge, first, second) > GeomAbs_C0) {
         continue;
@@ -1768,6 +1791,11 @@ void raise_smooth_edges(TopoDS_Shape& copy) {
     const TopoDS_Face& second = TopoDS::Face(around.Last());
     const bool seam = around.Extent() == 1;
     if (seam && !is_seam(edge, first)) {
+      continue;
+    }
+    // OCCT's BRepLib::ContinuityOfFaces reads both surfaces unchecked
+    // (mitcad#3047): an edge of a face without one keeps what it carries.
+    if (!has_surface(first) || !has_surface(second)) {
       continue;
     }
     try {

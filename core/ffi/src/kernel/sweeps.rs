@@ -166,6 +166,8 @@ pub mod ffi {
         growth: f64,
         flip: bool,
         freecad: bool,
+        /// With `freecad`, FreeCAD 0.21's construction (mitcad#2818).
+        freecad_0_21: bool,
         /// The start's flat and transition, the end's transition and flat
         /// (radians; mitcad#235).
         ends: [f64; 4],
@@ -656,6 +658,7 @@ pub fn helix(
         growth: spec.growth,
         flip: spec.flip,
         freecad: spec.freecad,
+        freecad_0_21: spec.freecad_0_21,
         ends: spec.ends,
         piece_shift: spec.piece_shift,
     };

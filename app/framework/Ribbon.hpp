@@ -146,10 +146,17 @@ public:
   // Sweep", with the group's buttons as "Ribbon group SOLID/CREATE pinned:
   // solid.loft, solid.sweep" ("... pinned: none" without them). movePin's
   // `index` is the place among the group's pinned buttons.
+  // A command shown in several groups of a tab (Also Show in Group) has a
+  // pin per group (mitcad#2996): with a `group` that holds the command,
+  // pin() and unpin() act on that group's pin; without one, pin() pins it
+  // in its home group and unpin() takes every pin of it from its tab.
+  // movePin's `group` is the one its button is in.
   const ToolbarPins& pins() const { return m_pins; }
   void pin(const QString& tab, const QString& id);
+  void pin(const QString& tab, const QString& group, const QString& id);
   void unpin(const QString& tab, const QString& id);
-  void movePin(const QString& tab, const QString& id, int index);
+  void unpin(const QString& tab, const QString& group, const QString& id);
+  void movePin(const QString& tab, const QString& group, const QString& id, int index);
   // The pins read again from the settings and every group's pinned
   // buttons made again, after the settings changed outside the ribbon
   // (Preferences › Import Settings, mitcad#1889); pinsChanged for each tab.
@@ -237,20 +244,25 @@ public:
   // no workspace), logged as "Ribbon panel hidden (Start)" and "Ribbon
   // panel shown".
   QList<QWidget*> panelRowParts() const;
-  // setPanel: the corner the panel's contents leave free at its lower
-  // right (mitcad#2872, GitHub mitcad/Mitcad#916): below the tab row,
-  // right of the shown tab's groups (and their », with the groups' row's
-  // margin), to the ribbon's right and bottom edges, in the ribbon's
-  // coordinates; empty without the panel, while its groups' row is hidden
-  // or when the groups fill the row. FloatingLayout::setRowCubeCorner
-  // nests the orientation cube there when it fits.
+  // setPanel: the corner the panel's contents leave free at its upper
+  // right (mitcad#2872, GitHub mitcad/Mitcad#916; mitcad#3093): from the
+  // panel's top edge, right of the tab row's contents at their least width
+  // with the command search moved left beside the tabs (with the row's
+  // margin) and of the shown tab's groups (and their », with the groups'
+  // row's margin), to the ribbon's right and bottom edges, in the ribbon's
+  // coordinates; empty without the panel or when the contents fill the
+  // row. FloatingLayout::setRowCubeCorner nests the orientation cube there
+  // when Compact view is on and it fits.
   QRect panelFreeCorner() const;
   // setPanel: the part of the panel left to the view (mitcad#2872: the
-  // orientation cube's corner beside the groups; empty: none, the whole
-  // panel as before). The card is not painted there (it then ends left of
-  // it below the tab row) and the ribbon does not take the mouse there.
-  // Logged as "Ribbon panel cut out: x,y wxh" or "Ribbon panel cut out:
-  // none" when it changes.
+  // orientation cube's corner beside the tabs with Compact view,
+  // mitcad#3093; empty: none, the whole panel as before). The card is not
+  // painted there (it then ends left of it) and the ribbon does not take
+  // the mouse there; the tab row's right margin grows by the cut-out's
+  // overlap, so that the search ends left of it (tabRowShift in
+  // CubeNest.hpp). Logged as "Ribbon panel cut out: x,y wxh" or "Ribbon
+  // panel cut out: none" and "Ribbon search moved left: <px>" or ": none"
+  // when they change.
   void setPanelCutout(const QRect& cutout);
   QRect panelCutout() const { return m_panelCutout; }
 
@@ -489,6 +501,15 @@ private:
   void resolveLayout();
   // A command's id and home for the pins (its first group in m_layout).
   ToolbarPins::Command pinCommand(const QString& id) const;
+  // Where a row's or a button's Pin to Toolbar pins the command
+  // (mitcad#2996): the group of `place` ("SKETCH/CREATE" or a submenu of
+  // it) when that group holds the command, else the command's home group
+  // on its own tab (the shown tab for a command on none).
+  struct PinPlace {
+    QString tab;
+    QString group;
+  };
+  PinPlace pinPlace(const QString& tab, const QString& place, const QString& id) const;
   void loadPins();
   // A tab's groups in m_layout.
   QStringList groupsOf(const QString& tab) const;
@@ -510,8 +531,9 @@ private:
   // and logged ("Ribbon group SOLID/CREATE pinned: solid.sweep").
   void updatePinnedButtons(const QString& tab, const QString& group);
   // Whether a command is a button of its own on the tab (a pinned command
-  // of its group, CommandDef::pinned, or a split button's default).
-  bool hasOwnButton(const QString& tab, const QString& id) const;
+  // of its group, CommandDef::pinned, or a split button's default) in that
+  // group of the tab (mitcad#2996: a placement of its own).
+  bool hasOwnButton(const QString& tab, const QString& group, const QString& id) const;
   // A group's menu or submenu, its command rows with their ⋮ menus; `path`
   // is "SOLID/CREATE" or "SOLID/CREATE/Pattern".
   QMenu* createGroupMenu(const QString& tab, const QString& path, QWidget* parent);
@@ -691,6 +713,7 @@ private:
   QPointer<QWidget> m_search;                // the search field in the panel
   std::vector<std::pair<QString, QRect>> m_panelParts; // as last told
   QRect m_panelCutout; // setPanelCutout (mitcad#2872)
+  int m_panelTabRowShift = 0; // the tab row's extra right margin beside the cut-out (mitcad#3093)
   ToolbarPins m_pins;         // mitcad#1001
   std::function<bool(const QString&)> m_navigationBarPinned; // mitcad#1589
   bool m_quickAccessEntries = false;                         // setQuickAccessEntries

@@ -1,0 +1,368 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: an option that stops a contour at the end of the edges given,
+also where the next edge continues it tangentially, the rounding ending
+there cut by the face beyond (mitcad#2972).
+
+OCCT grows a contour from an edge into every edge that continues it
+tangentially, and cannot end a rounding at such a vertex: a straight edge
+of a block whose vertical edges are rounded runs on into the corners'
+arcs, round the whole loop. A rounding of that one edge alone (Tangent
+Chain off) was built by MitCad over the whole loop and the body put back
+round the other edges with booleans (mitcad#2037, mitcad#2193), which
+failed where the rounding is about as small as the tolerances (the CAD
+acid tests' corner cascade, a rounding of 0.000025 1 m from the origin
+beside a bevel of 0.00002).
+
+- ChFi3d_Builder::StopChainsAtEndsOf (and BRepFilletAPI_MakeFillet's),
+  with StopChainsAtTurns: PerformElement, downstream and upstream, stops a
+  contour at the end of an edge of the given set where the next edge is
+  not one of StopChainsAtTurns' edges, although the faces go on
+  tangentially, where the next edge bends round the material there
+  (ChFi3d_TurnsAwayAt: its centre of curvature at the vertex lies behind
+  the face of the edge that the next edge does not border, as a block's
+  rounded corner beyond a straight edge); the vertex is recorded with the
+  turn stops (ChainTurnStops) and as a tangent stop. Where the next edge
+  bends the other way (a slot's rounded end, where the cut would groove
+  the body) or not at all, the contour runs on as before.
+- At such a vertex the face that continues one of the rounding's faces
+  tangentially past it (the corner's rounding beyond the side face) is the
+  face at the end, as across a concave crease at a turn stop (0180): in
+  StartSol the walk past the vertex goes on as at an end before a face at
+  an angle, and in SplitKPart an analytic blend's contact that reaches
+  that face's edge ends there (EndsOnTurnCrease) instead of passing onto
+  it. The corner at the vertex then cuts the rounding with that face's
+  surface (its path not traced): the rounding's section is carried on past the
+  vertex until it leaves the body through the corner's rounding, where it
+  ends in a sharp edge, and the edges beyond stay as they are.
+- DRAW: mitcadblendends, mitcadblend with the option for the given edges.
+
+Without the call nothing changes. The patch's test and its before/after
+proof: third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section
+2972.
+
+diff --git a/src/Draw/TKTopTest/BRepTest/BRepTest_FilletCommands.cxx b/src/Draw/TKTopTest/BRepTest/BRepTest_FilletCommands.cxx
+index fe462ae1..b62db937 100644
+--- a/src/Draw/TKTopTest/BRepTest/BRepTest_FilletCommands.cxx
++++ b/src/Draw/TKTopTest/BRepTest/BRepTest_FilletCommands.cxx
+@@ -225,9 +225,12 @@ static int mitcadblend(Draw_Interpretor& di, int narg, const char** a)
+ {
+   if (narg < 5 || narg % 2 == 0)
+   {
+-    di << "usage: mitcadblend result object rad1 ed1 rad2 ed2 ...\n";
++    di << "usage: " << a[0] << " result object rad1 ed1 rad2 ed2 ...\n";
+     return 1;
+   }
++  // mitcadblendends (mitcad#2972): the contours also stop at the ends of
++  // the given edges where the next edge continues them tangentially.
++  const bool anEnds = strcmp(a[0], "mitcadblendends") == 0;
+   const TopoDS_Shape V = DBRep::Get(a[2]);
+   if (V.IsNull())
+   {
+@@ -251,6 +254,10 @@ static int mitcadblend(Draw_Interpretor& di, int narg, const char** a)
+   BRepFilletAPI_MakeFillet aMaker(V, ChFi3d_Rational);
+   aMaker.SetParams(ta, tesp, t2d, t3d, t2d, fl);
+   aMaker.StopChainsAtTurns(aGiven);
++  if (anEnds)
++  {
++    aMaker.StopChainsAtEndsOf(aGiven);
++  }
+   NCollection_List<double>::Iterator aR(aRadii);
+   for (NCollection_List<TopoDS_Shape>::Iterator aE(aEdges); aE.More(); aE.Next(), aR.Next())
+   {
+@@ -908,6 +915,13 @@ void BRepTest::FilletCommands(Draw_Interpretor& theCommands)
+                   mitcadblend,
+                   g);
+ 
++  theCommands.Add("mitcadblendends",
++                  "mitcadblendends result object rad1 ed1 rad2 ed2 ...: contours also stopped at the given "
++                  "edges' ends where the next edge continues them tangentially",
++                  __FILE__,
++                  mitcadblend,
++                  g);
++
+   theCommands.Add("checkhist", "checkhist", __FILE__, CheckHist, g);
+ 
+   theCommands.Add("mkevol",
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet.cxx b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet.cxx
+index 3a60d690..625e5dfd 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet.cxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet.cxx
+@@ -65,6 +65,14 @@ void BRepFilletAPI_MakeFillet::StopChainsAtTurns(
+ 
+ //=================================================================================================
+ 
++void BRepFilletAPI_MakeFillet::StopChainsAtEndsOf(
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theEdges)
++{
++  myBuilder.StopChainsAtEndsOf(theEdges);
++}
++
++//=================================================================================================
++
+ int BRepFilletAPI_MakeFillet::CarryChainsAcrossNotches()
+ {
+   return myBuilder.AddAcrossNotches();
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet.hxx b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet.hxx
+index bdd7d663..df76b190 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet.hxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet.hxx
+@@ -95,6 +95,13 @@ public:
+   Standard_EXPORT void StopChainsAtTurns(
+     const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theThrough);
+ 
++  //! With StopChainsAtTurns: the contours added afterwards also stop at an
++  //! end of an edge of theEdges where the next edge is not one of
++  //! StopChainsAtTurns' edges, although it continues the edge tangentially;
++  //! the fillet ends there, cut by the face beyond the vertex (mitcad#2972).
++  Standard_EXPORT void StopChainsAtEndsOf(
++    const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theEdges);
++
+   //! The vertices where StopChainsAtTurns stopped a contour. In the result
+   //! such a vertex can stay between two pieces of the edge of the face
+   //! beyond the crease, which grew up to where it cuts the fillet.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+index 19d968fe..1982ff69 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+@@ -100,6 +100,16 @@ public:
+     return myTurnStops;
+   }
+ 
++  //! With StopChainsAtTurns: the contours added afterwards also stop at an
++  //! end of an edge of theEdges where the next edge is not one of the edges
++  //! given to StopChainsAtTurns, although it continues the edge
++  //! tangentially (a straight edge running into a rounded corner): the
++  //! rounding of exactly those edges ends at that vertex, cut by the face
++  //! beyond it, which is tangent to one of the rounding's faces there (as
++  //! at a concave crease where a contour stops at a turn).
++  Standard_EXPORT void StopChainsAtEndsOf(
++    const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theEdges);
++
+   //! The parameters SetParams set (mitcad#1204).
+   void Params(double& theTang,
+               double& theTesp,
+@@ -1662,6 +1672,10 @@ private:
+   bool                                                   myStopAtTurns = false;
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> myTurnThrough;
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> myTurnStops;
++  //! StopChainsAtEndsOf: its edges, and the vertices where a contour
++  //! stopped at their end although the next edge continued it tangentially.
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> myEndStopEdges;
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> myTangentStops;
+   //! Lens pairs (DeferLensRoundings): the concave stripes, the convex ones
+   //! and the lenses in parallel lists; the stripes in their order before;
+   //! whether FinishLensRoundings joined them.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
+index 29e15e32..3661bf76 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
+@@ -20,7 +20,11 @@
+ #include <Blend_FuncInv.hxx>
+ #include <Blend_RstRstFunction.hxx>
+ #include <BRepBlend_Line.hxx>
++#include <BRepAdaptor_Curve.hxx>
++#include <BRepLProp_CLProps.hxx>
+ #include <BRepLProp_SLProps.hxx>
++#include <Standard_ErrorHandler.hxx>
++#include <Standard_Failure.hxx>
+ #include <BRepTopAdaptor_TopolTool.hxx>
+ #include <ChFi3d.hxx>
+ #include <ChFi3d_Builder.hxx>
+@@ -485,6 +489,87 @@ void ChFi3d_Builder::StopChainsAtTurns(
+   myTurnThrough = theThrough;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_TurnsAwayAt
++// purpose  : Whether the edge Ev, which continues the edge Ec tangentially
++//            at their vertex V, bends round the material there: its centre
++//            of curvature at V lies behind the face of Ec that Ev does not
++//            border (against that face's outward normal), as a block's
++//            rounded corner beyond a straight edge does. A rounding of Ec
++//            alone ending at V is then cut by the face beyond, which turns
++//            away from it; where Ev bends the other way (a slot's rounded
++//            end) or not at all, that cut would groove the body or never
++//            leave it (mitcad#2972).
++//=======================================================================
++
++static bool ChFi3d_TurnsAwayAt(const TopoDS_Edge&   Ec,
++                               const TopoDS_Edge&   Ev,
++                               const TopoDS_Vertex& V,
++                               const ChFiDS_Map&    EFMap)
++{
++  if (V.IsNull() || BRep_Tool::Degenerated(Ev) || !EFMap.Contains(Ec) || !EFMap.Contains(Ev))
++  {
++    return false;
++  }
++  TopoDS_Face Fc1, Fc2, Fv1, Fv2;
++  ChFi3d_conexfaces(Ec, Fc1, Fc2, EFMap);
++  ChFi3d_conexfaces(Ev, Fv1, Fv2, EFMap);
++  TopoDS_Face F;
++  for (const TopoDS_Face& Fc : {Fc1, Fc2})
++  {
++    if (!Fc.IsNull() && !Fc.IsSame(Fv1) && !Fc.IsSame(Fv2))
++    {
++      if (!F.IsNull())
++      {
++        return false;
++      }
++      F = Fc;
++    }
++  }
++  if (F.IsNull())
++  {
++    return false;
++  }
++  try
++  {
++    OCC_CATCH_SIGNALS
++    BRepAdaptor_Curve aCurve(Ev);
++    BRepLProp_CLProps aCProps(aCurve, BRep_Tool::Parameter(V, Ev), 2, Precision::Confusion());
++    if (!aCProps.IsTangentDefined() || aCProps.Curvature() < Precision::Confusion())
++    {
++      return false;
++    }
++    gp_Pnt aCentre;
++    aCProps.CentreOfCurvature(aCentre);
++    const gp_Pnt2d      aUV = BRep_Tool::Parameters(V, F);
++    BRepAdaptor_Surface aSurface(F);
++    BRepLProp_SLProps   aSProps(aSurface, aUV.X(), aUV.Y(), 1, Precision::Confusion());
++    if (!aSProps.IsNormalDefined())
++    {
++      return false;
++    }
++    gp_Vec aNormal(aSProps.Normal());
++    if (F.Orientation() == TopAbs_REVERSED)
++    {
++      aNormal.Reverse();
++    }
++    const gp_Vec aToCentre(BRep_Tool::Pnt(V), aCentre);
++    return aToCentre.Dot(aNormal) < -0.5 * aToCentre.Magnitude();
++  }
++  catch (Standard_Failure const&)
++  {
++    return false;
++  }
++}
++
++//=================================================================================================
++
++void ChFi3d_Builder::StopChainsAtEndsOf(
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theEdges)
++{
++  myEndStopEdges = theEdges;
++}
++
+ //=================================================================================================
+ 
+ bool ChFi3d_Builder::IsDone() const
+@@ -1373,6 +1458,16 @@ bool ChFi3d_Builder::PerformElement(const occ::handle<ChFiDS_Spine>& Spine,
+               OnAjoute = false;
+               myTurnStops.Add(LVEc);
+             }
++            // (At the end of an edge of StopChainsAtEndsOf before one not
++            // given, although it continues it tangentially, where that one
++            // bends round the material.)
++            if (OnAjoute && myStopAtTurns && myEndStopEdges.Contains(Ec) && !myTurnThrough.Contains(Ev)
++                && ChFi3d_TurnsAwayAt(Ec, Ev, LVEc, myEFMap))
++            {
++              OnAjoute = false;
++              myTurnStops.Add(LVEc);
++              myTangentStops.Add(LVEc);
++            }
+           }
+           if (OnAjoute)
+           {
+@@ -1498,6 +1593,14 @@ bool ChFi3d_Builder::PerformElement(const occ::handle<ChFiDS_Spine>& Spine,
+                 OnAjoute = false;
+                 myTurnStops.Add(FVEc);
+               }
++              // (The same upstream.)
++              if (OnAjoute && myStopAtTurns && myEndStopEdges.Contains(Ec) && !myTurnThrough.Contains(Ev)
++                  && ChFi3d_TurnsAwayAt(Ec, Ev, FVEc, myEFMap))
++              {
++                OnAjoute = false;
++                myTurnStops.Add(FVEc);
++                myTangentStops.Add(FVEc);
++              }
+             }
+             if (OnAjoute)
+             {
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 132f2ef4..9b4f9197 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -3353,6 +3353,36 @@ static bool ChFi3d_ConcaveCrease(const TopoDS_Edge& E,
+          && ChFi3d::DefineConnectType(E, F, Other, 1.e-5, true) == ChFiDS_Concave;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_TangentAcross
++// purpose  : Whether edge E of face F lies between F and a face tangent to
++//            it (within OCCT's tolerance), whatever the crease (at a vertex
++//            where a contour stopped at the end of an edge given to
++//            StopChainsAtEndsOf, mitcad#2972).
++//=======================================================================
++
++static bool ChFi3d_TangentAcross(const TopoDS_Edge& E, const TopoDS_Face& F, const ChFiDS_Map& EFMap)
++{
++  if (BRep_Tool::Degenerated(E) || !EFMap.Contains(E))
++  {
++    return false;
++  }
++  bool        onF = false;
++  TopoDS_Face Other;
++  for (NCollection_List<TopoDS_Shape>::Iterator itF(EFMap(E)); itF.More(); itF.Next())
++  {
++    if (itF.Value().IsSame(F))
++    {
++      onF = true;
++    }
++    else
++    {
++      Other = TopoDS::Face(itF.Value());
++    }
++  }
++  return onF && !Other.IsNull() && ChFi3d::IsTangentFaces(E, F, Other);
++}
++
+ //=================================================================================================
+ 
+ bool ChFi3d_Builder::EndsOnTurnCrease(const ChFiDS_CommonPoint& CP, const TopoDS_Face& F) const
+@@ -3368,6 +3398,12 @@ bool ChFi3d_Builder::EndsOnTurnCrease(const ChFiDS_CommonPoint& CP, const TopoDS
+     {
+       return true;
+     }
++    // (A stop at the end of an edge given to StopChainsAtEndsOf: the face
++    // beyond, tangent to F, is the face at the end too, mitcad#2972.)
++    if (myTangentStops.Contains(ex.Current()) && ChFi3d_TangentAcross(CP.Arc(), F, myEFMap))
++    {
++      return true;
++    }
+   }
+   return false;
+ }
+@@ -3879,8 +3915,20 @@ bool ChFi3d_Builder::StartSol(
+     // (StopChainsAtTurns), the face across the concave crease there is the
+     // face at the end, although tangent to this one: the walk goes on as at
+     // an end before a face at an angle, and that face cuts the blend.
++    // So too past a vertex where a contour stopped at the end of an edge
++    // given to StopChainsAtEndsOf, where F goes on into a face tangent to it
++    // (mitcad#2972).
++    bool aTangentStopAtVref = false;
++    if (!Vref.IsNull() && myTangentStops.Contains(Vref))
++    {
++      for (NCollection_List<TopoDS_Shape>::Iterator itE(myVEMap(Vref)); itE.More() && !aTangentStopAtVref;
++           itE.Next())
++      {
++        aTangentStopAtVref = ChFi3d_TangentAcross(TopoDS::Edge(itE.Value()), F, myEFMap);
++      }
++    }
+     if (!Vref.IsNull() && myTurnStops.Contains(Vref)
+-        && ChFi3d_ConcaveCreaseAt(Vref, F, myVEMap, myEFMap))
++        && (aTangentStopAtVref || ChFi3d_ConcaveCreaseAt(Vref, F, myVEMap, myEFMap)))
+     {
+       for (TopExp_Explorer ex(anArcEdge, TopAbs_VERTEX); ex.More(); ex.Next())
+       {

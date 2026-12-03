@@ -1,0 +1,106 @@
+# SPDX-License-Identifier: MIT
+# Place Component on the origin's XY plane (mitcad#2868), in an empty design
+# (place-on-ground.json) with the bin of place-on-ground-bin.json in the
+# test's library: Width and Height in cells (spin boxes), a stacking lip (a
+# drop-down) and a wall thickness, the presets 1x3 and 2x6, its foot frame
+# in the middle of its bottom.
+#   1. Insert from Library: Place Component starts with the bin's form on
+#      its card; every row of the form shows its value whole at the card's
+#      width and no label is elided. Before a pick the bin is shown at the
+#      origin, where Enter drops it in.
+#   2. Width 2 on the card: the preview before a pick follows.
+#   3. A click on the origin's XY plane (the origin shown first, a plane as
+#      any command takes it; no grid there): the bin's foot at the click.
+#   4. Place: the bin on the XY plane at the click, 2 x 1 cells (84 x 42 x
+#      21, 74088 mm3), one undo step.
+#   5. Insert from Library again: the browser opens where it was left.
+# Run by tools/ui-place-on-ground-test.sh (Linux),
+# tools/ui-windows-place-on-ground-test.ps1 (Windows) and
+# tools/ui-macos-place-on-ground-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+key F6
+wait-idle
+# The origin shown (its light bulb), as a user shows it to pick its planes.
+click-logged '^Browser eye Root/Origin at '
+wait-log '^Visibility Root/Origin: shown$' 20
+wait-log '^Datum xy at ' 20
+wait-idle
+capture-undo-depth start
+
+# 1. Insert from Library: the card's form fits; the bin at the origin.
+mark
+command insert.library_component
+focus-dialog '^Browse Components$'
+focus-widget librarySearch
+type 'Bin'
+wait-log '^Library browser selected test-ground/bin: version '
+wait-log '^Library form of test-ground/bin$'
+wait-idle
+mark
+button '^Insert$' libraryPrimary
+wait-log '^Part picker chose test-ground/bin$'
+focus-main
+wait-log '^Command Place Component started$'
+wait-log '^Placing options form of test-ground/bin$'
+wait-log '^View hint Place Component: Click where Bin mounts: a face, a plane, a hole or a baseplate grid; Enter drops it in at the origin$'
+wait-log '^Inspect Place Component: place part Bin: no pick, shown at the origin with options .*, Enter drops it in$' 30
+wait-log '^Parameter form layout: Preset label (whole|stacked), value whole$'
+wait-log '^Parameter form layout: Width label (whole|stacked), value whole$'
+wait-log '^Parameter form layout: Height label (whole|stacked), value whole$'
+wait-log '^Parameter form layout: Lip label (whole|stacked), value whole$'
+wait-log '^Parameter form layout: Wall_Thickness label (whole|stacked), value whole$'
+expect-no-log '^Parameter form layout: .*(label elided|value cut)$'
+wait-idle
+
+# 2. Width 2 on the card: the preview before a pick follows.
+mark
+focus-widget parameterFormField_Width
+key Up
+wait-log '^Parameter form sent: [{]"cmd":"configure","values":[{]"Width":2[}][}]$'
+wait-log '^Placing options tried: '
+wait-log '^Place Component options: '
+wait-log '^Inspect Place Component: place part Bin: no pick, shown at the origin with options .*Width = 2.*, Enter drops it in$' 30
+expect-no-log '^Placing options refused|^Command Place Component started|^Parameter form layout: .*(label elided|value cut)$'
+expect-undo-depth ${start} 0
+wait-idle
+
+# 3. A click on the origin's XY plane: Place On takes it.
+mark
+focus-main
+click-logged '^Datum xy at '
+wait-log '^Place Component Place On: 1 plane [[]plane xy[]]' 20
+wait-log '^Inspect Place Component: place part Bin: frame foot [(]foot[)], rigid joint, on ' 30
+expect-no-log '^Inspect Place Component: failed'
+capture gx '^Preview marker Place Component foot world ([-0-9.e]+),'
+capture gy '^Preview marker Place Component foot world [-0-9.e]+,([-0-9.e]+),'
+expect-undo-depth ${start} 0
+wait-idle
+
+# 4. Place: the bin on the XY plane at the click, with the card's options.
+mark
+click-logged '^Panel Place Component OK at '
+wait-log '^Placed part Bin [(]linked[)] from test-ground .* by its frame foot on .*: rigid joint ' 30
+capture px '^Placed part Bin [(]linked[)] .* by its frame foot on .*: rigid joint .* at [(]([-0-9.]+), '
+capture py '^Placed part Bin [(]linked[)] .* by its frame foot on .*: rigid joint .* at [(][-0-9.]+, ([-0-9.]+), '
+expect-near ${px} ${gx} 0 0.1
+expect-near ${py} ${gy} 0 0.1
+wait-log '^Placed component .* with options .*Width = 2'
+wait-idle
+expect-model-bodies 1 74088
+expect-undo-depth ${start} 1
+key Escape
+wait-idle
+
+# 5. Insert from Library again: the browser opens where it was left, the
+#    bin selected (its group and component kept in the settings).
+mark
+command insert.library_component
+focus-dialog '^Browse Components$'
+wait-log '^Library browser opened where it was left: group .*, component test-ground/bin$'
+wait-log '^Library browser selected test-ground/bin: version '
+wait-idle
+mark
+key Escape
+wait-log '^Library browser left at: group .*, component test-ground/bin$'
+wait-idle

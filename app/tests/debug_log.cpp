@@ -188,10 +188,12 @@ void fileTests() {
   mitcad::mcp::installLogRing();
   qDebug().noquote() << "line from before the debug log";
   DebugLog& log = DebugLog::instance();
+  // At the start only the number of files limits the folder: the header's
+  // size follows the environment (its Switches line lists every MITCAD_ and
+  // QT_ variable), so the byte limits are set from it once it is written.
   mitcad::DebugLogLimits limits;
-  limits.fileBytes = 4000;
   limits.files = 3;
-  limits.folderBytes = 12000;
+  limits.folderBytes = 1024 * 1024;
   log.setLimits(limits);
   log.setFact(QStringLiteral("Design"), QStringLiteral("/designs/bracket.mitcad"));
   // Started before the 3D view: the file is made, its header waits for the
@@ -235,6 +237,16 @@ void fileTests() {
   CHECK(hasLine(lines, linePattern(QStringLiteral("debug"), QStringLiteral("line from before the debug log"))));
   CHECK(lines.contains(QStringLiteral("--- The debug log starts")));
 
+  // The rotation's limits: 4000 bytes of lines a file after its header, at
+  // most three files and three files' bytes. A fixed 4000 bytes a file was
+  // under the header alone in a check whose environment carries many
+  // variables (mitcad#3028): the next two lines rolled the file over twice
+  // and the folder's limit removed it.
+  const qint64 headerBytes = QFileInfo(first).size();
+  limits.fileBytes = headerBytes + 4000;
+  limits.folderBytes = 3 * limits.fileBytes;
+  log.setLimits(limits);
+
   // A warning is written at once, with what came before it.
   qDebug().noquote() << "a debug line";
   qWarning().noquote() << "a warning line";
@@ -257,7 +269,8 @@ void fileTests() {
   CHECK(hasLine(linesOf(first), linePattern(QStringLiteral("info"), QStringLiteral("a line of a worker"),
                                             QStringLiteral("unit worker"))));
 
-  // The rotation: 4000 bytes a file, at most three files and 12000 bytes.
+  // The rotation: the header and 4000 bytes of lines a file, at most three
+  // files and three files' bytes.
   const QString filler(300, QLatin1Char('r'));
   for (int i = 0; i < 60; ++i) {
     qDebug().noquote() << QStringLiteral("rotation line %1 %2").arg(i).arg(filler);
@@ -391,7 +404,7 @@ void fileTests() {
                             QStringLiteral("Debug log off: %1").arg(QDir::toNativeSeparators(full)))));
   CHECK(!hasLine(lines, QStringLiteral("^--- Continued in ")));
   CHECK(mitcad::debugLogFiles(directory.filePath(QStringLiteral("full")), full).size() == 1);
-  // 4000 bytes a file and three files, but room for the first one: it gets
+  // The same bytes a file and three files, but room for the first one: it gets
   // the ring's lines from before (over 20 kB).
   mitcad::DebugLogLimits askedLimits = limits;
   askedLimits.folderBytes = 1024 * 1024;
@@ -403,7 +416,7 @@ void fileTests() {
   const QString runner = directory.filePath(QStringLiteral("asked/runner.log"));
   writeFile(runner, 100, old);
   CHECK(log.start(asked, QStringLiteral("--debug-log"), &error));
-  // The lines kept from before are over 4000 bytes: the start's own line
+  // The lines kept from before are over 4000 bytes past the header: the start's own line
   // already continued in run-2.log.
   lines = linesOf(asked);
   CHECK(lines.value(0) == QStringLiteral("MitCad debug log"));

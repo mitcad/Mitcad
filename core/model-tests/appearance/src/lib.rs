@@ -15,6 +15,7 @@ use mitcad_model_tests_support as _;
 mod appearance_tests;
 mod binding_tests;
 mod copy_binding_tests;
+mod made_from_3103_tests;
 mod material_properties_tests;
 mod material_tests;
 mod mesh_export_tests;

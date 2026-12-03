@@ -375,9 +375,12 @@ QJsonObject turningFields(const CommandState& state, const QString& type, QStrin
         std::tuple<const char*, ValueKind, QString>{"peck", ValueKind::Length, MainWindow::tr("Peck")},
         std::tuple<const char*, ValueKind, QString>{"stock_to_leave_z", ValueKind::Length,
                                                     MainWindow::tr("Stock to Leave along Z")},
-        // A Turn Roughing's or Turn Finishing's limits along Z (mitcad#2629).
-        std::tuple<const char*, ValueKind, QString>{"limit_from", ValueKind::Length, MainWindow::tr("Limit from Z")},
-        std::tuple<const char*, ValueKind, QString>{"limit_to", ValueKind::Length, MainWindow::tr("Limit to Z")},
+        // A Turn Roughing's or Turn Finishing's limits along Z (mitcad#2629),
+        // named by their side of the work's Z as the panel names them
+        // (mitcad#2945, GitHub mitcad/Mitcad#948): Z+ towards the face, Z-
+        // towards the chuck.
+        std::tuple<const char*, ValueKind, QString>{"limit_from", ValueKind::Length, MainWindow::tr("Limit Z+")},
+        std::tuple<const char*, ValueKind, QString>{"limit_to", ValueKind::Length, MainWindow::tr("Limit Z-")},
         // A diameter for roughing, finishing and facing (GitHub mitcad/Mitcad#834).
         std::tuple<const char*, ValueKind, QString>{"limit_x", ValueKind::Length, MainWindow::tr("Limit X")}}) {
     const QJsonValue v = value(id, kindOf, label);
@@ -1203,13 +1206,17 @@ CommandDef MainWindow::camTurningCommand(const QString& type) {
     // A stretch of the profile along Z (mitcad#2629): the stock beyond
     // the limits is left; at the limit towards the face the tool goes down
     // into the stock as steeply as its Plunge choice or insert allows.
-    def.inputs.append(valueInput(QStringLiteral("limit_from"), tr("Limit from Z"), ValueKind::Length, QString())
+    // Named by their side of the work's Z, whichever way the cut runs and
+    // with Reverse Z too (mitcad#2945, GitHub mitcad/Mitcad#948): Limit Z+
+    // towards the face, Limit Z- towards the chuck; the stored limit_from
+    // and limit_to stay.
+    def.inputs.append(valueInput(QStringLiteral("limit_from"), tr("Limit Z+"), ValueKind::Length, QString())
                           .withHeading(tr("Limits"))
                           .withAuto([](const CommandState&, const CommandContext&) { return MainWindow::tr("The face"); })
-                          .withTooltip(tr("Where the cut starts towards the face, in the work's Z")));
-    def.inputs.append(valueInput(QStringLiteral("limit_to"), tr("Limit to Z"), ValueKind::Length, QString())
+                          .withTooltip(tr("The end of the cut towards the face (the Z+ side), in the work's Z")));
+    def.inputs.append(valueInput(QStringLiteral("limit_to"), tr("Limit Z-"), ValueKind::Length, QString())
                           .withAuto([](const CommandState&, const CommandContext&) { return MainWindow::tr("The part's end"); })
-                          .withTooltip(tr("Where the cut ends towards the chuck, in the work's Z")));
+                          .withTooltip(tr("The end of the cut towards the chuck (the Z- side), in the work's Z")));
   }
   // A diameter not cut past into the part (GitHub mitcad/Mitcad#834):
   // roughing and finishing run along it where the part goes past it,
@@ -1287,7 +1294,7 @@ CommandDef MainWindow::camTurningCommand(const QString& type) {
                                           "the pitch")));
   }
   def.inputs.append(valueInput(QStringLiteral("surface_speed"), tr("Surface Speed (m/min)"), ValueKind::Unitless, QString())
-                        .withHeading(tr("Feeds and Speeds"))
+                        .withHeading(tr("Feeds and speeds"))
                         .withAuto(fromDefaults)
                         .withTooltip(tr("Meters per minute at the cut, kept constant as the diameter changes")));
   def.inputs.append(valueInput(QStringLiteral("max_rpm"), tr("Spindle Limit (rpm)"), ValueKind::Unitless, QString())

@@ -252,13 +252,16 @@ impl<P> ShaftSplineDef<P> {
             ),
         };
         let name = standard.name();
-        let article = if name.starts_with('I') { "an" } else { "a" };
+        // The article in the message's own text, not a value (mitcad#3005).
+        let an = name.starts_with('I');
         let missing: Vec<&str> = needed.iter().filter(|(_, p)| !p).map(|(n, _)| *n).collect();
         if !missing.is_empty() {
-            return Err(format!(
-                "{article} {name} spline needs {}",
-                missing.join(", ")
-            ));
+            let fields = missing.join(", ");
+            return Err(if an {
+                format!("an {name} spline needs {fields}")
+            } else {
+                format!("a {name} spline needs {fields}")
+            });
         }
         let extra: Vec<&str> = refused
             .iter()
@@ -266,10 +269,12 @@ impl<P> ShaftSplineDef<P> {
             .map(|(n, _)| *n)
             .collect();
         if !extra.is_empty() {
-            return Err(format!(
-                "{article} {name} spline takes no {}",
-                extra.join(", ")
-            ));
+            let fields = extra.join(", ");
+            return Err(if an {
+                format!("an {name} spline takes no {fields}")
+            } else {
+                format!("a {name} spline takes no {fields}")
+            });
         }
         if let Some(size) = &self.size {
             profile::iso14_size(size)?;

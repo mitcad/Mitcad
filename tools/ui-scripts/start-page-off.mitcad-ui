@@ -1,19 +1,28 @@
 # SPDX-License-Identifier: MIT
-# Show start page at launch off (mitcad#1258; start-page.mitcad-ui turned
-# it off): MitCad starts on an empty design on the Solid tab, as before the
-# Start tab; the Start tab is still there. Run with MITCAD_START_PAGE=1 by
+# A kept Show start page at launch "off" (start/showAtLaunch false, written
+# by start-page.mitcad-ui as an earlier version kept it) is not read
+# (mitcad#2344, owner 23.11.2026): MitCad starts on the Start tab all the
+# same, and leaving the page shows the Solid tab. Run with MITCAD_START_PAGE=1 by
 # tools/ui-start-page-test.sh (Linux) and tools/ui-windows-start-page-test.ps1
-# (Windows). For AppKit, tools/ui-macos-start-page-test.sh replaces the two
-# "expect-ever '^Ribbon tab ... at ' 10" steps with the native workspace
-# selector (mitcad#1381): keep them as they are.
-expect-ever '^Start page at launch: off \(Show start page at launch\)$' 30
-expect-ever 'View area' 30
-wait-idle
-sleep 2000
-expect-ever '^Opened the new design with .* active$'
-expect-never '^Start page shown$'
-expect-never '^Ribbon tab shown: START$'
+# (Windows). For AppKit, tools/ui-macos-start-page-test.sh replaces the
+# step that reads Ribbon tab START's place and the steps from "mark" to the
+# one that reads Ribbon tab SOLID's with the native workspace selector
+# (mitcad#1381): keep them as they are.
 expect-setting start/showAtLaunch false
+expect-ever '^Start page at launch: shown$' 30
+expect-ever '^Start page shown$' 30
+wait-idle
+sleep 500
+expect-ever '^Ribbon tab shown: START$'
+expect-never '^Start page at launch: off'
 expect-ever '^Ribbon tab START at ' 10
+# Over the page the toolbar panel with the workspace tabs is hidden (the
+# Start page has no workspace, mitcad#2082): the page is left as a user
+# leaves it, by the design's tab in the title row (or SOLID where the tab
+# row stays), and the Solid tab is there.
+mark
+leave-start-page
+wait-log '^Ribbon tab shown: SOLID$' 10
+wait-log '^Start page hidden$' 10
 expect-ever '^Ribbon tab SOLID at ' 10
 expect-never 'TestDriver: FAIL'

@@ -3,9 +3,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
+#include <limits>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include <Adaptor3d_CurveOnSurface.hxx>
 #include <Adaptor3d_TopolTool.hxx>
@@ -31,6 +34,9 @@
 #include <GeomAdaptor_Surface.hxx>
 #include <Geom2dAPI_ProjectPointOnCurve.hxx>
 #include <Geom2dAdaptor_Curve.hxx>
+#include <Geom2d_Line.hxx>
+#include <Geom2d_TrimmedCurve.hxx>
+#include <GeomConvert.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <Geom_BSplineSurface.hxx>
 #include <Geom_Circle.hxx>
@@ -209,50 +215,87 @@ void check_sections(Func& func, const Handle(BRepBlend_Line)& line, const Handle
   }
 }
 
-void check_walk(const Handle(BRepBlend_Line)& line, double v0, double v1) {
+// The walk must cover the spine's extent [v0, v1] the face needs. A walk
+// stopping short of it within the import's tolerance (along the spine, in
+// mm) covers it: a support whose surface ends where the face does (its
+// stored extent) stops the walk at that end, a few micrometres off by the
+// rounding of the stored values (mitcad#2929).
+void check_walk(const Handle(BRepBlend_Line)& line, const Handle(Geom_Curve)& spine, double v0, double v1) {
   if (line.IsNull() || line->NbPoints() < 2) {
     throw std::runtime_error("rolling-ball blend: OCCT's walking found no sections");
   }
   const double first = line->Point(1).Parameter();
   const double last = line->Point(line->NbPoints()).Parameter();
   const double slack = 1e-6 * std::max(1.0, v1 - v0);
-  if (first > v0 + slack || last < v1 - slack) {
+  const bool short_first = first > v0 + slack && spine->Value(first).Distance(spine->Value(v0)) > kMaxApproxError;
+  const bool short_last = last < v1 - slack && spine->Value(last).Distance(spine->Value(v1)) > kMaxApproxError;
+  if (short_first || short_last) {
     throw std::runtime_error("rolling-ball blend: the walk covers [" + text(first) + ", " + text(last) +
                              "] of the needed [" + text(v0) + ", " + text(v1) + "]");
   }
 }
+
+// The walk's start: the spine's start v0, a margin before the extent the
+// face needs (from n0), when the ball centred there touches its supports
+// (off_at(v): how far the centre at v is from them, less the radius, the
+// larger; it leaves the contacts there to the caller), else the middle of
+// the face's extent [n0, n1]: a support's surface may end where the face
+// does (its stored extent), the ball before it then off the support
+// (mitcad#2929). The walk goes from there to the end and is completed back
+// to v0, each way stopping where a support ends (OCCT's walk does not start
+// on a support's boundary, so not at n0). Off in the middle too, the spine
+// is not this blend's. Infinite where a support has no point nearest the
+// centre.
+template <class OffAt>
+double walk_start(const OffAt& off_at, double v0, double n0, double n1, double radius) {
+  const double at_start = off_at(v0);
+  if (at_start <= kMaxSpineOff) {
+    return v0;
+  }
+  const double middle = 0.5 * (n0 + n1);
+  const double at_face = off_at(middle);
+  if (at_face <= kMaxSpineOff) {
+    return middle;
+  }
+  if (std::isinf(at_face)) {
+    throw std::runtime_error("rolling-ball blend: no contact of the ball at the spine's start");
+  }
+  throw std::runtime_error("rolling-ball blend: the spine's start is " + text(at_face) + " mm off the radius " +
+                           text(radius) + " from a support");
+}
+
+constexpr double kNoContact = std::numeric_limits<double>::infinity();
 
 // Between two surfaces: BlendFunc_ConstRad walked by BRepBlend_Walking.
 Handle(Geom_Surface) between_surfaces(const Handle(Geom_Surface)& s1, const Handle(Geom_Surface)& s2,
                                       const Handle(Geom_Curve)& spine, double radius, double v0, double v1, double n0,
                                       double n1) {
   // The start: the contacts of the ball centred on the spine's start.
-  const gp_Pnt centre = spine->Value(v0);
   math_Vector start(1, 4);
   gp_Pnt p1;
   gp_Pnt p2;
-  if (!nearest_on_surface(s1, centre, start(1), start(2), p1) ||
-      !nearest_on_surface(s2, centre, start(3), start(4), p2)) {
-    throw std::runtime_error("rolling-ball blend: no contact of the ball at the spine's start");
-  }
+  gp_Pnt centre;
+  const auto off_at = [&](double v) {
+    centre = spine->Value(v);
+    if (!nearest_on_surface(s1, centre, start(1), start(2), p1) ||
+        !nearest_on_surface(s2, centre, start(3), start(4), p2)) {
+      return kNoContact;
+    }
+    return std::max(std::abs(p1.Distance(centre) - radius), std::abs(p2.Distance(centre) - radius));
+  };
+  const double from = walk_start(off_at, v0, n0, n1, radius);
   const Handle(GeomAdaptor_Surface) a1 = around(s1, start(1), start(2));
   const Handle(GeomAdaptor_Surface) a2 = around(s2, start(3), start(4));
   const Handle(Adaptor3d_TopolTool) d1 = new Adaptor3d_TopolTool(a1);
   const Handle(Adaptor3d_TopolTool) d2 = new Adaptor3d_TopolTool(a2);
   const Handle(ChFiDS_ElSpine) guide = guide_of(spine, v0, v1);
-  for (const gp_Pnt& p : {p1, p2}) {
-    if (std::abs(p.Distance(centre) - radius) > kMaxSpineOff) {
-      throw std::runtime_error("rolling-ball blend: the spine's start is " + text(p.Distance(centre)) +
-                               " mm from a support, not the radius " + text(radius));
-    }
-  }
 
   // OCCT's choice of the sides the centre lies on: 1 on the normal's side
   // of both (its radii negative), 3 the second's only, 5 neither, 7 the
   // first's only; one more for the minor arcs about the spine's tangent.
   const bool front1 = on_normal_side(s1, start(1), start(2), centre);
   const bool front2 = on_normal_side(s2, start(3), start(4), centre);
-  const int choice = (front1 ? (front2 ? 1 : 7) : (front2 ? 3 : 5)) + parity(spine, v0, centre, p1, p2);
+  const int choice = (front1 ? (front2 ? 1 : 7) : (front2 ? 3 : 5)) + parity(spine, from, centre, p1, p2);
   BlendFunc_ConstRad func(a1, a2, guide);
   func.Set(BlendFunc_Rational);
   func.Set(radius, choice);
@@ -262,13 +305,17 @@ Handle(Geom_Surface) between_surfaces(const Handle(Geom_Surface)& s1, const Hand
   BRepBlend_Walking walk(a1, a2, d1, d2, guide);
   walk.Check2d(false);
   const double span = v1 - v0;
-  walk.Perform(func, inverse, v0, v1, 0.05 * span, kWalkTolerance, 1e-7 * span, start, 1e-4 * std::max(1.0, radius),
+  walk.Perform(func, inverse, from, v1, 0.05 * span, kWalkTolerance, 1e-7 * span, start, 1e-4 * std::max(1.0, radius),
                true);
   if (!walk.IsDone()) {
     throw std::runtime_error("rolling-ball blend: OCCT's walking along the spine failed");
   }
+  // Started inside the face's extent: back to the spine's start too.
+  if (from > v0 && !walk.Complete(func, inverse, v0)) {
+    throw std::runtime_error("rolling-ball blend: OCCT's walking back along the spine failed");
+  }
   Handle(BRepBlend_Line) line = walk.Line();
-  check_walk(line, n0, n1);
+  check_walk(line, spine, n0, n1);
   check_sections(func, line, spine, radius, [](const Blend_Point& q, gp_Pnt& a, gp_Pnt& b) {
     a = q.PointOnS1();
     b = q.PointOnS2();
@@ -277,10 +324,147 @@ Handle(Geom_Surface) between_surfaces(const Handle(Geom_Surface)& s1, const Hand
   return approximated(sections, line->Point(1).Parameter(), line->Point(line->NbPoints()).Parameter());
 }
 
+// A curve support as the walk takes it: a restriction (a curve in the
+// parameters of a surface carrying it).
+struct Carrier {
+  Handle(Geom_Surface) surface;
+  Handle(Geom2d_Curve) restriction;
+  // The 3D curve whose parameter the restriction's is (the contact's
+  // parameter is found on it); null where it is found in a plane's
+  // parameters.
+  Handle(Geom_Curve) along;
+  // The restriction's period, 0 without one.
+  double period = 0.0;
+};
+
+// The direction from the curve's point at t towards the spine square to the
+// curve (towards the ball's centre where the ball touches the curve at t),
+// from the spine's point between v0 and v1 nearest it; false where the spine
+// has no such point (the curve's point beyond the spine's ends) or the
+// direction runs along the curve.
+bool towards_spine(const Handle(Geom_Curve)& curve, double t, const Handle(Geom_Curve)& spine, double v0, double v1,
+                   gp_Dir& out) {
+  gp_Pnt at;
+  gp_Vec tangent;
+  curve->D1(t, at, tangent);
+  GeomAPI_ProjectPointOnCurve on_spine(at, spine, v0, v1);
+  if (on_spine.NbPoints() == 0 || tangent.Magnitude() <= gp::Resolution()) {
+    return false;
+  }
+  gp_Vec across(at, on_spine.NearestPoint());
+  const double length = across.Magnitude();
+  tangent.Normalize();
+  across -= tangent * across.Dot(tangent);
+  if (across.Magnitude() <= 1e-6 * std::max(1.0, length)) {
+    return false;
+  }
+  out = gp_Dir(across);
+  return true;
+}
+
+// Any curve other than a line or a conic (an edge's B-spline, a blend
+// rolling along a body's edge, mitcad#2929) as the iso-line v = 0 of a
+// ruled surface that follows it: at each of its points the ruling runs
+// square to the curve towards the spine, the ball's centre, so that the
+// carrier stays square to the ball's contact all the way round a closed
+// curve. (An extrusion along one direction, the contact-to-centre direction
+// at the walk's start, turned along the curve where the curve does and the
+// walk stopped there, a quarter of the way round a closed edge, where the
+// ball seemed to reach into the carrier.) The rulings are given at the
+// curve's poles (their Greville abscissae) and blended by its basis
+// functions, the poles of the ruled surface's two rows the curve's moved by
+// the radius either way; v = 0 is the curve exactly, with its parameter.
+bool following_edge(const Handle(Geom_Curve)& curve, const Handle(Geom_Curve)& spine, double v0, double v1,
+                    double radius, Carrier& out) {
+  const Handle(Geom_BSplineCurve) converted = GeomConvert::CurveToBSplineCurve(curve);
+  if (converted.IsNull()) {
+    return false;
+  }
+  const Handle(Geom_BSplineCurve) b = Handle(Geom_BSplineCurve)::DownCast(converted->Copy());
+  const bool periodic = b->IsPeriodic();
+  const double first = b->FirstParameter();
+  const double last = b->LastParameter();
+  if (periodic) {
+    b->SetNotPeriodic(); // the same curve, its poles those of [first, last]
+  }
+  const int n = b->NbPoles();
+  const int degree = b->Degree();
+  const NCollection_Array1<double>& flat = b->KnotSequence();
+  const int k0 = flat.Lower() - 1;
+  std::vector<gp_Dir> rulings(static_cast<std::size_t>(n));
+  std::vector<bool> found(static_cast<std::size_t>(n), false);
+  bool any = false;
+  for (int i = 1; i <= n; ++i) {
+    double greville = 0.0;
+    for (int k = i + 1; k <= i + degree; ++k) {
+      greville += flat(k0 + k);
+    }
+    greville /= std::max(1, degree);
+    const std::size_t at = static_cast<std::size_t>(i - 1);
+    gp_Dir d;
+    if (towards_spine(b, std::clamp(greville, first, last), spine, v0, v1, d)) {
+      rulings[at] = d;
+      found[at] = true;
+      any = true;
+    }
+  }
+  if (!any) {
+    return false;
+  }
+  // Poles whose point has no spine beside it take their neighbour's ruling.
+  for (std::size_t i = 1; i < rulings.size(); ++i) {
+    if (!found[i] && found[i - 1]) {
+      rulings[i] = rulings[i - 1];
+      found[i] = true;
+    }
+  }
+  for (std::size_t i = rulings.size() - 1; i > 0; --i) {
+    if (!found[i - 1] && found[i]) {
+      rulings[i - 1] = rulings[i];
+      found[i - 1] = true;
+    }
+  }
+  if (periodic) {
+    rulings.back() = rulings.front(); // the same point, the curve closed
+  }
+  NCollection_Array2<gp_Pnt> poles(1, n, 1, 2);
+  NCollection_Array2<double> weights(1, n, 1, 2);
+  const NCollection_Array1<double>* curve_weights = b->Weights();
+  for (int i = 1; i <= n; ++i) {
+    const gp_Vec ruling = gp_Vec(rulings[static_cast<std::size_t>(i - 1)]) * radius;
+    poles(i, 1) = b->Pole(i).Translated(-ruling);
+    poles(i, 2) = b->Pole(i).Translated(ruling);
+    const double w = curve_weights == nullptr ? 1.0 : (*curve_weights)(curve_weights->Lower() + i - 1);
+    weights(i, 1) = w;
+    weights(i, 2) = w;
+  }
+  NCollection_Array1<double> vknots(1, 2);
+  vknots(1) = -1.0;
+  vknots(2) = 1.0;
+  NCollection_Array1<int> vmults(1, 2);
+  vmults(1) = 2;
+  vmults(2) = 2;
+  const Handle(Geom_BSplineSurface) ruled =
+      new Geom_BSplineSurface(poles, weights, b->Knots(), vknots, b->Multiplicities(), vmults, degree, 1);
+  if (periodic) {
+    ruled->SetUPeriodic();
+    out.period = last - first;
+  }
+  out.surface = ruled;
+  const Handle(Geom2d_Line) iso = new Geom2d_Line(gp_Pnt2d(0.0, 0.0), gp_Dir2d(1.0, 0.0));
+  out.restriction = periodic ? Handle(Geom2d_Curve)(iso) : Handle(Geom2d_Curve)(new Geom2d_TrimmedCurve(iso, first, last));
+  out.along = b;
+  return true;
+}
+
 // A curve as a restriction of a surface containing it: a line or a conic on
-// a plane through it.
+// a plane through it, any other curve on a ruled surface following it
+// (following_edge).
 bool as_restriction(Handle(Geom_Curve) curve, const gp_Pnt& centre, const gp_Pnt& contact,
-                    Handle(Geom_Plane)& plane, Handle(Geom2d_Curve)& restriction) {
+                    const Handle(Geom_Curve)& spine, double v0, double v1, double radius, Carrier& carried) {
+  if (Handle(Geom_Conic)::DownCast(curve).IsNull() && Handle(Geom_Line)::DownCast(curve).IsNull()) {
+    return following_edge(curve, spine, v0, v1, radius, carried);
+  }
   gp_Ax3 frame;
   if (const Handle(Geom_Circle) circle = Handle(Geom_Circle)::DownCast(curve); !circle.IsNull()) {
     // Its parameter's seam opposite the contact, so the walk does not
@@ -306,9 +490,14 @@ bool as_restriction(Handle(Geom_Curve) curve, const gp_Pnt& centre, const gp_Pnt
   } else {
     return false;
   }
-  plane = new Geom_Plane(frame);
-  restriction = GeomAPI::To2d(curve, plane->Pln());
-  return !restriction.IsNull();
+  const Handle(Geom_Plane) plane = new Geom_Plane(frame);
+  carried.surface = plane;
+  carried.restriction = GeomAPI::To2d(curve, plane->Pln());
+  if (carried.restriction.IsNull()) {
+    return false;
+  }
+  carried.period = carried.restriction->IsPeriodic() ? carried.restriction->Period() : 0.0;
+  return true;
 }
 
 // The side (OCCT's SetRefSide: 1 the left of the restriction's direction in
@@ -329,53 +518,66 @@ int away_from_centre(const Handle(Geom2dAdaptor_Curve)& rst, const Handle(GeomAd
 
 // Between a surface and a curve: the rolling ball of
 // BRepBlend_SurfRstConstRad walked by BRepBlend_SurfRstLineBuilder, the
-// curve a restriction of a plane through it. u runs from the surface's
+// curve a restriction of a surface carrying it (as_restriction). u runs from the surface's
 // contact to the curve's.
 Handle(Geom_Surface) surface_and_curve(const Handle(Geom_Surface)& s, const Handle(Geom_Curve)& c,
                                        const Handle(Geom_Curve)& spine, double radius, double v0, double v1,
                                        double n0, double n1) {
-  const gp_Pnt centre = spine->Value(v0);
   math_Vector start(1, 3);
   gp_Pnt on_surface;
-  if (!nearest_on_surface(s, centre, start(1), start(2), on_surface)) {
-    throw std::runtime_error("rolling-ball blend: no contact of the ball at the spine's start");
+  gp_Pnt contact;
+  gp_Pnt centre;
+  const auto off_at = [&](double v) {
+    centre = spine->Value(v);
+    if (!nearest_on_surface(s, centre, start(1), start(2), on_surface)) {
+      return kNoContact;
+    }
+    GeomAPI_ProjectPointOnCurve on_curve(centre, c);
+    if (on_curve.NbPoints() == 0) {
+      return kNoContact;
+    }
+    contact = on_curve.NearestPoint();
+    return std::max(std::abs(on_surface.Distance(centre) - radius), std::abs(contact.Distance(centre) - radius));
+  };
+  const double from = walk_start(off_at, v0, n0, n1, radius);
+  Carrier carrier;
+  if (!as_restriction(c, centre, contact, spine, v0, v1, radius, carrier)) {
+    throw std::runtime_error("rolling-ball blend: no surface carries its curve beside the spine");
   }
-  GeomAPI_ProjectPointOnCurve on_curve(centre, c);
-  if (on_curve.NbPoints() == 0) {
-    throw std::runtime_error("rolling-ball blend: no contact of the ball on its curve at the spine's start");
-  }
-  const gp_Pnt contact = on_curve.NearestPoint();
-  Handle(Geom_Plane) plane;
-  Handle(Geom2d_Curve) c2d;
-  if (!as_restriction(c, centre, contact, plane, c2d)) {
-    throw std::runtime_error("rolling-ball blend on a curve that is not a line or a conic");
-  }
+  const Handle(Geom2d_Curve)& c2d = carrier.restriction;
   const Handle(GeomAdaptor_Surface) as = around(s, start(1), start(2));
-  const Handle(GeomAdaptor_Surface) ap = new GeomAdaptor_Surface(plane);
-  double pu = 0.0;
-  double pv = 0.0;
-  ElSLib::Parameters(plane->Pln(), contact, pu, pv);
-  Geom2dAPI_ProjectPointOnCurve on_restriction(gp_Pnt2d(pu, pv), c2d);
-  if (on_restriction.NbPoints() == 0) {
-    throw std::runtime_error("rolling-ball blend: the contact is not on its curve");
+  const Handle(GeomAdaptor_Surface) ap = new GeomAdaptor_Surface(carrier.surface);
+  if (carrier.along.IsNull()) {
+    const Handle(Geom_Plane) plane = Handle(Geom_Plane)::DownCast(carrier.surface);
+    double pu = 0.0;
+    double pv = 0.0;
+    ElSLib::Parameters(plane->Pln(), contact, pu, pv);
+    Geom2dAPI_ProjectPointOnCurve on_restriction(gp_Pnt2d(pu, pv), c2d);
+    if (on_restriction.NbPoints() == 0) {
+      throw std::runtime_error("rolling-ball blend: the contact is not on its curve");
+    }
+    start(3) = on_restriction.LowerDistanceParameter();
+  } else {
+    // The restriction runs with the curve's parameter.
+    GeomAPI_ProjectPointOnCurve on_curve(contact, carrier.along);
+    if (on_curve.NbPoints() == 0) {
+      throw std::runtime_error("rolling-ball blend: the contact is not on its curve");
+    }
+    start(3) = on_curve.LowerDistanceParameter();
   }
-  start(3) = on_restriction.LowerDistanceParameter();
-  // On a closed curve (a circle) the contact may go once round it, either
-  // way (a ball rolling round the whole circle, mitcad#622): its parameter
-  // then runs a period either side of the start, not to the curve's ends
-  // (where OCCT's walk would look for a vertex of the restriction).
-  const Handle(Geom2dAdaptor_Curve) rst =
-      c2d->IsPeriodic() ? new Geom2dAdaptor_Curve(c2d, start(3) - 1.25 * c2d->Period(), start(3) + 1.25 * c2d->Period())
-                        : new Geom2dAdaptor_Curve(c2d);
+  // On a closed curve (a circle, a periodic B-spline) the contact may go
+  // once round it, either way (a ball rolling round the whole circle,
+  // mitcad#622): its parameter then runs a period either side of the start,
+  // not to the curve's ends (where OCCT's walk would look for a vertex of
+  // the restriction).
+  const double period = carrier.period;
+  const Handle(Geom2dAdaptor_Curve) rst = period > 0.0
+                                              ? new Geom2dAdaptor_Curve(c2d, start(3) - 1.25 * period,
+                                                                        start(3) + 1.25 * period)
+                                              : new Geom2dAdaptor_Curve(c2d);
   const Handle(Adaptor3d_TopolTool) ds = new Adaptor3d_TopolTool(as);
   const Handle(Adaptor3d_TopolTool) dp = new Adaptor3d_TopolTool(ap);
   const Handle(ChFiDS_ElSpine) guide = guide_of(spine, v0, v1);
-  for (const gp_Pnt& p : {on_surface, contact}) {
-    if (std::abs(p.Distance(centre) - radius) > kMaxSpineOff) {
-      throw std::runtime_error("rolling-ball blend: the spine's start is " + text(p.Distance(centre)) +
-                               " mm from a support, not the radius " + text(radius));
-    }
-  }
 
   BRepBlend_SurfRstConstRad func(as, ap, rst, guide);
   func.Set(ap, rst);
@@ -386,13 +588,14 @@ Handle(Geom_Surface) surface_and_curve(const Handle(Geom_Surface)& s, const Hand
   // the plane (a ball on a rim level with its centre, mitcad#639; the plane
   // through a line and the centre): the walk then stopped, at its start or on
   // the way. The plane's face is said to lie on the curve's side away from
-  // the centre, so the ball never reaches into it.
+  // the centre, so the ball never reaches into it (the ruled surface
+  // following another curve, its v < 0 half, likewise).
   func.SetRefSide(away_from_centre(rst, ap, start(3), centre));
   func.Set(BlendFunc_Rational);
   // OCCT's choice: 1 with the centre on the surface's normal side, 3
   // without; one more for the minor arcs about the spine's tangent.
   const int choice =
-      (on_normal_side(s, start(1), start(2), centre) ? 1 : 3) + parity(spine, v0, centre, on_surface, contact);
+      (on_normal_side(s, start(1), start(2), centre) ? 1 : 3) + parity(spine, from, centre, on_surface, contact);
   func.Set(radius, choice);
   const Handle(Adaptor3d_CurveOnSurface) curve_on_plane = new Adaptor3d_CurveOnSurface(rst, ap);
   BRepBlend_SurfCurvConstRadInv inverse_on_curve(as, curve_on_plane, guide);
@@ -406,13 +609,17 @@ Handle(Geom_Surface) surface_and_curve(const Handle(Geom_Surface)& s, const Hand
 
   BRepBlend_SurfRstLineBuilder walk(as, ds, ap, rst, dp);
   const double span = v1 - v0;
-  walk.Perform(func, inverse, inverse_at_point, inverse_on_curve, v0, v1, 0.05 * span, kWalkTolerance, kTolerance2d,
-               1e-7 * span, start, 1e-4 * std::max(1.0, radius), true);
+  walk.Perform(func, inverse, inverse_at_point, inverse_on_curve, from, v1, 0.05 * span, kWalkTolerance,
+               kTolerance2d, 1e-7 * span, start, 1e-4 * std::max(1.0, radius), true);
   if (!walk.IsDone()) {
     throw std::runtime_error("rolling-ball blend: OCCT's walking along the spine failed");
   }
+  // Started inside the face's extent: back to the spine's start too.
+  if (from > v0 && !walk.Complete(func, inverse, inverse_at_point, inverse_on_curve, v0)) {
+    throw std::runtime_error("rolling-ball blend: OCCT's walking back along the spine failed");
+  }
   Handle(BRepBlend_Line) line = walk.Line();
-  check_walk(line, n0, n1);
+  check_walk(line, spine, n0, n1);
   check_sections(func, line, spine, radius, [](const Blend_Point& q, gp_Pnt& a, gp_Pnt& b) {
     a = q.PointOnS();
     b = q.PointOnC();
@@ -497,6 +704,114 @@ Handle(Geom_Surface) rolling_ball_surface(const BlendSupport& first, const Blend
     throw std::runtime_error(e.what() + context);
   }
   throw std::runtime_error("rolling-ball blend between two curves");
+}
+
+namespace {
+
+// A point in homogeneous coordinates (the weighted point and its weight).
+struct Weighted {
+  gp_XYZ wp;
+  double w = 1.0;
+};
+
+// The poles of a rational Bezier piece (in homogeneous coordinates, its
+// parameter t in [0, 1]) over [t, 1] (keep_end) or [0, t] (!keep_end), t
+// outside [0, 1] continuing it: de Casteljau's subdivision at t, exact.
+std::vector<Weighted> subdivided(std::vector<Weighted> q, double t, bool keep_end) {
+  const std::size_t n = q.size();
+  std::vector<Weighted> out(n);
+  if (keep_end) {
+    out[n - 1] = q[n - 1];
+  } else {
+    out[0] = q[0];
+  }
+  for (std::size_t r = 1; r < n; ++r) {
+    for (std::size_t i = 0; i + r < n; ++i) {
+      q[i].wp = q[i].wp * (1.0 - t) + q[i + 1].wp * t;
+      q[i].w = q[i].w * (1.0 - t) + q[i + 1].w * t;
+    }
+    if (keep_end) {
+      out[n - 1 - r] = q[n - 1 - r]; // P_{n-1-r}^{(r)}
+    } else {
+      out[r] = q[0]; // P_0^{(r)}
+    }
+  }
+  return out;
+}
+
+} // namespace
+
+Handle(Geom_Surface) continued_past_contacts(const Handle(Geom_Surface)& surface) {
+  const Handle(Geom_BSplineSurface) b = Handle(Geom_BSplineSurface)::DownCast(surface);
+  if (b.IsNull() || b->IsUPeriodic()) {
+    return surface;
+  }
+  const int p = b->UDegree();
+  const int nu = b->NbUPoles();
+  const int nv = b->NbVPoles();
+  NCollection_Array1<double> uknots(1, b->NbUKnots());
+  NCollection_Array1<int> umults(1, b->NbUKnots());
+  for (int k = 1; k <= b->NbUKnots(); ++k) {
+    uknots(k) = b->UKnots()(b->UKnots().Lower() + k - 1);
+    umults(k) = b->UMultiplicities()(b->UMultiplicities().Lower() + k - 1);
+  }
+  const int nk = uknots.Upper();
+  if (p < 1 || nk < 2 || umults(1) != p + 1 || umults(nk) != p + 1) {
+    return surface;
+  }
+  // The ball's arcs a quarter of the section further either way, less where
+  // a continued weight would not stay positive (an arc near a half turn).
+  const NCollection_Array2<double>* weights = b->Weights();
+  for (double margin = 0.25 * (uknots(nk) - uknots(1)); margin > 1e-3 * (uknots(nk) - uknots(1)); margin *= 0.5) {
+    NCollection_Array2<gp_Pnt> poles(1, nu, 1, nv);
+    NCollection_Array2<double> ws(1, nu, 1, nv);
+    NCollection_Array1<double> knots = uknots;
+    bool positive = true;
+    std::vector<std::vector<Weighted>> rows(static_cast<std::size_t>(nv));
+    for (int j = 1; j <= nv; ++j) {
+      std::vector<Weighted>& row = rows[static_cast<std::size_t>(j - 1)];
+      row.resize(static_cast<std::size_t>(nu));
+      for (int i = 1; i <= nu; ++i) {
+        const double w = weights == nullptr ? 1.0 : (*weights)(weights->LowerRow() + i - 1, weights->LowerCol() + j - 1);
+        const gp_Pnt& at = b->Poles()(b->Poles().LowerRow() + i - 1, b->Poles().LowerCol() + j - 1);
+        row[static_cast<std::size_t>(i - 1)] = Weighted{at.XYZ() * w, w};
+      }
+    }
+    const std::size_t piece = static_cast<std::size_t>(p) + 1;
+    // The first piece back to u = first - margin, then the last one on to
+    // last + margin (one piece: the same, continued twice).
+    const double first_span = knots(2) - knots(1);
+    knots(1) -= margin;
+    for (std::vector<Weighted>& row : rows) {
+      std::vector<Weighted> head(row.begin(), row.begin() + static_cast<std::ptrdiff_t>(piece));
+      head = subdivided(head, -margin / first_span, true);
+      std::copy(head.begin(), head.end(), row.begin());
+    }
+    const double last_span = knots(nk) - knots(nk - 1);
+    knots(nk) += margin;
+    for (std::vector<Weighted>& row : rows) {
+      std::vector<Weighted> tail(row.end() - static_cast<std::ptrdiff_t>(piece), row.end());
+      tail = subdivided(tail, 1.0 + margin / last_span, false);
+      std::copy(tail.begin(), tail.end(), row.end() - static_cast<std::ptrdiff_t>(piece));
+    }
+    for (int j = 1; j <= nv && positive; ++j) {
+      for (int i = 1; i <= nu; ++i) {
+        const Weighted& q = rows[static_cast<std::size_t>(j - 1)][static_cast<std::size_t>(i - 1)];
+        if (!(q.w > 1e-9)) {
+          positive = false;
+          break;
+        }
+        poles(i, j) = gp_Pnt(q.wp / q.w);
+        ws(i, j) = q.w;
+      }
+    }
+    if (!positive) {
+      continue;
+    }
+    return Handle(Geom_Surface)(new Geom_BSplineSurface(poles, ws, knots, b->VKnots(), umults, b->VMultiplicities(),
+                                                        p, b->VDegree(), false, b->IsVPeriodic()));
+  }
+  return surface;
 }
 
 Handle(Geom_Curve) curve_on_surface(const Handle(Geom_Surface)& surface, const Handle(Geom2d_Curve)& pcurve) {

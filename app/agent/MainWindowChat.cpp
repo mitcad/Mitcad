@@ -8,6 +8,8 @@
 #include "../MainWindow.hpp"
 
 #include <algorithm>
+#include <stdexcept>
+#include <utility>
 
 #include <QAction>
 #include <QApplication>
@@ -38,8 +40,11 @@
 #include "../framework/GlassCard.hpp"
 #include "../framework/Ribbon.hpp"
 #include "../framework/TitleBar.hpp"
+#include "../files/StartPage.hpp"
 #include "../mcp/AgentIndicator.hpp"
+#include "../report/FeedbackRefine.hpp"
 #include "../report/ReportCenter.hpp"
+#include "../WindowManager.hpp"
 #ifdef MITCAD_MACOS_NATIVE_UI
 #include "../platform/NativeDialogs.hpp"
 #include "../platform/NativeMacWindow.hpp"
@@ -164,6 +169,81 @@ void MainWindow::offerChatAgent(const QString& id, bool offered) {
   }
 }
 
+bool MainWindow::chatReady() const { return m_chat != nullptr && m_chatContainer != nullptr && m_chat->ready(); }
+
+void MainWindow::lookForChatAgent() {
+  if (m_chat != nullptr && !m_chat->lookedFor() && m_chat->activity() == agent::ChatController::Activity::Idle) {
+    m_chat->refreshSetup(true);
+  }
+}
+
+void MainWindow::askChat(const QString& text, const QString& context, bool attachView,
+                         const QList<QByteArray>& pictures) {
+  if (m_chat == nullptr || m_chatContainer == nullptr) {
+    showHint(tr("The chat is not in this window's layout yet."));
+    return;
+  }
+  // Over the Start page the Floating layout shows no card: the chat's card
+  // shows beside the page while it does (mitcad#2609), until the page goes.
+  if (m_floating != nullptr && startPageShown()) {
+    m_floating->showOnlyCards({QStringLiteral("startPage"), QStringLiteral("chatCard")});
+  }
+  if (m_nativeUi ? !m_nativeChatShown : m_chatContainer->isHidden()) {
+    setChatShown(true);
+    m_chatAskOpened = true;
+  }
+  m_chat->send(text, false, attachView, false, context, pictures);
+}
+
+void MainWindow::endChatAsk(const QString& form) {
+  if (!m_chatAskOpened) {
+    return;
+  }
+  m_chatAskOpened = false;
+  if (m_chatContainer == nullptr || (m_nativeUi ? !m_nativeChatShown : m_chatContainer->isHidden())) {
+    return;
+  }
+  qInfo().noquote() << QStringLiteral("Chat: hidden with the %1 that showed it").arg(form);
+  setChatShown(false);
+}
+
+QJsonObject MainWindow::mcpFeedbackRefine(const QJsonObject& arguments) {
+  // The open Send Feedback form of this window, else of another window's
+  // (the chat's design may be in another window than the form).
+  WindowManager* manager = windowManager();
+  QList<MainWindow*> windows{this};
+  if (manager != nullptr) {
+    for (MainWindow* window : manager->windows()) {
+      if (window != nullptr && window != this) {
+        windows << window;
+      }
+    }
+  }
+  for (MainWindow* window : std::as_const(windows)) {
+    if (window->m_reports == nullptr || !window->m_reports->feedbackFormOpen()) {
+      continue;
+    }
+    QString error;
+    QJsonObject filled = window->m_reports->refineFeedback(arguments, &error);
+    if (!error.isEmpty()) {
+      throw std::runtime_error(error.toStdString());
+    }
+    filled.insert(QStringLiteral("document"), m_mcpDocumentId);
+    return filled;
+  }
+  qInfo().noquote() << QStringLiteral("Feedback: AI refinement refused, no feedback form open");
+  throw std::runtime_error(feedback_refine::noFormText().toStdString());
+}
+
+QRect MainWindow::chatArea() const {
+  // Where the chat's panel or card is on the screen; none while it is
+  // hidden or drawn natively.
+  if (m_nativeUi || m_chatContainer == nullptr || m_chatContainer->isHidden() || !m_chatContainer->isVisible()) {
+    return QRect();
+  }
+  return QRect(m_chatContainer->mapToGlobal(QPoint(0, 0)), m_chatContainer->size());
+}
+
 void MainWindow::createChat() {
   agent::ChatHost host;
   host.documentState = [this]() -> QJsonObject {
@@ -252,6 +332,34 @@ void MainWindow::createChat() {
     return labels;
   };
   m_chat = new agent::ChatController(std::move(host), this);
+  // The Start page's Suggest with AI follows whether the agent takes a
+  // message (mitcad#2609).
+  const auto aiChanged = [this] {
+    if (m_startPage != nullptr) {
+      m_startPage->aiStateChanged();
+    }
+    // Send Feedback's Refine with AI too (mitcad#2626).
+    if (m_reports != nullptr) {
+      m_reports->aiStateChanged();
+    }
+  };
+  connect(m_chat, &agent::ChatController::setupChanged, this, aiChanged);
+  connect(m_chat, &agent::ChatController::activityChanged, this, aiChanged);
+  // Refine with AI in Send Feedback (mitcad#2626): the form asks this
+  // window's chat, without the 3D view (a wish is about MitCad, not the
+  // design), with the form's screenshot when it goes with the report.
+  if (m_reports != nullptr) {
+    ReportCenter::AiHooks ai;
+    ai.ready = [this] { return chatReady(); };
+    ai.lookFor = [this] { lookForChatAgent(); };
+    ai.ask = [this](const QString& text, const QString& context, const QByteArray& screenshot) {
+      askChat(text, context, false, screenshot.isEmpty() ? QList<QByteArray>() : QList<QByteArray>{screenshot});
+    };
+    ai.done = [this] { endChatAsk(QStringLiteral("Send Feedback form")); };
+    ai.chatArea = [this] { return chatArea(); };
+    ai.design = [this] { return designOpen() ? documentName() : QString(); };
+    m_reports->setAi(std::move(ai));
+  }
 
   QAction* action = m_registry->action(QStringLiteral("view.chat"));
   if (action != nullptr) {

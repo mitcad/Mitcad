@@ -768,7 +768,7 @@ Decisions made while implementing the command UI and the DXF export:
 
 - **Commands on the model API.** The Sheet Parts tab (Sheet Metal until mitcad#2602; a group of the Solid tab
   until mitcad#1975)
-  (`app/commands/SheetCommands.cpp`, [app/COMMANDS.md](../app/COMMANDS.md#sheet-metal))
+  (`app/commands/SheetCommands.cpp`, [app/COMMANDS.md](../app/COMMANDS-2.md#sheet-metal))
   has Sheet Rules, Edit Sheet Rules, Face, Flange, Bend, Fold, Corner Relief,
   Corner Round, Corner Chamfer, Sheet Cut, Unfold, Refold, Flat Pattern and
   Show Flat Pattern, in that order and in sections (mitcad#1778); Export Flat
@@ -1295,6 +1295,29 @@ sheets unfold, refold and have a Flat Pattern:
   rim) with its flat pattern. The panel is Convert to Sheet Metal in the
   Sheet Parts tab (`app/COMMANDS.md`); UI test
   `tools/ui-sheet-convert-test.sh`.
+- **Formed bends** (`sheet/folded/convert/formed.rs`, mitcad#2962). A
+  body whose flat faces are joined by cylindrical faces (an imported
+  sheet-metal part comes in as such a solid) converts without bend
+  edges when it is no plate of the picked face: from the picked face,
+  every cylinder tangent to a panel along a straight edge of its axis'
+  direction that leads on, tangent along another such edge, to one flat
+  face is a bend, that face the next panel. The wall is measured between
+  the front cylinder and the cylinder about the same axis on the
+  material's side and must be the rules' thickness (refused naming the
+  wall's thickness otherwise); the inside radius is the body's (the
+  front's radius on a bend's inside, less the thickness on its outside),
+  which an own bend radius and the rules' bend (a crease table) must
+  give. Each face across a bend is built by the flange construction from
+  its tangent line with setback 0 and must lie in the body's plane; both
+  faces must run the whole bend. The sheet's volume and centre of mass
+  must be the body's (`1e-6` relative), as a plate's. The development is
+  the rules' (K-factor or allowance) at that radius. Loops of formed
+  bends and rips are refused. The plate refusal now calls the body's
+  volume over the face's area what it is, an average and no wall
+  thickness. CLI `sheet_convert_formed`: the L of `sheet_convert` with
+  its outer corner rounded 5 and its inner 3, a hole and an end notch,
+  picked outside and inside (`6000 + 125 pi`, flat `3000 + 52.5 pi`),
+  an own radius, rules 3 thick and a missing inner round refused.
 - **Perforate** (`sheet/folded/perforate.rs`). The holes are real: cut
   through the material as a developed cut with every bend open, so the
   body, the Flat Pattern, the DXF (`CUT_INNER` circles) and every measure

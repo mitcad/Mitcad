@@ -19,6 +19,7 @@ use crate::corpus::{self, Demand, FileRun, Room};
 use crate::crates::{self, Script, Watch};
 use crate::ctest::{self, TestDef};
 use crate::fingerprint;
+use crate::gate::{self, Gate};
 use crate::options::{self, Budget, Mode, Options};
 use crate::profile::{self, Defaults, Machine, Prediction, Profiles, ResultKind};
 use crate::queue::{self, Link};
@@ -238,6 +239,11 @@ struct Test {
     /// fixture's setup) and its package; it may start once that build has
     /// linked the package's test binaries.
     crate_run: Option<(usize, String)>,
+    /// A crate's test that may start before the caller's build step has
+    /// passed (`--build-gate`, mitcad#2964, `gate::early`): its crate does
+    /// not link the C++ bridge and none of its variables names the build
+    /// folder. It still waits for its crate's test binaries.
+    early: bool,
 }
 
 impl Test {
@@ -269,13 +275,14 @@ impl Test {
             ui: self.ui,
             ui_room: self.ui_room,
             alone: self.alone(),
-            serial: self.def.run_serial,
+            serial: self.def.serial_across(),
             locks: &self.def.resource_locks,
         }
     }
 
     /// Runs alone on its host: RUN_SERIAL as ctest reports it (across all
-    /// the hosts, `Candidate::serial`), or a rerun after its memory limit
+    /// the hosts, `Candidate::serial`, but a timed test's only on its own
+    /// host, `TestDef::timed`, mitcad#2953), or a rerun after its memory limit
     /// or after failing beside other UI entries, or after its node was lost
     /// while it runs on another node (mitcad#2870).
     fn alone(&self) -> bool {
@@ -297,7 +304,7 @@ impl Test {
         let lost_twice = self.losses >= 2;
         cluster::movable(
             &self.prediction,
-            self.def.run_serial,
+            self.def.serial_across(),
             fixture,
             lost_twice,
             self.is_rerun(),
@@ -514,7 +521,20 @@ pub struct Runner<'o> {
     /// packages it has linked, and the run's line on it.
     watches: BTreeMap<usize, Watch>,
     tables: BTreeMap<usize, BTreeMap<String, PathBuf>>,
+    /// The packages each build's messages name complete whose binaries
+    /// this machine does not see yet (mitcad#3021): their tests wait.
+    held: BTreeMap<usize, BTreeSet<String>>,
     crates_note: Option<String>,
+    /// The caller's build step beside the run (`--build-gate`,
+    /// mitcad#2964): its state at the last look (`Gate::Open` without the
+    /// option), and whether its failure has stopped the run.
+    gate: Gate,
+    gate_failed: bool,
+    /// The caller's crates' test build beside the run still builds
+    /// (`--built-beside-phase`, mitcad#3025, `gate::beside_read`): the
+    /// tests named `--built-beside` wait until it has ended, so that the
+    /// same build never runs twice at once.
+    beside_held: bool,
 }
 
 /// The folder a cargo test build of the run writes its messages into
@@ -539,9 +559,16 @@ fn crate_watches(
         .map(|t| crates::script(&t.def.command))
         .collect();
     let mut watches: BTreeMap<usize, Watch> = BTreeMap::new();
-    let mut metadata: Option<Result<_, String>> = None;
+    let mut metadata: Option<Result<crates::Workspace, String>> = None;
     let mut early = 0;
     let mut packages = BTreeSet::new();
+    // The build folder's spellings, for the variables that name it
+    // (`gate::early`, mitcad#2964).
+    let mut builds = vec![o.build.to_string_lossy().into_owned()];
+    if let Ok(real) = fs::canonicalize(&o.build) {
+        builds.push(real.to_string_lossy().into_owned());
+    }
+    let mut before_build = 0;
     for (i, script) in scripts.iter().enumerate() {
         let Some(Script::Run { list, package }) = script else {
             continue;
@@ -568,9 +595,11 @@ fn crate_watches(
             let Ok(expected) = expected else {
                 continue;
             };
-            let mut watch = Watch::new(profile, expected.clone());
+            let mut watch = Watch::new(profile, expected.targets.clone());
             let file = format!("{profile}.json");
-            watch.follow(messages_dir(out, &tests[b].def.name).join(&file));
+            // The run's own build's file, emptied now: what an earlier run
+            // left there is not this run's build (mitcad#3021).
+            watch.follow_fresh(messages_dir(out, &tests[b].def.name).join(&file));
             for dir in &o.cargo_messages {
                 watch.follow(dir.join(&file));
             }
@@ -580,6 +609,11 @@ fn crate_watches(
             tests[i].crate_run = Some((b, package.clone()));
             early += 1;
             packages.insert(package.clone());
+            if let Some(Ok(workspace)) = &metadata {
+                let environment = &tests[i].def.environment;
+                tests[i].early = gate::early(package, &workspace.bridged, environment, &builds);
+                before_build += usize::from(tests[i].early);
+            }
         }
     }
     let note = match &metadata {
@@ -587,10 +621,19 @@ fn crate_watches(
         Some(Err(e)) => Some(format!(
             "Crates' tests: each waits for the whole cargo test build ({e})"
         )),
-        Some(Ok(_)) => Some(format!(
-            "Crates' tests by crate: {early} tests of {} crates start as soon as their crate's test binaries are linked (mitcad#2906)",
-            packages.len()
-        )),
+        Some(Ok(_)) => {
+            let mut line = format!(
+                "Crates' tests by crate: {early} tests of {} crates start as soon as their crate's test binaries are linked (mitcad#2906)",
+                packages.len()
+            );
+            // The caller's build step beside the run (mitcad#2964).
+            if o.build_gate.is_some() {
+                line.push_str(&format!(
+                    "; {before_build} of them may start before the build step beside the run has passed, the other tests wait for it (mitcad#2964)"
+                ));
+            }
+            Some(line)
+        }
     };
     (watches, note)
 }
@@ -815,7 +858,7 @@ impl<'o> Runner<'o> {
                 rank: prediction.wall,
                 score,
                 lane: schedule::in_lane(scheduling, score, o.lane_score),
-                sensitive: (!harness && !headless && history.sensitive) || seeded,
+                sensitive: (!harness && !headless && history.sensitive) || seeded || def.timed(),
                 ui: kind == profile::Kind::Ui && !headless,
                 ui_room: concurrency::scheduled_room(history.ui_room, ui_bound),
                 again: None,
@@ -833,6 +876,7 @@ impl<'o> Runner<'o> {
                 losses: 0,
                 built_beside,
                 crate_run: None,
+                early: false,
                 def,
             });
         }
@@ -988,7 +1032,19 @@ impl<'o> Runner<'o> {
             queue_note,
             watches,
             tables: BTreeMap::new(),
+            held: BTreeMap::new(),
             crates_note,
+            // Held until the first look at the state file (`watch_gate`,
+            // the run's first tick, before any test starts).
+            gate: if o.build_gate.is_some() {
+                Gate::Held
+            } else {
+                Gate::Open
+            },
+            gate_failed: false,
+            // Held until the first look at its state file (`watch_beside`,
+            // the run's first tick, before any test starts).
+            beside_held: o.built_beside_phase.is_some(),
         })
     }
 
@@ -1309,6 +1365,22 @@ impl<'o> Runner<'o> {
         for note in [&self.queue_note, &self.crates_note].into_iter().flatten() {
             println!("{note}");
         }
+        // The caller's build step beside the run (mitcad#2964); its state is
+        // read at the first tick.
+        if let Some(path) = &self.o.build_gate {
+            println!(
+                "Build step beside the run ({}): until it has passed only the crates' tests whose binaries are linked start",
+                path.display()
+            );
+        }
+        // The crates' test build beside the run (mitcad#3025); its state is
+        // read at the first tick.
+        if let Some(path) = &self.o.built_beside_phase {
+            println!(
+                "Crates' test build beside the run ({}): the tests built beside start once it has ended",
+                path.display()
+            );
+        }
         if let Some(plan) = &self.release {
             println!("Release fingerprints: {}", plan.summary());
         }
@@ -1500,6 +1572,104 @@ impl<'o> Runner<'o> {
         self.refresh_budget(physical);
         self.watch_nodes();
         self.watch_crates();
+        self.watch_gate();
+        self.watch_beside();
+    }
+
+    /// Reads the state of the caller's crates' test build beside the run
+    /// (`--built-beside-phase`, mitcad#3025, `beside_held`) while it holds
+    /// the tests named `--built-beside`: once it no longer builds they may
+    /// start, and find the build done (or build again after it failed).
+    fn watch_beside(&mut self) {
+        let Some(path) = &self.o.built_beside_phase else {
+            return;
+        };
+        if !self.beside_held || gate::beside_read(path) {
+            return;
+        }
+        self.beside_held = false;
+        // A group that failed or was killed (2.12.2026, check pipeline plan
+        // G3): its builds are not run again in this run; their rows say why,
+        // and the crates' tests that need them are not run either.
+        if gate::beside_failed_read(path) {
+            let held: Vec<usize> = (0..self.tests.len())
+                .filter(|&i| self.tests[i].built_beside && self.tests[i].waiting())
+                .collect();
+            let at = report::clock(self.started.elapsed().as_secs_f64());
+            println!(
+                "testrun: the crates' test build beside the run failed or was killed at {at}; \
+                 its builds are not run again in this run"
+            );
+            for i in held {
+                self.not_run(
+                    i,
+                    "the crates' test build beside the run failed or was killed (check-logs/cargo-tests.log); \
+                     not built again in this run"
+                        .into(),
+                );
+            }
+            return;
+        }
+        let names: Vec<&str> = self
+            .tests
+            .iter()
+            .filter(|t| t.built_beside)
+            .map(|t| t.def.name.as_str())
+            .collect();
+        if !names.is_empty() {
+            let at = report::clock(self.started.elapsed().as_secs_f64());
+            println!(
+                "testrun: the crates' test build beside the run has ended at {at}; {} may start",
+                names.join(", ")
+            );
+        }
+    }
+
+    /// Reads the caller's build step's state (`--build-gate`, mitcad#2964,
+    /// `gate`) while it holds the tests: once it has passed every test may
+    /// start; when it has failed the running tests are stopped and the
+    /// waiting ones are not run, as a run of the build's tests would not
+    /// start after a failed build.
+    fn watch_gate(&mut self) {
+        let Some(path) = &self.o.build_gate else {
+            return;
+        };
+        if self.gate != Gate::Held {
+            return;
+        }
+        self.gate = gate::read(path);
+        let at = report::clock(self.started.elapsed().as_secs_f64());
+        match self.gate {
+            Gate::Held => {}
+            Gate::Open => {
+                println!(
+                    "testrun: the build step beside the run has passed at {at}; every test may start"
+                );
+                self.append_status("build\tpassed");
+            }
+            Gate::Failed => {
+                let reason = "the build step beside the run failed".to_owned();
+                println!(
+                    "testrun: {reason} at {at}; its early tests are stopped, no more tests start"
+                );
+                self.append_status(&format!("stopped\t{reason}"));
+                self.gate_failed = true;
+                self.stop = Some(reason);
+                for t in &mut self.tests {
+                    if let State::Running(active) = &mut t.state
+                        && !active.stopped
+                    {
+                        active.process.kill();
+                        active.stopped = true;
+                    }
+                }
+                for i in 0..self.tests.len() {
+                    if self.tests[i].waiting() {
+                        self.not_run(i, "not started: the build step failed".into());
+                    }
+                }
+            }
+        }
     }
 
     /// Reads the cargo test builds' messages (mitcad#2906, `crates`): a
@@ -1515,10 +1685,26 @@ impl<'o> Runner<'o> {
             let Some(watch) = self.watches.get_mut(&b) else {
                 continue;
             };
-            let linked = watch.poll();
+            let mut linked = watch.poll();
             let profile = watch.profile;
+            // Those held at an earlier look, looked at again.
+            let earlier = self.held.remove(&b).unwrap_or_default();
+            linked.extend(earlier.iter().cloned());
             for package in linked {
                 let table = self.watches[&b].table(&package);
+                // A binary the messages name that this machine does not
+                // see (mitcad#3021): the package's tests wait for it, not
+                // start and fail on a missing file.
+                if let Some(binary) = crates::unlinked(&table, &package) {
+                    if !earlier.contains(&package) {
+                        println!(
+                            "  {package}: its test binaries are linked by the messages, but {} is not there yet; its tests wait for it",
+                            binary.display()
+                        );
+                    }
+                    self.held.entry(b).or_default().insert(package);
+                    continue;
+                }
                 let dir = self.out.join("cargo").join(profile);
                 let path = dir.join(format!("{}.tsv", file_name(&package)));
                 if fs::create_dir_all(&dir).is_err() || fs::write(&path, table).is_err() {
@@ -1609,10 +1795,16 @@ impl<'o> Runner<'o> {
     }
 
     /// Whether a waiting test's dependencies are done (a crate's test's
-    /// cargo test build: or its crate's test binaries linked, `linked`).
+    /// cargo test build: or its crate's test binaries linked, `linked`);
+    /// while the caller's build step runs beside the run, only an early
+    /// test may be (`--build-gate`, mitcad#2964); while the caller's crates'
+    /// test build beside the run still builds, a test built beside is not
+    /// (`--built-beside-phase`, mitcad#3025).
     fn ready(&self, i: usize) -> bool {
         let t = &self.tests[i];
         t.waiting()
+            && !(self.beside_held && t.built_beside)
+            && gate::may_start(self.gate, t.early)
             && t.before
                 .iter()
                 .all(|&b| self.tests[b].done() || self.linked(i, b))
@@ -1704,9 +1896,15 @@ impl<'o> Runner<'o> {
         if !queued {
             self.start_by_own_rules();
         }
-        // Nothing runs and nothing can start: the rest wait in a cycle.
+        // Nothing runs and nothing can start: the rest wait in a cycle
+        // (not while they wait for the caller's build step, mitcad#2964, or
+        // for its crates' test build beside the run, mitcad#3025).
         let idle = !self.tests.iter().any(Test::running);
-        if idle && !(0..self.tests.len()).any(|i| self.ready(i)) {
+        if idle
+            && self.gate != Gate::Held
+            && !self.beside_held
+            && !(0..self.tests.len()).any(|i| self.ready(i))
+        {
             for i in 0..self.tests.len() {
                 if self.tests[i].waiting() {
                     self.not_run(i, "waits in a cycle of dependencies".into());
@@ -1742,8 +1940,8 @@ impl<'o> Runner<'o> {
             entries(&ready),
             entries(&running),
         );
-        let grants = match answer {
-            Ok(grants) => grants,
+        let (grants, beside) = match answer {
+            Ok(answer) => answer,
             Err(e) => {
                 let at = report::clock(self.started.elapsed().as_secs_f64());
                 println!(
@@ -1779,13 +1977,22 @@ impl<'o> Runner<'o> {
                 self.start(i, host);
             }
         }
+        // The UI entries beside each on its host over every check
+        // (mitcad#2953): its room's update counts the other checks' too.
+        for t in self.tests.iter_mut().filter(|t| t.ui) {
+            if let (State::Running(active), Some(&others)) = (&mut t.state, beside.get(&t.def.name))
+            {
+                let others = u32::try_from(others).unwrap_or(u32::MAX);
+                active.beside = active.beside.max(others);
+            }
+        }
         true
     }
 
     /// A test as the queue sees it: its prediction and what keeps it from
     /// a node or from other tests, and where it runs (`queue::Entry`). A UI
-    /// entry sensitive to load (its room below the cap, or a rerun) runs
-    /// only on this machine (mitcad#2886).
+    /// rerun runs only on this machine (mitcad#2886); a UI entry with a room
+    /// below the cap may go to a node within its room (mitcad#2953).
     fn queue_entry(&self, i: usize) -> queue::Entry {
         let t = &self.tests[i];
         let c = t.candidate();
@@ -1797,7 +2004,6 @@ impl<'o> Runner<'o> {
             State::Running(active) => active.process.current(),
             _ => None,
         };
-        let below_cap = matches!((t.ui_room, self.ui_cap), (Some(room), Some(cap)) if room < cap);
         queue::Entry {
             name: t.def.name.clone(),
             memory: c.prediction.memory,
@@ -1815,7 +2021,7 @@ impl<'o> Runner<'o> {
             fixture: m.fixture,
             lost: m.lost,
             rerun: m.rerun,
-            here: t.ui && (t.again.is_some() || below_cap),
+            here: t.ui && t.again.is_some(),
             host,
             current,
             ago: None,
@@ -2020,7 +2226,18 @@ impl<'o> Runner<'o> {
         let spawned = match &node {
             None => sys::spawn(&spec).map(Proc::Here),
             Some((address, _)) => {
-                let job = remote::Job::of(&spec, self.cwd.clone());
+                let mut job = remote::Job::of(&spec, self.cwd.clone());
+                // What the node waits to see before it starts the test
+                // (mitcad#2906): a crate's test's binaries, linked here a
+                // moment ago, and the program; each at least as new as
+                // seen here (mitcad#3021).
+                let program = Path::new(&spec.program);
+                if program.is_absolute() && program.exists() {
+                    job.need(program.to_owned());
+                }
+                for file in crates::reads(&t.def.command, &spec.env) {
+                    job.need(file);
+                }
                 let mut reply = log.clone().into_os_string();
                 reply.push(".node");
                 Remote::spawn(address, &job, Path::new(&reply))
@@ -2221,8 +2438,10 @@ impl<'o> Runner<'o> {
         };
         // A test built beside the run measured the wait for that work, not
         // its own: its profile keeps the runs that did the work
-        // (mitcad#2886).
-        if !self.tests[i].built_beside {
+        // (mitcad#2886). One stopped because the build step beside the run
+        // failed (mitcad#2964) measured nothing of its own either.
+        let stopped_by_build = self.gate_failed && active.stopped;
+        if !self.tests[i].built_beside && !stopped_by_build {
             self.records.push((name.clone(), run));
         }
         let scheduling = self.o.mode == Mode::Schedule;
@@ -2270,7 +2489,11 @@ impl<'o> Runner<'o> {
             note = "the disk was full".to_owned();
         }
         if seen.stopped {
-            note = "stopped by the runner after its timeout".to_owned();
+            note = if stopped_by_build {
+                "stopped by the runner: the build step beside the run failed".to_owned()
+            } else {
+                "stopped by the runner after its timeout".to_owned()
+            };
         }
         if let Some(others) = t.again {
             note = format!("rerun alone after failing beside {others} other UI entries");

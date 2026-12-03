@@ -9,9 +9,12 @@
 #include <thread>
 #include <utility>
 
+#include <QCoreApplication>
 #include <QEventLoop>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QList>
 #include <QtLogging>
 
@@ -57,6 +60,25 @@ QList<DocumentSession*>& documentSessions() {
 bool meshesForDisplay(const QString& name) {
   return !name.startsWith(QStringLiteral("sketch.")) && !name.startsWith(QStringLiteral("gravity.")) &&
          (!name.startsWith(QStringLiteral("flex.hang")) || name == QStringLiteral("flex.hang_lock"));
+}
+
+// A preview whose display meshing gave up a face for its time
+// (io::MeshOptions::face_seconds, kPreviewFaceSeconds, mitcad#3031) says
+// so: a warning notice the command panel shows with the result, which is
+// drawn without that face. GitHub #1066: a fillet radius twice the height
+// of the letter it rounded gave a face the mesher did not finish.
+void noteFacesLeftOut(QJsonObject& answer, const DisplayMeshing& meshing) {
+  if (meshing.report.overdue == 0 || answer.value(QStringLiteral("status")).toString() != QStringLiteral("ok")) {
+    return;
+  }
+  QJsonArray notices = answer.value(QStringLiteral("notices")).toArray();
+  notices.append(QJsonObject{
+      {QStringLiteral("level"), QStringLiteral("warning")},
+      {QStringLiteral("message"),
+       QCoreApplication::translate("DocumentSession", "A face of the result could not be drawn in time and is left "
+                                                      "out of the preview; the shape may be malformed. Try a "
+                                                      "smaller size.")}});
+  answer.insert(QStringLiteral("notices"), notices);
 }
 
 QString commandStage(QString name) {
@@ -449,7 +471,9 @@ QJsonObject DocumentSession::preview(const QByteArray& request, const QString& n
   }
   timing.finish();
   logDisplayMeshing(meshing, QStringLiteral("preview"));
-  return parseObject(answer);
+  QJsonObject result = parseObject(answer);
+  noteFacesLeftOut(result, meshing);
+  return result;
 }
 
 bool DocumentSession::commandAsync(const QJsonObject& request, QObject* context, Completion completion) {
@@ -539,6 +563,7 @@ bool DocumentSession::previewAsync(const QByteArray& request, const QString& nam
     }
     *meshing = meshForDisplay(previewShapes(*document, result->answer), job, DisplayTier::Interactive,
                               previewDonors(*document, result->answer));
+    noteFacesLeftOut(result->answer, *meshing);
   }, result, context, [this, meshing, completion = std::move(completion)](const AsyncResult& outcome) {
     m_standIns = meshing->standIns;
     logDisplayMeshing(*meshing, QStringLiteral("preview"));

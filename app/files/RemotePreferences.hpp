@@ -5,7 +5,8 @@
 // that Cloud projects use (found automatically, or chosen), with the
 // version found; the default author of versions, used when git has none;
 // the defaults of projects for sending each saved version at once and for
-// how often the remote is checked for newer versions; whether live updates
+// how often the remote is checked for newer versions and whether its newer
+// versions are taken automatically (mitcad#2348); whether live updates
 // (MQTT) are allowed, and the broker New Project offers; the known brokers
 // (the trust question's answers, LiveBrokers.hpp, with the user signed in
 // as): Sign Out removes a broker's credentials from the keychain, Forget its
@@ -63,6 +64,7 @@ private:
   QLineEdit* m_email = nullptr;
   QSpinBox* m_minutes = nullptr;
   QCheckBox* m_push = nullptr;
+  QCheckBox* m_take = nullptr; // Get newer versions automatically (mitcad#2348)
   QCheckBox* m_live = nullptr;
   QLineEdit* m_broker = nullptr;
   QTreeWidget* m_brokers = nullptr;

@@ -87,6 +87,15 @@ struct ClipReport {
 TopoDS_Shape clip(const TopoDS_Shape& shape, const Plane& plane,
                   std::vector<ClippedFace>* faces = nullptr, ClipReport* report = nullptr);
 
+// clip of a shape whose bounding box `box` the caller has already (bounds(),
+// or any box that holds the shape, as clip_side takes it), so that it is
+// not measured again (mitcad#3086: Section Analysis keeps each body's box,
+// and measuring the optimal box of every face of each body cut again at
+// every distance was a good part of a round's time). An empty box is
+// measured as clip measures it. The same result as clip otherwise.
+TopoDS_Shape clip_in_box(const TopoDS_Shape& shape, const Bounds& box, const Plane& plane,
+                         std::vector<ClippedFace>* faces = nullptr, ClipReport* report = nullptr);
+
 // One attempt of clip on a shape with surfaces, whichever side of the
 // plane it lies on: the result as clip gives it, or Error when that cut
 // fails. For tests of each attempt; clip tries them in turn.

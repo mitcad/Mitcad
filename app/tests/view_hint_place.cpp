@@ -77,6 +77,31 @@ void bannerTests() {
   CHECK(same(viewHintRect(QSizeF(1000.0, 700.0), insets, QRectF(), kPill).top(), 146.0 + kViewHintTop));
 }
 
+void renderMessageTests() {
+  // The rendered view's message (mitcad#3054): at most 520 px wide, below
+  // the rows floating over the view's top (the reported window: the rows
+  // end about 150 px below the view's top), and below the banner and a
+  // command's view hint when they show (their rectangles united).
+  const QSizeF message(520.0, 0.0);
+  const QMargins insets(0, 150, 110, 0);
+  const QRectF free = viewHintRect(QSizeF(1536.0, 700.0), insets, QRectF(), message);
+  CHECK(same(free.top(), 150.0 + kViewHintTop));
+  CHECK(same(free.width(), 520.0));
+  CHECK(same(free.center().x(), (1536.0 - 110.0) / 2.0));
+  const QRectF banner(560.0, 150.0 + 12.0, 300.0, 30.0);
+  const QRectF hint = viewHintRect(QSizeF(1536.0, 700.0), insets, banner, kPill);
+  const QRectF below = viewHintRect(QSizeF(1536.0, 700.0), insets, banner.united(hint), message);
+  CHECK(same(below.top(), hint.bottom() + kViewHintGap));
+  CHECK(!below.adjusted(0.0, 0.0, 0.0, 40.0).intersects(banner));
+  CHECK(!below.adjusted(0.0, 0.0, 0.0, 40.0).intersects(hint));
+  // A narrow view: as wide as the room between the insets.
+  const QRectF narrow = viewHintRect(QSizeF(500.0, 400.0), insets, QRectF(), message);
+  CHECK(same(narrow.width(), 500.0 - 110.0 - 2.0 * kViewHintSide));
+  CHECK(narrow.right() <= 500.0 - 110.0);
+  // Docked: 16 px from the view's top, as before.
+  CHECK(same(viewHintRect(QSizeF(1000.0, 700.0), QMargins(), QRectF(), message).top(), 16.0));
+}
+
 } // namespace
 
 int viewHintPlaceTests() {
@@ -84,6 +109,7 @@ int viewHintPlaceTests() {
   floatingTests();
   narrowTests();
   bannerTests();
+  renderMessageTests();
   return failures;
 }
 MITCAD_UNIT_TEST(viewHintPlaceTests);

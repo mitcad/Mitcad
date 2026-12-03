@@ -117,6 +117,37 @@
     </message>
 </context>
 <context>
+    <name>BackgroundSync</name>
+    <message>
+        <source>Left as it is: the server refused the sign-in</source>
+        <translation>Залишено як є: сервер відхилив вхід</translation>
+    </message>
+    <message>
+        <source>Not checked: the server could not be reached; tried again later</source>
+        <translation>Не перевірено: сервер недоступний; повторна спроба пізніше</translation>
+    </message>
+    <message>
+        <source>Left as it is: %1</source>
+        <translation>Залишено як є: %1</translation>
+    </message>
+    <message>
+        <source>Left as it is: local changes not recorded as versions. Sync asks to record them first</source>
+        <translation>Залишено як є: локальні зміни не записано як версії. Синхронізація спершу запропонує їх записати</translation>
+    </message>
+    <message>
+        <source>Left as it is: files changed here and on the server. Sync asks what to keep</source>
+        <translation>Залишено як є: файли змінено тут і на сервері. Синхронізація запитає, що зберегти</translation>
+    </message>
+    <message>
+        <source>Left as it is: versions here and on the server. Sync combines them</source>
+        <translation>Залишено як є: нові версії є тут і на сервері. Синхронізація об’єднає їх</translation>
+    </message>
+    <message>
+        <source>Get newer versions automatically is off: Sync takes them</source>
+        <translation>Автоматичне отримання нових версій вимкнено: їх отримує синхронізація</translation>
+    </message>
+</context>
+<context>
     <name>BindingList</name>
     <message>
         <source>Appearance</source>
@@ -321,6 +352,17 @@ Check the internet connection and open the tutorial again.</source>
     </message>
 </context>
 <context>
+    <name>BrowserVariants</name>
+    <message numerus="yes">
+        <source>%1 · %n</source>
+        <translation>
+            <numerusform>%1 · %n</numerusform>
+            <numerusform>%1 · %n</numerusform>
+            <numerusform>%1 · %n</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>Choice</name>
     <message>
         <source>Wood - Pine</source>
@@ -413,6 +455,18 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Air Blast</source>
         <translation>Обдув повітрям</translation>
+    </message>
+    <message>
+        <source>Z axis and X axis</source>
+        <translation>Вісь Z і вісь X</translation>
+    </message>
+    <message>
+        <source>Z axis and Y axis</source>
+        <translation>Вісь Z і вісь Y</translation>
+    </message>
+    <message>
+        <source>X axis and Y axis</source>
+        <translation>Вісь X і вісь Y</translation>
     </message>
     <message>
         <source>All systems</source>
@@ -1095,6 +1149,22 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Гофрований поліпропілен 5 mm</translation>
     </message>
     <message>
+        <source>Metric</source>
+        <translation>Метричний</translation>
+    </message>
+    <message>
+        <source>Inch</source>
+        <translation>Дюймовий</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Щільний</translation>
+    </message>
+    <message>
+        <source>Loose</source>
+        <translation>Вільний</translation>
+    </message>
+    <message>
         <source>New Body</source>
         <translation>Нове тіло</translation>
     </message>
@@ -1729,6 +1799,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Carrier</source>
         <translation>Водило</translation>
+    </message>
+    <message>
+        <source>Crown Drive</source>
+        <translation>Коронна передача</translation>
     </message>
     <message>
         <source>Thread</source>
@@ -2671,12 +2745,64 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Під площиною</translation>
     </message>
     <message>
+        <source>Cabinet</source>
+        <translation>Шафа</translation>
+    </message>
+    <message>
+        <source>Drawer</source>
+        <translation>Шухляда</translation>
+    </message>
+    <message>
+        <source>Birch Plywood</source>
+        <translation>Березова фанера</translation>
+    </message>
+    <message>
+        <source>Birch</source>
+        <translation>Береза</translation>
+    </message>
+    <message>
+        <source>Oak</source>
+        <translation>Дуб</translation>
+    </message>
+    <message>
+        <source>Pine</source>
+        <translation>Сосна</translation>
+    </message>
+    <message>
         <source>Dado</source>
         <translation>Поперечний паз</translation>
     </message>
     <message>
+        <source>MDF</source>
+        <translation>МДФ</translation>
+    </message>
+    <message>
+        <source>Shelf Pins</source>
+        <translation>Полицетримачі</translation>
+    </message>
+    <message>
+        <source>In a Rabbet</source>
+        <translation>У фальці</translation>
+    </message>
+    <message>
         <source>Rabbet</source>
         <translation>Фальц</translation>
+    </message>
+    <message>
+        <source>In a Groove</source>
+        <translation>У пазу</translation>
+    </message>
+    <message>
+        <source>Lift-Off</source>
+        <translation>Знімна</translation>
+    </message>
+    <message>
+        <source>Hinged</source>
+        <translation>На завісах</translation>
+    </message>
+    <message>
+        <source>Sliding</source>
+        <translation>Розсувна</translation>
     </message>
     <message>
         <source>Tongue and Groove</source>
@@ -2705,6 +2831,14 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Dogbone</source>
         <translation>Розвантаження внутрішніх кутів</translation>
+    </message>
+    <message>
+        <source>Pins</source>
+        <translation>Штифти</translation>
+    </message>
+    <message>
+        <source>Dovetail</source>
+        <translation>Ластівчин хвіст</translation>
     </message>
     <message>
         <source>Through Dovetail</source>
@@ -3011,8 +3145,80 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Коронне колесо</translation>
     </message>
     <message>
+        <source>Lantern</source>
+        <translation>Цівкове колесо</translation>
+    </message>
+    <message>
+        <source>Lantern Driver</source>
+        <translation>Ведуче до цівкового колеса</translation>
+    </message>
+    <message>
         <source>Nylon</source>
         <translation>Нейлон</translation>
+    </message>
+    <message>
+        <source>In Longer Board</source>
+        <translation>У довшій дошці</translation>
+    </message>
+    <message>
+        <source>End to End</source>
+        <translation>Від краю до краю</translation>
+    </message>
+    <message>
+        <source>Curve Start</source>
+        <translation>Початок вигину</translation>
+    </message>
+    <message>
+        <source>Curve Middle</source>
+        <translation>Середина вигину</translation>
+    </message>
+    <message>
+        <source>Radius + Angle</source>
+        <translation>Радіус + кут</translation>
+    </message>
+    <message>
+        <source>Width + Height</source>
+        <translation>Ширина + висота</translation>
+    </message>
+    <message>
+        <source>Radius</source>
+        <translation>Радіус</translation>
+    </message>
+    <message>
+        <source>Width</source>
+        <translation>Ширина</translation>
+    </message>
+    <message>
+        <source>Height</source>
+        <translation>Висота</translation>
+    </message>
+    <message>
+        <source>Saw / Straight Bit</source>
+        <translation>Пила / пряма фреза</translation>
+    </message>
+    <message>
+        <source>V-Bit / Tapered, Flat Tip</source>
+        <translation>V-фреза / конічна, плоский кінчик</translation>
+    </message>
+    <message>
+        <source>Tapered, Ball Tip</source>
+        <translation>Конічна, сферичний кінчик</translation>
+    </message>
+    <message>
+        <source>Included Angle</source>
+        <translation>Кут при вершині</translation>
+    </message>
+    <message>
+        <source>Flute Length</source>
+        <translation>Довжина різальної частини</translation>
+    </message>
+    <message>
+        <source>Touching</source>
+        <translation>Впритул</translation>
+    </message>
+    <message>
+        <source>Glue Gap</source>
+        <translation>Зазор для клею</translation>
     </message>
 </context>
 <context>
@@ -3028,6 +3234,435 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>This is not a valid repository address: %1</source>
         <translation>Недійсна адреса репозиторію: %1</translation>
+    </message>
+</context>
+<context>
+    <name>CloudClient</name>
+    <message>
+        <source>Sign in to MitCad Cloud first.</source>
+        <translation>Спершу увійдіть у MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud sign-in has ended. Sign in again; your saves are kept on this computer.</source>
+        <translation>Сеанс входу в MitCad Cloud завершився. Увійдіть знову; ваші збереження залишаються на цьому комп’ютері.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not reachable. Saves stay on this computer and upload later.</source>
+        <translation>MitCad Cloud недоступний. Збереження залишаються на цьому комп’ютері й будуть вивантажені пізніше.</translation>
+    </message>
+    <message>
+        <source>It is no longer in MitCad Cloud, or you no longer have access to it.</source>
+        <translation>Цього вже немає в MitCad Cloud, або ви більше не маєте до нього доступу.</translation>
+    </message>
+    <message>
+        <source>You do not have the right for this.</source>
+        <translation>У вас немає права на цю дію.</translation>
+    </message>
+    <message>
+        <source>Someone else is editing it.</source>
+        <translation>Хтось інший редагує це.</translation>
+    </message>
+    <message>
+        <source>Someone else saved a newer version first.</source>
+        <translation>Хтось інший першим зберіг новішу версію.</translation>
+    </message>
+    <message>
+        <source>The storage is full. Your save is kept on this computer and uploads when there is space.</source>
+        <translation>Сховище заповнене. Ваше збереження залишається на цьому комп’ютері й буде вивантажене, коли з’явиться місце.</translation>
+    </message>
+    <message>
+        <source>That name is taken. Choose another one.</source>
+        <translation>Ця назва вже зайнята. Виберіть іншу.</translation>
+    </message>
+    <message>
+        <source>Too many attempts. Try again in a moment.</source>
+        <translation>Забагато спроб. Спробуйте ще раз за мить.</translation>
+    </message>
+    <message>
+        <source>Could not sign in: the browser did not answer within 5 minutes.</source>
+        <translation>Не вдалося увійти: браузер не відповів протягом 5 хвилин.</translation>
+    </message>
+    <message>
+        <source>Canceled.</source>
+        <translation>Скасовано.</translation>
+    </message>
+    <message>
+        <source>Viewer</source>
+        <translation>Глядач</translation>
+    </message>
+    <message>
+        <source>Reader</source>
+        <translation>Читач</translation>
+    </message>
+    <message>
+        <source>Commenter</source>
+        <translation>Коментатор</translation>
+    </message>
+    <message>
+        <source>Editor</source>
+        <translation>Редактор</translation>
+    </message>
+    <message>
+        <source>Manager</source>
+        <translation>Менеджер</translation>
+    </message>
+</context>
+<context>
+    <name>CloudController</name>
+    <message>
+        <source>MitCad Cloud notice</source>
+        <translation>Повідомлення MitCad Cloud</translation>
+    </message>
+</context>
+<context>
+    <name>CloudDialogs</name>
+    <message>
+        <source>Sign In to MitCad Cloud</source>
+        <translation>Вхід у MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>MitCad opens your browser to sign in. Come back here after.</source>
+        <translation>MitCad відкриє браузер для входу. Потім поверніться сюди.</translation>
+    </message>
+    <message>
+        <source>Open Browser to Sign In</source>
+        <translation>Відкрити браузер для входу</translation>
+    </message>
+    <message>
+        <source>Waiting for the browser…</source>
+        <translation>Очікування браузера…</translation>
+    </message>
+    <message>
+        <source>No browser? Copy this address into one:</source>
+        <translation>Немає браузера? Скопіюйте цю адресу в нього:</translation>
+    </message>
+    <message>
+        <source>Sign-in address</source>
+        <translation>Адреса для входу</translation>
+    </message>
+    <message>
+        <source>Try Again</source>
+        <translation>Спробувати ще раз</translation>
+    </message>
+    <message>
+        <source>Could not sign in: the sign-in was not finished in the browser.</source>
+        <translation>Не вдалося увійти: вхід у браузері не завершено.</translation>
+    </message>
+    <message>
+        <source>Could not sign in: %1</source>
+        <translation>Не вдалося увійти: %1</translation>
+    </message>
+    <message>
+        <source>MitCad could not open a browser. Copy the address above into one.</source>
+        <translation>MitCad не вдалося відкрити браузер. Скопіюйте адресу вище в браузер.</translation>
+    </message>
+    <message>
+        <source>Open from MitCad Cloud</source>
+        <translation>Відкрити з MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Search this list</source>
+        <translation>Пошук у цьому списку</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>Пошук</translation>
+    </message>
+    <message>
+        <source>Spaces</source>
+        <translation>Простори</translation>
+    </message>
+    <message>
+        <source>Projects and folders</source>
+        <translation>Проєкти й папки</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Відкрити</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Назад</translation>
+    </message>
+    <message>
+        <source>My projects</source>
+        <translation>Мої проєкти</translation>
+    </message>
+    <message>
+        <source>Shared with you (%1)</source>
+        <translation>Надані вам (%1)</translation>
+    </message>
+    <message>
+        <source>Shared with you</source>
+        <translation>Надані вам</translation>
+    </message>
+    <message>
+        <source>You are signed in as %1 but have no projects. Make one with New Project, its Storage MitCad Cloud, or ask your organization&apos;s admin for access.</source>
+        <translation>Ви ввійшли як %1, але не маєте проєктів. Створіть проєкт командою «Новий проєкт» зі сховищем MitCad Cloud або попросіть доступ в адміністратора вашої організації.</translation>
+    </message>
+    <message>
+        <source>%1 — No access</source>
+        <translation>%1 — немає доступу</translation>
+    </message>
+    <message>
+        <source>%1 — %2 · in %3</source>
+        <translation>%1 — %2 · у %3</translation>
+    </message>
+    <message>
+        <source>%1 — %2</source>
+        <translation>%1 — %2</translation>
+    </message>
+    <message>
+        <source>You cannot open it: ask its owner for access.</source>
+        <translation>Ви не можете це відкрити: попросіть доступ у власника.</translation>
+    </message>
+    <message>
+        <source>Nothing is shared with you yet.</source>
+        <translation>Вам ще нічого не надано.</translation>
+    </message>
+    <message>
+        <source>Nothing here yet.</source>
+        <translation>Тут ще нічого немає.</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Показати</translation>
+    </message>
+    <message>
+        <source>Anyone may use, change and sell it, if they name you.</source>
+        <translation>Будь-хто може використовувати, змінювати й продавати це, якщо вказує ваше авторство.</translation>
+    </message>
+    <message>
+        <source>Anyone may use, change and sell it, if they name you and share changes alike.</source>
+        <translation>Будь-хто може використовувати, змінювати й продавати це, якщо вказує ваше авторство й поширює зміни на тих самих умовах.</translation>
+    </message>
+    <message>
+        <source>Anyone may use and change it, not sell it, if they name you.</source>
+        <translation>Будь-хто може використовувати й змінювати це, але не продавати, якщо вказує ваше авторство.</translation>
+    </message>
+    <message>
+        <source>Anyone may use and change it, not sell it, if they name you and share changes alike.</source>
+        <translation>Будь-хто може використовувати й змінювати це, але не продавати, якщо вказує ваше авторство й поширює зміни на тих самих умовах.</translation>
+    </message>
+    <message>
+        <source>Anyone may do anything with it; no credit needed.</source>
+        <translation>Будь-хто може робити з цим що завгодно; зазначати авторство не потрібно.</translation>
+    </message>
+    <message>
+        <source>Anyone may do anything with it if they keep your notice.</source>
+        <translation>Будь-хто може робити з цим що завгодно, якщо зберігає ваше повідомлення.</translation>
+    </message>
+    <message>
+        <source>Anyone may do anything with it if they keep your notices; patents granted.</source>
+        <translation>Будь-хто може робити з цим що завгодно, якщо зберігає ваші повідомлення; права на патенти надано.</translation>
+    </message>
+    <message>
+        <source>Open hardware: anyone may make and change it if they keep your notice.</source>
+        <translation>Відкрите обладнання: будь-хто може виготовляти й змінювати це, якщо зберігає ваше повідомлення.</translation>
+    </message>
+    <message>
+        <source>Open hardware: changes to your design itself are shared alike.</source>
+        <translation>Відкрите обладнання: зміни самої вашої моделі поширюються на тих самих умовах.</translation>
+    </message>
+    <message>
+        <source>Open hardware: changed designs and what is built on them are shared alike.</source>
+        <translation>Відкрите обладнання: змінені моделі й те, що на них побудовано, поширюються на тих самих умовах.</translation>
+    </message>
+    <message>
+        <source>New Project in MitCad Cloud</source>
+        <translation>Новий проєкт у MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Group</source>
+        <translation>Група</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>Папка</translation>
+    </message>
+    <message>
+        <source>New folder</source>
+        <translation>Нова папка</translation>
+    </message>
+    <message>
+        <source>Name of the new folder</source>
+        <translation>Назва нової папки</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Назва</translation>
+    </message>
+    <message>
+        <source>License</source>
+        <translation>Ліцензія</translation>
+    </message>
+    <message>
+        <source>Public from the first save: everyone can see every version you save. Free projects are public; MitCad Cloud Pro keeps projects private.</source>
+        <translation>Публічний від першого збереження: усі бачать кожну збережену вами версію. Безкоштовні проєкти публічні; MitCad Cloud Pro залишає проєкти приватними.</translation>
+    </message>
+    <message>
+        <source>Projects in an organization&apos;s space are private to the organization.</source>
+        <translation>Проєкти в просторі організації доступні лише цій організації.</translation>
+    </message>
+    <message>
+        <source>Create Project</source>
+        <translation>Створити проєкт</translation>
+    </message>
+    <message>
+        <source>My public projects</source>
+        <translation>Мої публічні проєкти</translation>
+    </message>
+    <message>
+        <source>(Chosen once; later versions can only move to a license this one allows.)</source>
+        <translation>(Вибирається один раз; пізніші версії можуть перейти лише на ліцензію, яку дозволяє ця.)</translation>
+    </message>
+    <message>
+        <source>New Folder…</source>
+        <translation>Нова папка…</translation>
+    </message>
+    <message>
+        <source>You cannot make projects in any space. Ask your organization&apos;s admin for access.</source>
+        <translation>Ви не можете створювати проєкти в жодному просторі. Попросіть доступ в адміністратора вашої організації.</translation>
+    </message>
+    <message>
+        <source>%1 was saved by %2 at %3</source>
+        <translation>%1 збережено користувачем %2 о %3</translation>
+    </message>
+    <message>
+        <source>Your changes since %1 are not in that version.</source>
+        <translation>Ваших змін після %1 немає в тій версії.</translation>
+    </message>
+    <message>
+        <source>Keep mine as the newest version (%1&apos;s stays in history)</source>
+        <translation>Залишити мою як найновішу версію (версія %1 залишиться в історії)</translation>
+    </message>
+    <message>
+        <source>Take %1&apos;s version (yours is kept as a copy on this computer)</source>
+        <translation>Взяти версію %1 (вашу буде збережено як копію на цьому комп’ютері)</translation>
+    </message>
+    <message>
+        <source>Save mine as a new file “%1”</source>
+        <translation>Зберегти мою як новий файл «%1»</translation>
+    </message>
+    <message>
+        <source>%1 is no longer in MitCad Cloud for you</source>
+        <translation>%1 більше немає для вас у MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>It was deleted, or your access to it was removed. Your copy is not saved there.</source>
+        <translation>Його видалено, або ваш доступ до нього скасовано. Вашу копію там не збережено.</translation>
+    </message>
+    <message>
+        <source>Keep mine on this computer only</source>
+        <translation>Залишити мою лише на цьому комп’ютері</translation>
+    </message>
+    <message>
+        <source>You can read %1 but not change it</source>
+        <translation>Ви можете читати %1, але не змінювати</translation>
+    </message>
+    <message>
+        <source>Your save is kept on this computer. Ask for edit access, or keep your changes as a new file.</source>
+        <translation>Ваше збереження залишається на цьому комп’ютері. Попросіть доступ на редагування або збережіть зміни як новий файл.</translation>
+    </message>
+    <message>
+        <source>Whole files: MitCad does not merge two versions of a design.</source>
+        <translation>Цілі файли: MitCad не об’єднує дві версії моделі.</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>Продовжити</translation>
+    </message>
+    <message>
+        <source>admin of %1</source>
+        <translation>адміністратор %1</translation>
+    </message>
+    <message>
+        <source>owner of %1</source>
+        <translation>власник %1</translation>
+    </message>
+    <message>
+        <source>given on this file</source>
+        <translation>надано для цього файлу</translation>
+    </message>
+    <message>
+        <source>from %1</source>
+        <translation>від %1</translation>
+    </message>
+    <message>
+        <source>Who has access and why</source>
+        <translation>Хто має доступ і чому</translation>
+    </message>
+    <message>
+        <source>Person</source>
+        <translation>Особа</translation>
+    </message>
+    <message>
+        <source>Role</source>
+        <translation>Роль</translation>
+    </message>
+    <message>
+        <source>Why</source>
+        <translation>Чому</translation>
+    </message>
+    <message>
+        <source>Who has access</source>
+        <translation>Хто має доступ</translation>
+    </message>
+    <message>
+        <source>Person&apos;s e-mail address</source>
+        <translation>Адреса електронної пошти особи</translation>
+    </message>
+    <message>
+        <source>E-mail address</source>
+        <translation>Адреса електронної пошти</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Додати</translation>
+    </message>
+    <message>
+        <source>Remove Access</source>
+        <translation>Скасувати доступ</translation>
+    </message>
+    <message>
+        <source>Only a Manager can change who has access.</source>
+        <translation>Лише менеджер може змінювати, хто має доступ.</translation>
+    </message>
+    <message>
+        <source>Rights of %1</source>
+        <translation>Права на %1</translation>
+    </message>
+    <message>
+        <source>Restricted: only the people listed here and the organization&apos;s admins have access.</source>
+        <translation>Обмежено: доступ мають лише перелічені тут особи й адміністратори організації.</translation>
+    </message>
+    <message>
+        <source>Everyone</source>
+        <translation>Усі</translation>
+    </message>
+    <message>
+        <source>Choose a person whose access was given on this file or project.</source>
+        <translation>Виберіть особу, доступ якій надано для цього файлу або проєкту.</translation>
+    </message>
+    <message>
+        <source>Make Public</source>
+        <translation>Зробити публічним</translation>
+    </message>
+    <message>
+        <source>Make %1 a public project?</source>
+        <translation>Зробити %1 публічним проєктом?</translation>
+    </message>
+    <message>
+        <source>Versions you save keep this license even if you choose another one later for new versions. It is not in the Community gallery until you publish it.</source>
+        <translation>Збережені вами версії зберігають цю ліцензію, навіть якщо пізніше ви виберете іншу для нових версій. Проєкт не з’явиться в галереї спільноти, доки ви його не опублікуєте.</translation>
+    </message>
+    <message>
+        <source>Everyone will be able to see and download %1 under the license %2. It moves to My public projects, in the same folder.</source>
+        <translation>Усі зможуть переглядати й завантажувати %1 за ліцензією %2. Проєкт переміститься до «Мої публічні проєкти», у ту саму папку.</translation>
+    </message>
+    <message>
+        <source>Keep It Private</source>
+        <translation>Залишити приватним</translation>
     </message>
 </context>
 <context>
@@ -3071,6 +3706,40 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>This computer knows another key of the server: it changed its keys, or someone is between you and it. Ask its administrator before you trust it.</source>
         <translation>На цьому комп’ютері збережено інший ключ сервера. Сервер змінив ключі або з’єднання може бути перехоплено. Перш ніж довіряти серверу, зверніться до його адміністратора.</translation>
+    </message>
+</context>
+<context>
+    <name>CloudService</name>
+    <message>
+        <source>MitCad Cloud: %1</source>
+        <translation>MitCad Cloud: %1</translation>
+    </message>
+</context>
+<context>
+    <name>ComponentForm</name>
+    <message numerus="yes">
+        <source>All %n occurrences</source>
+        <translation>
+            <numerusform>Усі %n екземпляр</numerusform>
+            <numerusform>Усі %n екземпляри</numerusform>
+            <numerusform>Усі %n екземплярів</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Only this occurrence</source>
+        <translation>Лише цей екземпляр</translation>
+    </message>
+    <message>
+        <source>Only %1</source>
+        <translation>Лише %1</translation>
+    </message>
+    <message>
+        <source>This occurrence</source>
+        <translation>Цей екземпляр</translation>
+    </message>
+    <message>
+        <source>This occurrence (%1)</source>
+        <translation>Цей екземпляр (%1)</translation>
     </message>
 </context>
 <context>
@@ -3201,6 +3870,37 @@ Check the internet connection and open the tutorial again.</source>
     </message>
 </context>
 <context>
+    <name>ConfigurationRows</name>
+    <message>
+        <source>Preset</source>
+        <translation>Попереднє налаштування</translation>
+    </message>
+    <message>
+        <source>Row</source>
+        <translation>Рядок</translation>
+    </message>
+    <message>
+        <source>Choose a preset: it fills in the options&apos; values, which can still be changed</source>
+        <translation>Виберіть попереднє налаштування: воно заповнює значення варіантів, які ще можна змінити</translation>
+    </message>
+    <message>
+        <source>Choose a row: a saved combination of the options&apos; values</source>
+        <translation>Виберіть рядок: збережене поєднання значень варіантів</translation>
+    </message>
+    <message>
+        <source>Custom</source>
+        <translation>Власний</translation>
+    </message>
+    <message>
+        <source>No row</source>
+        <translation>Без рядка</translation>
+    </message>
+    <message>
+        <source>The row these option values choose: %1</source>
+        <translation>Рядок, який вибирають ці значення варіантів: %1</translation>
+    </message>
+</context>
+<context>
     <name>ConvertToFeatures</name>
     <message>
         <source>Convert to Features</source>
@@ -3240,6 +3940,13 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Reading the bodies&apos; display meshes</source>
         <translation>Зчитування сіток тіл для відображення</translation>
+    </message>
+</context>
+<context>
+    <name>DocumentSession</name>
+    <message>
+        <source>A face of the result could not be drawn in time and is left out of the preview; the shape may be malformed. Try a smaller size.</source>
+        <translation>Грань результату не вдалося вчасно намалювати, тож її пропущено в попередньому перегляді; форма може бути некоректною. Спробуйте менший розмір.</translation>
     </message>
 </context>
 <context>
@@ -4276,8 +4983,8 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Відкрити…</translation>
     </message>
     <message>
-        <source>Opens a MitCad design, or a file Import takes as a new design</source>
-        <translation>Відкриває модель MitCad або імпортує файл як нову модель</translation>
+        <source>Opens a design from this computer, a project, MitCad Cloud or a git address</source>
+        <translation>Відкриває модель із цього комп’ютера, проєкту, MitCad Cloud або за адресою git</translation>
     </message>
     <message>
         <source>Close</source>
@@ -4304,8 +5011,8 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Зберегти як…</translation>
     </message>
     <message>
-        <source>Writes the design to another file or project</source>
-        <translation>Записує модель до іншого файла або проєкту</translation>
+        <source>Saves the design in another file, a project or MitCad Cloud</source>
+        <translation>Зберігає модель в іншому файлі, проєкті або в MitCad Cloud</translation>
     </message>
     <message>
         <source>Exit</source>
@@ -4924,6 +5631,77 @@ Check the internet connection and open the tutorial again.</source>
     </message>
 </context>
 <context>
+    <name>MyReports</name>
+    <message>
+        <source>New</source>
+        <translation>Новий</translation>
+    </message>
+    <message>
+        <source>Needs info</source>
+        <translation>Потрібна інформація</translation>
+    </message>
+    <message>
+        <source>Confirmed</source>
+        <translation>Підтверджено</translation>
+    </message>
+    <message>
+        <source>Planned</source>
+        <translation>Заплановано</translation>
+    </message>
+    <message>
+        <source>In progress</source>
+        <translation>У роботі</translation>
+    </message>
+    <message>
+        <source>Fixed</source>
+        <translation>Виправлено</translation>
+    </message>
+    <message>
+        <source>Fixed in %1</source>
+        <translation>Виправлено в %1</translation>
+    </message>
+    <message>
+        <source>Won&apos;t do</source>
+        <translation>Не буде виконано</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>Дублікат</translation>
+    </message>
+    <message>
+        <source>Answered</source>
+        <translation>Відповідь надано</translation>
+    </message>
+    <message>
+        <source>Public</source>
+        <translation>Публічний</translation>
+    </message>
+    <message>
+        <source>Private</source>
+        <translation>Приватний</translation>
+    </message>
+    <message>
+        <source>Private to %1</source>
+        <translation>Лише для %1</translation>
+    </message>
+    <message>
+        <source>MitCad&apos;s team replied to “%1”.</source>
+        <translation>Команда MitCad відповіла на «%1».</translation>
+    </message>
+    <message>
+        <source>MitCad&apos;s team replied to “%1”: %2</source>
+        <translation>Команда MitCad відповіла на «%1»: %2</translation>
+    </message>
+    <message>
+        <source>“%1” is now %2.</source>
+        <translation>«%1» тепер має стан: %2.</translation>
+    </message>
+    <message>
+        <source>“%1” was joined to another issue.</source>
+        <translation>«%1» об’єднано з іншим звітом.</translation>
+    </message>
+</context>
+<context>
     <name>NestFlatPatterns</name>
     <message>
         <source>Nest Flat Patterns</source>
@@ -5077,6 +5855,121 @@ Check the internet connection and open the tutorial again.</source>
     </message>
 </context>
 <context>
+    <name>PlaceDialogs</name>
+    <message>
+        <source>A project</source>
+        <translation>Проєкт</translation>
+    </message>
+    <message>
+        <source>Projects</source>
+        <translation>Проєкти</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Git address</source>
+        <translation>Адреса git</translation>
+    </message>
+    <message>
+        <source>This computer</source>
+        <translation>Цей комп’ютер</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Відкрити</translation>
+    </message>
+    <message>
+        <source>A design, or a file Open imports as a new design:</source>
+        <translation>Модель або файл, який «Відкрити» імпортує як нову модель:</translation>
+    </message>
+    <message>
+        <source>Type a path, or choose Browse…</source>
+        <translation>Введіть шлях або виберіть «Огляд…»</translation>
+    </message>
+    <message>
+        <source>&amp;Browse…</source>
+        <translation>&amp;Огляд…</translation>
+    </message>
+    <message>
+        <source>Recent on this computer:</source>
+        <translation>Нещодавні на цьому комп’ютері:</translation>
+    </message>
+    <message>
+        <source>Reading the projects…</source>
+        <translation>Читання проєктів…</translation>
+    </message>
+    <message>
+        <source>Browse and &amp;Search…</source>
+        <translation>Огляд і &amp;пошук…</translation>
+    </message>
+    <message>
+        <source>The projects&apos; folders and designs, with their versions and a search</source>
+        <translation>Папки й моделі проєктів, з їхніми версіями та пошуком</translation>
+    </message>
+    <message>
+        <source>A&amp;nother Folder…</source>
+        <translation>&amp;Інша папка…</translation>
+    </message>
+    <message>
+        <source>A project&apos;s folder not listed, or a folder of designs to make a project</source>
+        <translation>Папка проєкту, якої немає в списку, або папка моделей, з якої треба створити проєкт</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud projects and the files shared with you. Continue lists them; the one you choose is downloaded to this computer and opens.</source>
+        <translation>Ваші проєкти в MitCad Cloud і надані вам файли. «Продовжити» показує їх список; вибраний файл завантажується на цей комп’ютер і відкривається.</translation>
+    </message>
+    <message>
+        <source>The address of a project&apos;s git repository, as https://… or git@…. Its folder on this computer is asked next.</source>
+        <translation>Адреса репозиторію git проєкту, як https://… або git@…. Його папку на цьому комп’ютері буде запитано далі.</translation>
+    </message>
+    <message>
+        <source>&amp;Read-only</source>
+        <translation>Лише &amp;читання</translation>
+    </message>
+    <message>
+        <source>Opens a design without its edit lock, to look at it while someone else edits it</source>
+        <translation>Відкриває модель без блокування редагування, щоб переглянути її, поки її редагує хтось інший</translation>
+    </message>
+    <message>
+        <source>&amp;Open</source>
+        <translation>&amp;Відкрити</translation>
+    </message>
+    <message>
+        <source>No projects yet: Another Folder… opens a folder as a project.</source>
+        <translation>Проєктів ще немає: «Інша папка…» відкриває папку як проєкт.</translation>
+    </message>
+    <message>
+        <source>The projects on this computer and their designs:</source>
+        <translation>Проєкти на цьому комп’ютері та їхні моделі:</translation>
+    </message>
+    <message>
+        <source>&amp;Continue</source>
+        <translation>&amp;Продовжити</translation>
+    </message>
+    <message>
+        <source>Save As</source>
+        <translation>Зберегти як</translation>
+    </message>
+    <message>
+        <source>The file of %1 on this computer:</source>
+        <translation>Файл %1 на цьому комп’ютері:</translation>
+    </message>
+    <message>
+        <source>%1 is saved in a project, which keeps its versions. The project, the folder in it and the name are chosen next, or a new project.</source>
+        <translation>%1 зберігається в проєкті, який зберігає її версії. Далі вибирається проєкт, папка в ньому та назва або новий проєкт.</translation>
+    </message>
+    <message>
+        <source>%1 is saved in MitCad Cloud as a project of its own; every save of it goes there. Its name and place are chosen next.</source>
+        <translation>%1 зберігається в MitCad Cloud як окремий проєкт; кожне її збереження потрапляє туди. Далі вибираються її назва й місце.</translation>
+    </message>
+    <message>
+        <source>&amp;Save</source>
+        <translation>&amp;Зберегти</translation>
+    </message>
+</context>
+<context>
     <name>ProjectBrowser</name>
     <message>
         <source>Editing</source>
@@ -5163,8 +6056,8 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Скасувати</translation>
     </message>
     <message>
-        <source>Cloud project</source>
-        <translation>Хмарний проєкт</translation>
+        <source>Versions also in a git remote</source>
+        <translation>Версії також у віддаленому репозиторії git</translation>
     </message>
     <message>
         <source>Local project</source>
@@ -5213,10 +6106,6 @@ Check the internet connection and open the tutorial again.</source>
         <source>✓ MitCad adds the project beside the repository&apos;s files (%1).</source>
         <translation>✓ MitCad додасть проєкт поруч із файлами репозиторію (%1).</translation>
     </message>
-    <message>
-        <source>An empty repository is made in this folder: Create Project Here makes a Cloud project in it.</source>
-        <translation>У цій папці створено порожній репозиторій. Команда «Створити проєкт тут» створить у ньому хмарний проєкт.</translation>
-    </message>
     <message numerus="yes">
         <source>✓ Project &quot;%1&quot;: %n version(s)</source>
         <translation>
@@ -5230,24 +6119,12 @@ Check the internet connection and open the tutorial again.</source>
         <translation>, остання версія %1, автор %2</translation>
     </message>
     <message>
-        <source>The repository is empty: Create Project Here makes a Cloud project in it.</source>
-        <translation>Репозиторій порожній. Команда «Створити проєкт тут» створить у ньому хмарний проєкт.</translation>
-    </message>
-    <message>
         <source>The repository has files but no MitCad project (%1): Make It a Project adds one beside them.</source>
         <translation>У репозиторії є файли, але немає проєкту MitCad (%1). Команда «Перетворити на проєкт» додасть проєкт поруч із файлами.</translation>
     </message>
     <message>
-        <source>Cloud projects need the installed git program, which was not found: &lt;a href=&quot;https://git-scm.com/downloads&quot;&gt;install git&lt;/a&gt; and start MitCad again. Component libraries over https:// work without it.</source>
-        <translation>Для хмарних проєктів потрібна програма git. Її не знайдено. &lt;a href=&quot;https://git-scm.com/downloads&quot;&gt;Установіть git&lt;/a&gt; і перезапустіть MitCad. Бібліотеки компонентів за адресою https:// працюють без git.</translation>
-    </message>
-    <message>
         <source>New Project</source>
         <translation>Новий проєкт</translation>
-    </message>
-    <message>
-        <source>A project is a folder whose designs keep their versions: Local on this computer, or Cloud in a git repository that others share.</source>
-        <translation>Проєкт — це папка, у якій зберігаються версії моделей. Локальний проєкт зберігається на цьому комп’ютері, хмарний — у спільному репозиторії git.</translation>
     </message>
     <message>
         <source>Brow&amp;se…</source>
@@ -5262,20 +6139,8 @@ Check the internet connection and open the tutorial again.</source>
         <translation>&amp;Локальний — версії на цьому комп’ютері</translation>
     </message>
     <message>
-        <source>Cl&amp;oud (git) – versions also in a git repository, shared</source>
-        <translation>&amp;Хмарний (git) — версії також у спільному репозиторії git</translation>
-    </message>
-    <message>
         <source>Storage:</source>
         <translation>Сховище:</translation>
-    </message>
-    <message>
-        <source>Cloud</source>
-        <translation>Хмарний</translation>
-    </message>
-    <message>
-        <source>With Cloud, the name and email go into every version: anyone who can read the repository sees them.</source>
-        <translation>У хмарному проєкті ім’я й адресу електронної пошти записують у кожну версію. Їх бачить кожен, хто має доступ до репозиторію.</translation>
     </message>
     <message>
         <source>Open It &amp;Instead</source>
@@ -5370,12 +6235,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Не вдалося створити проєкт.</translation>
     </message>
     <message>
-        <source>Open from Cloud</source>
-        <translation>Відкрити з хмари</translation>
+        <source>Open from Git</source>
+        <translation>Відкрити з Git</translation>
     </message>
     <message>
-        <source>Opens a Cloud project from its git repository into a new folder on this computer; each version saved there is sent back. Signing in is git&apos;s: an SSH key or a credential helper.</source>
-        <translation>Відкриває хмарний проєкт із репозиторію git у новій папці на цьому комп’ютері. Кожну збережену версію буде надіслано назад. За вхід відповідає git за допомогою ключа SSH або помічника облікових даних.</translation>
+        <source>Opens a Git project from its git repository into a new folder on this computer; each version saved there is sent back. Signing in is git&apos;s: an SSH key or a credential helper.</source>
+        <translation>Відкриває проєкт Git з його репозиторію git у нову папку на цьому комп’ютері; кожна збережена там версія надсилається назад. Вхід виконує git: ключ SSH або помічник облікових даних.</translation>
+    </message>
+    <message>
+        <source>This repository has another history: Change… only takes a new address of the same repository. Choose an empty repository with Stop Syncing and Share, or open that project with Open from Git.</source>
+        <translation>Цей репозиторій має іншу історію: «Змінити…» приймає лише нову адресу того самого репозиторію. Виберіть порожній репозиторій через «Припинити синхронізацію» і «Поділитися» або відкрийте той проєкт через «Відкрити з Git».</translation>
     </message>
     <message>
         <source>Your Name</source>
@@ -5450,16 +6319,52 @@ Check the internet connection and open the tutorial again.</source>
         <translation>✓ Репозиторій містить історію цього проєкту.</translation>
     </message>
     <message>
-        <source>This repository has another history: Change… only takes a new address of the same repository. Choose an empty repository with Stop Syncing and Share, or open that project with Open from Cloud.</source>
-        <translation>Цей репозиторій має іншу історію. Команда «Змінити…» приймає лише нову адресу того самого репозиторію. Щоб вибрати порожній репозиторій, скористайтеся командами «Припинити синхронізацію» та «Поділитися». Щоб відкрити інший проєкт, виберіть «Відкрити з хмари».</translation>
-    </message>
-    <message>
         <source>&amp;Change</source>
         <translation>&amp;Змінити</translation>
     </message>
     <message>
         <source>New subfolder:</source>
         <translation>Нова вкладена папка:</translation>
+    </message>
+    <message>
+        <source>An empty repository is made in this folder: Create Project Here makes a Git project in it.</source>
+        <translation>У цій папці буде створено порожній репозиторій: «Створити проєкт тут» створює в ньому проєкт Git.</translation>
+    </message>
+    <message>
+        <source>The repository is empty: Create Project Here makes a Git project in it.</source>
+        <translation>Репозиторій порожній: «Створити проєкт тут» створює в ньому проєкт Git.</translation>
+    </message>
+    <message>
+        <source>Git projects need the installed git program, which was not found: &lt;a href=&quot;https://git-scm.com/downloads&quot;&gt;install git&lt;/a&gt; and start MitCad again. Component libraries over https:// work without it.</source>
+        <translation>Проєктам Git потрібна встановлена програма git, яку не знайдено: &lt;a href=&quot;https://git-scm.com/downloads&quot;&gt;встановіть git&lt;/a&gt; і знову запустіть MitCad. Бібліотеки компонентів через https:// працюють без неї.</translation>
+    </message>
+    <message>
+        <source>A project is a folder whose designs keep their versions: Local on this computer, Git also in a git repository that others share, or MitCad Cloud in MitCad Cloud.</source>
+        <translation>Проєкт — це папка, моделі в якій зберігають свої версії: «Локальний» — на цьому комп’ютері, «Git» — також у репозиторії git, спільному з іншими, або «MitCad Cloud» — у MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>A project is a folder whose designs keep their versions: Local on this computer, or Git also in a git repository that others share.</source>
+        <translation>Проєкт — це папка, моделі в якій зберігають свої версії: «Локальний» — на цьому комп’ютері або «Git» — також у репозиторії git, спільному з іншими.</translation>
+    </message>
+    <message>
+        <source>&amp;Git – versions also in a git repository, shared</source>
+        <translation>&amp;Git – версії також у репозиторії git, спільні</translation>
+    </message>
+    <message>
+        <source>MitCad Cl&amp;oud – versions in MitCad Cloud, shared</source>
+        <translation>MitCad Cl&amp;oud – версії в MitCad Cloud, спільні</translation>
+    </message>
+    <message>
+        <source>Create asks for the project&apos;s name, group and license in MitCad Cloud next.</source>
+        <translation>Далі «Створити» запитає назву проєкту, групу й ліцензію в MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>Git Remote</source>
+        <translation>Віддалений репозиторій Git</translation>
+    </message>
+    <message>
+        <source>With Git, the name and email go into every version: anyone who can read the repository sees them.</source>
+        <translation>У Git ім’я та електронна пошта потрапляють у кожну версію: їх бачить кожен, хто може читати репозиторій.</translation>
     </message>
     <message>
         <source>The name of the folder Create in a New Subfolder makes for the project</source>
@@ -5493,6 +6398,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>&amp;Назва:</translation>
     </message>
     <message>
+        <source>Publications shared in the MitCad Cloud community, on the Start page</source>
+        <translation>Публікації, оприлюднені в спільноті MitCad Cloud, на сторінці «Початок»</translation>
+    </message>
+    <message>
         <source>Type the design&apos;s name.</source>
         <translation>Уведіть назву моделі.</translation>
     </message>
@@ -5503,10 +6412,6 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>%1 is in %2 already: choose another name or folder.</source>
         <translation>%1 уже є в %2. Виберіть іншу назву або папку.</translation>
-    </message>
-    <message>
-        <source>Cloud project</source>
-        <translation>Хмарний проєкт</translation>
     </message>
     <message>
         <source>Local project</source>
@@ -5539,6 +6444,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>A new folder in the selected project or folder, named here</source>
         <translation>Створює папку у вибраному проєкті або папці з указаною тут назвою</translation>
+    </message>
+    <message>
+        <source>Versions also in a git remote</source>
+        <translation>Версії також у віддаленому репозиторії git</translation>
     </message>
     <message>
         <source>New Folder</source>
@@ -5592,6 +6501,26 @@ Check the internet connection and open the tutorial again.</source>
         <translation>кожні %1 хв</translation>
     </message>
     <message>
+        <source>&amp;Git</source>
+        <translation>&amp;Git</translation>
+    </message>
+    <message>
+        <source>MitCad Cl&amp;oud</source>
+        <translation>MitCad Cl&amp;oud</translation>
+    </message>
+    <message>
+        <source>Versions on this computer</source>
+        <translation>Версії на цьому комп’ютері</translation>
+    </message>
+    <message>
+        <source>Versions also in a git repository that others share</source>
+        <translation>Версії також у репозиторії git, спільному з іншими</translation>
+    </message>
+    <message>
+        <source>Versions kept by MitCad Cloud, shared by its rights</source>
+        <translation>Версії зберігає MitCad Cloud, спільні відповідно до його прав</translation>
+    </message>
+    <message>
         <source>✓ An empty repository is made in this folder: the project&apos;s versions go there.</source>
         <translation>✓ У цій папці створено порожній репозиторій. Версії проєкту зберігатимуться в ньому.</translation>
     </message>
@@ -5602,10 +6531,6 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>✓ The repository has this project&apos;s history: they are brought together.</source>
         <translation>✓ У репозиторії є історія цього проєкту. Історії буде об’єднано.</translation>
-    </message>
-    <message>
-        <source>The repository holds another project, or another history of this one. Choose an empty repository, or open that project with Open from Cloud.</source>
-        <translation>Репозиторій містить інший проєкт або іншу історію цього проєкту. Виберіть порожній репозиторій або відкрийте цей проєкт командою «Відкрити з хмари».</translation>
     </message>
     <message>
         <source>✓ The project&apos;s versions go after the repository&apos;s files (%1).</source>
@@ -5626,10 +6551,6 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>&amp;Local</source>
         <translation>&amp;Локальний</translation>
-    </message>
-    <message>
-        <source>Cl&amp;oud (git)</source>
-        <translation>&amp;Хмарний (git)</translation>
     </message>
     <message>
         <source>Storage:</source>
@@ -5688,8 +6609,8 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Сторінки зберігаються у вебпапці проєкту. Відкрийте web/index.html у вебпереглядачі або розмістіть репозиторій на статичному вебхостингу.</translation>
     </message>
     <message>
-        <source>Not turned on: File › Project › Web Viewer writes a page per design into the project&apos;s web folder.</source>
-        <translation>Коли вимкнено, команда «Файл» › «Проєкт» › «Вебпереглядач» записує сторінку для кожної моделі у вебпапку проєкту.</translation>
+        <source>Not turned on: File › Share › Web Viewer… writes a page per design into the project&apos;s web folder.</source>
+        <translation>Не ввімкнено: «Файл › Поділитися › Вебпереглядач…» записує сторінку для кожної моделі у вебпапку проєкту.</translation>
     </message>
     <message>
         <source>The name the Projects panel shows for this project on this computer; empty: %1</source>
@@ -5868,6 +6789,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Надсилати кожну версію одразу</translation>
     </message>
     <message>
+        <source>Get newer versions automatically</source>
+        <translation>Автоматично отримувати нові версії</translation>
+    </message>
+    <message>
+        <source>While the project, or the files they change, are not open. Off: only Sync takes them</source>
+        <translation>Поки проєкт або змінювані ними файли не відкрито. Вимкнено: їх отримує лише синхронізація</translation>
+    </message>
+    <message>
         <source>as in Preferences (%1)</source>
         <translation>як у налаштуваннях (%1)</translation>
     </message>
@@ -5904,12 +6833,59 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Назва, що показується лише на цьому комп’ютері. Якщо поле порожнє, буде використано адресу репозиторію або назву папки.</translation>
     </message>
     <message>
+        <source>A MitCad Cloud project stays in MitCad Cloud</source>
+        <translation>Проєкт MitCad Cloud залишається в MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>In MitCad Cloud:</source>
+        <translation>У MitCad Cloud:</translation>
+    </message>
+    <message>
+        <source>Sharing</source>
+        <translation>Спільний доступ</translation>
+    </message>
+    <message>
+        <source>Who has access to the project and why. A Manager adds people by their e-mail address or removes their access.</source>
+        <translation>Хто має доступ до проєкту і чому. Менеджер додає людей за їхньою адресою електронної пошти або скасовує їхній доступ.</translation>
+    </message>
+    <message>
+        <source>&amp;Rights…</source>
+        <translation>&amp;Права…</translation>
+    </message>
+    <message>
+        <source>Who has access to the project, with which role, and why</source>
+        <translation>Хто має доступ до проєкту, з якою роллю і чому</translation>
+    </message>
+    <message>
         <source>Remove Project…</source>
         <translation>Вилучити проєкт…</translation>
     </message>
     <message>
+        <source>The repository holds another project, or another history of this one. Choose an empty repository, or open that project with Open from Git.</source>
+        <translation>Репозиторій містить інший проєкт або іншу історію цього проєкту. Виберіть порожній репозиторій або відкрийте той проєкт через «Відкрити з Git».</translation>
+    </message>
+    <message>
         <source>The folder stops being a project and keeps its designs; you confirm what goes first</source>
         <translation>Папка більше не буде проєктом, а моделі залишаться в ній. Спочатку підтвердьте, що саме вилучити</translation>
+    </message>
+</context>
+<context>
+    <name>ProjectStorage</name>
+    <message>
+        <source>Local</source>
+        <translation>Локальний</translation>
+    </message>
+    <message>
+        <source>Git</source>
+        <translation>Git</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>No versions</source>
+        <translation>Немає версій</translation>
     </message>
 </context>
 <context>
@@ -5955,20 +6931,20 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Не вдалося прочитати</translation>
     </message>
     <message>
-        <source>No versions</source>
-        <translation>Версій немає</translation>
+        <source>A save needs your choice</source>
+        <translation>Збереження потребує вашого вибору</translation>
     </message>
-    <message>
-        <source>Cloud</source>
-        <translation>Хмарний</translation>
+    <message numerus="yes">
+        <source>%n saves wait</source>
+        <translation>
+            <numerusform>%n збереження очікує</numerusform>
+            <numerusform>%n збереження очікують</numerusform>
+            <numerusform>%n збережень очікують</numerusform>
+        </translation>
     </message>
     <message>
         <source>No remote chosen</source>
         <translation>Віддалений репозиторій не вибрано</translation>
-    </message>
-    <message>
-        <source>Local</source>
-        <translation>Локальний</translation>
     </message>
     <message>
         <source>Conflict</source>
@@ -9510,6 +10486,10 @@ Check the internet connection and open the tutorial again.</source>
         <source>Type the teeth of the wheel.</source>
         <translation>Введіть кількість зубців черв’ячного колеса.</translation>
     </message>
+    <message>
+        <source>Type the teeth of the crown gear.</source>
+        <translation>Введіть кількість зубців коронного колеса.</translation>
+    </message>
     <message numerus="yes">
         <source>Ring of %n teeth, center distance %1</source>
         <translation>
@@ -9575,8 +10555,24 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Міжосьова відстань %1, кут підйому витка %2</translation>
     </message>
     <message>
+        <source>Ratio %1 : 1, the pinion driving the crown gear</source>
+        <translation>Передавальне число %1 : 1, шестерня обертає коронне колесо</translation>
+    </message>
+    <message>
+        <source>Pinion axis %1 above the crown gear&apos;s back, face width at most %2</source>
+        <translation>Вісь шестерні на %1 над тильною стороною коронного колеса, ширина вінця не більше %2</translation>
+    </message>
+    <message>
         <source>Places gears that turn together, on joints with motion links</source>
         <translation>Розміщує зубчасті колеса, що обертаються разом, на з’єднаннях зі зв’язками руху</translation>
+    </message>
+    <message>
+        <source>Crown Teeth</source>
+        <translation>Зубці коронного колеса</translation>
+    </message>
+    <message>
+        <source>More than the pinion has</source>
+        <translation>Більше, ніж у шестерні</translation>
     </message>
     <message>
         <source>Left-handed</source>
@@ -9585,6 +10581,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>The worm and the wheel left-handed</source>
         <translation>Черв’як і колесо з лівим напрямком</translation>
+    </message>
+    <message>
+        <source>Crown Bore</source>
+        <translation>Отвір коронного колеса</translation>
     </message>
     <message>
         <source>%1: OK changes it in place</source>
@@ -10924,10 +11924,6 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Зубчасте колесо</translation>
     </message>
     <message>
-        <source>Spur, helical, ring, rack, bevel, crown, cycloidal gears, worms and worm wheels</source>
-        <translation>Прямозубі, косозубі, внутрішні, рейкові, конічні, коронні й циклоїдальні зубчасті колеса, черв’яки та черв’ячні колеса</translation>
-    </message>
-    <message>
         <source>Mesh With</source>
         <translation>У зачепленні з</translation>
     </message>
@@ -10976,8 +11972,20 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Кут підйому витка</translation>
     </message>
     <message>
+        <source>Spur, helical, ring, rack, bevel, crown, cycloidal, lantern gears and worms</source>
+        <translation>Прямозубі, косозубі, конічні, коронні, циклоїдальні й цівкові колеса, зубчасті вінці, рейки та черв’яки</translation>
+    </message>
+    <message>
+        <source>Pins</source>
+        <translation>Кількість цівок</translation>
+    </message>
+    <message>
         <source>Mesh Angle</source>
         <translation>Кут положення зачеплення</translation>
+    </message>
+    <message>
+        <source>Disc Thickness</source>
+        <translation>Товщина дисків</translation>
     </message>
     <message>
         <source>Wheel Width</source>
@@ -11000,8 +12008,8 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Твірне коло ніжки зубця</translation>
     </message>
     <message>
-        <source>Bore and Hub</source>
-        <translation>Отвір і маточина</translation>
+        <source>Bore and hub</source>
+        <translation>Отвір вала і маточина</translation>
     </message>
     <message>
         <source>Bore Diameter</source>
@@ -11074,6 +12082,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>ratio %1</source>
         <translation>передатне число %1</translation>
+    </message>
+    <message>
+        <source>contact ratio %1</source>
+        <translation>коефіцієнт перекриття %1</translation>
     </message>
     <message>
         <source>undercut</source>
@@ -11284,20 +12296,20 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Вершина свердла</translation>
     </message>
     <message>
+        <source>Screw Standard</source>
+        <translation>Стандарт гвинтів</translation>
+    </message>
+    <message>
+        <source>Metric or inch screws; an inch flat head&apos;s countersink is 82 degrees</source>
+        <translation>Метричні або дюймові гвинти. Конічна зенківка під дюймовий гвинт із потайною головкою має кут 82 градуси</translation>
+    </message>
+    <message>
         <source>Screw Size</source>
         <translation>Розмір гвинта</translation>
     </message>
     <message>
-        <source>The ISO metric screw the hole is for; it sizes the hole and its recesses</source>
-        <translation>Метричний гвинт за ISO, за яким визначаються розміри отвору й заглиблень</translation>
-    </message>
-    <message>
         <source>Fit</source>
         <translation>Умістити</translation>
-    </message>
-    <message>
-        <source>ISO 273&apos;s clearance: Fine, Normal (the medium series) or Coarse</source>
-        <translation>Зазор за ISO 273: Точний, Нормальний (середня серія) або Грубий</translation>
     </message>
     <message>
         <source>Hole diameter; a tapered pipe thread&apos;s tap drill; the screw&apos;s (Clearance) or pin&apos;s (Press Fit)</source>
@@ -11412,6 +12424,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Висота пласкої стелі над круглим контуром отвору. Під час друку перемичка провисає до цього контуру</translation>
     </message>
     <message>
+        <source>The screw the hole is for; it sizes the hole and its recesses</source>
+        <translation>Гвинт, для якого призначено отвір. Він визначає розміри отвору та його заглиблень</translation>
+    </message>
+    <message>
+        <source>Metric: ISO 273&apos;s Fine, Normal or Coarse; inch: Close, Normal or Loose</source>
+        <translation>Метричні: «Точний», «Нормальний» або «Грубий» за ISO 273. Дюймові: «Щільний», «Нормальний» або «Вільний»</translation>
+    </message>
+    <message>
         <source>Threads on cylindrical faces: cosmetic, or modeled into the geometry</source>
         <translation>Умовна або змодельована в геометрії різьба на циліндричних гранях</translation>
     </message>
@@ -11466,6 +12486,18 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Position: %1</source>
         <translation>Положення: %1</translation>
+    </message>
+    <message>
+        <source>Inner diameter</source>
+        <translation>Внутрішній діаметр</translation>
+    </message>
+    <message>
+        <source>Outer diameter</source>
+        <translation>Зовнішній діаметр</translation>
+    </message>
+    <message>
+        <source>Tube radius</source>
+        <translation>Радіус трубки</translation>
     </message>
     <message>
         <source>Axis: through %1, direction %2</source>
@@ -12944,12 +13976,52 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Виберіть геометрію в %1, якому належатиме обмеження.</translation>
     </message>
     <message>
+        <source>That is on the component of origin A: pick origin B on another component.</source>
+        <translation>Це на компоненті початку координат A: виберіть початок координат B на іншому компоненті.</translation>
+    </message>
+    <message>
         <source>Return on Release</source>
         <translation>Повернення після відпускання</translation>
     </message>
     <message>
+        <source>That is on the component of geometry 2: pick geometry on another component.</source>
+        <translation>Це на компоненті геометрії 2: виберіть геометрію на іншому компоненті.</translation>
+    </message>
+    <message>
+        <source>That is on the component of geometry 1: pick geometry on another component.</source>
+        <translation>Це на компоненті геометрії 1: виберіть геометрію на іншому компоненті.</translation>
+    </message>
+    <message>
         <source>After a drag, the motion springs back to its rest value</source>
         <translation>Після перетягування рух повертається до значення в стані спокою</translation>
+    </message>
+    <message>
+        <source>That is on the component of origin B: pick origin A on another component.</source>
+        <translation>Це на компоненті початку координат B: виберіть початок координат A на іншому компоненті.</translation>
+    </message>
+    <message>
+        <source>That is component B: pick another component as component A.</source>
+        <translation>Це компонент B: виберіть інший компонент як компонент A.</translation>
+    </message>
+    <message>
+        <source>That is component A: pick another component as component B.</source>
+        <translation>Це компонент A: виберіть інший компонент як компонент B.</translation>
+    </message>
+    <message>
+        <source>The height is a length of 0 or more.</source>
+        <translation>Висота — це довжина 0 або більше.</translation>
+    </message>
+    <message>
+        <source>Free Height</source>
+        <translation>Вільна висота</translation>
+    </message>
+    <message>
+        <source>The room above the grid for the components on it; 0: no limit</source>
+        <translation>Простір над сіткою для компонентів на ній; 0: без обмеження</translation>
+    </message>
+    <message>
+        <source>The component&apos;s height above its foot when its size gives a wrong one; 0: from its size</source>
+        <translation>Висота компонента над його опорою, коли його розмір дає неправильну; 0: з розміру</translation>
     </message>
     <message>
         <source>No constraint holds this geometry: choose another.</source>
@@ -13848,12 +14920,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Спочатку виберіть компонент із системами координат кріплення в меню «Вставити з бібліотеки».</translation>
     </message>
     <message>
-        <source>Click where %1 mounts: a face, a hole or a grid; Enter drops it in; Shift+click places at once</source>
-        <translation>Клацніть грань, отвір або сітку для кріплення %1. Enter вставляє компонент. Клацання з Shift одразу розміщує його</translation>
+        <source>Click where %1 mounts: a face, a plane, a hole or a baseplate grid; Enter drops it in at the origin</source>
+        <translation>Клацніть, де кріпиться %1: грань, площина, отвір або сітка базової плити; Enter вставляє його в початок координат</translation>
     </message>
     <message>
-        <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Click where it mounts, or press Enter to drop it in at the origin and join it later with Joint.</source>
-        <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Клацніть місце кріплення або натисніть Enter, щоб вставити компонент у початок координат, а потім застосувати «З’єднання».</translation>
+        <source>Click where %1 mounts: a hole or a shaft; Enter drops it in at the origin</source>
+        <translation>Клацніть, де кріпиться %1: отвір або вал; Enter вставляє його в початок координат</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Shown where Enter drops it in, at the origin. Click where it mounts to place it there; dropped in, it is joined later with Joint.</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Показано там, куди Enter його вставить, у початку координат. Клацніть місце кріплення, щоб розмістити його там; вставлений так, він пізніше з’єднується командою «З’єднання».</translation>
     </message>
     <message>
         <source>By its frame %1, %2</source>
@@ -13868,8 +14944,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Після розміщення: %1</translation>
     </message>
     <message>
+        <source>Placed another occurrence of %1, which has these options already, on %2.</source>
+        <translation>Розміщено ще один екземпляр %1, який уже має ці варіанти, на %2.</translation>
+    </message>
+    <message>
         <source>Placed %1 on %2.</source>
         <translation>Розміщено %1 на %2.</translation>
+    </message>
+    <message>
+        <source>Inserted another occurrence of %1, which has these options already; join it with Joint, its mount frames are joint origins.</source>
+        <translation>Вставлено ще один екземпляр %1, який уже має ці варіанти; з’єднайте його командою «З’єднання», його системи координат кріплення є початками з’єднань.</translation>
     </message>
     <message>
         <source>Inserted %1; join it with Joint, its mount frames are joint origins.</source>
@@ -13880,12 +14964,12 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Розмістити компонент</translation>
     </message>
     <message>
-        <source>Places a library component by its mount frame on a face, a hole or a grid</source>
-        <translation>Розміщує компонент із бібліотеки на грані, в отворі або на сітці за системою координат кріплення</translation>
+        <source>Places a library component on a face, a plane, a hole or a baseplate grid</source>
+        <translation>Розміщує компонент бібліотеки на грані, площині, отворі або сітці базової плити</translation>
     </message>
     <message>
-        <source>A face, a hole&apos;s round face or rim, or a grid; none drops the component in</source>
-        <translation>Грань, кругла грань або край отвору чи сітка. Без вибору компонент просто вставляється</translation>
+        <source>A face, a plane, a hole or a baseplate grid; none drops it in</source>
+        <translation>Грань, площина, отвір або сітка базової плити; якщо нічого — компонент просто вставляється</translation>
     </message>
     <message>
         <source>The component&apos;s frame that goes on the pick (a lamp&apos;s ceiling or wall frame)</source>
@@ -15620,6 +16704,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Кількість трикутників розгортки. Більша кількість точніше наближує грані</translation>
     </message>
     <message>
+        <source>Sharp edges between flat faces where the sheet bends; none: a plate, or the body&apos;s own round bends</source>
+        <translation>Гострі ребра між плоскими гранями, де лист згинається; жодного: пластина або власні заокруглені згини тіла</translation>
+    </message>
+    <message>
         <source>The gap between two faces at a rip, or at the seam of a closed curved face</source>
         <translation>Зазор між гранями в місці розрізу або на шві замкненої криволінійної грані</translation>
     </message>
@@ -15882,10 +16970,6 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Bend Edges</source>
         <translation>Ребра згину</translation>
-    </message>
-    <message>
-        <source>Straight edges between flat faces where the sheet bends; none: a plate</source>
-        <translation>Прямі ребра між плоскими гранями, за якими згинається лист. Без них утворюється плоска пластина</translation>
     </message>
     <message>
         <source>Rip Edges</source>
@@ -17744,10 +18828,6 @@ Check the internet connection and open the tutorial again.</source>
         <translation>«Об’єднати»: плавно з’єднані криві перерізу утворюють одну грань. «Зберегти»: по одній грані на криву</translation>
     </message>
     <message>
-        <source>Rails guide a loft of profiles or faces: select those as sections, or remove the rails.</source>
-        <translation>Напрямні задають перехід за перерізами між профілями або гранями. Виберіть їх як перерізи або приберіть напрямні.</translation>
-    </message>
-    <message>
         <source>Whole Opening</source>
         <translation>Весь отвір</translation>
     </message>
@@ -18584,10 +19664,6 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Гнучкий шарнір: пластина згинається вздовж лінії ескізу, а на її розгортці утворюються прорізи</translation>
     </message>
     <message>
-        <source>Slit Lattice</source>
-        <translation>Сітка прорізів</translation>
-    </message>
-    <message>
         <source>Slit Width</source>
         <translation>Ширина прорізу</translation>
     </message>
@@ -18625,6 +19701,14 @@ Check the internet connection and open the tutorial again.</source>
     </message>
     <message>
         <source>Cut Sheet</source>
+        <translation>Лист розкрою</translation>
+    </message>
+    <message>
+        <source>Slit lattice</source>
+        <translation>Ґратка прорізів</translation>
+    </message>
+    <message>
+        <source>Cut sheet</source>
         <translation>Лист розкрою</translation>
     </message>
     <message>
@@ -18716,8 +19800,128 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Вимкнено: показує плоску заготовку з лініями бігування</translation>
     </message>
     <message>
+        <source>Casework</source>
+        <translation>Корпусні меблі</translation>
+    </message>
+    <message>
+        <source>A cabinet, a box or a drawer of wooden panels joined by wood joints</source>
+        <translation>Шафа, коробка або шухляда з дерев’яних панелей зі столярними з’єднаннями</translation>
+    </message>
+    <message>
+        <source>Outside, from side to side</source>
+        <translation>Зовнішній розмір від боку до боку</translation>
+    </message>
+    <message>
+        <source>Outside, from the front to the back</source>
+        <translation>Зовнішній розмір від передньої до задньої стінки</translation>
+    </message>
+    <message>
+        <source>Outside</source>
+        <translation>Зовнішній розмір</translation>
+    </message>
+    <message>
+        <source>The panels&apos; thickness; empty: the type&apos;s</source>
+        <translation>Товщина панелей. Якщо порожньо, значення визначає тип</translation>
+    </message>
+    <message>
+        <source>Joint Depth</source>
+        <translation>Глибина з’єднань</translation>
+    </message>
+    <message>
+        <source>How deep the dados, rabbets and grooves are; empty: a third of the thickness</source>
+        <translation>Глибина поперечних пазів, фальців і пазів. Якщо порожньо, третина товщини</translation>
+    </message>
+    <message>
+        <source>Shelves</source>
+        <translation>Полиці</translation>
+    </message>
+    <message>
+        <source>Spaced evenly between the bottom and the top</source>
+        <translation>Рівномірно розміщені між нижньою і верхньою панелями</translation>
+    </message>
+    <message>
+        <source>Shelf Joint</source>
+        <translation>З’єднання полиць</translation>
+    </message>
+    <message>
+        <source>Fixed shelves in dados, or loose ones on pins in rows of holes</source>
+        <translation>Нерухомі полиці в поперечних пазах або знімні на полицетримачах у рядах отворів</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Задня стінка</translation>
+    </message>
+    <message>
+        <source>Back Thickness</source>
+        <translation>Товщина задньої стінки</translation>
+    </message>
+    <message>
+        <source>Doors</source>
+        <translation>Дверцята</translation>
+    </message>
+    <message>
+        <source>Door Gap</source>
+        <translation>Зазор дверцят</translation>
+    </message>
+    <message>
+        <source>Round each door</source>
+        <translation>Навколо кожних дверцят</translation>
+    </message>
+    <message>
+        <source>Corner Joint</source>
+        <translation>Кутове з’єднання</translation>
+    </message>
+    <message>
+        <source>How the front and the back meet the sides</source>
+        <translation>Як передня і задня стінки з’єднуються з бічними</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>Дно</translation>
+    </message>
+    <message>
+        <source>Bottom Thickness</source>
+        <translation>Товщина дна</translation>
+    </message>
+    <message>
+        <source>Lid</source>
+        <translation>Кришка</translation>
+    </message>
+    <message>
+        <source>Lid Thickness</source>
+        <translation>Товщина кришки</translation>
+    </message>
+    <message>
+        <source>Empty: 6 mm for a sliding lid, else the panels&apos; thickness</source>
+        <translation>Якщо порожньо: 6 mm для розсувної кришки, інакше товщина панелей</translation>
+    </message>
+    <message>
+        <source>Front Overlay</source>
+        <translation>Напуск фасаду</translation>
+    </message>
+    <message>
+        <source>How far the front reaches past the box on each side</source>
+        <translation>Наскільки фасад виступає за коробку з кожного боку</translation>
+    </message>
+    <message>
+        <source>Slide Clearance</source>
+        <translation>Зазор для напрямних</translation>
+    </message>
+    <message>
+        <source>The room for a drawer slide on each side</source>
+        <translation>Місце для напрямної шухляди з кожного боку</translation>
+    </message>
+    <message>
         <source>As a Component</source>
         <translation>Як компонент</translation>
+    </message>
+    <message>
+        <source>In a component of its own; off: in the active component</source>
+        <translation>В окремому компоненті. Якщо вимкнено, в активному компоненті</translation>
+    </message>
+    <message>
+        <source>Shelves must be a whole number, 0 or more.</source>
+        <translation>Кількість полиць має бути цілим числом, 0 або більше.</translation>
     </message>
     <message>
         <source>In a component of its own, a part to save into a library</source>
@@ -19448,12 +20652,24 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Модель разом з історією стає компонентом поточної моделі</translation>
     </message>
     <message>
+        <source>The next window asks where the file goes.</source>
+        <translation>Наступне вікно запитає, куди зберегти файл.</translation>
+    </message>
+    <message>
+        <source>The preset the design is linked in</source>
+        <translation>Попереднє налаштування, у якому пов’язано модель</translation>
+    </message>
+    <message>
         <source>The configuration row the design is linked in</source>
         <translation>Рядок конфігурації, з яким пов’язано модель</translation>
     </message>
     <message>
         <source>Configuration &amp;row:</source>
         <translation>&amp;Рядок конфігурації:</translation>
+    </message>
+    <message>
+        <source>&amp;Preset:</source>
+        <translation>&amp;Попереднє налаштування:</translation>
     </message>
     <message>
         <source>Link only the occurrences and bodies you tick of the copy</source>
@@ -19608,6 +20824,18 @@ Check the internet connection and open the tutorial again.</source>
         <translation>. Виразів у документі: %1. Перетворено: %2, збережено значення FreeCAD: %3, не впливають на імпортовані дані: %4.</translation>
     </message>
     <message>
+        <source>%1 of the file&apos;s %2 solids match by volume.</source>
+        <translation>Тверді тіла файлу, що збігаються за об’ємом: %1 з %2.</translation>
+    </message>
+    <message>
+        <source>%1 of the %2 solids stored in its linked documents match by volume.</source>
+        <translation>Тверді тіла, збережені в пов’язаних документах, що збігаються за об’ємом: %1 з %2.</translation>
+    </message>
+    <message>
+        <source>The file stores no solids to compare them with.</source>
+        <translation>У файлі не збережено твердих тіл для порівняння.</translation>
+    </message>
+    <message>
         <source>Import Report</source>
         <translation>Звіт про імпорт</translation>
     </message>
@@ -19666,10 +20894,6 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (FreeCAD %2)&lt;br&gt;%3 objects: %4.&lt;br&gt;%5</source>
         <translation>&lt;b&gt;%1&lt;/b&gt; (FreeCAD %2)&lt;br&gt;Об’єктів: %3 (%4).&lt;br&gt;%5</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;%1&lt;/b&gt; (%2)&lt;br&gt;%3 timeline items: %4.&lt;br&gt;%5 bodies; %6 of the file&apos;s %7 solids match by volume.</source>
-        <translation>&lt;b&gt;%1&lt;/b&gt; (%2)&lt;br&gt;Елементів Шкали операцій: %3 (%4).&lt;br&gt;Тіл: %5. Збігаються за об’ємом: %6 з %7 твердих тіл файла.</translation>
     </message>
     <message>
         <source>&lt;br&gt;Components with their design history: %1 replayed, %2 as their stored bodies.</source>
@@ -19766,6 +20990,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Where the design shows bodies, each in its own component&apos;s coordinates, or in a coordinate system</source>
         <translation>У положеннях, у яких тіла показано в моделі, у координатах кожного компонента або в заданій системі координат</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt; (%2)&lt;br&gt;%3 timeline items: %4.&lt;br&gt;%5 bodies. %6</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt; (%2)&lt;br&gt;Елементів шкали операцій: %3 (%4).&lt;br&gt;Тіл: %5. %6</translation>
     </message>
     <message>
         <source>base feature %1</source>
@@ -23508,12 +24736,16 @@ Kept together, the components get: %2</source>
         <translation>Відкрити вихідну модель</translation>
     </message>
     <message>
-        <source>Configuration</source>
-        <translation>Конфігурація</translation>
+        <source>Row</source>
+        <translation>Рядок</translation>
     </message>
     <message>
-        <source>The source&apos;s configuration row the component is made in</source>
-        <translation>Рядок конфігурації вихідної моделі, за яким створено компонент</translation>
+        <source>Preset</source>
+        <translation>Попереднє налаштування</translation>
+    </message>
+    <message>
+        <source>The source&apos;s preset or configuration row the component is made in</source>
+        <translation>Попереднє налаштування або рядок конфігурації джерела, у якому створено компонент</translation>
     </message>
     <message>
         <source>The component&apos;s length; a length bound to another component becomes this number</source>
@@ -25068,20 +26300,44 @@ Kept together, the components get: %2</source>
         <translation>&amp;Мідь як тонкі тіла</translation>
     </message>
     <message>
-        <source>The pads, tracks, vias and filled zones of the outer layers on the board&apos;s faces</source>
-        <translation>Контактні площадки, доріжки, перехідні отвори й полігони заливки зовнішніх шарів на гранях плати</translation>
-    </message>
-    <message>
         <source>&amp;Silkscreen as thin bodies</source>
         <translation>&amp;Шовкографія як тонкі тіла</translation>
     </message>
     <message>
-        <source>The silkscreen&apos;s lines and shapes on the board&apos;s faces; its texts are left out</source>
-        <translation>Лінії й фігури шовкографії на гранях плати. Тексти пропускаються</translation>
+        <source>The pads, tracks, vias, filled zones and texts of the outer layers on the board&apos;s faces</source>
+        <translation>Контактні площадки, доріжки, перехідні отвори, заповнені зони й тексти зовнішніх шарів на сторонах плати</translation>
+    </message>
+    <message>
+        <source>The silkscreen&apos;s lines, shapes and texts on the board&apos;s faces</source>
+        <translation>Лінії, фігури й тексти шовкографії на сторонах плати</translation>
     </message>
     <message>
         <source>&amp;Insert</source>
         <translation>&amp;Вставити</translation>
+    </message>
+    <message>
+        <source>Board Options</source>
+        <translation>Параметри плати</translation>
+    </message>
+    <message>
+        <source>Read %1 again from %2 with these options. Its components and their placements stay.</source>
+        <translation>Повторно зчитати %1 з файлу %2 із цими параметрами. Компоненти та їхнє розміщення залишаться.</translation>
+    </message>
+    <message>
+        <source>the top copper</source>
+        <translation>верхня мідь</translation>
+    </message>
+    <message>
+        <source>the bottom copper</source>
+        <translation>нижня мідь</translation>
+    </message>
+    <message>
+        <source>the top silkscreen</source>
+        <translation>верхня шовкографія</translation>
+    </message>
+    <message>
+        <source>the bottom silkscreen</source>
+        <translation>нижня шовкографія</translation>
     </message>
     <message numerus="yes">
         <source>Inserted %1 with %n component(s).</source>
@@ -25098,6 +26354,418 @@ Kept together, the components get: %2</source>
             <numerusform>Вставлено %1 із %n компонентами; компоненти без придатної 3D-моделі (%2) показано паралелепіпедами (причини — у журналі).</numerusform>
             <numerusform>Вставлено %1 із %n компонентами; компоненти без придатної 3D-моделі (%2) показано паралелепіпедами (причини — у журналі).</numerusform>
         </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n layer(s) could not be built and are left out: %1 (the log says why).</source>
+        <translation>
+            <numerusform>%n шар не вдалося побудувати, тому його пропущено: %1 (причини — у журналі).</numerusform>
+            <numerusform>%n шари не вдалося побудувати, тому їх пропущено: %1 (причини — у журналі).</numerusform>
+            <numerusform>%n шарів не вдалося побудувати, тому їх пропущено: %1 (причини — у журналі).</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Edit Options</source>
+        <translation>Редагувати варіанти</translation>
+    </message>
+    <message>
+        <source>Changes an inserted component&apos;s options, shown in the view as they are chosen</source>
+        <translation>Змінює варіанти вставленого компонента, показуючи їх у вигляді під час вибору</translation>
+    </message>
+    <message>
+        <source>Change Options of %1</source>
+        <translation>Змінити варіанти %1</translation>
+    </message>
+    <message>
+        <source>The occurrence now uses %1, which has these options already.</source>
+        <translation>Екземпляр тепер використовує %1, який уже має ці варіанти.</translation>
+    </message>
+    <message>
+        <source>1 cut of %1, %2 open at %3°</source>
+        <translation>1 пропил %1, відкритий на %2 при %3°</translation>
+    </message>
+    <message>
+        <source>1 cut of %1, closed at %2°</source>
+        <translation>1 пропил %1, закритий при %2°</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n cut(s) of %1 at %2 centers · %3 wood between · kerfs %4 open at %5°</source>
+        <translation>
+            <numerusform>%n пропил %1 з кроком %2 · %3 деревини між ними · пропили відкриті на %4 при %5°</numerusform>
+            <numerusform>%n пропили %1 з кроком %2 · %3 деревини між ними · пропили відкриті на %4 при %5°</numerusform>
+            <numerusform>%n пропилів %1 з кроком %2 · %3 деревини між ними · пропили відкриті на %4 при %5°</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Radius %1 outside, %2 inside · arc %3 · cut %4 deep in %5</source>
+        <translation>Радіус %1 зовні, %2 всередині · дуга %3 · пропил глибиною %4 у %5</translation>
+    </message>
+    <message>
+        <source>Bit %1° included (%2° per side)</source>
+        <translation>Фреза з кутом при вершині %1° (%2° на бік)</translation>
+    </message>
+    <message>
+        <source>Centers from the end (%1): %2</source>
+        <translation>Центри від краю (%1): %2</translation>
+    </message>
+    <message>
+        <source>Kerf Cuts</source>
+        <translation>Пропили для гнуття</translation>
+    </message>
+    <message>
+        <source>Kerfs cut into a board so that it bends to a radius</source>
+        <translation>Пропили в дошці, щоб вона згиналася за радіусом</translation>
+    </message>
+    <message>
+        <source>The planar face to cut into: the side inside the bend</source>
+        <translation>Плоска грань, у якій роблять пропили: внутрішній бік вигину</translation>
+    </message>
+    <message>
+        <source>The board&apos;s end the bend is measured from: an end face, or an edge of the face</source>
+        <translation>Край дошки, від якого вимірюється вигин: торцева грань або ребро грані</translation>
+    </message>
+    <message>
+        <source>In Longer Board: the bend along a stretch of the board. End to End: the whole board</source>
+        <translation>У довшій дошці: вигин на ділянці дошки. Від краю до краю: уся дошка</translation>
+    </message>
+    <message>
+        <source>Measure To</source>
+        <translation>Вимірювати до</translation>
+    </message>
+    <message>
+        <source>From the board&apos;s end to the bend&apos;s start or middle</source>
+        <translation>Від краю дошки до початку або середини вигину</translation>
+    </message>
+    <message>
+        <source>Specify By</source>
+        <translation>Задати через</translation>
+    </message>
+    <message>
+        <source>The bend&apos;s span, from end to end of its arc</source>
+        <translation>Проліт вигину, від краю до краю його дуги</translation>
+    </message>
+    <message>
+        <source>How high the bend rises over its span</source>
+        <translation>Наскільки вигин піднімається над своїм прольотом</translation>
+    </message>
+    <message>
+        <source>Measured On</source>
+        <translation>Вимірюється по</translation>
+    </message>
+    <message>
+        <source>Whether Radius, Width and Height are of the bend&apos;s outside or inside</source>
+        <translation>Чи стосуються Радіус, Ширина і Висота зовнішнього або внутрішнього боку вигину</translation>
+    </message>
+    <message>
+        <source>Tool</source>
+        <translation>Інструмент</translation>
+    </message>
+    <message>
+        <source>From Library</source>
+        <translation>З бібліотеки</translation>
+    </message>
+    <message>
+        <source>Fills the tool&apos;s sizes from a tool of your CAM machine library (copied, not linked)</source>
+        <translation>Заповнює розміри інструмента з інструмента вашої бібліотеки верстатів CAM (копіюються, не зв’язуються)</translation>
+    </message>
+    <message>
+        <source>Kerf Width</source>
+        <translation>Ширина пропилу</translation>
+    </message>
+    <message>
+        <source>Tip Width</source>
+        <translation>Ширина кінчика</translation>
+    </message>
+    <message>
+        <source>The flat tip&apos;s width; 0 for a sharp V</source>
+        <translation>Ширина плоского кінчика; 0 для гострого V</translation>
+    </message>
+    <message>
+        <source>Ball Radius</source>
+        <translation>Радіус сфери</translation>
+    </message>
+    <message>
+        <source>The tip&apos;s radius, R in a vendor&apos;s R0.5-15-D3.175</source>
+        <translation>Радіус кінчика, R у позначенні виробника, наприклад R0.5-15-D3.175</translation>
+    </message>
+    <message>
+        <source>The bit&apos;s widest cutting diameter</source>
+        <translation>Найбільший різальний діаметр фрези</translation>
+    </message>
+    <message>
+        <source>Taper By</source>
+        <translation>Конусність за</translation>
+    </message>
+    <message>
+        <source>Included Angle</source>
+        <translation>Кут при вершині</translation>
+    </message>
+    <message>
+        <source>Flute Length</source>
+        <translation>Довжина різальної частини</translation>
+    </message>
+    <message>
+        <source>How deep the bit cuts; for a tapered bit, where it reaches its diameter</source>
+        <translation>Наскільки глибоко ріже фреза; для конічної фрези — де вона досягає свого діаметра</translation>
+    </message>
+    <message>
+        <source>no limit</source>
+        <translation>без обмеження</translation>
+    </message>
+    <message>
+        <source>Min Thickness</source>
+        <translation>Мін. товщина</translation>
+    </message>
+    <message>
+        <source>The wood left under the kerfs</source>
+        <translation>Деревина, що лишається під пропилами</translation>
+    </message>
+    <message>
+        <source>Kerfs Close</source>
+        <translation>Закриття пропилів</translation>
+    </message>
+    <message>
+        <source>Touching: the kerfs close at the bend. Glue Gap: they stay a little open for glue</source>
+        <translation>Впритул: пропили закриваються на вигині. Зазор для клею: вони лишаються трохи відкритими для клею</translation>
+    </message>
+    <message>
+        <source>Glue Gap</source>
+        <translation>Зазор для клею</translation>
+    </message>
+    <message>
+        <source>How open the kerfs stay at the bend; empty or 0 spaces them as blocklayer does</source>
+        <translation>Наскільки пропили лишаються відкритими на вигині; порожньо або 0 розставляє їх, як blocklayer</translation>
+    </message>
+    <message>
+        <source>blocklayer</source>
+        <translation>blocklayer</translation>
+    </message>
+    <message>
+        <source>From must be on the board the face is on.</source>
+        <translation>Від має бути на дошці, на якій лежить грань.</translation>
+    </message>
+    <message>
+        <source>%1 (no printer chosen)</source>
+        <translation>%1 (принтер не вибрано)</translation>
+    </message>
+    <message>
+        <source>%1 (no printer chosen), margin %2</source>
+        <translation>%1 (принтер не вибрано), відступ %2</translation>
+    </message>
+    <message>
+        <source>%1, margin %2</source>
+        <translation>%1, відступ %2</translation>
+    </message>
+    <message>
+        <source>Split for Print Bed</source>
+        <translation>Розділити для столу принтера</translation>
+    </message>
+    <message>
+        <source>Cuts a body too large for the printer&apos;s bed into pieces joined by connectors</source>
+        <translation>Розрізає тіло, завелике для столу принтера, на частини, з’єднані з’єднувачами</translation>
+    </message>
+    <message>
+        <source>The body to split; its pieces and pins become bodies</source>
+        <translation>Тіло для розділення; його частини та штифти стають тілами</translation>
+    </message>
+    <message>
+        <source>What joins the pieces at each cut</source>
+        <translation>Що з’єднує частини на кожному розрізі</translation>
+    </message>
+    <message>
+        <source>Pins per Cut</source>
+        <translation>Штифтів на розріз</translation>
+    </message>
+    <message>
+        <source>Dovetails per Cut</source>
+        <translation>Ластівчиних хвостів на розріз</translation>
+    </message>
+    <message>
+        <source>How many connectors join two pieces at a cut; empty: by the cut&apos;s length</source>
+        <translation>Скільки з’єднувачів з’єднує дві частини на розрізі; порожньо — за довжиною розрізу</translation>
+    </message>
+    <message>
+        <source>Pin Diameter</source>
+        <translation>Діаметр штифта</translation>
+    </message>
+    <message>
+        <source>Dovetail Depth</source>
+        <translation>Глибина ластівчиного хвоста</translation>
+    </message>
+    <message>
+        <source>A pin&apos;s diameter or a dovetail&apos;s depth; empty: from the cut face</source>
+        <translation>Діаметр штифта або глибина ластівчиного хвоста; порожньо — за гранню розрізу</translation>
+    </message>
+    <message>
+        <source>Pin Length</source>
+        <translation>Довжина штифта</translation>
+    </message>
+    <message>
+        <source>Half in each piece; empty: three times the pin&apos;s diameter</source>
+        <translation>Половина в кожній частині; порожньо — три діаметри штифта</translation>
+    </message>
+    <message>
+        <source>How much wider a hole or socket is on each side</source>
+        <translation>На скільки отвір або гніздо ширше з кожного боку</translation>
+    </message>
+    <message>
+        <source>Bed X</source>
+        <translation>Стіл X</translation>
+    </message>
+    <message>
+        <source>The bed&apos;s size along X; empty: the printer&apos;s</source>
+        <translation>Розмір столу вздовж X; порожньо — як у принтера</translation>
+    </message>
+    <message>
+        <source>Print bed</source>
+        <translation>Стіл принтера</translation>
+    </message>
+    <message>
+        <source>Bed Y</source>
+        <translation>Стіл Y</translation>
+    </message>
+    <message>
+        <source>The bed&apos;s size along Y; empty: the printer&apos;s</source>
+        <translation>Розмір столу вздовж Y; порожньо — як у принтера</translation>
+    </message>
+    <message>
+        <source>The highest print; empty: the printer&apos;s, else no limit</source>
+        <translation>Найбільша висота друку; порожньо — як у принтера, інакше без обмеження</translation>
+    </message>
+    <message>
+        <source>Kept free on every side of the bed</source>
+        <translation>Вільне місце з кожного боку столу</translation>
+    </message>
+    <message>
+        <source>Select the body to split.</source>
+        <translation>Виберіть тіло для розділення.</translation>
+    </message>
+    <message>
+        <source>Give the bed&apos;s X and Y, or leave both empty for the printer&apos;s.</source>
+        <translation>Задайте X і Y столу або залиште обидва порожніми, щоб взяти розміри принтера.</translation>
+    </message>
+    <message>
+        <source>XY plane</source>
+        <translation>Площина XY</translation>
+    </message>
+    <message>
+        <source>No place columns · %1</source>
+        <translation>Немає стовпців розміщення · %1</translation>
+    </message>
+    <message>
+        <source>Table Pattern</source>
+        <translation>Масив за таблицею</translation>
+    </message>
+    <message>
+        <source>Copies features to each row of a table, with the row&apos;s sizes</source>
+        <translation>Копіює операції для кожного рядка таблиці з розмірами цього рядка</translation>
+    </message>
+    <message>
+        <source>Table</source>
+        <translation>Таблиця</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 (%n row(s))</source>
+        <translation>
+            <numerusform>%1 (%n рядок)</numerusform>
+            <numerusform>%1 (%n рядки)</numerusform>
+            <numerusform>%1 (%n рядків)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>One copy for each row of this table</source>
+        <translation>Одна копія для кожного рядка цієї таблиці</translation>
+    </message>
+    <message>
+        <source>Rows left out, by number (2, 5): click the dots in the view</source>
+        <translation>Пропущені рядки за номерами (2, 5): клацніть точки у вигляді</translation>
+    </message>
+    <message>
+        <source>None (click a dot)</source>
+        <translation>Немає (клацніть точку)</translation>
+    </message>
+    <message>
+        <source>X Column</source>
+        <translation>Стовпець X</translation>
+    </message>
+    <message>
+        <source>Where each copy goes along the plane&apos;s x axis</source>
+        <translation>Де розміщується кожна копія вздовж осі x площини</translation>
+    </message>
+    <message>
+        <source>Y Column</source>
+        <translation>Стовпець Y</translation>
+    </message>
+    <message>
+        <source>Where each copy goes along the plane&apos;s y axis</source>
+        <translation>Де розміщується кожна копія вздовж осі y площини</translation>
+    </message>
+    <message>
+        <source>Angle Column</source>
+        <translation>Стовпець кута</translation>
+    </message>
+    <message>
+        <source>How far each copy turns about the plane&apos;s normal</source>
+        <translation>На скільки кожна копія повертається навколо нормалі площини</translation>
+    </message>
+    <message>
+        <source>The plane the places are measured on; none: the XY plane</source>
+        <translation>Площина, від якої відміряються місця; немає — площина XY</translation>
+    </message>
+    <message>
+        <source>Plane origin</source>
+        <translation>Початок площини</translation>
+    </message>
+    <message>
+        <source>The point put on each row&apos;s place; none: the plane&apos;s origin</source>
+        <translation>Точка, яка ставиться в місце кожного рядка; немає — початок площини</translation>
+    </message>
+    <message>
+        <source>Row Values</source>
+        <translation>Значення рядків</translation>
+    </message>
+    <message>
+        <source>Column</source>
+        <translation>Стовпець</translation>
+    </message>
+    <message>
+        <source>The column whose cells set the parameter</source>
+        <translation>Стовпець, клітинки якого задають параметр</translation>
+    </message>
+    <message>
+        <source>Parameter</source>
+        <translation>Параметр</translation>
+    </message>
+    <message>
+        <source>The parameter each copy is built with</source>
+        <translation>Параметр, з яким будується кожна копія</translation>
+    </message>
+    <message>
+        <source>Add Parameter</source>
+        <translation>Додати параметр</translation>
+    </message>
+    <message>
+        <source>Parameter %1</source>
+        <translation>Параметр %1</translation>
+    </message>
+    <message>
+        <source>Row values</source>
+        <translation>Значення рядків</translation>
+    </message>
+    <message>
+        <source>Parameters each copy takes from its row</source>
+        <translation>Параметри, які кожна копія бере зі свого рядка</translation>
+    </message>
+    <message>
+        <source>The design has no table: add one in Edit Parameters.</source>
+        <translation>У моделі немає таблиці: додайте її в «Редагувати параметри».</translation>
+    </message>
+    <message>
+        <source>Choose the column and the parameter of each row value.</source>
+        <translation>Виберіть стовпець і параметр для кожного значення рядка.</translation>
+    </message>
+    <message>
+        <source>Column %1 sets one parameter only.</source>
+        <translation>Стовпець %1 задає лише один параметр.</translation>
     </message>
 </context>
 <context>
@@ -25145,6 +26813,25 @@ Kept together, the components get: %2</source>
     <message>
         <source>%1 days ago</source>
         <translation>Днів тому: %1</translation>
+    </message>
+</context>
+<context>
+    <name>RecentEntries</name>
+    <message>
+        <source>Design</source>
+        <translation>Модель</translation>
+    </message>
+    <message>
+        <source>Local project</source>
+        <translation>Локальний проєкт</translation>
+    </message>
+    <message>
+        <source>Git project</source>
+        <translation>Проєкт Git</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud project</source>
+        <translation>Проєкт MitCad Cloud</translation>
     </message>
 </context>
 <context>
@@ -25350,6 +27037,10 @@ Kept together, the components get: %2</source>
         <translation>DXF грані</translation>
     </message>
     <message>
+        <source>Split</source>
+        <translation>Розділити</translation>
+    </message>
+    <message>
         <source>Parameters</source>
         <translation>Параметри</translation>
     </message>
@@ -25366,8 +27057,8 @@ Kept together, the components get: %2</source>
         <translation>Пластик</translation>
     </message>
     <message>
-        <source>Favorites</source>
-        <translation>Обране</translation>
+        <source>Published</source>
+        <translation>Опубліковані</translation>
     </message>
     <message>
         <source>Rectangle</source>
@@ -25472,6 +27163,14 @@ Kept together, the components get: %2</source>
     <message>
         <source>Publish</source>
         <translation>Опублікувати</translation>
+    </message>
+    <message>
+        <source>Manager</source>
+        <translation>Менеджер</translation>
+    </message>
+    <message>
+        <source>Cloud</source>
+        <translation>Хмара</translation>
     </message>
     <message>
         <source>As-Built</source>
@@ -25753,6 +27452,10 @@ Kept together, the components get: %2</source>
         <translation>Бібліотеки</translation>
     </message>
     <message>
+        <source>Share</source>
+        <translation>Поділитися</translation>
+    </message>
+    <message>
         <source>Project / Include</source>
         <translation>Проєктувати / включити</translation>
     </message>
@@ -25862,6 +27565,18 @@ Kept together, the components get: %2</source>
     <message>
         <source>Diameter</source>
         <translation>Діаметр</translation>
+    </message>
+    <message>
+        <source>Inner diameter</source>
+        <translation>Внутрішній діаметр</translation>
+    </message>
+    <message>
+        <source>Outer diameter</source>
+        <translation>Зовнішній діаметр</translation>
+    </message>
+    <message>
+        <source>Tube radius</source>
+        <translation>Радіус трубки</translation>
     </message>
     <message>
         <source>Items under the pointer</source>
@@ -27133,6 +28848,63 @@ Kept together, the components get: %2</source>
     </message>
 </context>
 <context>
+    <name>StartAddCard</name>
+    <message numerus="yes">
+        <source>✓ Project %1: %n versions</source>
+        <translation>
+            <numerusform>✓ Проєкт %1: %n версія</numerusform>
+            <numerusform>✓ Проєкт %1: %n версії</numerusform>
+            <numerusform>✓ Проєкт %1: %n версій</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>✓ %1 is a MitCad project: %n designs</source>
+        <translation>
+            <numerusform>✓ %1 — проєкт MitCad: %n модель</numerusform>
+            <numerusform>✓ %1 — проєкт MitCad: %n моделі</numerusform>
+            <numerusform>✓ %1 — проєкт MitCad: %n моделей</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>StartCommunity</name>
+    <message>
+        <source>MitCad Cloud could not answer this just now.</source>
+        <translation>MitCad Cloud не зміг відповісти на це зараз.</translation>
+    </message>
+    <message>
+        <source>Shows the publications tagged %1</source>
+        <translation>Показує публікації з міткою %1</translation>
+    </message>
+    <message>
+        <source>By %1, %2</source>
+        <translation>Автор: %1, %2</translation>
+    </message>
+    <message>
+        <source>More tags: %1</source>
+        <translation>Інші мітки: %1</translation>
+    </message>
+</context>
+<context>
+    <name>StartGroups</name>
+    <message numerus="yes">
+        <source>%n projects</source>
+        <translation>
+            <numerusform>%n проєкт</numerusform>
+            <numerusform>%n проєкти</numerusform>
+            <numerusform>%n проєктів</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete the folder %1 and its %n projects?</source>
+        <translation>
+            <numerusform>Видалити папку %1 і її %n проєкт?</numerusform>
+            <numerusform>Видалити папку %1 і її %n проєкти?</numerusform>
+            <numerusform>Видалити папку %1 і її %n проєктів?</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>StartPage</name>
     <message>
         <source>Drop a CAD file here to open it</source>
@@ -27145,6 +28917,18 @@ Kept together, the components get: %2</source>
     <message>
         <source>Takes the missing file off the list</source>
         <translation>Вилучає відсутній файл зі списку</translation>
+    </message>
+    <message>
+        <source>Tags</source>
+        <translation>Мітки</translation>
+    </message>
+    <message>
+        <source>Tags, separated by commas</source>
+        <translation>Мітки через кому</translation>
+    </message>
+    <message>
+        <source>Words others find the design by, separated by commas: lower case, spaces become hyphens, at most 12</source>
+        <translation>Слова, за якими інші знаходять модель, через кому: малими літерами, пробіли стають дефісами, не більше 12</translation>
     </message>
     <message>
         <source>Missing: the file is not there</source>
@@ -27324,6 +29108,257 @@ Kept together, the components get: %2</source>
     </message>
 </context>
 <context>
+    <name>VersionComparison</name>
+    <message>
+        <source>Document:</source>
+        <translation>Документ:</translation>
+    </message>
+    <message>
+        <source>Parameters:</source>
+        <translation>Параметри:</translation>
+    </message>
+    <message>
+        <source>Timeline:</source>
+        <translation>Шкала операцій:</translation>
+    </message>
+    <message>
+        <source>Components:</source>
+        <translation>Компоненти:</translation>
+    </message>
+    <message>
+        <source>Occurrences:</source>
+        <translation>Екземпляри компонентів:</translation>
+    </message>
+    <message>
+        <source>Bodies:</source>
+        <translation>Тіла:</translation>
+    </message>
+    <message>
+        <source>Timeline groups:</source>
+        <translation>Групи шкали операцій:</translation>
+    </message>
+    <message>
+        <source>Named views:</source>
+        <translation>Іменовані вигляди:</translation>
+    </message>
+    <message>
+        <source>Analyses:</source>
+        <translation>Аналізи:</translation>
+    </message>
+    <message>
+        <source>Appearances:</source>
+        <translation>Зовнішні вигляди:</translation>
+    </message>
+    <message>
+        <source>Flat Patterns:</source>
+        <translation>Розгортки:</translation>
+    </message>
+    <message>
+        <source>Materials:</source>
+        <translation>Матеріали:</translation>
+    </message>
+    <message>
+        <source>Print profiles:</source>
+        <translation>Профілі друку:</translation>
+    </message>
+    <message>
+        <source>Annotations:</source>
+        <translation>Анотації:</translation>
+    </message>
+    <message>
+        <source>Drawings:</source>
+        <translation>Креслення:</translation>
+    </message>
+    <message>
+        <source>Tables:</source>
+        <translation>Таблиці:</translation>
+    </message>
+    <message>
+        <source>Geometry:</source>
+        <translation>Геометрія:</translation>
+    </message>
+    <message>
+        <source>added</source>
+        <translation>додано</translation>
+    </message>
+    <message>
+        <source>deleted</source>
+        <translation>видалено</translation>
+    </message>
+    <message>
+        <source>changed</source>
+        <translation>змінено</translation>
+    </message>
+    <message>
+        <source>suppressed</source>
+        <translation>вимкнено</translation>
+    </message>
+    <message>
+        <source>unsuppressed</source>
+        <translation>увімкнено</translation>
+    </message>
+    <message>
+        <source>hidden</source>
+        <translation>приховано</translation>
+    </message>
+    <message>
+        <source>shown</source>
+        <translation>показано</translation>
+    </message>
+    <message>
+        <source>shown as the application decides</source>
+        <translation>відображається так, як вирішує програма</translation>
+    </message>
+    <message>
+        <source>grounded</source>
+        <translation>зафіксовано</translation>
+    </message>
+    <message>
+        <source>no longer grounded</source>
+        <translation>більше не зафіксовано</translation>
+    </message>
+    <message>
+        <source>transparent</source>
+        <translation>зроблено прозорим</translation>
+    </message>
+    <message>
+        <source>opaque</source>
+        <translation>зроблено непрозорим</translation>
+    </message>
+    <message>
+        <source>added at the start</source>
+        <translation>додано на початку</translation>
+    </message>
+    <message>
+        <source>moved to the start</source>
+        <translation>переміщено до початку</translation>
+    </message>
+    <message>
+        <source>now a model parameter</source>
+        <translation>тепер це параметр моделі</translation>
+    </message>
+    <message>
+        <source>now a user parameter</source>
+        <translation>тепер це параметр користувача</translation>
+    </message>
+    <message>
+        <source>published on the form</source>
+        <translation>опубліковано у формі</translation>
+    </message>
+    <message>
+        <source>no longer published on the form</source>
+        <translation>більше не опубліковано у формі</translation>
+    </message>
+    <message>
+        <source>its form properties changed</source>
+        <translation>його властивості форми змінено</translation>
+    </message>
+    <message>
+        <source>placement changed</source>
+        <translation>розміщення змінено</translation>
+    </message>
+    <message>
+        <source>no changes</source>
+        <translation>змін немає</translation>
+    </message>
+    <message>
+        <source>(not measured)</source>
+        <translation>(не виміряно)</translation>
+    </message>
+    <message>
+        <source>volume %1, area %2 (the same)</source>
+        <translation>об’єм %1, площа %2 (збігаються)</translation>
+    </message>
+    <message>
+        <source>placement moved by %1 mm and turned %2°</source>
+        <translation>розміщення зміщено на %1 mm і повернуто на %2°</translation>
+    </message>
+    <message>
+        <source>placement moved by %1 mm</source>
+        <translation>розміщення зміщено на %1 mm</translation>
+    </message>
+    <message>
+        <source>placement turned %1°</source>
+        <translation>розміщення повернуто на %1°</translation>
+    </message>
+    <message>
+        <source>added after %1</source>
+        <translation>додано після %1</translation>
+    </message>
+    <message>
+        <source>moved after %1</source>
+        <translation>переміщено після %1</translation>
+    </message>
+    <message>
+        <source>renamed from %1</source>
+        <translation>попередня назва: %1</translation>
+    </message>
+    <message>
+        <source>now a dimension of %1</source>
+        <translation>тепер це розмір %1</translation>
+    </message>
+    <message>
+        <source>in the group %1</source>
+        <translation>у групі %1</translation>
+    </message>
+    <message>
+        <source>out of the group %1</source>
+        <translation>поза групою %1</translation>
+    </message>
+    <message>
+        <source>unit %1</source>
+        <translation>одиниця вимірювання %1</translation>
+    </message>
+    <message>
+        <source>comment %1</source>
+        <translation>коментар %1</translation>
+    </message>
+    <message>
+        <source>owner %1</source>
+        <translation>власник %1</translation>
+    </message>
+    <message>
+        <source>type %1</source>
+        <translation>тип %1</translation>
+    </message>
+    <message>
+        <source>volume %1</source>
+        <translation>об’єм %1</translation>
+    </message>
+    <message>
+        <source>area %1</source>
+        <translation>площа %1</translation>
+    </message>
+    <message>
+        <source>%1 changed</source>
+        <translation>%1 змінено</translation>
+    </message>
+    <message>
+        <source>%1 added</source>
+        <translation>%1: додано</translation>
+    </message>
+    <message>
+        <source>%1 deleted</source>
+        <translation>%1: видалено</translation>
+    </message>
+    <message>
+        <source>Total: %1</source>
+        <translation>Разом: %1</translation>
+    </message>
+    <message>
+        <source>warning: %1</source>
+        <translation>попередження: %1</translation>
+    </message>
+    <message>
+        <source>No differences</source>
+        <translation>Відмінностей немає</translation>
+    </message>
+    <message>
+        <source>Summary: %1</source>
+        <translation>Підсумок: %1</translation>
+    </message>
+</context>
+<context>
     <name>View</name>
     <message>
         <source>Shaded</source>
@@ -27482,8 +29517,16 @@ Kept together, the components get: %2</source>
         <translation>Кеш</translation>
     </message>
     <message>
-        <source>Cloud</source>
-        <translation>Хмарний</translation>
+        <source>Git</source>
+        <translation>Git</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Links</source>
+        <translation>Посилання</translation>
     </message>
     <message>
         <source>Updates</source>
@@ -27578,6 +29621,61 @@ Kept together, the components get: %2</source>
     <message>
         <source>%1: %2</source>
         <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>Turn on MitCad Cloud and sign in first.</source>
+        <translation>Спершу ввімкніть MitCad Cloud і увійдіть.</translation>
+    </message>
+    <message>
+        <source>New folder</source>
+        <translation>Нова папка</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::AccountIndicator</name>
+    <message>
+        <source>MitCad Cloud off</source>
+        <translation>MitCad Cloud вимкнено</translation>
+    </message>
+    <message>
+        <source>Not signed in</source>
+        <translation>Вхід не виконано</translation>
+    </message>
+    <message>
+        <source>&amp;Turn on MitCad Cloud…</source>
+        <translation>&amp;Увімкнути MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Sign &amp;In to MitCad Cloud…</source>
+        <translation>&amp;Увійти в MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Sign &amp;Out of MitCad Cloud</source>
+        <translation>&amp;Вийти з MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud &amp;Preferences…</source>
+        <translation>&amp;Налаштування MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off: Turn on MitCad Cloud connects it</source>
+        <translation>MitCad Cloud вимкнено: «Увімкнути MitCad Cloud» підключає його</translation>
+    </message>
+    <message>
+        <source>Signed in to MitCad Cloud as %1</source>
+        <translation>Вхід у MitCad Cloud виконано як %1</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is on; no account is signed in</source>
+        <translation>MitCad Cloud увімкнено; вхід в обліковий запис не виконано</translation>
+    </message>
+    <message>
+        <source>Click for the account&apos;s menu</source>
+        <translation>Клацніть, щоб відкрити меню облікового запису</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud account: %1</source>
+        <translation>Обліковий запис MitCad Cloud: %1</translation>
     </message>
 </context>
 <context>
@@ -28346,6 +30444,49 @@ Kept together, the components get: %2</source>
     <message>
         <source>All bindings of the design</source>
         <translation>Усі прив’язки моделі</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::BoardModelFoldersBox</name>
+    <message>
+        <source>3D model folders of circuit boards</source>
+        <translation>Папки 3D-моделей друкованих плат</translation>
+    </message>
+    <message>
+        <source>Folders for the variables of circuit boards&apos; 3D model paths</source>
+        <translation>Папки для змінних у шляхах до 3D-моделей друкованих плат</translation>
+    </message>
+    <message>
+        <source>Variable</source>
+        <translation>Змінна</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>Папка</translation>
+    </message>
+    <message>
+        <source>Add…</source>
+        <translation>Додати…</translation>
+    </message>
+    <message>
+        <source>Chooses a folder and then its variable&apos;s name</source>
+        <translation>Вибирає папку, а потім ім’я її змінної</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Вилучити</translation>
+    </message>
+    <message>
+        <source>Removes the selected rows from the table; the files stay</source>
+        <translation>Вилучає вибрані рядки з таблиці; файли залишаються</translation>
+    </message>
+    <message>
+        <source>3D Model Folder</source>
+        <translation>Папка 3D-моделей</translation>
+    </message>
+    <message>
+        <source>The folder is not there now</source>
+        <translation>Папка зараз недоступна</translation>
     </message>
 </context>
 <context>
@@ -29164,6 +31305,10 @@ Kept together, the components get: %2</source>
         <translation>Перемістити %1</translation>
     </message>
     <message>
+        <source>The items of this set have nothing in the browser.</source>
+        <translation>Для елементів цього набору в дереві моделі нічого немає.</translation>
+    </message>
+    <message>
         <source>%1 has nothing in the browser.</source>
         <translation>У дереві моделі немає елементів для %1.</translation>
     </message>
@@ -29186,6 +31331,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Edit in Place</source>
         <translation>Редагувати на місці</translation>
+    </message>
+    <message>
+        <source>Board Options…</source>
+        <translation>Параметри плати…</translation>
     </message>
     <message>
         <source>Locate Missing File…</source>
@@ -29332,6 +31481,30 @@ Kept together, the components get: %2</source>
         <translation>Редагувати рознесений вигляд</translation>
     </message>
     <message>
+        <source>Duplicate</source>
+        <translation>Дублювати</translation>
+    </message>
+    <message>
+        <source>The set is empty</source>
+        <translation>Набір порожній</translation>
+    </message>
+    <message>
+        <source>Adds the rows selected in the Browser to the set</source>
+        <translation>Додає до набору рядки, вибрані в дереві моделі</translation>
+    </message>
+    <message>
+        <source>Puts the rows selected in the Browser in place of the set&apos;s items</source>
+        <translation>Замінює елементи набору рядками, вибраними в дереві моделі</translation>
+    </message>
+    <message>
+        <source>Find All in Browser</source>
+        <translation>Знайти все в дереві моделі</translation>
+    </message>
+    <message>
+        <source>Clear Selection Set</source>
+        <translation>Очистити набір вибору</translation>
+    </message>
+    <message>
         <source>Select</source>
         <translation>Вибрати</translation>
     </message>
@@ -29342,6 +31515,14 @@ Kept together, the components get: %2</source>
     <message>
         <source>Replace with Selection</source>
         <translation>Замінити вибраним</translation>
+    </message>
+    <message>
+        <source>Rename Selection Set</source>
+        <translation>Перейменувати набір вибору</translation>
+    </message>
+    <message>
+        <source>Delete Selection Set</source>
+        <translation>Видалити набір вибору</translation>
     </message>
     <message>
         <source>Deactivate</source>
@@ -29699,6 +31880,10 @@ Kept together, the components get: %2</source>
         <translation>Приховано разом із %1. Клацніть, щоб показати</translation>
     </message>
     <message>
+        <source>Edit Options</source>
+        <translation>Редагувати варіанти</translation>
+    </message>
+    <message>
         <source>%1 of %2, construction: click to pick it</source>
         <translation>%1 із %2, допоміжний елемент. Клацніть, щоб вибрати</translation>
     </message>
@@ -29925,6 +32110,22 @@ Kept together, the components get: %2</source>
     <message>
         <source>Configuration row: %1</source>
         <translation>Рядок конфігурації: %1</translation>
+    </message>
+    <message>
+        <source>Preset: Custom, options of its own</source>
+        <translation>Попереднє налаштування: власне, з власними варіантами</translation>
+    </message>
+    <message>
+        <source>Preset: %1</source>
+        <translation>Попереднє налаштування: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: one component, %n occurrence(s), each with the values it keeps of its own</source>
+        <translation>
+            <numerusform>%1: один компонент, %n екземпляр, кожен зі своїми власними значеннями</numerusform>
+            <numerusform>%1: один компонент, %n екземпляри, кожен зі своїми власними значеннями</numerusform>
+            <numerusform>%1: один компонент, %n екземплярів, кожен зі своїми власними значеннями</numerusform>
+        </translation>
     </message>
     <message>
         <source>Analysis</source>
@@ -31704,6 +33905,10 @@ Kept together, the components get: %2</source>
 %1</translation>
     </message>
     <message>
+        <source>MitCad example</source>
+        <translation>Приклад MitCad</translation>
+    </message>
+    <message>
         <source>%1 (%2), %3, version %4</source>
         <translation>%1 (%2), %3, версія %4</translation>
     </message>
@@ -32337,6 +34542,383 @@ Kept together, the components get: %2</source>
     </message>
 </context>
 <context>
+    <name>mitcad::CloudController</name>
+    <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off. Turn it on first.</source>
+        <translation>MitCad Cloud вимкнено. Спершу ввімкніть його.</translation>
+    </message>
+    <message>
+        <source>Could not store the sign-in in the system keychain. MitCad will ask again next time.</source>
+        <translation>Не вдалося зберегти дані входу в системному сховищі ключів. MitCad запитає знову наступного разу.</translation>
+    </message>
+    <message>
+        <source>Could not keep this computer&apos;s MitCad Cloud key in the system keychain. Your reports are sent; after a restart MitCad makes a new identity.</source>
+        <translation>Не вдалося зберегти ключ MitCad Cloud цього комп’ютера в системному сховищі ключів. Ваші звіти надіслано; після перезапуску MitCad створить новий ідентифікатор.</translation>
+    </message>
+    <message>
+        <source>Could not open the browser.</source>
+        <translation>Не вдалося відкрити браузер.</translation>
+    </message>
+    <message>
+        <source>Signed in to MitCad Cloud as %1.</source>
+        <translation>Вхід у MitCad Cloud виконано як %1.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off. Saves stay on this computer until you turn it on again.</source>
+        <translation>MitCad Cloud вимкнено. Збереження залишаються на цьому комп’ютері, доки ви знову його не ввімкнете.</translation>
+    </message>
+    <message>
+        <source>Signed out of MitCad Cloud; it is off now. Saves stay on this computer until you turn it on again.</source>
+        <translation>Вихід із MitCad Cloud виконано; тепер його вимкнено. Збереження залишаються на цьому комп’ютері, доки ви знову його не ввімкнете.</translation>
+    </message>
+    <message>
+        <source>You were signed out of MitCad Cloud, so it is off now. Your saves stay on this computer; turn it on to connect again.</source>
+        <translation>Ви вийшли з MitCad Cloud, тож тепер його вимкнено. Ваші збереження залишаються на цьому комп’ютері; увімкніть його, щоб знову підключитися.</translation>
+    </message>
+    <message>
+        <source>Getting %1 from MitCad Cloud…</source>
+        <translation>Отримання %1 з MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Could not open %1: %2</source>
+        <translation>Не вдалося відкрити %1: %2</translation>
+    </message>
+    <message>
+        <source>Opened %1 from MitCad Cloud.</source>
+        <translation>%1 відкрито з MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>Making %1 in MitCad Cloud…</source>
+        <translation>Створення %1 у MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Could not make %1 in MitCad Cloud: %2</source>
+        <translation>Не вдалося створити %1 у MitCad Cloud: %2</translation>
+    </message>
+    <message>
+        <source>%1 is in MitCad Cloud.</source>
+        <translation>%1 тепер у MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>Their tags were not kept: %1</source>
+        <translation>Мітки не збережено: %1</translation>
+    </message>
+    <message>
+        <source>%1 is in MitCad Cloud; MitCad works in its MitCad Cloud copy from now on.</source>
+        <translation>%1 тепер у MitCad Cloud; відтепер MitCad працює з його копією в MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>%1 is in MitCad Cloud without its tags: %2</source>
+        <translation>%1 тепер у MitCad Cloud без міток: %2</translation>
+    </message>
+    <message>
+        <source>%1 is saved in MitCad Cloud as %2, without its tags: %3</source>
+        <translation>%1 збережено в MitCad Cloud як %2 без міток: %3</translation>
+    </message>
+    <message>
+        <source>%1 is saved in MitCad Cloud as %2 and published in the Community gallery.</source>
+        <translation>%1 збережено в MitCad Cloud як %2 і опубліковано в галереї спільноти.</translation>
+    </message>
+    <message>
+        <source>%1 is saved in MitCad Cloud as %2.</source>
+        <translation>%1 збережено в MitCad Cloud як %2.</translation>
+    </message>
+    <message>
+        <source>A copy of %1 is in MitCad Cloud as %2, without its tags: %3</source>
+        <translation>Копія %1 є в MitCad Cloud як %2 без міток: %3</translation>
+    </message>
+    <message>
+        <source>A copy of %1 is published in the Community gallery as %2; the design here stays as it is.</source>
+        <translation>Копію %1 опубліковано в галереї спільноти як %2; модель тут залишається як є.</translation>
+    </message>
+    <message>
+        <source>A copy of %1 is in MitCad Cloud as %2; the design here stays as it is.</source>
+        <translation>Копія %1 є в MitCad Cloud як %2; модель тут залишається як є.</translation>
+    </message>
+    <message>
+        <source>Rights… is for a MitCad Cloud project: open one first.</source>
+        <translation>«Права…» стосуються проєкту MitCad Cloud: спершу відкрийте такий проєкт.</translation>
+    </message>
+    <message>
+        <source>%1 was deleted in MitCad Cloud. Your open copy is not saved there: Save As keeps it.</source>
+        <translation>%1 видалено в MitCad Cloud. Вашу відкриту копію там не збережено: «Зберегти як» збереже її.</translation>
+    </message>
+    <message>
+        <source>This project&apos;s page in MitCad Cloud is not known yet: try again once it is synced.</source>
+        <translation>Сторінка цього проєкту в MitCad Cloud ще невідома: спробуйте знову після синхронізації.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off: this project&apos;s saves stay on this computer until you turn it on.</source>
+        <translation>MitCad Cloud вимкнено: збереження цього проєкту залишаються на цьому комп’ютері, доки ви його не ввімкнете.</translation>
+    </message>
+    <message>
+        <source>Saved on this computer; MitCad Cloud cannot take it: %1</source>
+        <translation>Збережено на цьому комп’ютері; MitCad Cloud не може це прийняти: %1</translation>
+    </message>
+    <message>
+        <source>Saved to MitCad Cloud.</source>
+        <translation>Збережено в MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>Your changes are saved as %1.</source>
+        <translation>Ваші зміни збережено як %1.</translation>
+    </message>
+    <message>
+        <source>Your version is kept on this computer in the project&apos;s folder %1.</source>
+        <translation>Вашу версію збережено на цьому комп’ютері в папці проєкту %1.</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Вимкнено</translation>
+    </message>
+    <message>
+        <source>%1 (%2 KB)</source>
+        <translation>%1 (%2 KB)</translation>
+    </message>
+    <message numerus="yes">
+        <source>Signed out: %n saves wait</source>
+        <translation>
+            <numerusform>Вихід виконано: %n збереження очікує</numerusform>
+            <numerusform>Вихід виконано: %n збереження очікують</numerusform>
+            <numerusform>Вихід виконано: %n збережень очікують</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Signed out</source>
+        <translation>Вихід виконано</translation>
+    </message>
+    <message numerus="yes">
+        <source>Uploading %n versions… %1%</source>
+        <translation>
+            <numerusform>Вивантажується %n версія… %1%</numerusform>
+            <numerusform>Вивантажуються %n версії… %1%</numerusform>
+            <numerusform>Вивантажуються %n версій… %1%</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Uploading %n versions…</source>
+        <translation>
+            <numerusform>Вивантажується %n версія…</numerusform>
+            <numerusform>Вивантажуються %n версії…</numerusform>
+            <numerusform>Вивантажуються %n версій…</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>A save needs your choice</source>
+        <translation>Збереження потребує вашого вибору</translation>
+    </message>
+    <message numerus="yes">
+        <source>Offline copy: %n saves wait (storage full)</source>
+        <translation>
+            <numerusform>Офлайн-копія: %n збереження очікує (сховище заповнене)</numerusform>
+            <numerusform>Офлайн-копія: %n збереження очікують (сховище заповнене)</numerusform>
+            <numerusform>Офлайн-копія: %n збережень очікують (сховище заповнене)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Offline: %n saves wait</source>
+        <translation>
+            <numerusform>Офлайн: %n збереження очікує</numerusform>
+            <numerusform>Офлайн: %n збереження очікують</numerusform>
+            <numerusform>Офлайн: %n збережень очікують</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Saved to MitCad Cloud %1</source>
+        <translation>Збережено в MitCad Cloud %1</translation>
+    </message>
+    <message>
+        <source>Up to date</source>
+        <translation>Актуально</translation>
+    </message>
+    <message>
+        <source>Saves stay on this computer until they are uploaded:</source>
+        <translation>Збереження залишаються на цьому комп’ютері, доки їх не вивантажено:</translation>
+    </message>
+    <message>
+        <source>You can read this design but not change it (%1).</source>
+        <translation>Ви можете читати цю модель, але не змінювати (%1).</translation>
+    </message>
+    <message>
+        <source>%1 is editing this design.</source>
+        <translation>%1 редагує цю модель.</translation>
+    </message>
+    <message>
+        <source>Dismiss</source>
+        <translation>Закрити</translation>
+    </message>
+    <message>
+        <source>View on the Web</source>
+        <translation>Переглянути у вебі</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud sign-in has ended. Your saves are kept on this computer.</source>
+        <translation>Сеанс входу в MitCad Cloud завершився. Ваші збереження залишаються на цьому комп’ютері.</translation>
+    </message>
+    <message>
+        <source>Sign in Again</source>
+        <translation>Увійти знову</translation>
+    </message>
+    <message>
+        <source>Could not upload: your storage is full. Your save is kept on this computer and uploads when there is space.</source>
+        <translation>Не вдалося вивантажити: ваше сховище заповнене. Ваше збереження залишається на цьому комп’ютері й буде вивантажене, коли з’явиться місце.</translation>
+    </message>
+    <message>
+        <source>Could not upload: %1&apos;s storage is full. Your save is kept on this computer and uploads when there is space.</source>
+        <translation>Не вдалося вивантажити: сховище %1 заповнене. Ваше збереження залишається на цьому комп’ютері й буде вивантажене, коли з’явиться місце.</translation>
+    </message>
+    <message>
+        <source>Retry Now</source>
+        <translation>Повторити зараз</translation>
+    </message>
+    <message>
+        <source>Let %1 Edit</source>
+        <translation>Дозволити %1 редагувати</translation>
+    </message>
+    <message>
+        <source>%1 asked to edit %2.</source>
+        <translation>%1 просить дозволу редагувати %2.</translation>
+    </message>
+    <message>
+        <source>Not Now</source>
+        <translation>Не зараз</translation>
+    </message>
+    <message>
+        <source>Who Has Access</source>
+        <translation>Хто має доступ</translation>
+    </message>
+    <message>
+        <source>%1 has not been active for a while and still holds the edit lock.</source>
+        <translation>%1 деякий час неактивний і досі утримує блокування редагування.</translation>
+    </message>
+    <message>
+        <source>Take Over Editing…</source>
+        <translation>Перейняти редагування…</translation>
+    </message>
+    <message>
+        <source>Open a Copy</source>
+        <translation>Відкрити копію</translation>
+    </message>
+    <message>
+        <source>%1 is editing this design. Waiting for %1&apos;s answer; you can look and measure.</source>
+        <translation>%1 редагує цю модель. Очікування відповіді від %1; ви можете переглядати й вимірювати.</translation>
+    </message>
+    <message>
+        <source>%1 is editing this design. You can look and measure.</source>
+        <translation>%1 редагує цю модель. Ви можете переглядати й вимірювати.</translation>
+    </message>
+    <message>
+        <source>Ask to Edit</source>
+        <translation>Попросити редагування</translation>
+    </message>
+    <message>
+        <source>%1 finished editing.</source>
+        <translation>%1 завершив редагування.</translation>
+    </message>
+    <message>
+        <source>Start Editing</source>
+        <translation>Почати редагування</translation>
+    </message>
+    <message>
+        <source>Some components come from files you cannot open. MitCad shows them as they were saved; you cannot update or open them.</source>
+        <translation>Деякі компоненти походять із файлів, які ви не можете відкрити. MitCad показує їх такими, якими їх збережено; ви не можете їх оновити або відкрити.</translation>
+    </message>
+    <message>
+        <source>You can edit %1 now.</source>
+        <translation>Тепер ви можете редагувати %1.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::CloudLinkPanel</name>
+    <message>
+        <source>Designs</source>
+        <translation>Моделі</translation>
+    </message>
+    <message>
+        <source>Open as Copy</source>
+        <translation>Відкрити як копію</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Скасувати</translation>
+    </message>
+    <message>
+        <source>Opens the selected design as a copy in a new tab; its license and attribution stay with it.</source>
+        <translation>Відкриває вибрану модель як копію в новій вкладці; її ліцензія та зазначення авторства залишаються з нею.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::CloudPreferencesBox</name>
+    <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>&amp;Connect to MitCad Cloud</source>
+        <translation>&amp;Підключитися до MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Signs in to MitCad Cloud in your browser; while this is off, MitCad does not contact it</source>
+        <translation>Вхід у MitCad Cloud у браузері; поки це вимкнено, MitCad не звертається до нього</translation>
+    </message>
+    <message>
+        <source>For feedback with files, cloud projects, libraries and settings sync. While this is off, MitCad does not contact MitCad Cloud.</source>
+        <translation>Для відгуків із файлами, хмарних проєктів, бібліотек і синхронізації налаштувань. Поки це вимкнено, MitCad не звертається до MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>Sign &amp;In…</source>
+        <translation>&amp;Увійти…</translation>
+    </message>
+    <message>
+        <source>Signs in to MitCad Cloud in your browser</source>
+        <translation>Вхід у MitCad Cloud у браузері</translation>
+    </message>
+    <message>
+        <source>Account:</source>
+        <translation>Обліковий запис:</translation>
+    </message>
+    <message>
+        <source>%1 (not the default)</source>
+        <translation>%1 (не типовий)</translation>
+    </message>
+    <message>
+        <source>Service:</source>
+        <translation>Сервіс:</translation>
+    </message>
+    <message>
+        <source>Terms:</source>
+        <translation>Умови:</translation>
+    </message>
+    <message>
+        <source>Turning it off signs this computer out and stops every upload. Your cloud projects stay on the service; their working copies stay on this computer.</source>
+        <translation>Вимкнення виконує вихід цього комп’ютера й зупиняє всі вивантаження. Ваші хмарні проєкти залишаються в сервісі; їхні робочі копії залишаються на цьому комп’ютері.</translation>
+    </message>
+    <message>
+        <source>Not signed in</source>
+        <translation>Вхід не виконано</translation>
+    </message>
+    <message>
+        <source>Terms of Service</source>
+        <translation>Умови надання послуг</translation>
+    </message>
+    <message>
+        <source>Privacy Notice</source>
+        <translation>Повідомлення про конфіденційність</translation>
+    </message>
+    <message>
+        <source>Accepted %1 when you connected · %2 · %3</source>
+        <translation>Прийнято %1 під час підключення · %2 · %3</translation>
+    </message>
+    <message>
+        <source>Connecting accepts the %1; see the %2.</source>
+        <translation>Підключення означає прийняття документа «%1»; див. також «%2».</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::CloudSection</name>
     <message>
         <source>https://… or git@…:owner/repo.git</source>
@@ -32455,8 +35037,8 @@ Kept together, the components get: %2</source>
         <translation>За адресою %1 немає репозиторію. Виберіть «Створити репозиторій у браузері» й поверніться сюди.</translation>
     </message>
     <message>
-        <source>Cloud projects need the installed git program, which was not found: install git (https://git-scm.com/downloads) and start MitCad again. Component libraries over https:// work without it.</source>
-        <translation>Хмарні проєкти потребують програми git, якої не знайдено. Установіть git (https://git-scm.com/downloads) і перезапустіть MitCad. Бібліотеки компонентів через https:// працюють і без неї.</translation>
+        <source>Git projects need the installed git program, which was not found: install git (https://git-scm.com/downloads) and start MitCad again. Component libraries over https:// work without it.</source>
+        <translation>Проєктам Git потрібна встановлена програма git, яку не знайдено: встановіть git (https://git-scm.com/downloads) і знову запустіть MitCad. Бібліотеки компонентів через https:// працюють без неї.</translation>
     </message>
     <message>
         <source>MitCad signs in with your SSH key: add its public key to your own user account on the service (also for an organization&apos;s repository), then come back.</source>
@@ -32477,6 +35059,37 @@ Kept together, the components get: %2</source>
     <message>
         <source>The public key %1 is on the clipboard: paste it on the service&apos;s SSH keys page.</source>
         <translation>Відкритий ключ %1 скопійовано до буфера обміну. Вставте його на сторінці ключів SSH у цій службі.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::CloudSpaces</name>
+    <message>
+        <source>My public projects</source>
+        <translation>Мої публічні проєкти</translation>
+    </message>
+    <message>
+        <source>My private projects</source>
+        <translation>Мої приватні проєкти</translation>
+    </message>
+    <message>
+        <source>It is no longer listed.</source>
+        <translation>Його більше немає в списку.</translation>
+    </message>
+    <message>
+        <source>Could not move %1: a folder cannot go into itself.</source>
+        <translation>Не вдалося перемістити %1: папку не можна перемістити саму в себе.</translation>
+    </message>
+    <message>
+        <source>%1 is private now: it moved to My private projects, in the same folder.</source>
+        <translation>%1 тепер приватний: його переміщено до «Мої приватні проєкти», у ту саму папку.</translation>
+    </message>
+    <message>
+        <source>%1 is public now: it moved to My public projects, in the same folder.</source>
+        <translation>%1 тепер публічний: його переміщено до «Мої публічні проєкти», у ту саму папку.</translation>
+    </message>
+    <message>
+        <source>Could not make %1: there is no folder for it on this computer.</source>
+        <translation>Не вдалося створити %1: для нього немає папки на цьому комп’ютері.</translation>
     </message>
 </context>
 <context>
@@ -32552,14 +35165,6 @@ Kept together, the components get: %2</source>
         <translation>Закрити без змін (Esc)</translation>
     </message>
     <message>
-        <source>Apply</source>
-        <translation>Застосувати</translation>
-    </message>
-    <message>
-        <source>Add it and keep the panel open for the next one</source>
-        <translation>Додати й залишити панель відкритою для наступного елемента</translation>
-    </message>
-    <message>
         <source>Click to pick %1</source>
         <translation>Клацніть, щоб вибрати об’єкт для поля «%1»</translation>
     </message>
@@ -32586,6 +35191,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Enter starts a new line; %1 is OK</source>
         <translation>Enter додає новий рядок. %1 підтверджує введення</translation>
+    </message>
+    <message>
+        <source>Shows or hides %1</source>
+        <translation>Показує або приховує %1</translation>
     </message>
     <message>
         <source>A value or an expression, such as 20, 2 in or d1 * 2</source>
@@ -33170,6 +35779,129 @@ Click: %2</source>
     </message>
 </context>
 <context>
+    <name>mitcad::CommunityPicker</name>
+    <message>
+        <source>Search the Community: title, tag, category</source>
+        <translation>Пошук у спільноті: назва, мітка, категорія</translation>
+    </message>
+    <message>
+        <source>Search the Community</source>
+        <translation>Пошук у спільноті</translation>
+    </message>
+    <message>
+        <source>Category</source>
+        <translation>Категорія</translation>
+    </message>
+    <message>
+        <source>All categories</source>
+        <translation>Усі категорії</translation>
+    </message>
+    <message>
+        <source>Show d&amp;rafts</source>
+        <translation>Показати &amp;чернетки</translation>
+    </message>
+    <message>
+        <source>Also list projects their makers have not published yet</source>
+        <translation>Також показувати проєкти, які їхні автори ще не опублікували</translation>
+    </message>
+    <message>
+        <source>Parts in the Community</source>
+        <translation>Деталі в спільноті</translation>
+    </message>
+    <message>
+        <source>Show &amp;More</source>
+        <translation>Показати &amp;більше</translation>
+    </message>
+    <message>
+        <source>The design of the publication to insert</source>
+        <translation>Модель публікації, яку потрібно вставити</translation>
+    </message>
+    <message>
+        <source>Desi&amp;gn:</source>
+        <translation>&amp;Модель:</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;Choose a part to see its license and details.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;Виберіть деталь, щоб побачити її ліцензію та подробиці.&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off.</source>
+        <translation>MitCad Cloud вимкнено.</translation>
+    </message>
+    <message>
+        <source>Draft</source>
+        <translation>Чернетка</translation>
+    </message>
+    <message>
+        <source>%1 by %2</source>
+        <translation>%1, автор: %2</translation>
+    </message>
+    <message>
+        <source>Nothing is in the Community yet.</source>
+        <translation>У спільноті ще нічого немає.</translation>
+    </message>
+    <message>
+        <source>Nothing found. Try other words, another category or Show drafts.</source>
+        <translation>Нічого не знайдено. Спробуйте інші слова, іншу категорію або «Показати чернетки».</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 з %2</translation>
+    </message>
+    <message>
+        <source>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;%2&lt;/p&gt;</source>
+        <translation>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;%2&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>Reading its details…</source>
+        <translation>Читання подробиць…</translation>
+    </message>
+    <message>
+        <source>by %1</source>
+        <translation>автор: %1</translation>
+    </message>
+    <message>
+        <source>an unknown maker</source>
+        <translation>невідомий автор</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;b&gt;License:&lt;/b&gt; %1&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;Ліцензія:&lt;/b&gt; %1&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;b&gt;Attribution:&lt;/b&gt; %1&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;Зазначення авторства:&lt;/b&gt; %1&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;b&gt;Tags:&lt;/b&gt; %1&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;Мітки:&lt;/b&gt; %1&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;b&gt;Category:&lt;/b&gt; %1&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;Категорія:&lt;/b&gt; %1&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;Inserted as a linked component; it keeps its license and attribution in the component&apos;s properties.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;Вставляється як пов’язаний компонент; його ліцензія та зазначення авторства зберігаються у властивостях компонента.&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>It has no MitCad design to insert.</source>
+        <translation>У ній немає моделі MitCad для вставлення.</translation>
+    </message>
+    <message>
+        <source>Insert copies it into your MitCad Cloud projects first, as the Community asks.</source>
+        <translation>«Вставити» спершу копіює її у ваші проєкти MitCad Cloud, як того вимагає спільнота.</translation>
+    </message>
+    <message>
+        <source>Inserting it needs a MitCad Cloud account.</source>
+        <translation>Для вставлення потрібен обліковий запис MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>Reading the Community&apos;s licenses…</source>
+        <translation>Читання ліцензій спільноти…</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::ComponentBrowser</name>
     <message>
         <source>Component from Web</source>
@@ -33399,18 +36131,6 @@ Click: %2</source>
     <message>
         <source>Configuration</source>
         <translation>Конфігурація</translation>
-    </message>
-    <message>
-        <source>Choose a row: a saved combination of the options&apos; values</source>
-        <translation>Виберіть рядок зі збереженою комбінацією значень параметрів варіантів</translation>
-    </message>
-    <message>
-        <source>Row</source>
-        <translation>Рядок</translation>
-    </message>
-    <message>
-        <source>No row</source>
-        <translation>Без рядка</translation>
     </message>
     <message>
         <source>Allowed values: %1</source>
@@ -33711,8 +36431,16 @@ Click: %2</source>
         <translation>У моделі немає таблиць. Відкрийте «Редагувати параметри», вкладку «Таблиці»</translation>
     </message>
     <message>
+        <source>the rows&apos; values (%1)</source>
+        <translation>значення рядків (%1)</translation>
+    </message>
+    <message>
         <source>Allowed values now: %1 (restricted by %2)</source>
         <translation>Наразі дозволені значення: %1 (обмежує %2)</translation>
+    </message>
+    <message>
+        <source>Only these rows: the values of the rows, %1. Double-click to edit the possible values</source>
+        <translation>Лише ці рядки: значення рядків, %1. Двічі клацніть, щоб змінити можливі значення</translation>
     </message>
     <message>
         <source>Double-click to edit the possible values</source>
@@ -34088,10 +36816,6 @@ Click: %2</source>
 <context>
     <name>mitcad::DocumentFrame</name>
     <message>
-        <source>Untitled</source>
-        <translation>Без назви</translation>
-    </message>
-    <message>
         <source>Close</source>
         <translation>Закрити</translation>
     </message>
@@ -34215,14 +36939,10 @@ Click: %2</source>
     </message>
 </context>
 <context>
-    <name>mitcad::EditOptionsDialog</name>
-    <message>
-        <source>Edit Options - %1</source>
-        <translation>Редагування параметрів варіантів — %1</translation>
-    </message>
+    <name>mitcad::EditOptionsPanel</name>
     <message>
         <source>The options of %1, shared by all of its occurrences. Choose a value, or give an expression of this design&apos;s parameters: the component then follows them.</source>
-        <translation>Варіанти параметрів %1, спільні для всіх його екземплярів. Виберіть значення або задайте вираз із параметрами цієї моделі, щоб компонент реагував на їхні зміни.</translation>
+        <translation>Варіанти %1, спільні для всіх його екземплярів. Виберіть значення або задайте вираз із параметрів цієї моделі: тоді компонент слідуватиме за ними.</translation>
     </message>
     <message>
         <source>&lt;b&gt;Expressions&lt;/b&gt;</source>
@@ -34230,7 +36950,7 @@ Click: %2</source>
     </message>
     <message>
         <source>it has no options</source>
-        <translation>немає параметрів варіантів</translation>
+        <translation>у нього немає варіантів</translation>
     </message>
     <message>
         <source>%1 cannot be configured here: %2.</source>
@@ -34238,19 +36958,47 @@ Click: %2</source>
     </message>
     <message>
         <source>Option %1</source>
-        <translation>Параметр варіанта %1</translation>
+        <translation>Варіант %1</translation>
+    </message>
+    <message>
+        <source>Apply to</source>
+        <translation>Застосувати до</translation>
+    </message>
+    <message>
+        <source>The component changes, with all of its occurrences</source>
+        <translation>Змінюється компонент разом з усіма його екземплярами</translation>
+    </message>
+    <message>
+        <source>This occurrence gets a component with these values; the others stay as they are</source>
+        <translation>Цей екземпляр отримує компонент із цими значеннями; інші залишаються як є</translation>
     </message>
     <message>
         <source>Set by the component&apos;s own formula</source>
-        <translation>Задається власною формулою компонента</translation>
+        <translation>Задано власною формулою компонента</translation>
+    </message>
+    <message>
+        <source>The preset the component&apos;s options start from</source>
+        <translation>Попереднє налаштування, з якого починаються варіанти компонента</translation>
     </message>
     <message>
         <source>The configuration row the design starts from</source>
         <translation>Рядок конфігурації, з якого починається модель</translation>
     </message>
     <message>
+        <source>&amp;Preset:</source>
+        <translation>&amp;Попереднє налаштування:</translation>
+    </message>
+    <message>
         <source>&amp;Row:</source>
         <translation>&amp;Рядок:</translation>
+    </message>
+    <message>
+        <source>The options take the values of the preset %1.</source>
+        <translation>Варіанти беруть значення попереднього налаштування %1.</translation>
+    </message>
+    <message>
+        <source>The options take the values of the preset %1, but for those bound to this design&apos;s parameters.</source>
+        <translation>Варіанти беруть значення попереднього налаштування %1, крім пов’язаних із параметрами цієї моделі.</translation>
     </message>
     <message>
         <source>The options take the values of row %1.</source>
@@ -34258,7 +37006,7 @@ Click: %2</source>
     </message>
     <message>
         <source>The options take the values of row %1, but for those bound to this design&apos;s parameters.</source>
-        <translation>Варіанти беруть значення рядка %1, крім тих, що прив’язані до параметрів цієї моделі.</translation>
+        <translation>Варіанти беруть значення рядка %1, крім пов’язаних із параметрами цієї моделі.</translation>
     </message>
 </context>
 <context>
@@ -34530,44 +37278,16 @@ Click: %2</source>
 <context>
     <name>mitcad::FavoriteParametersCard</name>
     <message>
-        <source>Star parameters in the Parameters window to edit them here.</source>
-        <translation>Позначте параметри зіркою у вікні «Параметри», щоб редагувати їх тут.</translation>
+        <source>Publish parameters with the ★ of the Parameters window to edit them here.</source>
+        <translation>Опублікуйте параметри позначкою ★ у вікні «Параметри», щоб редагувати їх тут.</translation>
     </message>
     <message>
         <source>Open Parameters…</source>
         <translation>Відкрити «Параметри»…</translation>
     </message>
     <message>
-        <source>Opens the Parameters window, whose star column marks the favorites</source>
-        <translation>Відкриває вікно «Параметри», де вибране позначено зіркою</translation>
-    </message>
-    <message>
-        <source>%1 value</source>
-        <translation>Значення %1</translation>
-    </message>
-    <message>
-        <source>%1 slider</source>
-        <translation>Повзунок %1</translation>
-    </message>
-    <message>
-        <source>Measured by a driven dimension; make it driving to set it</source>
-        <translation>Значення визначає довідковий розмір. Щоб задати його, перетворіть розмір на керувальний</translation>
-    </message>
-    <message>
-        <source>Enter sends the value; Esc restores it</source>
-        <translation>Enter застосовує значення, Esc відновлює попереднє</translation>
-    </message>
-    <message>
-        <source>%1 = %2</source>
-        <translation>%1 = %2</translation>
-    </message>
-    <message>
-        <source>= %1</source>
-        <translation>= %1</translation>
-    </message>
-    <message>
-        <source>%1 to %2</source>
-        <translation>від %1 до %2</translation>
+        <source>Opens the Parameters window, whose ★ column publishes parameters</source>
+        <translation>Відкриває вікно «Параметри», стовпець ★ якого публікує параметри</translation>
     </message>
 </context>
 <context>
@@ -34779,6 +37499,233 @@ Click: %2</source>
     </message>
 </context>
 <context>
+    <name>mitcad::FormPropertiesDialog</name>
+    <message>
+        <source>Form Properties of %1</source>
+        <translation>Властивості форми для %1</translation>
+    </message>
+    <message>
+        <source>Number</source>
+        <translation>Число</translation>
+    </message>
+    <message>
+        <source>Integer</source>
+        <translation>Ціле число</translation>
+    </message>
+    <message>
+        <source>Boolean</source>
+        <translation>Логічне значення</translation>
+    </message>
+    <message>
+        <source>Choice</source>
+        <translation>Вибір</translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <translation>Текст</translation>
+    </message>
+    <message>
+        <source>Field</source>
+        <translation>Поле</translation>
+    </message>
+    <message>
+        <source>Slider</source>
+        <translation>Повзунок</translation>
+    </message>
+    <message>
+        <source>Check box</source>
+        <translation>Прапорець</translation>
+    </message>
+    <message>
+        <source>Drop-down</source>
+        <translation>Розкривний список</translation>
+    </message>
+    <message>
+        <source>Pictures</source>
+        <translation>Зображення</translation>
+    </message>
+    <message>
+        <source>The name the form shows</source>
+        <translation>Назва, яку показує форма</translation>
+    </message>
+    <message>
+        <source>Label</source>
+        <translation>Підпис</translation>
+    </message>
+    <message>
+        <source>A sentence or two the form shows as the field&apos;s help</source>
+        <translation>Одне-два речення, які форма показує як довідку до поля</translation>
+    </message>
+    <message>
+        <source>Help</source>
+        <translation>Довідка</translation>
+    </message>
+    <message>
+        <source>Automatic (%1)</source>
+        <translation>Автоматично (%1)</translation>
+    </message>
+    <message>
+        <source>The control the form shows; a slider needs a minimum and a maximum</source>
+        <translation>Елемент керування, який показує форма; повзунку потрібні мінімум і максимум</translation>
+    </message>
+    <message>
+        <source>Widget</source>
+        <translation>Елемент керування</translation>
+    </message>
+    <message>
+        <source>Always shown</source>
+        <translation>Завжди показується</translation>
+    </message>
+    <message>
+        <source>A condition: the field is shown only while it is true</source>
+        <translation>Умова: поле показується, лише поки вона істинна</translation>
+    </message>
+    <message>
+        <source>Visible when</source>
+        <translation>Видиме, коли</translation>
+    </message>
+    <message>
+        <source>Edit the condition in the Formula Editor</source>
+        <translation>Редагувати умову в редакторі формул</translation>
+    </message>
+    <message>
+        <source>What the value is; Automatic takes it from the unit and the limits</source>
+        <translation>Що це за значення; «Автоматично» визначає його з одиниці та меж</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>Тип</translation>
+    </message>
+    <message>
+        <source>The default value as a formula; a value typed on the form overrides it</source>
+        <translation>Типове значення як формула; значення, введене у формі, замінює його</translation>
+    </message>
+    <message>
+        <source>Formula</source>
+        <translation>Формула</translation>
+    </message>
+    <message>
+        <source>Edit the formula in the Formula Editor</source>
+        <translation>Редагувати формулу в редакторі формул</translation>
+    </message>
+    <message>
+        <source>By formula</source>
+        <translation>За формулою</translation>
+    </message>
+    <message>
+        <source>The value is the formula&apos;s; off keeps the value it has now</source>
+        <translation>Значення визначає формула; вимкнено — зберігається поточне значення</translation>
+    </message>
+    <message>
+        <source>As its group (published)</source>
+        <translation>Як у групи (опубліковано)</translation>
+    </message>
+    <message>
+        <source>As its group (not published)</source>
+        <translation>Як у групи (не опубліковано)</translation>
+    </message>
+    <message>
+        <source>Published</source>
+        <translation>Опубліковано</translation>
+    </message>
+    <message>
+        <source>Not published</source>
+        <translation>Не опубліковано</translation>
+    </message>
+    <message>
+        <source>Whether the parameter is on the design&apos;s form</source>
+        <translation>Чи є параметр у формі моделі</translation>
+    </message>
+    <message>
+        <source>Per occurrence</source>
+        <translation>Для кожного екземпляра</translation>
+    </message>
+    <message>
+        <source>Where the design is inserted, each occurrence keeps its own value, such as a label&apos;s text</source>
+        <translation>Там, де модель вставлено, кожен екземпляр зберігає власне значення, наприклад текст напису</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>Значення</translation>
+    </message>
+    <message>
+        <source>Picture</source>
+        <translation>Зображення</translation>
+    </message>
+    <message>
+        <source>An image file beside the design, or the name of an icon of MitCad</source>
+        <translation>Файл зображення поруч із моделлю або назва значка MitCad</translation>
+    </message>
+    <message>
+        <source>Values</source>
+        <translation>Значення</translation>
+    </message>
+    <message>
+        <source>The section&apos;s title on the form</source>
+        <translation>Заголовок розділу у формі</translation>
+    </message>
+    <message>
+        <source>A sentence the form shows under the section&apos;s title</source>
+        <translation>Речення, яке форма показує під заголовком розділу</translation>
+    </message>
+    <message>
+        <source>No icon</source>
+        <translation>Без значка</translation>
+    </message>
+    <message>
+        <source>The icon beside the section&apos;s title</source>
+        <translation>Значок біля заголовка розділу</translation>
+    </message>
+    <message>
+        <source>Icon</source>
+        <translation>Значок</translation>
+    </message>
+    <message>
+        <source>Starts collapsed</source>
+        <translation>Спочатку згорнуто</translation>
+    </message>
+    <message>
+        <source>A condition: the section is shown only while it is true</source>
+        <translation>Умова: розділ показується, лише поки вона істинна</translation>
+    </message>
+    <message>
+        <source>As its parent group (published)</source>
+        <translation>Як у батьківської групи (опубліковано)</translation>
+    </message>
+    <message>
+        <source>As its parent group (not published)</source>
+        <translation>Як у батьківської групи (не опубліковано)</translation>
+    </message>
+    <message>
+        <source>Whether the group&apos;s parameters are on the design&apos;s form; a parameter&apos;s own choice wins</source>
+        <translation>Чи є параметри групи у формі моделі; власний вибір параметра має перевагу</translation>
+    </message>
+    <message>
+        <source>Move Up</source>
+        <translation>Перемістити вгору</translation>
+    </message>
+    <message>
+        <source>Move Down</source>
+        <translation>Перемістити вниз</translation>
+    </message>
+    <message>
+        <source>Parameters</source>
+        <translation>Параметри</translation>
+    </message>
+    <message>
+        <source>The group&apos;s parameters in their order on the form</source>
+        <translation>Параметри групи в їхньому порядку у формі</translation>
+    </message>
+    <message>
+        <source>Subgroups</source>
+        <translation>Підгрупи</translation>
+    </message>
+    <message>
+        <source>The group&apos;s subgroups in their order on the form</source>
+        <translation>Підгрупи групи в їхньому порядку у формі</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::FormulaEditor</name>
     <message>
         <source>Formula Editor</source>
@@ -34964,6 +37911,101 @@ Click: %2</source>
     <message>
         <source>Give the group a name.</source>
         <translation>Укажіть назву групи.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::GroupPicker</name>
+    <message>
+        <source>Choose Group</source>
+        <translation>Вибір групи</translation>
+    </message>
+    <message>
+        <source>Where the component is listed in the tree of groups. The tree joins the groups of your libraries and the installed ones with the Community tree of MitCad Cloud.</source>
+        <translation>Де компонент указано в дереві груп. Дерево поєднує групи ваших бібліотек і встановлених бібліотек із деревом спільноти MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>Search groups</source>
+        <translation>Пошук груп</translation>
+    </message>
+    <message>
+        <source>Group</source>
+        <translation>Група</translation>
+    </message>
+    <message>
+        <source>Where from</source>
+        <translation>Звідки</translation>
+    </message>
+    <message>
+        <source>&amp;New Group…</source>
+        <translation>&amp;Нова група…</translation>
+    </message>
+    <message>
+        <source>Proposes a new group under the chosen one</source>
+        <translation>Пропонує нову групу під вибраною</translation>
+    </message>
+    <message>
+        <source>&amp;Choose</source>
+        <translation>&amp;Вибрати</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Скасувати</translation>
+    </message>
+    <message>
+        <source>A new group: it is proposed to the curators with the library&apos;s next version, and marked as proposed until they approve it.</source>
+        <translation>Нова група: її буде запропоновано кураторам із наступною версією бібліотеки й позначено як запропоновану, доки вони її не схвалять.</translation>
+    </message>
+    <message>
+        <source>Getting the Community tree from MitCad Cloud…</source>
+        <translation>Отримання дерева спільноти з MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>The Community tree is not here: %1</source>
+        <translation>Дерево спільноти недоступне: %1</translation>
+    </message>
+    <message>
+        <source>Turn on MitCad Cloud to see the Community tree beside your groups.</source>
+        <translation>Увімкніть MitCad Cloud, щоб бачити дерево спільноти поруч зі своїми групами.</translation>
+    </message>
+    <message>
+        <source>Proposed</source>
+        <translation>Запропоновано</translation>
+    </message>
+    <message>
+        <source>Community</source>
+        <translation>Спільнота</translation>
+    </message>
+    <message>
+        <source>Your libraries</source>
+        <translation>Ваші бібліотеки</translation>
+    </message>
+    <message>
+        <source>New Group</source>
+        <translation>Нова група</translation>
+    </message>
+    <message>
+        <source>The top of the tree</source>
+        <translation>Верхній рівень дерева</translation>
+    </message>
+    <message>
+        <source>Under:</source>
+        <translation>Під:</translation>
+    </message>
+    <message>
+        <source>&amp;Name:</source>
+        <translation>&amp;Назва:</translation>
+    </message>
+    <message>
+        <source>Similar groups that exist already; choose one instead of a new group when it fits:</source>
+        <translation>Подібні наявні групи; виберіть одну з них замість нової групи, якщо вона підходить:</translation>
+    </message>
+    <message>
+        <source>&amp;Propose Group</source>
+        <translation>&amp;Запропонувати групу</translation>
+    </message>
+    <message>
+        <source>&amp;Use Similar Group</source>
+        <translation>&amp;Використати подібну групу</translation>
     </message>
 </context>
 <context>
@@ -35181,6 +38223,10 @@ Click: %2</source>
         <translation>Обране</translation>
     </message>
     <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
         <source>Browse Components</source>
         <translation>Перегляд компонентів</translation>
     </message>
@@ -35213,6 +38259,14 @@ Click: %2</source>
         <translation>Компоненти, позначені зіркою</translation>
     </message>
     <message>
+        <source>MitCad Clou&amp;d</source>
+        <translation>MitCad Clou&amp;d</translation>
+    </message>
+    <message>
+        <source>Parts others published in the MitCad Cloud Community</source>
+        <translation>Деталі, які інші опублікували в спільноті MitCad Cloud</translation>
+    </message>
+    <message>
         <source>Search: name, standard, size, tag (e.g. 4762, washer, M5)</source>
         <translation>Пошук за назвою, стандартом, розміром або тегом (наприклад, 4762, шайба, M5)</translation>
     </message>
@@ -35233,12 +38287,36 @@ Click: %2</source>
         <translation>Показати елементи &amp;без ліцензії</translation>
     </message>
     <message>
+        <source>Source</source>
+        <translation>Джерело</translation>
+    </message>
+    <message>
+        <source>Where the components shown come from</source>
+        <translation>Звідки походять показані компоненти</translation>
+    </message>
+    <message>
+        <source>All sources</source>
+        <translation>Усі джерела</translation>
+    </message>
+    <message>
+        <source>My own</source>
+        <translation>Мої власні</translation>
+    </message>
+    <message>
         <source>The component keeps this version; it changes only with Components in This Design › Update</source>
         <translation>Версія компонента змінюється лише за командою «Компоненти в цій моделі › Оновити»</translation>
     </message>
     <message>
         <source>&amp;Version:</source>
         <translation>&amp;Версія:</translation>
+    </message>
+    <message>
+        <source>Pa&amp;rt:</source>
+        <translation>&amp;Деталь:</translation>
+    </message>
+    <message>
+        <source>Version</source>
+        <translation>Версія</translation>
     </message>
     <message>
         <source>&amp;Linked</source>
@@ -35281,6 +38359,18 @@ Click: %2</source>
         <translation>Закрити</translation>
     </message>
     <message>
+        <source>&amp;Sign In…</source>
+        <translation>&amp;Увійти…</translation>
+    </message>
+    <message>
+        <source>Sign in to MitCad Cloud with your account in the browser</source>
+        <translation>Увійдіть у MitCad Cloud зі своїм обліковим записом у браузері</translation>
+    </message>
+    <message>
+        <source>Copy the part into your MitCad Cloud projects and place it in the design, linked</source>
+        <translation>Скопіювати деталь у ваші проєкти MitCad Cloud і розмістити її в моделі з посиланням</translation>
+    </message>
+    <message>
         <source>&amp;Get Library</source>
         <translation>&amp;Отримати бібліотеку</translation>
     </message>
@@ -35291,6 +38381,10 @@ Click: %2</source>
     <message>
         <source>Place the component in the design</source>
         <translation>Розмістити компонент у моделі</translation>
+    </message>
+    <message>
+        <source>Community · Verified</source>
+        <translation>Спільнота · Перевірено</translation>
     </message>
     <message>
         <source>&lt;p&gt;%1 Choose another group, or change the search or the filters.&lt;/p&gt;</source>
@@ -35307,6 +38401,18 @@ Click: %2</source>
     <message>
         <source>&lt;p&gt;Nothing found. Fetch newer versions with &lt;b&gt;Update&lt;/b&gt; or add sources in &lt;b&gt;Library Sources…&lt;/b&gt;; items without an accepted license are hidden unless asked for.&lt;/p&gt;</source>
         <translation>&lt;p&gt;Нічого не знайдено. Натисніть &lt;b&gt;Оновити&lt;/b&gt;, щоб отримати новіші версії, або додайте джерела у вікні &lt;b&gt;Джерела бібліотек…&lt;/b&gt;. Елементи без дозволеної ліцензії показуються лише за відповідного налаштування.&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>Verified</source>
+        <translation>Перевірено</translation>
+    </message>
+    <message>
+        <source>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;&lt;b&gt;%2&lt;/b&gt;&lt;/p&gt;&lt;p&gt;&lt;b&gt;Library:&lt;/b&gt; %3, version %4 in the MitCad Cloud Community library&lt;br&gt;&lt;b&gt;Group:&lt;/b&gt; %5&lt;/p&gt;&lt;p&gt;&lt;b&gt;Standard:&lt;/b&gt; %6&lt;/p&gt;&lt;p&gt;&lt;b&gt;License:&lt;/b&gt; %7 %8&lt;/p&gt;%9&lt;p&gt;&lt;b&gt;Insert&lt;/b&gt; gets the library&apos;s version from MitCad Cloud and places the component; the design keeps that version.&lt;/p&gt;</source>
+        <translation>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;&lt;b&gt;%2&lt;/b&gt;&lt;/p&gt;&lt;p&gt;&lt;b&gt;Бібліотека:&lt;/b&gt; %3, версія %4 у бібліотеці спільноти MitCad Cloud&lt;br&gt;&lt;b&gt;Група:&lt;/b&gt; %5&lt;/p&gt;&lt;p&gt;&lt;b&gt;Стандарт:&lt;/b&gt; %6&lt;/p&gt;&lt;p&gt;&lt;b&gt;Ліцензія:&lt;/b&gt; %7 %8&lt;/p&gt;%9&lt;p&gt;&lt;b&gt;Вставити&lt;/b&gt; отримує версію бібліотеки з MitCad Cloud і розміщує компонент; модель зберігає цю версію.&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>the library&apos;s</source>
+        <translation>бібліотеки</translation>
     </message>
     <message>
         <source>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;&lt;b&gt;Library:&lt;/b&gt; %2 (%3), not fetched yet&lt;br&gt;%4&lt;/p&gt;&lt;p&gt;&lt;b&gt;License:&lt;/b&gt; %5 %6&lt;/p&gt;%7&lt;p&gt;Press &lt;b&gt;Get Library&lt;/b&gt; to fetch the library; then &lt;b&gt;Insert&lt;/b&gt; places the component.&lt;/p&gt;</source>
@@ -35377,6 +38483,18 @@ Click: %2</source>
         <translation>&lt;b&gt;Позначення:&lt;/b&gt; %1</translation>
     </message>
     <message>
+        <source>All parts</source>
+        <translation>Усі деталі</translation>
+    </message>
+    <message>
+        <source>Insert every part of the design, or one part alone</source>
+        <translation>Вставити всі деталі моделі або лише одну деталь</translation>
+    </message>
+    <message>
+        <source>A copy takes the whole design; choose Linked to insert one part</source>
+        <translation>Копія містить усю модель; щоб вставити одну деталь, виберіть «З посиланням»</translation>
+    </message>
+    <message>
         <source>Get Library</source>
         <translation>Отримати бібліотеку</translation>
     </message>
@@ -35404,14 +38522,253 @@ Its designs are data from that repository; nothing in it is run.</source>
     </message>
 </context>
 <context>
+    <name>mitcad::LibraryManagerDialog</name>
+    <message>
+        <source>Library Manager</source>
+        <translation>Менеджер бібліотек</translation>
+    </message>
+    <message>
+        <source>&amp;Library:</source>
+        <translation>&amp;Бібліотека:</translation>
+    </message>
+    <message>
+        <source>Library</source>
+        <translation>Бібліотека</translation>
+    </message>
+    <message>
+        <source>&amp;Add Library Folder…</source>
+        <translation>&amp;Додати папку бібліотеки…</translation>
+    </message>
+    <message>
+        <source>Adds a folder with a library of your own to this list</source>
+        <translation>Додає до цього списку папку з вашою власною бібліотекою</translation>
+    </message>
+    <message>
+        <source>Components</source>
+        <translation>Компоненти</translation>
+    </message>
+    <message>
+        <source>Tags, separated by commas</source>
+        <translation>Мітки через кому</translation>
+    </message>
+    <message>
+        <source>The library&apos;s license</source>
+        <translation>Ліцензія бібліотеки</translation>
+    </message>
+    <message>
+        <source>Places in the tree of groups</source>
+        <translation>Місця в дереві груп</translation>
+    </message>
+    <message>
+        <source>Add &amp;Place…</source>
+        <translation>Додати &amp;місце…</translation>
+    </message>
+    <message>
+        <source>Lists the component in another group of the tree</source>
+        <translation>Показує компонент ще в одній групі дерева</translation>
+    </message>
+    <message>
+        <source>Make &amp;Home</source>
+        <translation>Зробити &amp;основною</translation>
+    </message>
+    <message>
+        <source>The chosen place becomes the component&apos;s home group</source>
+        <translation>Вибране місце стає основною групою компонента</translation>
+    </message>
+    <message>
+        <source>&amp;Remove Place</source>
+        <translation>В&amp;идалити місце</translation>
+    </message>
+    <message>
+        <source>Lists the component no longer in the chosen group</source>
+        <translation>Компонент більше не показується у вибраній групі</translation>
+    </message>
+    <message>
+        <source>&amp;Name:</source>
+        <translation>&amp;Назва:</translation>
+    </message>
+    <message>
+        <source>&amp;Description:</source>
+        <translation>&amp;Опис:</translation>
+    </message>
+    <message>
+        <source>&amp;Standard:</source>
+        <translation>&amp;Стандарт:</translation>
+    </message>
+    <message>
+        <source>Sizes:</source>
+        <translation>Розміри:</translation>
+    </message>
+    <message>
+        <source>&amp;Tags:</source>
+        <translation>&amp;Мітки:</translation>
+    </message>
+    <message>
+        <source>Li&amp;cense:</source>
+        <translation>Лі&amp;цензія:</translation>
+    </message>
+    <message>
+        <source>Places:</source>
+        <translation>Місця:</translation>
+    </message>
+    <message>
+        <source>https://… (optional)</source>
+        <translation>https://… (необов’язково)</translation>
+    </message>
+    <message>
+        <source>1.0.0</source>
+        <translation>1.0.0</translation>
+    </message>
+    <message>
+        <source>Names, separated by commas</source>
+        <translation>Імена через кому</translation>
+    </message>
+    <message>
+        <source>Where the data came from, one source per line</source>
+        <translation>Звідки взято дані, одне джерело на рядок</translation>
+    </message>
+    <message>
+        <source>Na&amp;me:</source>
+        <translation>На&amp;зва:</translation>
+    </message>
+    <message>
+        <source>Descr&amp;iption:</source>
+        <translation>Оп&amp;ис:</translation>
+    </message>
+    <message>
+        <source>Lic&amp;ense:</source>
+        <translation>Ліц&amp;ензія:</translation>
+    </message>
+    <message>
+        <source>Home&amp;page:</source>
+        <translation>Домашня &amp;сторінка:</translation>
+    </message>
+    <message>
+        <source>&amp;Version:</source>
+        <translation>&amp;Версія:</translation>
+    </message>
+    <message>
+        <source>A&amp;uthors:</source>
+        <translation>А&amp;втори:</translation>
+    </message>
+    <message>
+        <source>S&amp;ources:</source>
+        <translation>Д&amp;жерела:</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <translation>Перевірити</translation>
+    </message>
+    <message>
+        <source>What the library still needs</source>
+        <translation>Чого ще бракує бібліотеці</translation>
+    </message>
+    <message>
+        <source>Community library</source>
+        <translation>Бібліотека спільноти</translation>
+    </message>
+    <message>
+        <source>&amp;Submit to Community Library…</source>
+        <translation>&amp;Надіслати до бібліотеки спільноти…</translation>
+    </message>
+    <message>
+        <source>Sends the library&apos;s new version to the MitCad Cloud Community library for review</source>
+        <translation>Надсилає нову версію бібліотеки до бібліотеки спільноти MitCad Cloud на перевірку</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Закрити</translation>
+    </message>
+    <message>
+        <source>You have no library of your own yet. Publish to Library adds the open design to a new library; Add Library Folder… lists one you have.</source>
+        <translation>У вас ще немає власної бібліотеки. «Опублікувати в бібліотеці» додає відкриту модель до нової бібліотеки; «Додати папку бібліотеки…» додає наявну до списку.</translation>
+    </message>
+    <message>
+        <source>The libraries of this design: the ones it was published to and those of its components that are your own.</source>
+        <translation>Бібліотеки цієї моделі: ті, у яких її опубліковано, і ваші власні бібліотеки її компонентів.</translation>
+    </message>
+    <message>
+        <source>This design is in none of your libraries yet; Publish to Library adds it. Your libraries:</source>
+        <translation>Цієї моделі ще немає в жодній із ваших бібліотек; «Опублікувати в бібліотеці» додає її. Ваші бібліотеки:</translation>
+    </message>
+    <message>
+        <source>Your own libraries.</source>
+        <translation>Ваші власні бібліотеки.</translation>
+    </message>
+    <message>
+        <source>Its other components come from installed libraries: %1.</source>
+        <translation>Інші її компоненти походять зі встановлених бібліотек: %1.</translation>
+    </message>
+    <message>
+        <source>Library Folder</source>
+        <translation>Папка бібліотеки</translation>
+    </message>
+    <message>
+        <source>Could not add the folder: it has no library. Publish to Library makes one.</source>
+        <translation>Не вдалося додати папку: у ній немає бібліотеки. «Опублікувати в бібліотеці» створює її.</translation>
+    </message>
+    <message>
+        <source>Could not read the library: %1</source>
+        <translation>Не вдалося прочитати бібліотеку: %1</translation>
+    </message>
+    <message>
+        <source>(no name)</source>
+        <translation>(без назви)</translation>
+    </message>
+    <message>
+        <source>One size (no configuration table)</source>
+        <translation>Один розмір (без таблиці конфігурацій)</translation>
+    </message>
+    <message>
+        <source>home</source>
+        <translation>основна</translation>
+    </message>
+    <message>
+        <source>proposed</source>
+        <translation>запропонована</translation>
+    </message>
+    <message>
+        <source>Needed for the Community library: %1</source>
+        <translation>Потрібно для бібліотеки спільноти: %1</translation>
+    </message>
+    <message>
+        <source>Error: %1</source>
+        <translation>Помилка: %1</translation>
+    </message>
+    <message>
+        <source>Warning: %1</source>
+        <translation>Попередження: %1</translation>
+    </message>
+    <message>
+        <source>Nothing is missing: the library can be sent to the Community library.</source>
+        <translation>Нічого не бракує: бібліотеку можна надіслати до бібліотеки спільноти.</translation>
+    </message>
+    <message>
+        <source>Could not change the library: %1</source>
+        <translation>Не вдалося змінити бібліотеку: %1</translation>
+    </message>
+    <message>
+        <source>Turn on MitCad Cloud in Tools › Preferences to send the library to the Community library.</source>
+        <translation>Увімкніть MitCad Cloud в «Інструменти › Налаштування», щоб надіслати бібліотеку до бібліотеки спільноти.</translation>
+    </message>
+    <message>
+        <source>Asking MitCad Cloud for the library&apos;s versions…</source>
+        <translation>Запит версій бібліотеки в MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Not sent to the Community library yet. Submit to Community Library… sends it for review.</source>
+        <translation>Ще не надіслано до бібліотеки спільноти. «Надіслати до бібліотеки спільноти…» надсилає її на перевірку.</translation>
+    </message>
+    <message>
+        <source>Components the curator named:</source>
+        <translation>Компоненти, які вказав куратор:</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::LibraryPartsDialog</name>
     <message>
         <source>Components in This Design</source>
         <translation>Компоненти в цій моделі</translation>
-    </message>
-    <message>
-        <source>Each component keeps the library version chosen for it, also when the library has moved on. Choose another version or size and Update; nothing changes on its own.</source>
-        <translation>Кожен компонент зберігає вибрану версію бібліотеки, навіть якщо з’явилися новіші. Щоб внести зміни, виберіть іншу версію чи розмір і натисніть «Оновити». Автоматичних змін немає.</translation>
     </message>
     <message>
         <source>Component</source>
@@ -35426,8 +38783,8 @@ Its designs are data from that repository; nothing in it is run.</source>
         <translation>Версія</translation>
     </message>
     <message>
-        <source>Size</source>
-        <translation>Розмір</translation>
+        <source>Each component keeps the library version chosen for it, also when the library has moved on. Choose another version or configuration row and Update; nothing changes on its own.</source>
+        <translation>Кожен компонент зберігає вибрану для нього версію бібліотеки, навіть коли бібліотека оновилася. Виберіть іншу версію або рядок конфігурації й натисніть «Оновити»; само собою нічого не змінюється.</translation>
     </message>
     <message>
         <source>License</source>
@@ -35436,6 +38793,10 @@ Its designs are data from that repository; nothing in it is run.</source>
     <message>
         <source>Status</source>
         <translation>Стан</translation>
+    </message>
+    <message>
+        <source>Configuration Row</source>
+        <translation>Рядок конфігурації</translation>
     </message>
     <message>
         <source>&amp;Version:</source>
@@ -35518,8 +38879,8 @@ Its designs are data from that repository; nothing in it is run.</source>
         <translation>%1 (записано)</translation>
     </message>
     <message>
-        <source>%1: size %2 -&gt; %3</source>
-        <translation>%1: розмір %2 -&gt; %3</translation>
+        <source>%1: configuration row %2 -&gt; %3</source>
+        <translation>%1: рядок конфігурації %2 -&gt; %3</translation>
     </message>
     <message>
         <source>%1: %2</source>
@@ -35553,6 +38914,41 @@ Fetch them?</source>
     <message>
         <source>Search</source>
         <translation>Пошук</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::LinkPreferencesBox</name>
+    <message>
+        <source>Links</source>
+        <translation>Посилання</translation>
+    </message>
+    <message>
+        <source>&amp;Open MitCad Cloud links</source>
+        <translation>&amp;Відкривати посилання MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Opens the projects and designs that Open in MitCad links on MitCad Cloud name</source>
+        <translation>Відкриває проєкти й моделі, які називають посилання «Відкрити в MitCad» у MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>&amp;Ask before opening a MitCad Cloud link</source>
+        <translation>&amp;Запитувати перед відкриттям посилання MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Asks before anything a link names is fetched</source>
+        <translation>Запитує, перш ніж отримати будь-що, що називає посилання</translation>
+    </message>
+    <message>
+        <source>A link opens only while MitCad Cloud is on, and only from the MitCad Cloud service set in Preferences › MitCad Cloud. It never changes a setting or runs a command.</source>
+        <translation>Посилання відкривається лише тоді, коли MitCad Cloud увімкнено, і лише з сервісу MitCad Cloud, заданого в «Налаштування › MitCad Cloud». Воно ніколи не змінює налаштувань і не виконує команд.</translation>
+    </message>
+    <message>
+        <source>&amp;Make This MitCad Open Links</source>
+        <translation>&amp;Відкривати посилання цим MitCad</translation>
+    </message>
+    <message>
+        <source>Makes this MitCad open MitCad Cloud links, for your user account only</source>
+        <translation>Цей MitCad відкриватиме посилання MitCad Cloud, лише для вашого облікового запису користувача</translation>
     </message>
 </context>
 <context>
@@ -36672,16 +40068,8 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>&amp;Проєкт</translation>
     </message>
     <message>
-        <source>&amp;New Project…</source>
-        <translation>&amp;Новий проєкт…</translation>
-    </message>
-    <message>
         <source>&amp;Open Project…</source>
         <translation>&amp;Відкрити проєкт…</translation>
-    </message>
-    <message>
-        <source>Open from C&amp;loud…</source>
-        <translation>Відкрити з &amp;хмари…</translation>
     </message>
     <message>
         <source>&amp;Sync</source>
@@ -36832,6 +40220,22 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Додає правило для пластмас. Визначає товщину стінки, ухил і зазор для операцій із пластмасою.</translation>
     </message>
     <message>
+        <source>New Pro&amp;ject…</source>
+        <translation>Новий про&amp;єкт…</translation>
+    </message>
+    <message>
+        <source>Open from &amp;Git…</source>
+        <translation>Відкрити з &amp;Git…</translation>
+    </message>
+    <message>
+        <source>&amp;Close Project</source>
+        <translation>&amp;Закрити проєкт</translation>
+    </message>
+    <message>
+        <source>&amp;Publish Design to MitCad Cloud…</source>
+        <translation>&amp;Опублікувати модель у MitCad Cloud…</translation>
+    </message>
+    <message>
         <source>Export Ti&amp;meline as Script…</source>
         <translation>&amp;Експортувати історію операцій як сценарій…</translation>
     </message>
@@ -36908,6 +40312,22 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
 %2</source>
         <translation>Не вдалося вставити %1:
 %2</translation>
+    </message>
+    <message>
+        <source>Save the design first: a linked board is read again from the design&apos;s folder.</source>
+        <translation>Спочатку збережіть модель: пов&apos;язана плата повторно зчитується з каталогу моделі.</translation>
+    </message>
+    <message>
+        <source>Could not read the options of %1: %2</source>
+        <translation>Не вдалося прочитати параметри %1: %2</translation>
+    </message>
+    <message>
+        <source>Read %1 again with the new options.</source>
+        <translation>%1 повторно зчитано з новими параметрами.</translation>
+    </message>
+    <message>
+        <source>%1 is read with these options already.</source>
+        <translation>%1 уже зчитано з цими параметрами.</translation>
     </message>
     <message>
         <source>Inserted %1: %2</source>
@@ -37226,6 +40646,14 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>О&amp;публікувати в бібліотеці…</translation>
     </message>
     <message>
+        <source>Library Ma&amp;nager…</source>
+        <translation>Менеджер &amp;бібліотек…</translation>
+    </message>
+    <message>
+        <source>Submit to &amp;Community Library…</source>
+        <translation>Надіслати до бібліотеки &amp;спільноти…</translation>
+    </message>
+    <message>
         <source>&amp;Material Library…</source>
         <translation>Бібліотека м&amp;атеріалів…</translation>
     </message>
@@ -37244,6 +40672,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Library &amp;Sources…</source>
         <translation>&amp;Джерела бібліотек…</translation>
+    </message>
+    <message>
+        <source>Inserted another occurrence of %1, which has these options already, at the origin; join it with Joint.</source>
+        <translation>Вставлено ще один екземпляр %1, який уже має ці варіанти, у початок координат; з’єднайте його командою «З’єднання».</translation>
     </message>
     <message>
         <source>Inserted %1 at the origin: no mount frame; join it with Joint.</source>
@@ -37314,8 +40746,64 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>%1 Редагування на місці неможливе.</translation>
     </message>
     <message>
+        <source>Reading the link from MitCad Cloud…</source>
+        <translation>Читання посилання з MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Could not open the link: %1</source>
+        <translation>Не вдалося відкрити посилання: %1</translation>
+    </message>
+    <message>
+        <source>&amp;Don&apos;t ask again for MitCad Cloud links</source>
+        <translation>&amp;Більше не запитувати для посилань MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>The link was not opened.</source>
+        <translation>Посилання не відкрито.</translation>
+    </message>
+    <message>
+        <source>Choose the design to open as a copy.</source>
+        <translation>Виберіть модель, яку потрібно відкрити як копію.</translation>
+    </message>
+    <message>
+        <source>Getting %1 from MitCad Cloud…</source>
+        <translation>Отримання %1 з MitCad Cloud…</translation>
+    </message>
+    <message>
         <source>Could not open %1: %2</source>
         <translation>Не вдалося відкрити %1: %2</translation>
+    </message>
+    <message>
+        <source>%1 is open, but the link&apos;s design is not in it on this computer: you may not be able to read it.</source>
+        <translation>%1 відкрито, але моделі з посилання в ньому на цьому комп’ютері немає: можливо, ви не можете її читати.</translation>
+    </message>
+    <message>
+        <source>Opened %1 from MitCad Cloud.</source>
+        <translation>%1 відкрито з MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>Could not open version %1: this computer gives no folder for it.</source>
+        <translation>Не вдалося відкрити версію %1: цей комп’ютер не надає для неї папки.</translation>
+    </message>
+    <message>
+        <source>Could not open version %1: %2</source>
+        <translation>Не вдалося відкрити версію %1: %2</translation>
+    </message>
+    <message>
+        <source>Getting %1 from the Community…</source>
+        <translation>Отримання %1 зі спільноти…</translation>
+    </message>
+    <message>
+        <source>Could not open %1: it has no MitCad design.</source>
+        <translation>Не вдалося відкрити %1: у ньому немає моделі MitCad.</translation>
+    </message>
+    <message>
+        <source>No window could be made for it.</source>
+        <translation>Не вдалося створити для нього вікно.</translation>
+    </message>
+    <message>
+        <source>its license could not be kept with it</source>
+        <translation>не вдалося зберегти з ним його ліцензію</translation>
     </message>
     <message>
         <source>Showing the assembly around %1</source>
@@ -37456,6 +40944,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Reading %1</source>
         <translation>Зчитування %1</translation>
+    </message>
+    <message>
+        <source>%1 is a Community publication, open read-only: Copy to My Projects makes a copy you can change.</source>
+        <translation>%1 — публікація спільноти, відкрита лише для читання: «Копіювати в мої проєкти» створює копію, яку можна змінювати.</translation>
     </message>
     <message>
         <source>Saved %1 as a new version; someone else holds its edit lock, so Sync asks which version to keep.</source>
@@ -38098,6 +41590,38 @@ Inserts the saved design.</source>
         <translation>Радіус підведення</translation>
     </message>
     <message>
+        <source>Tangential Extension</source>
+        <translation>Дотичне продовження</translation>
+    </message>
+    <message>
+        <source>Number of Finishing Passes</source>
+        <translation>Кількість чистових проходів</translation>
+    </message>
+    <message>
+        <source>Finish Feedrate</source>
+        <translation>Чистова подача</translation>
+    </message>
+    <message>
+        <source>Finishing Overlap</source>
+        <translation>Перекриття чистового проходу</translation>
+    </message>
+    <message>
+        <source>Ramping Angle</source>
+        <translation>Кут похилого спуску</translation>
+    </message>
+    <message>
+        <source>Ramping Angle must be more than 0° and less than 90°.</source>
+        <translation>Кут похилого спуску має бути більшим за 0° і меншим за 90°.</translation>
+    </message>
+    <message>
+        <source>Maximum Ramp Stepdown</source>
+        <translation>Найбільший крок похилого спуску</translation>
+    </message>
+    <message>
+        <source>Ramp Feedrate</source>
+        <translation>Подача похилого спуску</translation>
+    </message>
+    <message>
         <source>C Angle</source>
         <translation>Кут C</translation>
     </message>
@@ -38296,6 +41820,14 @@ Inserts the saved design.</source>
     <message>
         <source>Manual tool change</source>
         <translation>Ручна зміна інструмента</translation>
+    </message>
+    <message>
+        <source>The next tool selected after a change by the changer: {tool}; empty: none</source>
+        <translation>Наступний інструмент, вибраний після зміни пристроєм зміни інструментів: {tool}. Якщо порожньо, не вибирається</translation>
+    </message>
+    <message>
+        <source>Next tool</source>
+        <translation>Наступний інструмент</translation>
     </message>
     <message>
         <source>G28</source>
@@ -38746,6 +42278,62 @@ Inserts the saved design.</source>
         <translation>Ця збережена операція використовує низ заготовки, поки «Дно» порожнє.</translation>
     </message>
     <message>
+        <source>Goes down all the way along each outline, then once round level at the bottom</source>
+        <translation>Спускається на всю глибину вздовж кожного контуру, потім один раз проходить рівно по дну</translation>
+    </message>
+    <message>
+        <source>How steeply the tool goes down along the outline</source>
+        <translation>Наскільки круто інструмент спускається вздовж контуру</translation>
+    </message>
+    <message>
+        <source>The most it goes down in one lap; empty: the Step Down</source>
+        <translation>Найбільший спуск за один виток; порожньо: Глибина проходу</translation>
+    </message>
+    <message>
+        <source>The feed of the laps going down; empty: the cutting feed</source>
+        <translation>Подача витків спуску; порожньо: робоча подача</translation>
+    </message>
+    <message>
+        <source>How far the tool runs on past each end of an open outline, to start and end clear of the part</source>
+        <translation>Наскільки інструмент виходить за кожен кінець незамкненого контуру, щоб починати й завершувати обробку поза деталлю</translation>
+    </message>
+    <message>
+        <source>Multiple Finishing Passes</source>
+        <translation>Кілька чистових проходів</translation>
+    </message>
+    <message>
+        <source>Passes</source>
+        <translation>Проходи</translation>
+    </message>
+    <message>
+        <source>Steps in to the wall in several passes, the last at the wall</source>
+        <translation>Підходить до стінки за кілька проходів, останній — по стінці</translation>
+    </message>
+    <message>
+        <source>The passes in all, the last at the wall</source>
+        <translation>Усього проходів, останній — по стінці</translation>
+    </message>
+    <message>
+        <source>The distance between the finishing passes</source>
+        <translation>Відстань між чистовими проходами</translation>
+    </message>
+    <message>
+        <source>The last pass&apos;s feed per minute; empty: the cutting feed</source>
+        <translation>Подача за хвилину останнього проходу; порожньо: робоча подача</translation>
+    </message>
+    <message>
+        <source>Repeat Finishing Pass</source>
+        <translation>Повторити чистовий прохід</translation>
+    </message>
+    <message>
+        <source>Runs the last pass round a closed outline twice (a spring pass)</source>
+        <translation>Проходить останній прохід навколо замкненого контуру двічі (холостий прохід)</translation>
+    </message>
+    <message>
+        <source>How far the last pass runs on past its start round a closed outline; empty: none</source>
+        <translation>Наскільки останній прохід заходить за свій початок навколо замкненого контуру; порожньо: ні</translation>
+    </message>
+    <message>
         <source>Could not generate every toolpath.</source>
         <translation>Не вдалося обчислити всі траєкторії інструмента.</translation>
     </message>
@@ -38764,6 +42352,10 @@ Inserts the saved design.</source>
             <numerusform>Не вдалося обчислити %n установи.</numerusform>
             <numerusform>Не вдалося обчислити %n установів.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Operations</source>
+        <translation>Операції</translation>
     </message>
     <message>
         <source>Save as My Post…</source>
@@ -38804,6 +42396,10 @@ Inserts the saved design.</source>
     <message>
         <source>The diameter of the stock&apos;s hole: a tube or a drilled hole</source>
         <translation>Діаметр отвору в заготовці (труба або свердлений отвір)</translation>
+    </message>
+    <message>
+        <source>Work zero</source>
+        <translation>Нуль деталі</translation>
     </message>
     <message>
         <source>The number the lathe&apos;s control keeps the program under</source>
@@ -39030,12 +42626,56 @@ Inserts the saved design.</source>
         <translation>Значення Z у місці нуля деталі: 0 робить це місце Z 0; -50 розміщує Z 0 на 50 mm перед ним</translation>
     </message>
     <message>
+        <source>Orientation</source>
+        <translation>Орієнтація</translation>
+    </message>
+    <message>
+        <source>Work Axes</source>
+        <translation>Робочі осі</translation>
+    </message>
+    <message>
+        <source>Which two axes you give, picked or the design&apos;s own; the third follows from them</source>
+        <translation>Які дві осі задаються: вибрані або власні осі моделі. Третя вісь випливає з них</translation>
+    </message>
+    <message>
+        <source>Flip Z</source>
+        <translation>Обернути напрямок Z</translation>
+    </message>
+    <message>
+        <source>Z the other way; the axis that follows turns with it</source>
+        <translation>Z у протилежному напрямку. Вісь, що випливає з неї, повертається разом</translation>
+    </message>
+    <message>
         <source>Reverse Z</source>
         <translation>Зворотний напрямок Z</translation>
     </message>
     <message>
         <source>Turns the part from its other end, as after turning it round in the chuck</source>
         <translation>Обточує деталь з іншого торця, як після її перевертання в патроні</translation>
+    </message>
+    <message>
+        <source>Flip X</source>
+        <translation>Обернути напрямок X</translation>
+    </message>
+    <message>
+        <source>X the other way; the axis that follows turns with it</source>
+        <translation>X у протилежному напрямку. Вісь, що випливає з неї, повертається разом</translation>
+    </message>
+    <message>
+        <source>Y Axis</source>
+        <translation>Вісь Y</translation>
+    </message>
+    <message>
+        <source>A straight edge or an axis along Y; none: the design&apos;s own</source>
+        <translation>Пряме ребро або вісь уздовж Y. Немає: власна вісь моделі</translation>
+    </message>
+    <message>
+        <source>Flip Y</source>
+        <translation>Обернути напрямок Y</translation>
+    </message>
+    <message>
+        <source>Y the other way; the axis that follows turns with it</source>
+        <translation>Y у протилежному напрямку. Вісь, що випливає з неї, повертається разом</translation>
     </message>
     <message>
         <source>Set the work zero&apos;s machine position</source>
@@ -39106,6 +42746,14 @@ Inserts the saved design.</source>
         <translation>Вибраний текст ескізу пропущено. %1</translation>
     </message>
     <message>
+        <source>Flipped Outlines</source>
+        <translation>Перевернуті контури</translation>
+    </message>
+    <message>
+        <source>The outlines cut on the other side, by number: click their arrows in the view</source>
+        <translation>Контури, що обробляються з іншого боку, за номерами: клацніть їхні стрілки у вікні перегляду</translation>
+    </message>
+    <message>
         <source>A tool of the setup&apos;s machine that this operation cuts with</source>
         <translation>Інструмент верстата, вибраного для установу, яким виконується ця операція</translation>
     </message>
@@ -39150,8 +42798,8 @@ Inserts the saved design.</source>
         <translation>Висота, на якій закінчується швидкий підвід перед різанням. Порожнє поле — трохи вище верху заготовки</translation>
     </message>
     <message>
-        <source>Feeds and Speeds</source>
-        <translation>Подачі та швидкості</translation>
+        <source>Feeds and speeds</source>
+        <translation>Подачі й частоти обертання</translation>
     </message>
     <message>
         <source>Revolutions per minute; empty: the tool&apos;s</source>
@@ -39196,6 +42844,10 @@ Inserts the saved design.</source>
     <message>
         <source>Coolant</source>
         <translation>Охолодження</translation>
+    </message>
+    <message>
+        <source>Ramp down the contour</source>
+        <translation>Похилий спуск уздовж контуру</translation>
     </message>
     <message>
         <source>Entry</source>
@@ -39331,6 +42983,18 @@ Inserts the saved design.</source>
         <source>MitCad CAM is highly experimental: treat the machine code with caution. Check every toolpath in a simulator, then run it first without stock, at a low feed, with a hand on the emergency stop, before cutting.</source>
         <translation>CAM у MitCad має експериментальний характер. Поводьтеся з машинним кодом обережно. Перевірте кожну траєкторію в симуляторі. Перед різанням зробіть пробний прогін без заготовки з малою подачею, тримаючи руку на кнопці аварійної зупинки.</translation>
     </message>
+    <message numerus="yes">
+        <source>Only these operations, after %n earlier operation(s) of the setup left out: their toolpaths follow what the earlier operations cut. Run those first, or post the whole setup.</source>
+        <translation>
+            <numerusform>Лише ці операції, без %n попередньої операції установу: їхні траєкторії враховують те, що вирізала попередня операція. Спершу виконайте її або виконайте постобробку всього установу.</numerusform>
+            <numerusform>Лише ці операції, без %n попередніх операцій установу: їхні траєкторії враховують те, що вирізали попередні операції. Спершу виконайте їх або виконайте постобробку всього установу.</numerusform>
+            <numerusform>Лише ці операції, без %n попередніх операцій установу: їхні траєкторії враховують те, що вирізали попередні операції. Спершу виконайте їх або виконайте постобробку всього установу.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 з %2</translation>
+    </message>
     <message>
         <source>Could not write the program of %1:
 %2</source>
@@ -39340,6 +43004,14 @@ Inserts the saved design.</source>
     <message>
         <source>Did not write the program of %1.</source>
         <translation>Програму %1 не записано.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n operation(s)</source>
+        <translation>
+            <numerusform>%n операція</numerusform>
+            <numerusform>%n операції</numerusform>
+            <numerusform>%n операцій</numerusform>
+        </translation>
     </message>
     <message>
         <source>G-code for %1 (*.%2)</source>
@@ -39524,10 +43196,6 @@ Inserts the saved design.</source>
         <translation>Новий проєкт…</translation>
     </message>
     <message>
-        <source>A folder whose designs keep their versions, on this computer or shared</source>
-        <translation>Папка, у якій зберігаються версії моделей. Може бути локальною або спільною</translation>
-    </message>
-    <message>
         <source>Open Project…</source>
         <translation>Відкрити проєкт…</translation>
     </message>
@@ -39552,20 +43220,8 @@ Inserts the saved design.</source>
         <translation>Відкриває модель із проєкту. Можна переглянути його папки або виконати пошук за назвою</translation>
     </message>
     <message>
-        <source>Open from Cloud…</source>
-        <translation>Відкрити з хмари…</translation>
-    </message>
-    <message>
-        <source>Opens a Cloud project from its git repository into a new folder</source>
-        <translation>Відкриває хмарний проєкт із репозиторію Git у новій папці</translation>
-    </message>
-    <message>
         <source>Project Settings…</source>
         <translation>Налаштування проєкту…</translation>
-    </message>
-    <message>
-        <source>The current project&apos;s storage, sharing, edit locks and syncing</source>
-        <translation>Зберігання, спільний доступ, блокування редагування та синхронізація поточного проєкту</translation>
     </message>
     <message>
         <source>Save to Project…</source>
@@ -39582,14 +43238,6 @@ Inserts the saved design.</source>
     <message>
         <source>The project %1 is made, but its versions could not be sent: %2 They are sent when the repository can be reached.</source>
         <translation>Проєкт %1 створено, але не вдалося надіслати його версії: %2 Вони надішлються, щойно репозиторій стане доступним.</translation>
-    </message>
-    <message>
-        <source>Cloud project %1 is in %2: New Design adds a design; every save records a version and sends it.</source>
-        <translation>Хмарний проєкт %1 розміщено в %2. Команда «Нова модель» додає модель. Під час кожного збереження програма записує й надсилає нову версію.</translation>
-    </message>
-    <message>
-        <source>Cloud project %1 is in %2: New Design adds a design; Sync Now sends recorded versions.</source>
-        <translation>Хмарний проєкт %1 розміщено в %2. Команда «Нова модель» додає модель. Команда «Синхронізувати зараз» надсилає записані версії.</translation>
     </message>
     <message>
         <source>Local project %1 is in %2: New Design adds a design; every save records a version.</source>
@@ -39614,6 +43262,50 @@ Inserts the saved design.</source>
     <message>
         <source>Open Project</source>
         <translation>Відкрити проєкт</translation>
+    </message>
+    <message>
+        <source>The folder %1 does not exist.</source>
+        <translation>Папки %1 не існує.</translation>
+    </message>
+    <message>
+        <source>%1 already exists. Replace it?</source>
+        <translation>%1 уже існує. Замінити?</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off: turn it on in Preferences › MitCad Cloud.</source>
+        <translation>MitCad Cloud вимкнено: увімкніть його в «Налаштування › MitCad Cloud».</translation>
+    </message>
+    <message>
+        <source>Save As to MitCad Cloud needs the Start page, which this window does not have.</source>
+        <translation>«Зберегти як» у MitCad Cloud потребує сторінки «Початок», якої в цьому вікні немає.</translation>
+    </message>
+    <message>
+        <source>A folder whose designs keep their versions: Local, Git or MitCad Cloud</source>
+        <translation>Папка, моделі в якій зберігають свої версії: локальна, Git або MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Open from Git…</source>
+        <translation>Відкрити з Git…</translation>
+    </message>
+    <message>
+        <source>Opens a Git project from its git repository into a new folder</source>
+        <translation>Відкриває проєкт Git з його репозиторію git у нову папку</translation>
+    </message>
+    <message>
+        <source>The project&apos;s storage (Local, Git, MitCad Cloud), sharing, locks and syncing</source>
+        <translation>Сховище проєкту (локальне, Git, MitCad Cloud), спільний доступ, блокування й синхронізація</translation>
+    </message>
+    <message>
+        <source>Git project %1 is in %2: New Design adds a design; every save records a version and sends it.</source>
+        <translation>Проєкт Git %1 розташовано в %2: «Нова модель» додає модель; кожне збереження записує версію й надсилає її.</translation>
+    </message>
+    <message>
+        <source>Git project %1 is in %2: New Design adds a design; Sync Now sends recorded versions.</source>
+        <translation>Проєкт Git %1 розташовано в %2: «Нова модель» додає модель; «Синхронізувати зараз» надсилає записані версії.</translation>
+    </message>
+    <message>
+        <source>Browse &amp;Community…</source>
+        <translation>Огляд &amp;спільноти…</translation>
     </message>
     <message>
         <source>%1 does not exist.</source>
@@ -39796,6 +43488,10 @@ Inserts the saved design.</source>
         <translation>Зберігає модель і записує версію з введеним описом</translation>
     </message>
     <message>
+        <source>Save with Description records a version, which a project keeps</source>
+        <translation>«Зберегти з описом» записує версію, яку зберігає проєкт</translation>
+    </message>
+    <message>
         <source>Version History…</source>
         <translation>Історія версій…</translation>
     </message>
@@ -39882,6 +43578,10 @@ Inserts the saved design.</source>
     <message>
         <source>%1, but: %2</source>
         <translation>%1. Водночас: %2</translation>
+    </message>
+    <message>
+        <source>the project has no web page: its versions are on this computer</source>
+        <translation>у проєкту немає вебсторінки: його версії на цьому комп’ютері</translation>
     </message>
     <message>
         <source>Version History</source>
@@ -40394,6 +44094,10 @@ Inserts the saved design.</source>
         <translation>Вибрати пов’язані деталі…</translation>
     </message>
     <message>
+        <source>Board Options…</source>
+        <translation>Параметри плати…</translation>
+    </message>
+    <message>
         <source>Edit Options…</source>
         <translation>Редагувати варіанти…</translation>
     </message>
@@ -40698,6 +44402,10 @@ Inserts the saved design.</source>
         <translation>&amp;Макрос</translation>
     </message>
     <message>
+        <source>S&amp;hare</source>
+        <translation>&amp;Поділитися</translation>
+    </message>
+    <message>
         <source>Minimize</source>
         <translation>Згорнути</translation>
     </message>
@@ -40928,6 +44636,10 @@ Inserts the saved design.</source>
     <message>
         <source>&lt;br&gt;&lt;br&gt;Showing the first 8 items.</source>
         <translation>&lt;br&gt;&lt;br&gt;Показано перші 8 елементів.</translation>
+    </message>
+    <message>
+        <source>Select Chain</source>
+        <translation>Вибрати ланцюг</translation>
     </message>
     <message>
         <source>Fill Hole</source>
@@ -42182,8 +45894,8 @@ Inserts the saved design.</source>
         <translation>Створює гібридну модель, модель складання або компонента</translation>
     </message>
     <message>
-        <source>%1 is no longer in the Projects panel; its folder stays as it is. Open Project or Add Existing Project Folder brings it back.</source>
-        <translation>%1 прибрано з панелі «Проєкти». Папка залишилася без змін. Щоб повернути проєкт, виберіть «Відкрити проєкт» або «Додати наявну папку проєкту».</translation>
+        <source>%1 is deleted from MitCad Cloud; its folder stays on this computer.</source>
+        <translation>%1 видалено з MitCad Cloud; його папка залишається на цьому комп’ютері.</translation>
     </message>
     <message>
         <source>Choose a design preset.</source>
@@ -42290,8 +46002,8 @@ Delete all the same? Those changes are lost.</source>
         <translation>Не вдалося відкрити %1: для файлів цього типу немає програми або вона не запустилася.</translation>
     </message>
     <message>
-        <source>Hosting services such as GitHub refuse files over 100 MiB, so a Cloud project may not be able to send this version, and the project&apos;s history keeps every copy of a file for good. Record it anyway?</source>
-        <translation>Хостинги на кшталт GitHub відхиляють файли розміром понад 100 MiB, тож хмарний проєкт може не змогти надіслати цю версію. Історія проєкту зберігає кожну копію файлу назавжди. Усе одно записати версію?</translation>
+        <source>Hosting services such as GitHub refuse files over 100 MiB, so a Git project may not be able to send this version, and the project&apos;s history keeps every copy of a file for good. Record it anyway?</source>
+        <translation>Хостинги, як-от GitHub, відхиляють файли понад 100 MiB, тож проєкт Git може не надіслати цю версію, а історія проєкту назавжди зберігає кожну копію файлу. Усе одно записати?</translation>
     </message>
     <message>
         <source>Record Anyway</source>
@@ -42366,8 +46078,8 @@ Delete all the same? Those changes are lost.</source>
         <translation>Вебпереглядач належить проєкту. Відкрийте модель із проєкту, який зберігає версії.</translation>
     </message>
     <message>
-        <source>The web viewer of %1 is not turned on: File › Project › Web Viewer turns it on.</source>
-        <translation>Вебпереглядач %1 вимкнено. Щоб увімкнути його, виберіть «Файл › Проєкт › Вебпереглядач».</translation>
+        <source>The web viewer of %1 is not turned on: File › Share › Web Viewer turns it on.</source>
+        <translation>Вебпереглядач для %1 не ввімкнено: «Файл › Поділитися › Вебпереглядач» вмикає його.</translation>
     </message>
     <message>
         <source>Could not make the folder %1.</source>
@@ -42598,6 +46310,34 @@ Delete all the same? Those changes are lost.</source>
         <translation>Навчальні матеріали</translation>
     </message>
     <message>
+        <source>Getting the course %1 from MitCad Cloud…</source>
+        <translation>Отримання курсу %1 з MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>The course could not be installed: %1</source>
+        <translation>Не вдалося встановити курс: %1</translation>
+    </message>
+    <message>
+        <source>The lesson is not in its course as MitCad Cloud gave it.</source>
+        <translation>Цього уроку немає в його курсі в тому вигляді, як його надав MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>The courses from MitCad Cloud could not be updated: %1</source>
+        <translation>Не вдалося оновити курси з MitCad Cloud: %1</translation>
+    </message>
+    <message>
+        <source>No longer in MitCad Cloud, so removed: %1</source>
+        <translation>Більше немає в MitCad Cloud, тому видалено: %1</translation>
+    </message>
+    <message>
+        <source>Sign in to MitCad Cloud to update: %1</source>
+        <translation>Увійдіть у MitCad Cloud, щоб оновити: %1</translation>
+    </message>
+    <message>
+        <source>Could not be updated from MitCad Cloud: %1</source>
+        <translation>Не вдалося оновити з MitCad Cloud: %1</translation>
+    </message>
+    <message>
         <source>%1 needs MitCad %2 or newer.</source>
         <translation>Для %1 потрібна версія MitCad %2 або новіша.</translation>
     </message>
@@ -42636,6 +46376,18 @@ Delete all the same? Those changes are lost.</source>
     <message>
         <source>The web browser could not be started.</source>
         <translation>Не вдалося запустити вебпереглядач.</translation>
+    </message>
+    <message>
+        <source>From MitCad Cloud</source>
+        <translation>З MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>From MitCad Cloud at %1</source>
+        <translation>З MitCad Cloud о %1</translation>
+    </message>
+    <message>
+        <source>By %1, from MitCad Cloud at %2</source>
+        <translation>Автор: %1, з MitCad Cloud о %2</translation>
     </message>
     <message>
         <source>From %1</source>
@@ -43024,14 +46776,6 @@ Delete all the same? Those changes are lost.</source>
         <translation>Припуск уздовж Z</translation>
     </message>
     <message>
-        <source>Limit from Z</source>
-        <translation>Початкова межа Z</translation>
-    </message>
-    <message>
-        <source>Limit to Z</source>
-        <translation>Кінцева межа Z</translation>
-    </message>
-    <message>
         <source>Limit X</source>
         <translation>Межа X</translation>
     </message>
@@ -43200,6 +46944,14 @@ Delete all the same? Those changes are lost.</source>
         <translation>Грань із різьбою: заповнює «Z початку», «Z кінця» і X1</translation>
     </message>
     <message>
+        <source>The end of the cut towards the face (the Z+ side), in the work&apos;s Z</source>
+        <translation>Кінець різання з боку торця (бік Z+) в координаті Z деталі</translation>
+    </message>
+    <message>
+        <source>The end of the cut towards the chuck (the Z- side), in the work&apos;s Z</source>
+        <translation>Кінець різання з боку патрона (бік Z-) в координаті Z деталі</translation>
+    </message>
+    <message>
         <source>How deep the thread is cut on its radius; empty: from its standard or the pitch</source>
         <translation>Глибина нарізання різьби за радіусом. Порожнє поле — за стандартом різьби або кроком</translation>
     </message>
@@ -43216,16 +46968,8 @@ Delete all the same? Those changes are lost.</source>
         <translation>Торець</translation>
     </message>
     <message>
-        <source>Where the cut starts towards the face, in the work&apos;s Z</source>
-        <translation>Початок різання з боку торця в координаті Z деталі</translation>
-    </message>
-    <message>
         <source>The part&apos;s end</source>
         <translation>Кінець деталі</translation>
-    </message>
-    <message>
-        <source>Where the cut ends towards the chuck, in the work&apos;s Z</source>
-        <translation>Кінець різання з боку патрона в координаті Z деталі</translation>
     </message>
     <message>
         <source>No limit</source>
@@ -43298,6 +47042,14 @@ Delete all the same? Those changes are lost.</source>
     <message>
         <source>Where the thread starts, towards the face; empty: from the face</source>
         <translation>Початок різьби з боку торця. Якщо поле порожнє, береться з грані</translation>
+    </message>
+    <message>
+        <source>Limit Z+</source>
+        <translation>Межа Z+</translation>
+    </message>
+    <message>
+        <source>Limit Z-</source>
+        <translation>Межа Z-</translation>
     </message>
     <message>
         <source>Where the thread ends, towards the chuck; empty: from the face</source>
@@ -43636,12 +47388,12 @@ Delete all the same? Those changes are lost.</source>
         <translation>Редагування ескізу скасовано, зміни в %1 відкочено. Команда «Повторити дію» відновлює зміни.</translation>
     </message>
     <message>
-        <source>Favorite Parameters</source>
-        <translation>Обрані параметри</translation>
+        <source>Published Parameters</source>
+        <translation>Опубліковані параметри</translation>
     </message>
     <message>
-        <source>Shows or hides a card that edits the starred parameters&apos; values</source>
-        <translation>Показує або приховує картку для редагування значень параметрів, позначених зірочкою</translation>
+        <source>Shows or hides a card that edits the published parameters&apos; values</source>
+        <translation>Показує або приховує картку, яка редагує значення опублікованих параметрів</translation>
     </message>
     <message>
         <source>Open the Parameters window</source>
@@ -43650,6 +47402,10 @@ Delete all the same? Those changes are lost.</source>
     <message>
         <source>Hide the card</source>
         <translation>Приховати картку</translation>
+    </message>
+    <message>
+        <source>The published parameters are in the Configuration panel</source>
+        <translation>Опубліковані параметри розташовано на панелі «Конфігурація»</translation>
     </message>
     <message>
         <source>Explode…</source>
@@ -43802,6 +47558,326 @@ Delete all the same? Those changes are lost.</source>
     <message>
         <source>Measures the design as it is, without the preview of %1.</source>
         <translation>Вимірює модель у поточному стані, без попереднього перегляду %1.</translation>
+    </message>
+    <message>
+        <source>Edit Options opens once the open panel is closed.</source>
+        <translation>«Редагувати варіанти» відкриється, щойно відкриту панель буде закрито.</translation>
+    </message>
+    <message>
+        <source>%1 is no longer listed; its folder stays as it is. Open Project brings it back.</source>
+        <translation>%1 більше не показується в списку; його папка залишається як є. «Відкрити проєкт» повертає його.</translation>
+    </message>
+    <message>
+        <source>%1 is open in this window: open another project first, then remove its working copy.</source>
+        <translation>%1 відкрито в цьому вікні: спершу відкрийте інший проєкт, потім видаліть його робочу копію.</translation>
+    </message>
+    <message>
+        <source>Remove the working copy of %1 from this computer? It stays in MitCad Cloud; opening it there downloads it again.</source>
+        <translation>Видалити робочу копію %1 з цього комп’ютера? Вона залишиться в MitCad Cloud; відкриття звідти завантажить її знову.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n saves were not uploaded yet: they are lost.</source>
+        <translation>
+            <numerusform>%n збереження ще не вивантажено: його буде втрачено.</numerusform>
+            <numerusform>%n збереження ще не вивантажено: їх буде втрачено.</numerusform>
+            <numerusform>%n збережень ще не вивантажено: їх буде втрачено.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Remove from This Computer</source>
+        <translation>Видалити з цього комп’ютера</translation>
+    </message>
+    <message>
+        <source>Could not remove %1: the folder is not a MitCad Cloud working copy.</source>
+        <translation>Не вдалося видалити %1: папка не є робочою копією MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>Could not remove all of %1 from this computer: a file in it may be open elsewhere.</source>
+        <translation>Не вдалося повністю видалити %1 з цього комп’ютера: можливо, якийсь файл у ньому відкрито деінде.</translation>
+    </message>
+    <message>
+        <source>Could not read %1 again: %2</source>
+        <translation>Не вдалося знову прочитати %1: %2</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off: the account indicator&apos;s Turn on MitCad Cloud… connects it</source>
+        <translation>MitCad Cloud вимкнено: «Увімкнути MitCad Cloud…» в індикаторі облікового запису підключає його</translation>
+    </message>
+    <message>
+        <source>Sign In to MitCad Cloud…</source>
+        <translation>Увійти в MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Signs in to MitCad Cloud in your browser; kept in the system keychain</source>
+        <translation>Вхід у MitCad Cloud у браузері; дані зберігаються в системному сховищі ключів</translation>
+    </message>
+    <message>
+        <source>Signed in to MitCad Cloud as %1.</source>
+        <translation>Вхід у MitCad Cloud виконано як %1.</translation>
+    </message>
+    <message>
+        <source>Sign Out of MitCad Cloud</source>
+        <translation>Вийти з MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Signs out of MitCad Cloud and turns it off; saves stay on this computer</source>
+        <translation>Виходить із MitCad Cloud і вимикає його; збереження залишаються на цьому комп’ютері</translation>
+    </message>
+    <message>
+        <source>Open from MitCad Cloud…</source>
+        <translation>Відкрити з MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Opens a project or a file shared with you from MitCad Cloud</source>
+        <translation>Відкриває проєкт або наданий вам файл із MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>New Project in MitCad Cloud…</source>
+        <translation>Новий проєкт у MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Makes a project in MitCad Cloud: in your own space or an organization&apos;s</source>
+        <translation>Створює проєкт у MitCad Cloud: у вашому власному просторі або в просторі організації</translation>
+    </message>
+    <message>
+        <source>Move Project to MitCad Cloud…</source>
+        <translation>Перемістити проєкт у MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Uploads the project&apos;s designs as a new MitCad Cloud project</source>
+        <translation>Вивантажує моделі проєкту як новий проєкт MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Move Project to MitCad Cloud is for a project on this computer: open one first.</source>
+        <translation>«Перемістити проєкт у MitCad Cloud» призначено для проєкту на цьому комп’ютері: спершу відкрийте такий проєкт.</translation>
+    </message>
+    <message>
+        <source>Publish Design to MitCad Cloud…</source>
+        <translation>Опублікувати модель у MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Publishes the open design as a MitCad Cloud project of its own</source>
+        <translation>Публікує відкриту модель як окремий проєкт MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Rights…</source>
+        <translation>Права…</translation>
+    </message>
+    <message>
+        <source>Who has access to the design or the MitCad Cloud project, and why</source>
+        <translation>Хто має доступ до моделі або проєкту MitCad Cloud і чому</translation>
+    </message>
+    <message>
+        <source>Retry Uploads Now</source>
+        <translation>Повторити вивантаження зараз</translation>
+    </message>
+    <message>
+        <source>Uploads the saves that wait for MitCad Cloud now</source>
+        <translation>Вивантажує збереження, які очікують на MitCad Cloud, зараз</translation>
+    </message>
+    <message>
+        <source>Get Newer Versions</source>
+        <translation>Отримати нові версії</translation>
+    </message>
+    <message>
+        <source>Takes the newer versions others saved in MitCad Cloud</source>
+        <translation>Отримує нові версії, які інші зберегли в MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Turn on MitCad Cloud…</source>
+        <translation>Увімкнути MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Signs in to MitCad Cloud in your browser and accepts its Terms of Service</source>
+        <translation>Вхід у MitCad Cloud у браузері та прийняття його Умов надання послуг</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is on</source>
+        <translation>MitCad Cloud увімкнено</translation>
+    </message>
+    <message>
+        <source>Insert from Community…</source>
+        <translation>Вставити зі спільноти…</translation>
+    </message>
+    <message>
+        <source>Places a component from the MitCad Cloud Community in the design, linked</source>
+        <translation>Розміщує компонент зі спільноти MitCad Cloud у моделі з посиланням</translation>
+    </message>
+    <message>
+        <source>Move Project to MitCad Cloud needs the Start page, which this window does not have.</source>
+        <translation>«Перемістити проєкт у MitCad Cloud» потребує сторінки «Початок», якої в цьому вікні немає.</translation>
+    </message>
+    <message>
+        <source>Publish Design to MitCad Cloud is for a saved design: save it first.</source>
+        <translation>«Опублікувати модель у MitCad Cloud» призначено для збереженої моделі: спершу збережіть її.</translation>
+    </message>
+    <message>
+        <source>Publish Design to MitCad Cloud needs the Start page, which this window does not have.</source>
+        <translation>«Опублікувати модель у MitCad Cloud» потребує сторінки «Початок», якої в цьому вікні немає.</translation>
+    </message>
+    <message>
+        <source>the folder %1 could not be made</source>
+        <translation>не вдалося створити папку %1</translation>
+    </message>
+    <message>
+        <source>Could not prepare %1 for MitCad Cloud: %2</source>
+        <translation>Не вдалося підготувати %1 для MitCad Cloud: %2</translation>
+    </message>
+    <message>
+        <source>Could not insert %1 from the Community: %2</source>
+        <translation>Не вдалося вставити %1 зі спільноти: %2</translation>
+    </message>
+    <message>
+        <source>%1 is ready on this computer; the design changed meanwhile, so insert it again.</source>
+        <translation>%1 готовий на цьому комп’ютері; тим часом модель змінилася, тож вставте його знову.</translation>
+    </message>
+    <message>
+        <source>Could not keep the license of %1 with it, so it is not inserted: %2</source>
+        <translation>Не вдалося зберегти з %1 його ліцензію, тому його не вставлено: %2</translation>
+    </message>
+    <message>
+        <source>Inserted %1 from the Community, linked; its license and attribution are in the component&apos;s properties.</source>
+        <translation>%1 вставлено зі спільноти з посиланням; його ліцензія та зазначення авторства — у властивостях компонента.</translation>
+    </message>
+    <message>
+        <source>It has no design to open.</source>
+        <translation>У ньому немає моделі для відкриття.</translation>
+    </message>
+    <message>
+        <source>It was not opened.</source>
+        <translation>Не відкрито.</translation>
+    </message>
+    <message>
+        <source>%1 is open read-only. Copy to My Projects makes a copy you can change.</source>
+        <translation>%1 відкрито лише для читання. «Копіювати в мої проєкти» створює копію, яку можна змінювати.</translation>
+    </message>
+    <message>
+        <source>%1 (Community, read-only)</source>
+        <translation>%1 (спільнота, лише читання)</translation>
+    </message>
+    <message>
+        <source>Copy to My Projects</source>
+        <translation>Копіювати в мої проєкти</translation>
+    </message>
+    <message>
+        <source>Makes a copy of it in your MitCad Cloud projects and opens it</source>
+        <translation>Створює його копію у ваших проєктах MitCad Cloud і відкриває її</translation>
+    </message>
+    <message>
+        <source>Copying needs a MitCad Cloud account: sign in, then Copy to My Projects again.</source>
+        <translation>Для копіювання потрібен обліковий запис MitCad Cloud: увійдіть, потім знову виберіть «Копіювати в мої проєкти».</translation>
+    </message>
+    <message>
+        <source>Copying %1 into your projects…</source>
+        <translation>Копіювання %1 у ваші проєкти…</translation>
+    </message>
+    <message>
+        <source>Could not copy %1 into your projects: %2</source>
+        <translation>Не вдалося скопіювати %1 у ваші проєкти: %2</translation>
+    </message>
+    <message>
+        <source>&amp;Register</source>
+        <translation>&amp;Зареєструвати</translation>
+    </message>
+    <message>
+        <source>&amp;Not Now</source>
+        <translation>&amp;Не зараз</translation>
+    </message>
+    <message>
+        <source>&amp;Don&apos;t ask again</source>
+        <translation>&amp;Більше не запитувати</translation>
+    </message>
+    <message>
+        <source>Library Manager…</source>
+        <translation>Менеджер бібліотек…</translation>
+    </message>
+    <message>
+        <source>Puts your own libraries together: components, their groups and details</source>
+        <translation>Упорядковує ваші власні бібліотеки: компоненти, їхні групи та подробиці</translation>
+    </message>
+    <message>
+        <source>Submit to Community Library…</source>
+        <translation>Надіслати до бібліотеки спільноти…</translation>
+    </message>
+    <message>
+        <source>Sends a library of your own to the MitCad Cloud Community library for review</source>
+        <translation>Надсилає вашу власну бібліотеку до бібліотеки спільноти MitCad Cloud на перевірку</translation>
+    </message>
+    <message>
+        <source>Could not insert %1: MitCad Cloud is off.</source>
+        <translation>Не вдалося вставити %1: MitCad Cloud вимкнено.</translation>
+    </message>
+    <message>
+        <source>Getting %1 from the Community library…</source>
+        <translation>Отримання %1 з бібліотеки спільноти…</translation>
+    </message>
+    <message>
+        <source>Could not get %1 from the Community library: %2</source>
+        <translation>Не вдалося отримати %1 з бібліотеки спільноти: %2</translation>
+    </message>
+    <message>
+        <source>Close Project</source>
+        <translation>Закрити проєкт</translation>
+    </message>
+    <message>
+        <source>Closes the project&apos;s designs; the Projects panel no longer lists it</source>
+        <translation>Закриває моделі проєкту; панель «Проєкти» більше його не показує</translation>
+    </message>
+    <message>
+        <source>no project is open</source>
+        <translation>жоден проєкт не відкрито</translation>
+    </message>
+    <message>
+        <source>Nothing to sync: %1.</source>
+        <translation>Нічого синхронізувати: %1.</translation>
+    </message>
+    <message>
+        <source>A Local project has no web page: its versions are on this computer.</source>
+        <translation>Локальний проєкт не має вебсторінки: його версії на цьому комп’ютері.</translation>
+    </message>
+    <message>
+        <source>Close Project is for an open project.</source>
+        <translation>«Закрити проєкт» призначено для відкритого проєкту.</translation>
+    </message>
+    <message>
+        <source>The project %1 is closed.</source>
+        <translation>Проєкт %1 закрито.</translation>
+    </message>
+    <message>
+        <source>Drawing as PDF (*.pdf)</source>
+        <translation>Креслення як PDF (*.pdf)</translation>
+    </message>
+    <message>
+        <source>Drawing as SVG (*.svg)</source>
+        <translation>Креслення як SVG (*.svg)</translation>
+    </message>
+    <message>
+        <source>Drawing as DXF (*.dxf)</source>
+        <translation>Креслення як DXF (*.dxf)</translation>
+    </message>
+    <message>
+        <source>Drawing as DWG (*.dwg)</source>
+        <translation>Креслення як DWG (*.dwg)</translation>
+    </message>
+    <message>
+        <source>Snapshot of the view (*.png)</source>
+        <translation>Знімок вигляду (*.png)</translation>
+    </message>
+    <message>
+        <source>Turntable of the view (*.mp4 *.webm *.png)</source>
+        <translation>Обертання вигляду (*.mp4 *.webm *.png)</translation>
+    </message>
+    <message>
+        <source>Timeline as a script (*.json)</source>
+        <translation>Шкала операцій як скрипт (*.json)</translation>
+    </message>
+    <message>
+        <source>Full Screen</source>
+        <translation>Повноекранний режим</translation>
+    </message>
+    <message>
+        <source>Shows the window over the whole screen without its frame, or back as it was</source>
+        <translation>Показує вікно на весь екран без рамки або повертає його як було</translation>
     </message>
 </context>
 <context>
@@ -44970,12 +49046,12 @@ Click for this session&apos;s messages.</source>
         <translation>Прокручування трекпадом двома пальцями з натиснутою клавішею обертання повертає вигляд у зворотному напрямку</translation>
     </message>
     <message>
-        <source>Keep zoom on face views</source>
-        <translation>Зберігати масштаб у виглядах на грані</translation>
+        <source>Keep zoom on cube turns and face views</source>
+        <translation>Зберігати масштаб під час поворотів кубом і у виглядах на грані</translation>
     </message>
     <message>
-        <source>The cube&apos;s faces, the standard face views and Look At turn the view without fitting it</source>
-        <translation>Грані куба орієнтації, стандартні вигляди на грані й «Дивитися прямо» повертають вигляд, не вміщуючи модель у вікно</translation>
+        <source>The cube&apos;s faces, edges and corners, the face views and Look At turn the view without fitting it</source>
+        <translation>Грані, ребра й кути куба орієнтації, вигляди на грані й «Дивитися прямо» повертають вигляд, не вміщуючи модель у вікно</translation>
     </message>
     <message>
         <source>Constrained orbit keeps Z upright. Zoom follows the cursor when enabled. The wheel zooms; pinch zooms, rotation rolls, and a two-finger double tap fits.</source>
@@ -45767,6 +49843,69 @@ Click for this session&apos;s messages.</source>
     </message>
 </context>
 <context>
+    <name>mitcad::ParameterForm</name>
+    <message>
+        <source>Reset %1 to its formula</source>
+        <translation>Повернути %1 до його формули</translation>
+    </message>
+    <message>
+        <source>Bind %1 to a formula</source>
+        <translation>Прив’язати %1 до формули</translation>
+    </message>
+    <message>
+        <source>Help on %1</source>
+        <translation>Довідка щодо %1</translation>
+    </message>
+    <message>
+        <source>Bind to a formula</source>
+        <translation>Прив’язати до формули</translation>
+    </message>
+    <message>
+        <source>Bound to %1</source>
+        <translation>Прив’язано до %1</translation>
+    </message>
+    <message>
+        <source>Back to the formula: %1</source>
+        <translation>Повернутися до формули: %1</translation>
+    </message>
+    <message>
+        <source>Bound to a formula</source>
+        <translation>Прив’язано до формули</translation>
+    </message>
+    <message>
+        <source>By formula: %1</source>
+        <translation>За формулою: %1</translation>
+    </message>
+    <message>
+        <source>%1 to %2</source>
+        <translation>Від %1 до %2</translation>
+    </message>
+    <message>
+        <source>Collapse</source>
+        <translation>Згорнути</translation>
+    </message>
+    <message>
+        <source>Expand</source>
+        <translation>Розгорнути</translation>
+    </message>
+    <message>
+        <source>No published parameters yet.</source>
+        <translation>Опублікованих параметрів ще немає.</translation>
+    </message>
+    <message>
+        <source>on</source>
+        <translation>увімк.</translation>
+    </message>
+    <message>
+        <source>off</source>
+        <translation>вимк.</translation>
+    </message>
+    <message>
+        <source>%1 is refused: %2</source>
+        <translation>%1 відхилено: %2</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::ParameterUnits</name>
     <message>
         <source>Number</source>
@@ -45868,8 +50007,8 @@ Click for this session&apos;s messages.</source>
         <translation>«Число» для значення без одиниці вимірювання. «Текст» для текстового значення</translation>
     </message>
     <message>
-        <source>Favorites: listed first</source>
-        <translation>Обране: показується першим</translation>
+        <source>Edit Parameter Group %1</source>
+        <translation>Редагувати групу параметрів %1</translation>
     </message>
     <message>
         <source>The smallest value: an expression, may use other parameters</source>
@@ -45904,12 +50043,32 @@ Click for this session&apos;s messages.</source>
         <translation>&amp;Параметри</translation>
     </message>
     <message>
+        <source>Published: on the design&apos;s form and listed first</source>
+        <translation>Опубліковано: у формі моделі та першим у списку</translation>
+    </message>
+    <message>
+        <source>Published</source>
+        <translation>Опубліковано</translation>
+    </message>
+    <message>
+        <source>No published parameters yet. Click a parameter&apos;s ★ in the Parameters tab to put it on the form.</source>
+        <translation>Опублікованих параметрів ще немає. Клацніть ★ параметра на вкладці «Параметри», щоб додати його до форми.</translation>
+    </message>
+    <message>
+        <source>For&amp;m</source>
+        <translation>&amp;Форма</translation>
+    </message>
+    <message>
         <source>&amp;Tables</source>
         <translation>&amp;Таблиці</translation>
     </message>
     <message>
         <source>OK</source>
         <translation>Гаразд</translation>
+    </message>
+    <message>
+        <source>Published: on the design&apos;s form</source>
+        <translation>Опубліковано: у формі моделі</translation>
     </message>
     <message>
         <source>Group %1: double-click or F2 renames it</source>
@@ -45940,6 +50099,10 @@ Click for this session&apos;s messages.</source>
         <translation>Перейменувати</translation>
     </message>
     <message>
+        <source>Form Properties…</source>
+        <translation>Властивості форми…</translation>
+    </message>
+    <message>
         <source>Add Comment…</source>
         <translation>Додати коментар…</translation>
     </message>
@@ -45958,10 +50121,6 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Delete a user parameter (when nothing uses it)</source>
         <translation>Видаляє параметр користувача, якщо його ніде не використано</translation>
-    </message>
-    <message>
-        <source>Favorite</source>
-        <translation>Обране</translation>
     </message>
     <message>
         <source>Uses %1</source>
@@ -46014,10 +50173,6 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Restricted to %1 by %2</source>
         <translation>%2 обмежує значення до %1</translation>
-    </message>
-    <message>
-        <source>Favorites</source>
-        <translation>Обране</translation>
     </message>
     <message>
         <source>User Parameters</source>
@@ -46642,20 +50797,12 @@ Click for this session&apos;s messages.</source>
         <translation>Модель поза проєктом, тому її версії не зберігаються. Клацніть, щоб вибрати «Зберегти до проєкту».</translation>
     </message>
     <message>
-        <source>No versions</source>
-        <translation>Немає версій</translation>
-    </message>
-    <message>
         <source>No versions: inside the git repository %1</source>
         <translation>Версій немає. Модель у репозиторії Git %1</translation>
     </message>
     <message>
         <source>The project %1 keeps no versions: it has no repository of its own</source>
         <translation>Проєкт %1 не зберігає версії, бо не має власного репозиторію</translation>
-    </message>
-    <message>
-        <source>Cloud</source>
-        <translation>Хмарний</translation>
     </message>
     <message>
         <source>No remote chosen</source>
@@ -46666,10 +50813,6 @@ Click for this session&apos;s messages.</source>
         <translation>У репозиторії %1 налаштовано віддалені репозиторії %2, але жоден із них не відстежується. Виберіть один у «Налаштуваннях проєкту»</translation>
     </message>
     <message>
-        <source>Local</source>
-        <translation>Локальний</translation>
-    </message>
-    <message>
         <source>v%1</source>
         <translation>v%1</translation>
     </message>
@@ -46678,8 +50821,12 @@ Click for this session&apos;s messages.</source>
         <translation>Локальний проєкт %1: версії на цьому комп’ютері</translation>
     </message>
     <message>
-        <source>Cloud project %1, shared through %2</source>
-        <translation>Хмарний проєкт %1 зі спільним доступом через %2</translation>
+        <source>MitCad Cloud project %1 in %2</source>
+        <translation>Проєкт MitCad Cloud %1 у %2</translation>
+    </message>
+    <message>
+        <source>Git project %1, shared through %2</source>
+        <translation>Проєкт Git %1, спільний через %2</translation>
     </message>
     <message>
         <source>Syncing</source>
@@ -46770,10 +50917,6 @@ Click for this session&apos;s messages.</source>
         <translation>&amp;Синхронізувати зараз</translation>
     </message>
     <message>
-        <source>&amp;Check for Newer Versions</source>
-        <translation>&amp;Перевірити наявність новіших версій</translation>
-    </message>
-    <message>
         <source>Version &amp;History…</source>
         <translation>Історія &amp;версій…</translation>
     </message>
@@ -46790,12 +50933,44 @@ Click for this session&apos;s messages.</source>
         <translation>Нова &amp;модель…</translation>
     </message>
     <message>
+        <source>&amp;Turn on MitCad Cloud…</source>
+        <translation>&amp;Увімкнути MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>&amp;Retry Uploads Now</source>
+        <translation>&amp;Повторити вивантаження зараз</translation>
+    </message>
+    <message>
         <source>&amp;Save to Project…</source>
         <translation>&amp;Зберегти до проєкту…</translation>
     </message>
     <message>
         <source>Waiting</source>
         <translation>Очікування</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::ProjectMenu</name>
+    <message>
+        <source>no project is open</source>
+        <translation>жоден проєкт не відкрито</translation>
+    </message>
+    <message>
+        <source>a Local project&apos;s versions are on this computer only: Project Settings shares it</source>
+        <translation>версії локального проєкту є лише на цьому комп’ютері: «Налаштування проєкту» надає до нього спільний доступ</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off: the project&apos;s saves stay on this computer</source>
+        <translation>MitCad Cloud вимкнено: збереження проєкту залишаються на цьому комп’ютері</translation>
+    </message>
+    <message>
+        <source>&amp;Project</source>
+        <translation>&amp;Проєкт</translation>
+    </message>
+    <message>
+        <source>&amp;Project: %1 (%2)</source>
+        <extracomment>The File menu&apos;s Project submenu: %1 the project&apos;s name, %2 its kind (Local, Git, MitCad Cloud, No versions).</extracomment>
+        <translation>&amp;Проєкт: %1 (%2)</translation>
     </message>
 </context>
 <context>
@@ -46845,8 +51020,8 @@ Click for this session&apos;s messages.</source>
         <translation>Новий проєкт</translation>
     </message>
     <message>
-        <source>New Project: create a Local or Cloud project</source>
-        <translation>Новий проєкт: створити локальний або хмарний проєкт</translation>
+        <source>New Project: Local, Git or MitCad Cloud</source>
+        <translation>Новий проєкт: локальний, Git або MitCad Cloud</translation>
     </message>
     <message>
         <source>New Design</source>
@@ -46901,8 +51076,28 @@ Click for this session&apos;s messages.</source>
         <translation>Новий проєкт…</translation>
     </message>
     <message>
-        <source>Open from Cloud…</source>
-        <translation>Відкрити з хмари…</translation>
+        <source>Open from Git…</source>
+        <translation>Відкрити з Git…</translation>
+    </message>
+    <message>
+        <source>New, open or add a project; Add Files, Record Changes, Show in Folder, Remove Project</source>
+        <translation>Створити, відкрити або додати проєкт; «Додати файли», «Записати зміни», «Показати в папці», «Вилучити проєкт»</translation>
+    </message>
+    <message>
+        <source>No project is open. Open a project&apos;s design, or a project with Open Project or from the Start page, and it is listed here.</source>
+        <translation>Жоден проєкт не відкрито. Відкрийте модель проєкту або проєкт командою «Відкрити проєкт» чи зі сторінки «Початок», і він з’явиться тут.</translation>
+    </message>
+    <message>
+        <source>Git: its versions are also in a git repository</source>
+        <translation>Git: його версії також у репозиторії git</translation>
+    </message>
+    <message>
+        <source>Git: no remote chosen</source>
+        <translation>Git: віддалений репозиторій не вибрано</translation>
+    </message>
+    <message>
+        <source>The folder is not there any more</source>
+        <translation>Папки більше немає</translation>
     </message>
     <message>
         <source>Add Existing Project Folder…</source>
@@ -46917,12 +51112,12 @@ Click for this session&apos;s messages.</source>
         <translation>Записати зміни</translation>
     </message>
     <message>
-        <source>New, open or add a project; Add Files, Record Changes, Show in Folder, Remove from List or Project</source>
-        <translation>Створення, відкриття або додавання проєкту, додавання файлів, запис змін, показ у каталозі, вилучення зі списку чи з проєкту</translation>
-    </message>
-    <message>
         <source>Collapse All</source>
         <translation>Згорнути все</translation>
+    </message>
+    <message>
+        <source>Delete from MitCad Cloud…</source>
+        <translation>Видалити з MitCad Cloud…</translation>
     </message>
     <message>
         <source>Designs, files and folders move only within their project.</source>
@@ -46933,24 +51128,12 @@ Click for this session&apos;s messages.</source>
         <translation>Показати в папці</translation>
     </message>
     <message>
-        <source>Remove from List</source>
-        <translation>Вилучити зі списку</translation>
-    </message>
-    <message>
         <source>Remove Project…</source>
         <translation>Вилучити проєкт…</translation>
     </message>
     <message>
         <source>Projects</source>
         <translation>Проєкти</translation>
-    </message>
-    <message>
-        <source>Cloud project: its versions are also in a remote repository</source>
-        <translation>Хмарний проєкт: його версії також зберігаються у віддаленому репозиторії</translation>
-    </message>
-    <message>
-        <source>Cloud project: no remote chosen</source>
-        <translation>Хмарний проєкт: віддалений репозиторій не вибрано</translation>
     </message>
     <message>
         <source>Local project: its versions are on this computer</source>
@@ -46971,10 +51154,6 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>The project keeps no versions: it is inside the git repository %1</source>
         <translation>Проєкт не зберігає версій, бо міститься в репозиторії Git %1</translation>
-    </message>
-    <message>
-        <source>The folder is not there any more: Remove from List takes it out of the list</source>
-        <translation>Каталогу більше немає. Команда «Вилучити зі списку» прибере його зі списку</translation>
     </message>
     <message>
         <source>Only the first designs and folders are listed</source>
@@ -47003,6 +51182,10 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Version History…</source>
         <translation>Історія версій…</translation>
+    </message>
+    <message>
+        <source>Publish Design to MitCad Cloud…</source>
+        <translation>Опублікувати модель у MitCad Cloud…</translation>
     </message>
     <message>
         <source>Open Project</source>
@@ -47210,28 +51393,12 @@ Click for this session&apos;s messages.</source>
         <translation>Опублікувати в бібліотеці</translation>
     </message>
     <message>
-        <source>Adds this design to a library of your own: a folder that is a MitCad project with version history. Push it to a git host, then others add its URL in Libraries; a community index lists it when its maintainers take the entry.</source>
-        <translation>Додає модель до вашої бібліотеки — папки проєкту MitCad з історією версій. Надішліть бібліотеку до віддаленого репозиторію Git, щоб інші могли додати її URL у розділі «Бібліотеки». У каталозі спільноти вона з’явиться після схвалення запису його супровідниками.</translation>
-    </message>
-    <message>
         <source>Bro&amp;wse…</source>
         <translation>&amp;Огляд…</translation>
     </message>
     <message>
         <source>Library &amp;folder:</source>
         <translation>&amp;Папка бібліотеки:</translation>
-    </message>
-    <message>
-        <source>New library</source>
-        <translation>Нова бібліотека</translation>
-    </message>
-    <message>
-        <source>my-parts (a-z, 0-9, -)</source>
-        <translation>my-parts (a-z, 0-9, -)</translation>
-    </message>
-    <message>
-        <source>Library &amp;id:</source>
-        <translation>&amp;Ідентифікатор бібліотеки:</translation>
     </message>
     <message>
         <source>Library &amp;name:</source>
@@ -47242,22 +51409,6 @@ Click for this session&apos;s messages.</source>
         <translation>Ліцен&amp;зія:</translation>
     </message>
     <message>
-        <source>&amp;Author:</source>
-        <translation>&amp;Автор:</translation>
-    </message>
-    <message>
-        <source>Library component</source>
-        <translation>Компонент бібліотеки</translation>
-    </message>
-    <message>
-        <source>bracket-20 (a-z, 0-9, -)</source>
-        <translation>bracket-20 (a-z, 0-9, -)</translation>
-    </message>
-    <message>
-        <source>brackets</source>
-        <translation>кронштейни</translation>
-    </message>
-    <message>
         <source>tags, separated by commas</source>
         <translation>мітки через кому</translation>
     </message>
@@ -47266,16 +51417,8 @@ Click for this session&apos;s messages.</source>
         <translation>Використати зображення поточного &amp;вигляду для попереднього перегляду</translation>
     </message>
     <message>
-        <source>Component i&amp;d:</source>
-        <translation>Ідентифікатор &amp;компонента:</translation>
-    </message>
-    <message>
         <source>Na&amp;me:</source>
         <translation>&amp;Назва:</translation>
-    </message>
-    <message>
-        <source>Cate&amp;gory:</source>
-        <translation>&amp;Категорія:</translation>
     </message>
     <message>
         <source>&amp;Standard:</source>
@@ -47292,14 +51435,6 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>&amp;Remote:</source>
         <translation>&amp;Віддалений репозиторій:</translation>
-    </message>
-    <message>
-        <source>Add to &amp;Library</source>
-        <translation>Додати до &amp;бібліотеки</translation>
-    </message>
-    <message>
-        <source>&amp;Push</source>
-        <translation>&amp;Надіслати</translation>
     </message>
     <message>
         <source>Inde&amp;x Entry</source>
@@ -47320,14 +51455,6 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Library %1 with %2 components</source>
         <translation>Бібліотека %1. Компонентів: %2</translation>
-    </message>
-    <message>
-        <source>A new library is made there.</source>
-        <translation>У цій папці буде створено нову бібліотеку.</translation>
-    </message>
-    <message>
-        <source>Give the library folder and the component&apos;s id.</source>
-        <translation>Укажіть папку бібліотеки та ідентифікатор компонента.</translation>
     </message>
     <message>
         <source>The library could not be made: %1</source>
@@ -47354,12 +51481,194 @@ Click for this session&apos;s messages.</source>
         <translation>Додати %1</translation>
     </message>
     <message>
+        <source>Adds this design to a library of your own and sends the library to the Community library of MitCad Cloud, where a curator reviews it before it is public.</source>
+        <translation>Додає цю модель до вашої власної бібліотеки й надсилає бібліотеку до бібліотеки спільноти MitCad Cloud, де куратор перевіряє її, перш ніж вона стане публічною.</translation>
+    </message>
+    <message>
+        <source>Library</source>
+        <translation>Бібліотека</translation>
+    </message>
+    <message>
+        <source>&amp;Library:</source>
+        <translation>&amp;Бібліотека:</translation>
+    </message>
+    <message>
+        <source>My parts</source>
+        <translation>Мої деталі</translation>
+    </message>
+    <message>
+        <source>Component</source>
+        <translation>Компонент</translation>
+    </message>
+    <message>
+        <source>Fasteners/Screws</source>
+        <translation>Кріпильні елементи/Гвинти</translation>
+    </message>
+    <message>
+        <source>C&amp;hoose…</source>
+        <translation>В&amp;ибрати…</translation>
+    </message>
+    <message>
+        <source>Chooses the group in the tree of groups, or proposes a new one</source>
+        <translation>Вибирає групу в дереві груп або пропонує нову</translation>
+    </message>
+    <message>
+        <source>&amp;Group:</source>
+        <translation>&amp;Група:</translation>
+    </message>
+    <message>
+        <source>N&amp;otes for the reviewers (optional):</source>
+        <translation>&amp;Примітки для рецензентів (необов’язково):</translation>
+    </message>
+    <message>
+        <source>What the component is for, where its data came from</source>
+        <translation>Для чого компонент, звідки взято його дані</translation>
+    </message>
+    <message>
+        <source>Save to Li&amp;brary Only</source>
+        <translation>Лише зберегти в &amp;бібліотеці</translation>
+    </message>
+    <message>
+        <source>Adds the design to the library on this computer and sends nothing; Publish sends it later</source>
+        <translation>Додає модель до бібліотеки на цьому комп’ютері й нічого не надсилає; «Опублікувати» надішле її пізніше</translation>
+    </message>
+    <message>
+        <source>Git library (a&amp;dvanced)</source>
+        <translation>Бібліотека Git (&amp;додатково)</translation>
+    </message>
+    <message>
+        <source>A library folder of your own choosing, pushed to a git host, with an entry for a community index</source>
+        <translation>Папка бібліотеки на ваш вибір, надіслана на хостинг git, із записом для індексу спільноти</translation>
+    </message>
+    <message>
+        <source>Adds the design to a library folder you choose: a MitCad project with version history. Push it to a git host; others add its address in Library Sources, and a community index lists it when its maintainers take the entry. A new library there takes the name and license given for New library.</source>
+        <translation>Додає модель до вибраної вами папки бібліотеки: проєкту MitCad з історією версій. Надішліть її на хостинг git; інші додають її адресу в «Джерела бібліотек», а індекс спільноти покаже її, коли його супровідники приймуть запис. Нова бібліотека там отримує назву й ліцензію, задані для нової бібліотеки.</translation>
+    </message>
+    <message>
+        <source>Add to Fold&amp;er</source>
+        <translation>Додати до п&amp;апки</translation>
+    </message>
+    <message>
+        <source>P&amp;ush</source>
+        <translation>Н&amp;адіслати</translation>
+    </message>
+    <message>
+        <source>&amp;Publish</source>
+        <translation>&amp;Опублікувати</translation>
+    </message>
+    <message>
+        <source>Adds the design to the library and sends the library to MitCad Cloud for review</source>
+        <translation>Додає модель до бібліотеки й надсилає бібліотеку до MitCad Cloud на перевірку</translation>
+    </message>
+    <message>
+        <source>Librar&amp;y Manager</source>
+        <translation>&amp;Менеджер бібліотек</translation>
+    </message>
+    <message>
+        <source>Opens the Library Manager on this library: its components, groups and details</source>
+        <translation>Відкриває менеджер бібліотек для цієї бібліотеки: її компоненти, групи та подробиці</translation>
+    </message>
+    <message>
+        <source>%1 (in MitCad Cloud, not on this computer)</source>
+        <translation>%1 (у MitCad Cloud, не на цьому комп’ютері)</translation>
+    </message>
+    <message>
+        <source>New library…</source>
+        <translation>Нова бібліотека…</translation>
+    </message>
+    <message>
+        <source>MitCad makes the library&apos;s folder in your MitCad documents folder.</source>
+        <translation>MitCad створить папку бібліотеки у вашій папці документів MitCad.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n component(s); its id is %1.</source>
+        <translation>
+            <numerusform>%n компонент; її ідентифікатор — %1.</numerusform>
+            <numerusform>%n компоненти; її ідентифікатор — %1.</numerusform>
+            <numerusform>%n компонентів; її ідентифікатор — %1.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Id: %1</source>
+        <translation>Ідентифікатор: %1</translation>
+    </message>
+    <message>
         <source>Added %1 to the library, recorded as version %2</source>
         <translation>%1 додано до бібліотеки й записано як версію %2</translation>
     </message>
     <message>
         <source>Added %1 to the library; not recorded as a version: %2</source>
         <translation>%1 додано до бібліотеки, але не записано як версію: %2</translation>
+    </message>
+    <message>
+        <source>Give the component a name.</source>
+        <translation>Задайте назву компонента.</translation>
+    </message>
+    <message>
+        <source>Give the new library a name.</source>
+        <translation>Задайте назву нової бібліотеки.</translation>
+    </message>
+    <message>
+        <source>This computer has no documents folder for MitCad&apos;s libraries.</source>
+        <translation>На цьому комп’ютері немає папки документів для бібліотек MitCad.</translation>
+    </message>
+    <message>
+        <source>The library&apos;s folder could not be made in your MitCad documents folder.</source>
+        <translation>Не вдалося створити папку бібліотеки у вашій папці документів MitCad.</translation>
+    </message>
+    <message>
+        <source>Choose one of your libraries on this computer, or New library….</source>
+        <translation>Виберіть одну з ваших бібліотек на цьому комп’ютері або «Нова бібліотека…».</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not available in this window. Save to Library Only keeps the component in your library on this computer.</source>
+        <translation>MitCad Cloud недоступний у цьому вікні. «Лише зберегти в бібліотеці» зберігає компонент у вашій бібліотеці на цьому комп’ютері.</translation>
+    </message>
+    <message>
+        <source>Nothing was sent: publishing needs you signed in to MitCad Cloud. Save to Library Only keeps the component in your library on this computer.</source>
+        <translation>Нічого не надіслано: для публікації потрібно ввійти в MitCad Cloud. «Лише зберегти в бібліотеці» зберігає компонент у вашій бібліотеці на цьому комп’ютері.</translation>
+    </message>
+    <message>
+        <source>Choose the component&apos;s group: the Community library lists every component in one.</source>
+        <translation>Виберіть групу компонента: бібліотека спільноти розміщує кожен компонент в одній із груп.</translation>
+    </message>
+    <message>
+        <source>Added %1 to %2 on this computer. Publish sends the library to MitCad Cloud when you are ready.</source>
+        <translation>%1 додано до %2 на цьому комп’ютері. «Опублікувати» надішле бібліотеку до MitCad Cloud, коли ви будете готові.</translation>
+    </message>
+    <message>
+        <source>Sending %1 to MitCad Cloud…</source>
+        <translation>Надсилання %1 до MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>%1 is in your library on this computer but was not sent: %2</source>
+        <translation>%1 є у вашій бібліотеці на цьому комп’ютері, але не надіслано: %2</translation>
+    </message>
+    <message>
+        <source>The library&apos;s version could not be raised: %1</source>
+        <translation>Не вдалося підвищити версію бібліотеки: %1</translation>
+    </message>
+    <message>
+        <source>%1 is in your library on this computer. Before it can be sent, the Community library needs this (the Library Manager fills it in):
+%2</source>
+        <translation>%1 є у вашій бібліотеці на цьому комп’ютері. Перш ніж її можна буде надіслати, бібліотеці спільноти потрібне ось це (менеджер бібліотек заповнює це):
+%2</translation>
+    </message>
+    <message>
+        <source>A new library is made there, with the name and license given for New library.</source>
+        <translation>Там буде створено нову бібліотеку з назвою й ліцензією, заданими для нової бібліотеки.</translation>
+    </message>
+    <message>
+        <source>Give the library folder and the component&apos;s name.</source>
+        <translation>Задайте папку бібліотеки й назву компонента.</translation>
+    </message>
+    <message>
+        <source>Choose New library… under Library and give its name: the new library in the folder takes it.</source>
+        <translation>Виберіть «Нова бібліотека…» у полі «Бібліотека» й задайте її назву: її отримає нова бібліотека в папці.</translation>
+    </message>
+    <message>
+        <source>%1 is a new group: it is proposed to the curators when the library goes to the Community library.</source>
+        <translation>%1 — нова група: її буде запропоновано кураторам, коли бібліотеку буде надіслано до бібліотеки спільноти.</translation>
     </message>
     <message>
         <source>Pushing %1…</source>
@@ -47469,10 +51778,6 @@ Click for this session&apos;s messages.</source>
         <translation>Синхронізувати</translation>
     </message>
     <message>
-        <source>Takes the remote&apos;s newer versions and sends yours</source>
-        <translation>Отримує новіші версії з віддаленого репозиторію й надсилає ваші</translation>
-    </message>
-    <message>
         <source>Check for Newer Versions</source>
         <translation>Перевірити новіші версії</translation>
     </message>
@@ -47483,10 +51788,6 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Open in Browser</source>
         <translation>Відкрити у вебпереглядачі</translation>
-    </message>
-    <message>
-        <source>The Cloud project&apos;s repository on its service&apos;s web page</source>
-        <translation>Сторінка репозиторію хмарного проєкту</translation>
     </message>
     <message>
         <source>Remote</source>
@@ -47553,10 +51854,6 @@ Click for this session&apos;s messages.</source>
         <translation>Зупинити цю синхронізацію</translation>
     </message>
     <message>
-        <source>The project is not a Cloud project: its versions are on this computer only.</source>
-        <translation>Це локальний проєкт. Його версії зберігаються лише на цьому комп’ютері.</translation>
-    </message>
-    <message>
         <source>Project Settings shares it through a git repository.</source>
         <translation>У налаштуваннях проєкту можна поділитися ним через репозиторій git.</translation>
     </message>
@@ -47595,10 +51892,6 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Sync takes it.</source>
         <translation>Синхронізація отримає цю версію.</translation>
-    </message>
-    <message>
-        <source>Sync shares the versions of a Cloud project&apos;s designs: make one with File › Project › New Project, or share a Local project in its Project Settings.</source>
-        <translation>Синхронізація обмінюється версіями моделей хмарного проєкту. Створіть хмарний проєкт через «Файл» › «Проєкт» › «Новий проєкт» або надайте спільний доступ до локального проєкту в його налаштуваннях.</translation>
     </message>
     <message>
         <source>%1 is a Local project: its versions are on this computer only.</source>
@@ -47708,6 +52001,10 @@ Click for this session&apos;s messages.</source>
             <numerusform>Надіслано %n версій до %1.</numerusform>
         </translation>
     </message>
+    <message>
+        <source>The project is not a Git project: it has no repository to show.</source>
+        <translation>Проєкт не є проєктом Git: у нього немає репозиторію для показу.</translation>
+    </message>
     <message numerus="yes">
         <source>Took %n newer version(s) from %1.</source>
         <translation>
@@ -47715,6 +52012,22 @@ Click for this session&apos;s messages.</source>
             <numerusform>Отримано %n новіші версії з %1.</numerusform>
             <numerusform>Отримано %n новіших версій з %1.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Gets the project&apos;s newer versions and sends yours</source>
+        <translation>Отримує нові версії проєкту й надсилає ваші</translation>
+    </message>
+    <message>
+        <source>The project&apos;s page: its Git repository&apos;s or its MitCad Cloud page</source>
+        <translation>Сторінка проєкту: його репозиторію Git або його сторінка в MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>The project is not a Git project: its versions are on this computer only.</source>
+        <translation>Проєкт не є проєктом Git: його версії є лише на цьому комп’ютері.</translation>
+    </message>
+    <message>
+        <source>Sync shares the versions of a Git project&apos;s designs: make one with New Project, or share a Local project in its Project Settings.</source>
+        <translation>Синхронізація ділиться версіями моделей проєкту Git: створіть такий проєкт командою «Новий проєкт» або надайте спільний доступ до локального проєкту в його «Налаштуваннях проєкту».</translation>
     </message>
     <message numerus="yes">
         <source>Took %n newer version(s) from %1</source>
@@ -47771,10 +52084,6 @@ Click for this session&apos;s messages.</source>
         <translation>Не вдалося порівняти версії: %1</translation>
     </message>
     <message>
-        <source>The project is not a Cloud project: it has no repository to show.</source>
-        <translation>Це локальний проєкт. Віддаленого репозиторію для перегляду немає.</translation>
-    </message>
-    <message>
         <source>%1 has no web page MitCad knows of.</source>
         <translation>MitCad не знає вебсторінки для %1.</translation>
     </message>
@@ -47798,16 +52107,16 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
 <context>
     <name>mitcad::RemotePreferencesBox</name>
     <message>
-        <source>Cloud</source>
-        <translation>Хмарний</translation>
-    </message>
-    <message>
         <source>Found automatically</source>
         <translation>Знайдено автоматично</translation>
     </message>
     <message>
-        <source>The git program that sends and gets the versions of Cloud projects</source>
-        <translation>Програма Git, яка надсилає й отримує версії хмарних проєктів</translation>
+        <source>Git</source>
+        <translation>Git</translation>
+    </message>
+    <message>
+        <source>The git program that sends and gets the versions of git projects</source>
+        <translation>Програма git, яка надсилає й отримує версії проєктів git</translation>
     </message>
     <message>
         <source>Bro&amp;wse…</source>
@@ -47842,6 +52151,14 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Вимкнено: версії надсилаються лише командою «Синхронізувати»</translation>
     </message>
     <message>
+        <source>Get &amp;newer versions automatically (default for projects)</source>
+        <translation>Автоматично отримувати &amp;нові версії (типово для проєктів)</translation>
+    </message>
+    <message>
+        <source>Projects take them while they, or the files they change, are not open. Off: only Sync takes them</source>
+        <translation>Проєкти отримують їх, поки ні вони, ні змінювані ними файли не відкриті. Вимкнено: їх отримує лише синхронізація</translation>
+    </message>
+    <message>
         <source> min</source>
         <translation> min</translation>
     </message>
@@ -47870,8 +52187,8 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Інші користувачі одразу отримують відомості про блокування редагування та нові версії через брокера</translation>
     </message>
     <message>
-        <source>Default b&amp;roker for new Cloud projects:</source>
-        <translation>Типовий &amp;брокер для нових хмарних проєктів:</translation>
+        <source>Default b&amp;roker for new git projects:</source>
+        <translation>Типовий б&amp;рокер для нових проєктів git:</translation>
     </message>
     <message>
         <source>Broker</source>
@@ -49463,6 +53780,14 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Повідомити про проблему або запропонувати поліпшення</translation>
     </message>
     <message>
+        <source>My Reports…</source>
+        <translation>Мої звіти…</translation>
+    </message>
+    <message>
+        <source>The reports you sent to MitCad Cloud, their status and the replies</source>
+        <translation>Звіти, які ви надіслали до MitCad Cloud, їхній стан і відповіді</translation>
+    </message>
+    <message>
         <source>Send Feedback on a Region…</source>
         <translation>Надіслати відгук про область екрана…</translation>
     </message>
@@ -49541,6 +53866,14 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Звіт про помилку</translation>
     </message>
     <message>
+        <source>You will see everything the report contains, choose who sees each part, and can change it before anything is sent.</source>
+        <translation>Ви побачите все, що містить звіт, виберете, хто бачить кожну частину, і зможете змінити її, перш ніж щось буде надіслано.</translation>
+    </message>
+    <message>
+        <source>You can send a report to MitCad Cloud, where reports of the same fault are counted together. You will see everything it contains, choose who sees each part, and can change it before anything is sent.</source>
+        <translation>Ви можете надіслати звіт до MitCad Cloud, де звіти про ту саму ваду підраховуються разом. Ви побачите все, що він містить, виберете, хто бачить кожну частину, і зможете змінити її, перш ніж щось буде надіслано.</translation>
+    </message>
+    <message>
         <source>You can send a report to MitCad&apos;s developers. You will see everything it contains, and can change it, before anything is sent.</source>
         <translation>Ви можете надіслати звіт розробникам MitCad. Перед надсиланням можна переглянути й змінити весь його вміст.</translation>
     </message>
@@ -49551,6 +53884,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>&amp;Don&apos;t Send</source>
         <translation>&amp;Не надсилати</translation>
+    </message>
+    <message>
+        <source>Look &amp;at Report…</source>
+        <translation>Переглянути &amp;звіт…</translation>
     </message>
     <message>
         <source>Do &amp;not offer error reports again</source>
@@ -49587,6 +53924,194 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>The session logs are copied to %1, open in your file manager: drag them into the form to attach them.</source>
         <translation>Журнали сесії скопійовано до %1, цю папку відкрито у файловому менеджері. Перетягніть журнали у форму, щоб прикріпити їх.</translation>
+    </message>
+    <message>
+        <source>Sending the report to MitCad Cloud…</source>
+        <translation>Надсилання звіту до MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Скасувати</translation>
+    </message>
+    <message>
+        <source>Send Feedback</source>
+        <translation>Надіслати відгук</translation>
+    </message>
+    <message>
+        <source>Sending %1 to MitCad Cloud…</source>
+        <translation>Надсилання %1 до MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>the send did not start</source>
+        <translation>надсилання не почалося</translation>
+    </message>
+    <message>
+        <source>The report was not sent.</source>
+        <translation>Звіт не надіслано.</translation>
+    </message>
+    <message>
+        <source>Could not send the report: this kind of report is not open to you yet.</source>
+        <translation>Не вдалося надіслати звіт: цей тип звітів вам ще недоступний.</translation>
+    </message>
+    <message>
+        <source>Your report waits on this computer and is sent when you are signed in to MitCad Cloud again.</source>
+        <translation>Ваш звіт очікує на цьому комп’ютері й буде надісланий, коли ви знову ввійдете в MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>Your report waits and is sent when MitCad Cloud is reachable.</source>
+        <translation>Ваш звіт очікує й буде надісланий, коли MitCad Cloud стане доступним.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud keeps a design private, always. The report was not sent: send it again.</source>
+        <translation>MitCad Cloud завжди зберігає модель приватною. Звіт не надіслано: надішліть його знову.</translation>
+    </message>
+    <message>
+        <source>Your organization keeps reports private. Send it again with every part private.</source>
+        <translation>Ваша організація зберігає звіти приватними. Надішліть звіт знову з усіма частинами приватними.</translation>
+    </message>
+    <message>
+        <source>%1 keeps reports private. Send it again with every part private.</source>
+        <translation>%1 зберігає звіти приватними. Надішліть звіт знову з усіма частинами приватними.</translation>
+    </message>
+    <message>
+        <source>Could not send the report: %1</source>
+        <translation>Не вдалося надіслати звіт: %1</translation>
+    </message>
+    <message>
+        <source>Report Sent</source>
+        <translation>Звіт надіслано</translation>
+    </message>
+    <message>
+        <source>Your report is in MitCad Cloud as issue %1.</source>
+        <translation>Ваш звіт є в MitCad Cloud як звернення %1.</translation>
+    </message>
+    <message numerus="yes">
+        <source>It joined a known issue, reported %n time(s) so far.</source>
+        <translation>
+            <numerusform>Його приєднано до відомого звернення, про яке досі повідомлено %n раз.</numerusform>
+            <numerusform>Його приєднано до відомого звернення, про яке досі повідомлено %n рази.</numerusform>
+            <numerusform>Його приєднано до відомого звернення, про яке досі повідомлено %n разів.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Its text and the parts you made public show on MitCad&apos;s feedback board; private parts only you and MitCad&apos;s developers see.</source>
+        <translation>Його текст і частини, які ви зробили публічними, показано на дошці відгуків MitCad; приватні частини бачите лише ви й розробники MitCad.</translation>
+    </message>
+    <message>
+        <source>It is private: only you and MitCad&apos;s developers see it.</source>
+        <translation>Він приватний: його бачите лише ви й розробники MitCad.</translation>
+    </message>
+    <message>
+        <source>It is private to %1: only you, its admins and support contacts and MitCad&apos;s developers see it.</source>
+        <translation>Він доступний лише для %1: його бачите лише ви, адміністратори й контактні особи підтримки організації та розробники MitCad.</translation>
+    </message>
+    <message>
+        <source>Help › My Reports shows its status and MitCad&apos;s replies.</source>
+        <translation>«Довідка › Мої звіти» показує його стан і відповіді MitCad.</translation>
+    </message>
+    <message>
+        <source>Sent without an account: the replies come there, not by e-mail.</source>
+        <translation>Надіслано без облікового запису: відповіді з’являться там, а не електронною поштою.</translation>
+    </message>
+    <message>
+        <source>&amp;Open in MitCad Cloud</source>
+        <translation>&amp;Відкрити в MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>&amp;Open Report</source>
+        <translation>&amp;Відкрити звіт</translation>
+    </message>
+    <message>
+        <source>Could not open MitCad Cloud: %1</source>
+        <translation>Не вдалося відкрити MitCad Cloud: %1</translation>
+    </message>
+    <message>
+        <source>Send Without an Account</source>
+        <translation>Надіслати без облікового запису</translation>
+    </message>
+    <message>
+        <source>MitCad makes a key on this computer and registers its public half with MitCad Cloud, which then keeps this report with the parts you chose under the name “MitCad app user”, without an e-mail address.</source>
+        <translation>MitCad створює ключ на цьому комп’ютері й реєструє його відкриту частину в MitCad Cloud, який потім зберігає цей звіт із вибраними вами частинами під ім’ям «MitCad app user», без адреси електронної пошти.</translation>
+    </message>
+    <message>
+        <source>&amp;Send</source>
+        <translation>&amp;Надіслати</translation>
+    </message>
+    <message>
+        <source>Registering this computer with MitCad Cloud…</source>
+        <translation>Реєстрація цього комп’ютера в MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Could not send without an account: %1</source>
+        <translation>Не вдалося надіслати без облікового запису: %1</translation>
+    </message>
+    <message>
+        <source>the registration did not start</source>
+        <translation>реєстрація не почалася</translation>
+    </message>
+    <message numerus="yes">
+        <source>Help › My Reports shows %n new notice(s).</source>
+        <translation>
+            <numerusform>«Довідка › Мої звіти» показує %n нове сповіщення.</numerusform>
+            <numerusform>«Довідка › Мої звіти» показує %n нові сповіщення.</numerusform>
+            <numerusform>«Довідка › Мої звіти» показує %n нових сповіщень.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Help › My Reports shows it.</source>
+        <translation>«Довідка › Мої звіти» показує його.</translation>
+    </message>
+    <message>
+        <source>It is fixed.</source>
+        <translation>Виправлено.</translation>
+    </message>
+    <message>
+        <source>It is fixed in MitCad %1.</source>
+        <translation>Виправлено в MitCad %1.</translation>
+    </message>
+    <message>
+        <source>It is being fixed.</source>
+        <translation>Виправляється.</translation>
+    </message>
+    <message>
+        <source>MitCad&apos;s developers look at it.</source>
+        <translation>Розробники MitCad розглядають це.</translation>
+    </message>
+    <message numerus="yes">
+        <source>This error is known: %n report(s) so far.</source>
+        <translation>
+            <numerusform>Ця помилка відома: досі %n звіт.</numerusform>
+            <numerusform>Ця помилка відома: досі %n звіти.</numerusform>
+            <numerusform>Ця помилка відома: досі %n звітів.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Sending adds yours with this computer&apos;s version and platform; the design and logs stay private.</source>
+        <translation>Надсилання додає ваш звіт із версією та платформою цього комп’ютера; модель і журнали залишаються приватними.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n report(s) that waited sent to MitCad Cloud.</source>
+        <translation>
+            <numerusform>%n звіт, що очікував, надіслано до MitCad Cloud.</numerusform>
+            <numerusform>%n звіти, що очікували, надіслано до MitCad Cloud.</numerusform>
+            <numerusform>%n звітів, що очікували, надіслано до MitCad Cloud.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>MitCad Cloud did not take %n report(s) that waited.</source>
+        <translation>
+            <numerusform>MitCad Cloud не прийняв %n звіт, що очікував.</numerusform>
+            <numerusform>MitCad Cloud не прийняв %n звіти, що очікували.</numerusform>
+            <numerusform>MitCad Cloud не прийняв %n звітів, що очікували.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not reachable; the reports wait.</source>
+        <translation>MitCad Cloud недоступний; звіти очікують.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off. Turn it on in Preferences › MitCad Cloud to see your reports.</source>
+        <translation>MitCad Cloud вимкнено. Увімкніть його в «Налаштування › MitCad Cloud», щоб бачити свої звіти.</translation>
     </message>
 </context>
 <context>
@@ -50305,6 +54830,690 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     </message>
 </context>
 <context>
+    <name>mitcad::StartActivity</name>
+    <message>
+        <source>Activity</source>
+        <translation>Активність</translation>
+    </message>
+    <message>
+        <source>Show All</source>
+        <translation>Показати все</translation>
+    </message>
+    <message>
+        <source>Opens all your activity in MitCad Cloud in your browser, signed in</source>
+        <translation>Відкриває всю вашу активність у MitCad Cloud у браузері з виконаним входом</translation>
+    </message>
+    <message>
+        <source>Nothing yet: votes, comments, remixes and replies on your things show here.</source>
+        <translation>Поки нічого: тут з’являтимуться голоси, коментарі, ремікси й відповіді на ваші роботи.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n unread</source>
+        <translation>
+            <numerusform>%n непрочитане</numerusform>
+            <numerusform>%n непрочитані</numerusform>
+            <numerusform>%n непрочитаних</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::StartAddCard</name>
+    <message>
+        <source>New</source>
+        <translation>Новий</translation>
+    </message>
+    <message>
+        <source>An empty project in a new folder</source>
+        <translation>Порожній проєкт у новій папці</translation>
+    </message>
+    <message>
+        <source>Open a Folder</source>
+        <translation>Відкрити папку</translation>
+    </message>
+    <message>
+        <source>A project folder on this computer</source>
+        <translation>Папка проєкту на цьому комп’ютері</translation>
+    </message>
+    <message>
+        <source>Clone from a Git Remote</source>
+        <translation>Клонувати з віддаленого репозиторію Git</translation>
+    </message>
+    <message>
+        <source>A copy of a remote, with its versions</source>
+        <translation>Копія віддаленого репозиторію з його версіями</translation>
+    </message>
+    <message>
+        <source>Designs that go to MitCad Cloud</source>
+        <translation>Моделі, які потрапляють до MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Browse…</source>
+        <translation>Огляд…</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Назва</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>Адреса</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>Папка</translation>
+    </message>
+    <message>
+        <source>Location</source>
+        <translation>Розташування</translation>
+    </message>
+    <message>
+        <source>Group</source>
+        <translation>Група</translation>
+    </message>
+    <message>
+        <source>License</source>
+        <translation>Ліцензія</translation>
+    </message>
+    <message>
+        <source>Tags</source>
+        <translation>Мітки</translation>
+    </message>
+    <message>
+        <source>e.g. cabinet, storage, 3d-print</source>
+        <translation>напр. шафа, зберігання, 3d-друк</translation>
+    </message>
+    <message>
+        <source>Words others find it by, separated by commas</source>
+        <translation>Слова, за якими інші знаходять це, через кому</translation>
+    </message>
+    <message>
+        <source>Kept as: %1</source>
+        <translation>Зберігається як: %1</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>Опис</translation>
+    </message>
+    <message>
+        <source>What it is, what it is for, how to make it</source>
+        <translation>Що це, для чого, як це виготовити</translation>
+    </message>
+    <message>
+        <source>Suggest with AI</source>
+        <translation>Запропонувати за допомогою ШІ</translation>
+    </message>
+    <message>
+        <source>The chat&apos;s AI fills in the fields from a look at the design; you publish</source>
+        <translation>ШІ розмови заповнює поля, переглянувши модель; публікуєте ви</translation>
+    </message>
+    <message>
+        <source>Category</source>
+        <translation>Категорія</translation>
+    </message>
+    <message>
+        <source>Public from the first save: everyone can see every version you save.</source>
+        <translation>Публічний від першого збереження: усі бачать кожну збережену вами версію.</translation>
+    </message>
+    <message>
+        <source>Projects in an organization&apos;s space are private to the organization.</source>
+        <translation>Проєкти в просторі організації доступні лише цій організації.</translation>
+    </message>
+    <message>
+        <source>What to upload</source>
+        <translation>Що вивантажити</translation>
+    </message>
+    <message>
+        <source>Projects</source>
+        <translation>Проєкти</translation>
+    </message>
+    <message>
+        <source>One project</source>
+        <translation>Один проєкт</translation>
+    </message>
+    <message>
+        <source>A project per folder</source>
+        <translation>Проєкт для кожної папки</translation>
+    </message>
+    <message>
+        <source>Each project takes the versions of its own designs with it.</source>
+        <translation>Кожен проєкт бере із собою версії своїх моделей.</translation>
+    </message>
+    <message>
+        <source>Author&apos;s name</source>
+        <translation>Ім’я автора</translation>
+    </message>
+    <message>
+        <source>Author&apos;s email</source>
+        <translation>Електронна пошта автора</translation>
+    </message>
+    <message>
+        <source>Goes into every version, with its name and email</source>
+        <translation>Потрапляє в кожну версію разом з ім’ям та електронною поштою</translation>
+    </message>
+    <message>
+        <source>Author</source>
+        <translation>Автор</translation>
+    </message>
+    <message>
+        <source>Filled in by the AI: check it before you publish.</source>
+        <translation>Заповнено ШІ: перевірте перед публікацією.</translation>
+    </message>
+    <message>
+        <source>More Options…</source>
+        <translation>Більше параметрів…</translation>
+    </message>
+    <message>
+        <source>The New Project dialog: Git or MitCad Cloud storage, a shared folder</source>
+        <translation>Діалог «Новий проєкт»: сховище Git або MitCad Cloud, спільна папка</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Скасувати</translation>
+    </message>
+    <message>
+        <source>Create</source>
+        <translation>Створити</translation>
+    </message>
+    <message>
+        <source>Publish</source>
+        <translation>Опублікувати</translation>
+    </message>
+    <message>
+        <source>and %1 more</source>
+        <translation>і ще %1</translation>
+    </message>
+    <message>
+        <source>Move</source>
+        <translation>Перемістити</translation>
+    </message>
+    <message>
+        <source>Add Project</source>
+        <translation>Додати проєкт</translation>
+    </message>
+    <message>
+        <source>On this computer, Local or Git</source>
+        <translation>На цьому комп’ютері, локальний або Git</translation>
+    </message>
+    <message>
+        <source>In MitCad Cloud, %1</source>
+        <translation>У MitCad Cloud, %1</translation>
+    </message>
+    <message>
+        <source>Name of the project</source>
+        <translation>Назва проєкту</translation>
+    </message>
+    <message>
+        <source>Warning: %1</source>
+        <translation>Попередження: %1</translation>
+    </message>
+    <message>
+        <source>Clone</source>
+        <translation>Клонувати</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Відкрити</translation>
+    </message>
+    <message>
+        <source>The project&apos;s folder: %1</source>
+        <translation>Папка проєкту: %1</translation>
+    </message>
+    <message>
+        <source>Turn on MitCad Cloud and sign in first.</source>
+        <translation>Спершу ввімкніть MitCad Cloud і увійдіть.</translation>
+    </message>
+    <message>
+        <source>Choose a folder on this computer.</source>
+        <translation>Виберіть папку на цьому комп’ютері.</translation>
+    </message>
+    <message>
+        <source>Type the address of the git remote.</source>
+        <translation>Введіть адресу віддаленого репозиторію git.</translation>
+    </message>
+    <message>
+        <source>Choose where its folder goes.</source>
+        <translation>Виберіть, де буде його папка.</translation>
+    </message>
+    <message>
+        <source>%1 already holds files: choose another name.</source>
+        <translation>%1 уже містить файли: виберіть іншу назву.</translation>
+    </message>
+    <message>
+        <source>Versions need an author: a name and an email address.</source>
+        <translation>Версіям потрібен автор: ім’я та адреса електронної пошти.</translation>
+    </message>
+    <message>
+        <source>Could not clone it: %1</source>
+        <translation>Не вдалося клонувати: %1</translation>
+    </message>
+    <message>
+        <source>Could not make the project: %1</source>
+        <translation>Не вдалося створити проєкт: %1</translation>
+    </message>
+    <message>
+        <source>The design is no longer on this computer: save it again first.</source>
+        <translation>Моделі більше немає на цьому комп’ютері: спершу збережіть її знову.</translation>
+    </message>
+    <message>
+        <source>The gallery&apos;s categories could not be read: try Publish again in a moment.</source>
+        <translation>Не вдалося прочитати категорії галереї: спробуйте «Опублікувати» знову за мить.</translation>
+    </message>
+    <message>
+        <source>Choose a category.</source>
+        <translation>Виберіть категорію.</translation>
+    </message>
+    <message>
+        <source>The design could not be prepared for MitCad Cloud: try Publish again.</source>
+        <translation>Не вдалося підготувати модель для MitCad Cloud: спробуйте «Опублікувати» знову.</translation>
+    </message>
+    <message>
+        <source>Making the project…</source>
+        <translation>Створення проєкту…</translation>
+    </message>
+    <message>
+        <source>Publishing…</source>
+        <translation>Публікація…</translation>
+    </message>
+    <message>
+        <source>Making the 3D view…</source>
+        <translation>Створення 3D-вигляду…</translation>
+    </message>
+    <message>
+        <source>The project&apos;s folder is no longer on this computer.</source>
+        <translation>Папки проєкту більше немає на цьому комп’ютері.</translation>
+    </message>
+    <message>
+        <source>Checking the address…</source>
+        <translation>Перевірка адреси…</translation>
+    </message>
+    <message>
+        <source>Could not check it: %1</source>
+        <translation>Не вдалося перевірити: %1</translation>
+    </message>
+    <message>
+        <source>The remote cannot be reached.</source>
+        <translation>Віддалений репозиторій недоступний.</translation>
+    </message>
+    <message>
+        <source>, latest %1 by %2</source>
+        <translation>, останнє: %1, автор: %2</translation>
+    </message>
+    <message>
+        <source>The remote is empty: Clone makes a project folder of it.</source>
+        <translation>Віддалений репозиторій порожній: «Клонувати» створює з нього папку проєкту.</translation>
+    </message>
+    <message>
+        <source>The remote has files but no MitCad project: Clone makes it one.</source>
+        <translation>Віддалений репозиторій має файли, але не проєкт MitCad: «Клонувати» робить його проєктом.</translation>
+    </message>
+    <message>
+        <source>There is no such folder.</source>
+        <translation>Такої папки немає.</translation>
+    </message>
+    <message>
+        <source>%1 is not a MitCad project yet: Open makes it one.</source>
+        <translation>%1 ще не є проєктом MitCad: «Відкрити» робить його проєктом.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::StartCommunity</name>
+    <message>
+        <source>Community</source>
+        <translation>Спільнота</translation>
+    </message>
+    <message>
+        <source>Reading more publications…</source>
+        <translation>Читання інших публікацій…</translation>
+    </message>
+    <message>
+        <source>Back to the community&apos;s publications</source>
+        <translation>Назад до публікацій спільноти</translation>
+    </message>
+    <message>
+        <source>Tags</source>
+        <translation>Мітки</translation>
+    </message>
+    <message>
+        <source>Design</source>
+        <translation>Модель</translation>
+    </message>
+    <message>
+        <source>The design Open shows</source>
+        <translation>Модель, яку відкриває «Відкрити»</translation>
+    </message>
+    <message>
+        <source>Copy to My Projects</source>
+        <translation>Копіювати в мої проєкти</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Відкрити</translation>
+    </message>
+    <message>
+        <source>Opens it read-only in a tab of its own, without copying it into your projects</source>
+        <translation>Відкриває її лише для читання в окремій вкладці, не копіюючи до ваших проєктів</translation>
+    </message>
+    <message>
+        <source>View on the Web</source>
+        <translation>Переглянути в Інтернеті</translation>
+    </message>
+    <message>
+        <source>Opens the publication&apos;s page in the web browser</source>
+        <translation>Відкриває сторінку публікації у вебпереглядачі</translation>
+    </message>
+    <message>
+        <source>Retry</source>
+        <translation>Повторити</translation>
+    </message>
+    <message>
+        <source>Asks MitCad Cloud again</source>
+        <translation>Знову звертається до MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>Усі</translation>
+    </message>
+    <message>
+        <source>Tag %1</source>
+        <translation>Мітка %1</translation>
+    </message>
+    <message>
+        <source>Shows the publications without the tag %1 again</source>
+        <translation>Знову показує публікації без мітки %1</translation>
+    </message>
+    <message>
+        <source>Reading the community&apos;s publications…</source>
+        <translation>Читання публікацій спільноти…</translation>
+    </message>
+    <message>
+        <source>Nothing is published in the community yet.</source>
+        <translation>У спільноті ще нічого не опубліковано.</translation>
+    </message>
+    <message>
+        <source>No publications match.</source>
+        <translation>Немає відповідних публікацій.</translation>
+    </message>
+    <message>
+        <source>By %1</source>
+        <translation>Автор: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n designs</source>
+        <translation>
+            <numerusform>%n модель</numerusform>
+            <numerusform>%n моделі</numerusform>
+            <numerusform>%n моделей</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>License: %1</source>
+        <translation>Ліцензія: %1</translation>
+    </message>
+    <message>
+        <source>Opening…</source>
+        <translation>Відкриття…</translation>
+    </message>
+    <message>
+        <source>Sign In…</source>
+        <translation>Увійти…</translation>
+    </message>
+    <message>
+        <source>Signs in to MitCad Cloud with an account in your browser</source>
+        <translation>Вхід до MitCad Cloud з обліковим записом у вашому вебпереглядачі</translation>
+    </message>
+    <message>
+        <source>Copying…</source>
+        <translation>Копіювання…</translation>
+    </message>
+    <message>
+        <source>Makes a copy of it in your MitCad Cloud projects and opens it</source>
+        <translation>Створює її копію у ваших проєктах MitCad Cloud і відкриває її</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::StartGroups</name>
+    <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Your projects in MitCad Cloud and the community&apos;s publications</source>
+        <translation>Ваші проєкти в MitCad Cloud і публікації спільноти</translation>
+    </message>
+    <message>
+        <source>Tags</source>
+        <translation>Мітки</translation>
+    </message>
+    <message>
+        <source>Name of the new folder</source>
+        <translation>Назва нової папки</translation>
+    </message>
+    <message>
+        <source>New name</source>
+        <translation>Нова назва</translation>
+    </message>
+    <message>
+        <source>Tags, separated by commas</source>
+        <translation>Мітки через кому</translation>
+    </message>
+    <message>
+        <source>Words others find the project by, separated by commas: lower case, spaces become hyphens, at most 12</source>
+        <translation>Слова, за якими інші знаходять проєкт, через кому: малі літери, пробіли стають дефісами, не більше 12</translation>
+    </message>
+    <message>
+        <source>The project folders on this computer, Local or Git</source>
+        <translation>Папки проєктів на цьому комп’ютері, локальні або Git</translation>
+    </message>
+    <message>
+        <source>Click %1 to sync: takes the newer versions and sends yours</source>
+        <translation>Натисніть %1, щоб синхронізувати: отримує новіші версії й надсилає ваші</translation>
+    </message>
+    <message>
+        <source>Reading the projects…</source>
+        <translation>Читання проєктів…</translation>
+    </message>
+    <message>
+        <source>No projects yet. Add Project… makes one.</source>
+        <translation>Проєктів ще немає. «Додати проєкт…» створює новий.</translation>
+    </message>
+    <message>
+        <source>A new project, a project folder on this computer, or a copy of a git remote</source>
+        <translation>Новий проєкт, папка проєкту на цьому комп’ютері або копія віддаленого репозиторію git</translation>
+    </message>
+    <message>
+        <source>Your projects in MitCad Cloud that everyone can see</source>
+        <translation>Ваші проєкти в MitCad Cloud, які бачать усі</translation>
+    </message>
+    <message>
+        <source>Your private projects in MitCad Cloud</source>
+        <translation>Ваші приватні проєкти в MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>The projects of %1 in MitCad Cloud</source>
+        <translation>Проєкти %1 у MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Reading MitCad Cloud…</source>
+        <translation>Читання MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>No projects yet.</source>
+        <translation>Проєктів ще немає.</translation>
+    </message>
+    <message>
+        <source>No projects yet. %1 makes one.</source>
+        <translation>Проєктів ще немає. %1 створює новий.</translation>
+    </message>
+    <message>
+        <source>A new project in MitCad Cloud that everyone can see</source>
+        <translation>Новий проєкт у MitCad Cloud, який бачать усі</translation>
+    </message>
+    <message>
+        <source>A new private project in MitCad Cloud</source>
+        <translation>Новий приватний проєкт у MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>A new project of %1</source>
+        <translation>Новий проєкт %1</translation>
+    </message>
+    <message>
+        <source>A folder in MitCad Cloud</source>
+        <translation>Папка в MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Tags: %1</source>
+        <translation>Мітки: %1</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud, working copy here</source>
+        <translation>MitCad Cloud, робоча копія тут</translation>
+    </message>
+    <message>
+        <source>In MitCad Cloud only: opened, it is downloaded</source>
+        <translation>Лише в MitCad Cloud: під час відкриття завантажується</translation>
+    </message>
+    <message>
+        <source>Reading…</source>
+        <translation>Читання…</translation>
+    </message>
+    <message>
+        <source>A new project in %1</source>
+        <translation>Новий проєкт у %1</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Відкрити</translation>
+    </message>
+    <message>
+        <source>Move Project to MitCad Cloud…</source>
+        <translation>Перемістити проєкт до MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Turn on MitCad Cloud and sign in with an account first</source>
+        <translation>Спершу увімкніть MitCad Cloud і увійдіть з обліковим записом</translation>
+    </message>
+    <message>
+        <source>Sync Now</source>
+        <translation>Синхронізувати зараз</translation>
+    </message>
+    <message>
+        <source>Takes the project&apos;s newer versions and sends yours</source>
+        <translation>Отримує новіші версії проєкту й надсилає ваші</translation>
+    </message>
+    <message>
+        <source>Remove from List</source>
+        <translation>Вилучити зі списку</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>Перейменувати…</translation>
+    </message>
+    <message>
+        <source>Move to Folder…</source>
+        <translation>Перемістити до папки…</translation>
+    </message>
+    <message>
+        <source>New Folder</source>
+        <translation>Нова папка</translation>
+    </message>
+    <message>
+        <source>Make Private…</source>
+        <translation>Зробити приватним…</translation>
+    </message>
+    <message>
+        <source>Make Public…</source>
+        <translation>Зробити публічним…</translation>
+    </message>
+    <message>
+        <source>Rights…</source>
+        <translation>Права…</translation>
+    </message>
+    <message>
+        <source>View on the Web</source>
+        <translation>Переглянути в Інтернеті</translation>
+    </message>
+    <message>
+        <source>Download a Copy…</source>
+        <translation>Завантажити копію…</translation>
+    </message>
+    <message>
+        <source>Remove from This Computer</source>
+        <translation>Вилучити з цього комп’ютера</translation>
+    </message>
+    <message>
+        <source>Delete from MitCad Cloud…</source>
+        <translation>Видалити з MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Move to Folder</source>
+        <translation>Перемістити до папки</translation>
+    </message>
+    <message>
+        <source>Move %1 to:</source>
+        <translation>Перемістити %1 до:</translation>
+    </message>
+    <message>
+        <source>Move</source>
+        <translation>Перемістити</translation>
+    </message>
+    <message>
+        <source>My private projects</source>
+        <translation>Мої приватні проєкти</translation>
+    </message>
+    <message>
+        <source>My public projects</source>
+        <translation>Мої публічні проєкти</translation>
+    </message>
+    <message>
+        <source>%1 (the top)</source>
+        <translation>%1 (верхній рівень)</translation>
+    </message>
+    <message>
+        <source>Reading %1 first: choose Delete from MitCad Cloud… again in a moment.</source>
+        <translation>Спершу читається %1: за мить знову виберіть «Видалити з MitCad Cloud…».</translation>
+    </message>
+    <message>
+        <source>Delete from MitCad Cloud</source>
+        <translation>Видалити з MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>%1 and everything in it are deleted from MitCad Cloud: %2.</source>
+        <translation>%1 і весь вміст видаляються з MitCad Cloud: %2.</translation>
+    </message>
+    <message>
+        <source>Their working copies on this computer stay as local folders.</source>
+        <translation>Їхні робочі копії на цьому комп’ютері залишаються локальними папками.</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Видалити</translation>
+    </message>
+    <message>
+        <source>Delete %1 from MitCad Cloud?</source>
+        <translation>Видалити %1 з MitCad Cloud?</translation>
+    </message>
+    <message>
+        <source>%1 and its versions are deleted from MitCad Cloud: no one can open it there and its links stop working.</source>
+        <translation>%1 і його версії видаляються з MitCad Cloud: там його ніхто не зможе відкрити, а посилання на нього перестануть працювати.</translation>
+    </message>
+    <message>
+        <source>Its working copy stays on this computer as a local folder, %1, in Projects.</source>
+        <translation>Його робоча копія залишається на цьому комп’ютері локальною папкою %1 у розділі «Проєкти».</translation>
+    </message>
+    <message>
+        <source>Make Private</source>
+        <translation>Зробити приватним</translation>
+    </message>
+    <message>
+        <source>Make %1 a private project?</source>
+        <translation>Зробити %1 приватним проєктом?</translation>
+    </message>
+    <message>
+        <source>Only you and those you give rights see it from now on. It moves to My private projects, in the same folder. Copies already made stay with their makers.</source>
+        <translation>Відтепер його бачите лише ви та ті, кому ви надали права. Він переміщується до «Мої приватні проєкти», у ту саму папку. Уже зроблені копії залишаються в їхніх авторів.</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::StartPage</name>
     <message>
         <source>Welcome to MitCad</source>
@@ -50351,14 +55560,6 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>STEP, IGES, DXF та інші формати</translation>
     </message>
     <message>
-        <source>Search designs in all projects</source>
-        <translation>Пошук моделей у всіх проєктах</translation>
-    </message>
-    <message>
-        <source>Finds the designs whose name holds the text, in every project and in the recent designs</source>
-        <translation>Шукає моделі з цим текстом у назві в усіх проєктах і серед недавніх моделей</translation>
-    </message>
-    <message>
         <source>Show the designs as cards</source>
         <translation>Показати моделі як картки</translation>
     </message>
@@ -50383,6 +55584,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Лише моделі, закріплені зірочкою</translation>
     </message>
     <message>
+        <source>No designs match; the projects and folders above do.</source>
+        <translation>Немає відповідних моделей; проєкти й папки вище відповідають.</translation>
+    </message>
+    <message>
         <source>Projects</source>
         <translation>Проєкти</translation>
     </message>
@@ -50391,12 +55596,12 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Зчитування проєктів…</translation>
     </message>
     <message>
-        <source>Add project</source>
-        <translation>Додати проєкт</translation>
+        <source>Search designs, projects and folders</source>
+        <translation>Пошук моделей, проєктів і папок</translation>
     </message>
     <message>
-        <source>New Project: create a Local or Cloud project</source>
-        <translation>Новий проєкт: створити локальний або хмарний проєкт</translation>
+        <source>Finds the designs, projects and cloud folders whose name holds the text</source>
+        <translation>Знаходить моделі, проєкти та хмарні папки, назва яких містить текст</translation>
     </message>
     <message>
         <source>Recent designs</source>
@@ -50459,20 +55664,180 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Налаштувати вибраного агента</translation>
     </message>
     <message>
-        <source>Show start page at launch</source>
-        <translation>Показувати початкову сторінку під час запуску</translation>
+        <source>Tags…</source>
+        <translation>Мітки…</translation>
     </message>
     <message>
-        <source>Preferences…</source>
-        <translation>Налаштування…</translation>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
     </message>
     <message>
-        <source>Report an Issue</source>
-        <translation>Повідомити про проблему</translation>
+        <source>On</source>
+        <translation>Увімкнено</translation>
     </message>
     <message>
-        <source>Opens MitCad&apos;s issue list in the web browser</source>
-        <translation>Відкриває список повідомлень про проблеми MitCad у вебпереглядачі</translation>
+        <source>Feedback with files, no browser</source>
+        <translation>Відгуки з файлами, без вебпереглядача</translation>
+    </message>
+    <message>
+        <source>Shared projects and libraries</source>
+        <translation>Спільні проєкти та бібліотеки</translation>
+    </message>
+    <message>
+        <source>Settings on every computer</source>
+        <translation>Налаштування на кожному комп’ютері</translation>
+    </message>
+    <message>
+        <source>MitCad does not connect to MitCad Cloud until you turn it on. You can turn it off again in Preferences.</source>
+        <translation>MitCad не підключається до MitCad Cloud, доки ви його не ввімкнете. Вимкнути його знову можна в налаштуваннях.</translation>
+    </message>
+    <message>
+        <source>Turn on MitCad Cloud</source>
+        <translation>Увімкнути MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Connects MitCad to MitCad Cloud: you sign in once in your browser</source>
+        <translation>Підключає MitCad до MitCad Cloud: ви входите один раз у вебпереглядачі</translation>
+    </message>
+    <message>
+        <source>Browse Community</source>
+        <translation>Переглянути спільноту</translation>
+    </message>
+    <message>
+        <source>Publications shared in the MitCad Cloud community</source>
+        <translation>Публікації, поширені в спільноті MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud storage</source>
+        <translation>Сховище MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>My Reports</source>
+        <translation>Мої звіти</translation>
+    </message>
+    <message>
+        <source>The reports you sent to MitCad Cloud, their status and the replies</source>
+        <translation>Звіти, які ви надіслали до MitCad Cloud, їхній стан і відповіді</translation>
+    </message>
+    <message>
+        <source>Sign In…</source>
+        <translation>Увійти…</translation>
+    </message>
+    <message>
+        <source>Signs in to MitCad Cloud with an account in your browser</source>
+        <translation>Вхід до MitCad Cloud з обліковим записом у вашому вебпереглядачі</translation>
+    </message>
+    <message>
+        <source>Opens MitCad Cloud in your browser, signed in</source>
+        <translation>Відкриває MitCad Cloud у вашому вебпереглядачі з виконаним входом</translation>
+    </message>
+    <message>
+        <source>Signed in as %1</source>
+        <translation>Вхід виконано як %1</translation>
+    </message>
+    <message>
+        <source>Connected without an account</source>
+        <translation>Підключено без облікового запису</translation>
+    </message>
+    <message numerus="yes">
+        <source>My Reports · %n new reply(s)</source>
+        <translation>
+            <numerusform>Мої звіти · %n нова відповідь</numerusform>
+            <numerusform>Мої звіти · %n нові відповіді</numerusform>
+            <numerusform>Мої звіти · %n нових відповідей</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Storage: %1</source>
+        <translation>Сховище: %1</translation>
+    </message>
+    <message>
+        <source>Turning it on signs you in and accepts the %1; see the %2.</source>
+        <translation>Увімкнувши його, ви входите й приймаєте %1; див. %2.</translation>
+    </message>
+    <message>
+        <source>Terms of Service</source>
+        <translation>Умови надання послуг</translation>
+    </message>
+    <message>
+        <source>Privacy Notice</source>
+        <translation>Повідомлення про конфіденційність</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>Скасувати дію</translation>
+    </message>
+    <message>
+        <source>Undoes the last move, rename or delete</source>
+        <translation>Скасовує останнє переміщення, перейменування або видалення</translation>
+    </message>
+    <message>
+        <source>Closes the notice</source>
+        <translation>Закриває повідомлення</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Закрити</translation>
+    </message>
+    <message>
+        <source>Downloads the project to this computer and opens it</source>
+        <translation>Завантажує проєкт на цей комп’ютер і відкриває його</translation>
+    </message>
+    <message>
+        <source>Reading MitCad Cloud…</source>
+        <translation>Читання MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>This project is no longer in MitCad Cloud, or not shared with you.</source>
+        <translation>Цього проєкту більше немає в MitCad Cloud, або його не надано вам у спільний доступ.</translation>
+    </message>
+    <message>
+        <source>In MitCad Cloud only: opened, it is downloaded to this computer.</source>
+        <translation>Лише в MitCad Cloud: під час відкриття завантажується на цей комп’ютер.</translation>
+    </message>
+    <message>
+        <source>Projects and folders</source>
+        <translation>Проєкти й папки</translation>
+    </message>
+    <message>
+        <source>Designs</source>
+        <translation>Моделі</translation>
+    </message>
+    <message>
+        <source>Could not make the project: MitCad Cloud shows no group to make projects in.</source>
+        <translation>Не вдалося створити проєкт: MitCad Cloud не показує групи, у якій можна створювати проєкти.</translation>
+    </message>
+    <message>
+        <source>Could not publish the design: MitCad Cloud shows no group to make projects in.</source>
+        <translation>Не вдалося опублікувати модель: MitCad Cloud не показує групи, у якій можна створювати проєкти.</translation>
+    </message>
+    <message>
+        <source>Could not move the project: MitCad Cloud shows no group to make projects in.</source>
+        <translation>Не вдалося перемістити проєкт: MitCad Cloud не показує групи, у якій можна створювати проєкти.</translation>
+    </message>
+    <message>
+        <source>Download a Copy of %1</source>
+        <translation>Завантажити копію %1</translation>
+    </message>
+    <message>
+        <source>Downloading a copy of %1…</source>
+        <translation>Завантаження копії %1…</translation>
+    </message>
+    <message>
+        <source>A copy of %1 is in %2, a local project.</source>
+        <translation>Копія %1 є в %2, локальному проєкті.</translation>
+    </message>
+    <message>
+        <source>Community</source>
+        <translation>Спільнота</translation>
+    </message>
+    <message>
+        <source>Search the community</source>
+        <translation>Пошук у спільноті</translation>
+    </message>
+    <message>
+        <source>Finds the publications whose title, tags, category or description hold the text</source>
+        <translation>Знаходить публікації, назва, мітки, категорія або опис яких містять текст</translation>
     </message>
     <message>
         <source>Default units: %1</source>
@@ -50503,18 +55868,6 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Закріплених моделей немає. Щоб закріпити модель, натисніть зірочку.</translation>
     </message>
     <message>
-        <source>Cloud project</source>
-        <translation>Хмарний проєкт</translation>
-    </message>
-    <message>
-        <source>Local project</source>
-        <translation>Локальний проєкт</translation>
-    </message>
-    <message>
-        <source>No projects yet. Add project makes one.</source>
-        <translation>Проєктів ще немає. Скористайтеся командою «Додати проєкт».</translation>
-    </message>
-    <message>
         <source>Open</source>
         <translation>Відкрити</translation>
     </message>
@@ -50529,6 +55882,274 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Remove from List</source>
         <translation>Вилучити зі списку</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::StartProjectCard</name>
+    <message>
+        <source>Publish…</source>
+        <translation>Опублікувати…</translation>
+    </message>
+    <message>
+        <source>Publishes the project&apos;s designs with their pictures to the Community gallery</source>
+        <translation>Публікує моделі проєкту з їхніми зображеннями в галереї спільноти</translation>
+    </message>
+    <message>
+        <source>Tags</source>
+        <translation>Мітки</translation>
+    </message>
+    <message>
+        <source>Tags, separated by commas</source>
+        <translation>Мітки через кому</translation>
+    </message>
+    <message>
+        <source>Words others find the project by, separated by commas: lower case, spaces become hyphens, at most 12</source>
+        <translation>Слова, за якими інші знаходять проєкт, через кому: малі літери, пробіли стають дефісами, не більше 12</translation>
+    </message>
+    <message>
+        <source>Edit the tags others find the project by</source>
+        <translation>Змініть мітки, за якими інші знаходять проєкт</translation>
+    </message>
+    <message>
+        <source>Edit tags</source>
+        <translation>Змінити мітки</translation>
+    </message>
+    <message>
+        <source>Edit the description shown on the project&apos;s page in the Community</source>
+        <translation>Змініть опис, показаний на сторінці проєкту в спільноті</translation>
+    </message>
+    <message>
+        <source>Edit description</source>
+        <translation>Змінити опис</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>Опис</translation>
+    </message>
+    <message>
+        <source>What it is, what it is for, how to make it</source>
+        <translation>Що це, для чого воно, як його виготовити</translation>
+    </message>
+    <message>
+        <source>Shown on the project&apos;s page in the Community; Ctrl+Enter saves it</source>
+        <translation>Показується на сторінці проєкту в спільноті; Ctrl+Enter зберігає його</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Скасувати</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Зберегти</translation>
+    </message>
+    <message>
+        <source>View in Community</source>
+        <translation>Переглянути в спільноті</translation>
+    </message>
+    <message>
+        <source>Title</source>
+        <translation>Назва</translation>
+    </message>
+    <message>
+        <source>Suggest with AI</source>
+        <translation>Запропонувати за допомогою ШІ</translation>
+    </message>
+    <message>
+        <source>The chat&apos;s AI fills in the fields from a look at the design; you publish</source>
+        <translation>ШІ розмови заповнює поля, переглянувши модель; публікуєте ви</translation>
+    </message>
+    <message>
+        <source>Category</source>
+        <translation>Категорія</translation>
+    </message>
+    <message>
+        <source>Filled in by the AI: check it before you publish.</source>
+        <translation>Заповнено ШІ: перевірте перед публікацією.</translation>
+    </message>
+    <message>
+        <source>Publish</source>
+        <translation>Опублікувати</translation>
+    </message>
+    <message>
+        <source>Reading its publications…</source>
+        <translation>Читання його публікацій…</translation>
+    </message>
+    <message>
+        <source>Private</source>
+        <translation>Приватний</translation>
+    </message>
+    <message>
+        <source>Public</source>
+        <translation>Публічний</translation>
+    </message>
+    <message>
+        <source>A private project is not published</source>
+        <translation>Приватний проєкт не публікується</translation>
+    </message>
+    <message>
+        <source>Only a Manager of the project publishes it</source>
+        <translation>Публікує проєкт лише його менеджер</translation>
+    </message>
+    <message>
+        <source>No description yet</source>
+        <translation>Опису ще немає</translation>
+    </message>
+    <message>
+        <source>None yet</source>
+        <translation>Ще немає</translation>
+    </message>
+    <message>
+        <source>Draft</source>
+        <translation>Чернетка</translation>
+    </message>
+    <message>
+        <source>Public in the Community as a draft: Publish… makes it published</source>
+        <translation>Публічний у спільноті як чернетка: «Опублікувати…» робить його опублікованим</translation>
+    </message>
+    <message>
+        <source>Published %1</source>
+        <translation>Опубліковано %1</translation>
+    </message>
+    <message>
+        <source>Publish Again…</source>
+        <translation>Опублікувати знову…</translation>
+    </message>
+    <message>
+        <source>No pictures: save the designs on this computer to make their previews</source>
+        <translation>Немає зображень: збережіть моделі на цьому комп’ютері, щоб створити їхні попередні перегляди</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n picture(s) from the designs&apos; previews</source>
+        <translation>
+            <numerusform>%n зображення з попередніх переглядів моделей</numerusform>
+            <numerusform>%n зображення з попередніх переглядів моделей</numerusform>
+            <numerusform>%n зображень з попередніх переглядів моделей</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No 3D view: open the project on this computer to include one</source>
+        <translation>Немає 3D-вигляду: відкрийте проєкт на цьому комп’ютері, щоб додати його</translation>
+    </message>
+    <message numerus="yes">
+        <source>A 3D view of %n design(s) for the web, made as it is published</source>
+        <translation>
+            <numerusform>3D-вигляд для вебу: %n модель, створюється під час публікації</numerusform>
+            <numerusform>3D-вигляд для вебу: %n моделі, створюється під час публікації</numerusform>
+            <numerusform>3D-вигляд для вебу: %n моделей, створюється під час публікації</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Give it a title.</source>
+        <translation>Дайте назву.</translation>
+    </message>
+    <message>
+        <source>Choose a category.</source>
+        <translation>Виберіть категорію.</translation>
+    </message>
+    <message>
+        <source>The project has no license: a publication needs one.</source>
+        <translation>Проєкт не має ліцензії: для публікації вона потрібна.</translation>
+    </message>
+    <message>
+        <source>Publishing…</source>
+        <translation>Публікація…</translation>
+    </message>
+    <message>
+        <source>Making the 3D view…</source>
+        <translation>Створення 3D-вигляду…</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::SubmitLibraryDialog</name>
+    <message>
+        <source>Submit to Community Library</source>
+        <translation>Надіслати до бібліотеки спільноти</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;Sends &lt;b&gt;%1&lt;/b&gt; version %2 to the MitCad Cloud Community library: the whole library, with every component and its place in the tree of groups.&lt;/p&gt;&lt;p&gt;The version goes to &lt;b&gt;review&lt;/b&gt; before it is public: a curator checks its components, their groups and licenses. Until it is approved only you see it, and the notices bring the curator&apos;s answer.&lt;/p&gt;&lt;p&gt;This is not Publish Design to MitCad Cloud, which makes one design a project of its own, public at once.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;Надсилає &lt;b&gt;%1&lt;/b&gt; версії %2 до бібліотеки спільноти MitCad Cloud: усю бібліотеку, з кожним компонентом і його місцем у дереві груп.&lt;/p&gt;&lt;p&gt;Перш ніж стати публічною, версія проходить &lt;b&gt;перевірку&lt;/b&gt;: куратор перевіряє її компоненти, їхні групи та ліцензії. Доки її не схвалено, її бачите лише ви, а відповідь куратора надходить у сповіщеннях.&lt;/p&gt;&lt;p&gt;Це не «Опублікувати модель у MitCad Cloud», яка робить одну модель окремим проєктом, одразу публічним.&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>Comparing with the last approved version…</source>
+        <translation>Порівняння з останньою схваленою версією…</translation>
+    </message>
+    <message>
+        <source>&amp;What changed, for people:</source>
+        <translation>&amp;Що змінилося, для людей:</translation>
+    </message>
+    <message>
+        <source>&amp;Send for Review</source>
+        <translation>&amp;Надіслати на перевірку</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Скасувати</translation>
+    </message>
+    <message>
+        <source>Could not compare with the Community library: %1</source>
+        <translation>Не вдалося порівняти з бібліотекою спільноти: %1</translation>
+    </message>
+    <message>
+        <source>%1 to %2</source>
+        <translation>%1 → %2</translation>
+    </message>
+    <message>
+        <source>Use the curators&apos; groups of the last approved version: %1</source>
+        <translation>Використати групи кураторів з останньої схваленої версії: %1</translation>
+    </message>
+    <message>
+        <source>A new library in the Community library: every component is new.</source>
+        <translation>Нова бібліотека в бібліотеці спільноти: усі компоненти нові.</translation>
+    </message>
+    <message>
+        <source>Against the last approved version %1:</source>
+        <translation>Порівняно з останньою схваленою версією %1:</translation>
+    </message>
+    <message>
+        <source>New: %1</source>
+        <translation>Нові: %1</translation>
+    </message>
+    <message>
+        <source>Changed: %1</source>
+        <translation>Змінені: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>Removed: %n component(s)</source>
+        <translation>
+            <numerusform>Вилучено: %n компонент</numerusform>
+            <numerusform>Вилучено: %n компоненти</numerusform>
+            <numerusform>Вилучено: %n компонентів</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The library&apos;s details changed: %1</source>
+        <translation>Змінено відомості про бібліотеку: %1</translation>
+    </message>
+    <message>
+        <source>Nothing changed but the version.</source>
+        <translation>Не змінилося нічого, крім версії.</translation>
+    </message>
+    <message>
+        <source>Needed before it can be sent (fill it in the Library Manager):
+%1</source>
+        <translation>Потрібно перед надсиланням (заповніть у менеджері бібліотек):
+%1</translation>
+    </message>
+    <message>
+        <source>Sending a library needs a MitCad Cloud account: sign in in the browser, then press Send for Review again.</source>
+        <translation>Для надсилання бібліотеки потрібен обліковий запис MitCad Cloud: увійдіть у вебпереглядачі, потім знову натисніть «Надіслати на перевірку».</translation>
+    </message>
+    <message>
+        <source>Could not take the curators&apos; groups: %1</source>
+        <translation>Не вдалося взяти групи кураторів: %1</translation>
+    </message>
+    <message>
+        <source>Sending the library to MitCad Cloud…</source>
+        <translation>Надсилання бібліотеки до MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Could not send the library: %1</source>
+        <translation>Не вдалося надіслати бібліотеку: %1</translation>
     </message>
 </context>
 <context>
@@ -51388,12 +57009,28 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Оновити</translation>
     </message>
     <message>
+        <source>Fetches the sources&apos; newest tutorials and the courses&apos; from MitCad Cloud</source>
+        <translation>Отримує з MitCad Cloud найновіші навчальні матеріали джерел і курсів</translation>
+    </message>
+    <message>
         <source>Fetches the sources&apos; newest tutorials</source>
         <translation>Отримує найновіші навчальні матеріали з джерел</translation>
     </message>
     <message>
         <source>Could not fetch these sources: %1</source>
         <translation>Не вдалося отримати матеріали з таких джерел: %1</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud: %1</source>
+        <translation>MitCad Cloud: %1</translation>
+    </message>
+    <message>
+        <source>From MitCad Cloud at %1</source>
+        <translation>З MitCad Cloud о %1</translation>
+    </message>
+    <message>
+        <source>By %1, from MitCad Cloud at %2</source>
+        <translation>Автор: %1, з MitCad Cloud о %2</translation>
     </message>
     <message>
         <source>All languages</source>
@@ -52444,10 +58081,6 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Стереоскопічна &amp;глибина</translation>
     </message>
     <message>
-        <source>Co&amp;nvergence</source>
-        <translation>&amp;Збіжність</translation>
-    </message>
-    <message>
         <source>Anaglyph 3D:</source>
         <translation>Анагліфне 3D:</translation>
     </message>
@@ -52632,16 +58265,8 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Підписи на панелі інструментів:</translation>
     </message>
     <message>
-        <source>Show the &amp;menu bar in the window</source>
-        <translation>Показувати рядок &amp;меню у вікні</translation>
-    </message>
-    <message>
         <source>File, Edit, View, Tools, Window and Help under the title bar too</source>
         <translation>Також показує «Файл», «Редагування», «Вигляд», «Інструменти», «Вікно» й «Довідка» під заголовком вікна</translation>
-    </message>
-    <message>
-        <source>Show the m&amp;enu bar</source>
-        <translation>Показувати рядок м&amp;еню</translation>
     </message>
     <message>
         <source>Where a joint goes when its picks lie outside the active component</source>
@@ -52745,7 +58370,9 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     </message>
     <message>
         <source>%1 %</source>
-        <extracomment>The orientation cube&apos;s size in percent, e.g. &quot;125 %&quot;.</extracomment>
+        <extracomment>The orientation cube&apos;s size in percent, e.g. &quot;125 %&quot;.
+----------
+The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 %&quot;.</extracomment>
         <translation>%1 %</translation>
     </message>
     <message>
@@ -52825,8 +58452,32 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Папки пошуку відсутніх файлів:</translation>
     </message>
     <message>
+        <source>Circuit boards&apos; 3D model folders:</source>
+        <translation>Папки 3D-моделей друкованих плат:</translation>
+    </message>
+    <message>
         <source>The orientation cube&apos;s size, with its arrows and Home button</source>
         <translation>Розмір куба орієнтації зі стрілками й кнопкою «Початок»</translation>
+    </message>
+    <message>
+        <source>The height of the names on the orientation cube&apos;s faces; their width stays</source>
+        <translation>Висота назв на гранях куба орієнтації; їхня ширина не змінюється</translation>
+    </message>
+    <message>
+        <source>Label height:</source>
+        <translation>Висота назв:</translation>
+    </message>
+    <message>
+        <source>Compact view</source>
+        <translation>Компактний вигляд</translation>
+    </message>
+    <message>
+        <source>Moves the command search left and the orientation cube up beside the tabs</source>
+        <translation>Переміщує пошук команд ліворуч, а куб орієнтації вгору поруч із вкладками</translation>
+    </message>
+    <message>
+        <source>Conv&amp;ergence</source>
+        <translation>&amp;Збіжність</translation>
     </message>
     <message>
         <source>Strip</source>
@@ -52885,6 +58536,14 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Кнопка поряд із «Підтримати розробку», що відкриває сервер MitCad у Discord</translation>
     </message>
     <message>
+        <source>Show the men&amp;u bar</source>
+        <translation>Показувати рядок м&amp;еню</translation>
+    </message>
+    <message>
+        <source>Show the men&amp;u bar in the window</source>
+        <translation>Показувати рядок &amp;меню у вікні</translation>
+    </message>
+    <message>
         <source>Classic</source>
         <translation>Класичний</translation>
     </message>
@@ -52909,20 +58568,12 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Позначка видимості в Дереві моделі:</translation>
     </message>
     <message>
-        <source>R&amp;ows at most:</source>
-        <translation>Найбільша кількість &amp;рядків:</translation>
-    </message>
-    <message>
         <source>&amp;Ghost inactive components</source>
         <translation>&amp;Приглушувати неактивні компоненти</translation>
     </message>
     <message>
         <source>Draws everything outside the active component faded</source>
         <translation>Приглушує всю геометрію поза активним компонентом</translation>
-    </message>
-    <message>
-        <source>&amp;Pick the active component first</source>
-        <translation>Спочатку &amp;вибирати активний компонент</translation>
     </message>
     <message>
         <source>A click takes the active component&apos;s items before nearer ones of other components</source>
@@ -53045,10 +58696,6 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>&amp;Стиль:</translation>
     </message>
     <message>
-        <source>O&amp;rigin planes:</source>
-        <translation>Площини початку &amp;координат:</translation>
-    </message>
-    <message>
         <source>Puts the settings of this page, or of all pages, back to their defaults</source>
         <translation>Відновлює типові налаштування цієї сторінки або всіх сторінок</translation>
     </message>
@@ -53077,8 +58724,48 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Зберігає налаштування у файл для перенесення на інший комп’ютер</translation>
     </message>
     <message>
+        <source>Restart Now</source>
+        <translation>Перезапустити зараз</translation>
+    </message>
+    <message>
+        <source>Restarts MitCad so that the changed settings take effect</source>
+        <translation>Перезапускає MitCad, щоб змінені налаштування набули чинності</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation>Налаштування</translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation>Мова</translation>
+    </message>
+    <message>
+        <source>Interface size</source>
+        <translation>Розмір інтерфейсу</translation>
+    </message>
+    <message>
+        <source>Text size</source>
+        <translation>Розмір тексту</translation>
+    </message>
+    <message>
+        <source>Icon size</source>
+        <translation>Розмір піктограм</translation>
+    </message>
+    <message>
+        <source>Font</source>
+        <translation>Шрифт</translation>
+    </message>
+    <message>
+        <source>Layout</source>
+        <translation>Компонування</translation>
+    </message>
+    <message>
+        <source>%1 takes effect when MitCad starts again. Restart now?</source>
+        <translation>«%1» набуде чинності після перезапуску MitCad. Перезапустити зараз?</translation>
+    </message>
+    <message>
+        <source>These changes take effect when MitCad starts again: %1. Restart now?</source>
+        <translation>Ці зміни наберуть чинності після перезапуску MitCad: %1. Перезапустити зараз?</translation>
     </message>
     <message>
         <source>Restart MitCad</source>
@@ -53087,6 +58774,18 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>The %1 layout takes effect when MitCad starts again. Restart now?</source>
         <translation>Компонування «%1» набуде чинності після перезапуску MitCad. Перезапустити зараз?</translation>
+    </message>
+    <message>
+        <source>&amp;Rows at most:</source>
+        <translation>Найбільша кількість &amp;рядків:</translation>
+    </message>
+    <message>
+        <source>Pic&amp;k the active component first</source>
+        <translation>Спочатку &amp;вибирати активний компонент</translation>
+    </message>
+    <message>
+        <source>Origin &amp;planes:</source>
+        <translation>Площини початку &amp;координат:</translation>
     </message>
     <message>
         <source>A design with unsaved changes is saved or asked about first, as when MitCad quits.</source>
@@ -53458,6 +59157,41 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Minimize</source>
         <translation>Згорнути</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::activity</name>
+    <message>
+        <source>Someone</source>
+        <translation>Хтось</translation>
+    </message>
+    <message>
+        <source>%1 starred %2</source>
+        <translation>%1 відзначає %2 зірочкою</translation>
+    </message>
+    <message>
+        <source>%1 remixed %2</source>
+        <translation>%1 робить ремікс %2</translation>
+    </message>
+    <message>
+        <source>%1 replied to your report %2</source>
+        <translation>%1 відповідає на ваш звіт %2</translation>
+    </message>
+    <message>
+        <source>%1 follows you</source>
+        <translation>%1 стежить за вами</translation>
+    </message>
+    <message>
+        <source>%1 commented on your report %2</source>
+        <translation>%1 коментує ваш звіт %2</translation>
+    </message>
+    <message>
+        <source>%1 commented on %2</source>
+        <translation>%1 коментує %2</translation>
+    </message>
+    <message>
+        <source>Opens its page in your browser, signed in</source>
+        <translation>Відкриває її сторінку у вашому вебпереглядачі з виконаним входом</translation>
     </message>
 </context>
 <context>
@@ -54692,6 +60426,172 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Save as Text</source>
         <translation>Зберегти як текст</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::cloudlibrary</name>
+    <message>
+        <source>Version %1 is in review: nobody else sees it until a curator approves it.</source>
+        <translation>Версія %1 на перевірці: її ніхто інший не бачить, доки куратор її не схвалить.</translation>
+    </message>
+    <message>
+        <source>Version %1 is approved and listed in the Community library.</source>
+        <translation>Версію %1 схвалено, її додано до бібліотеки спільноти.</translation>
+    </message>
+    <message>
+        <source>Version %1 was not approved.</source>
+        <translation>Версію %1 не схвалено.</translation>
+    </message>
+    <message>
+        <source>Version %1 was not approved: %2</source>
+        <translation>Версію %1 не схвалено: %2</translation>
+    </message>
+    <message>
+        <source>A component no longer in the library</source>
+        <translation>Компонент, якого більше немає в бібліотеці</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off.</source>
+        <translation>MitCad Cloud вимкнено.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not reachable just now.</source>
+        <translation>MitCad Cloud зараз недоступний.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud has had many requests from this computer. Try again in a while.</source>
+        <translation>MitCad Cloud отримав забагато запитів з цього комп’ютера. Спробуйте знову згодом.</translation>
+    </message>
+    <message>
+        <source>Sending a library needs a MitCad Cloud account: sign in first.</source>
+        <translation>Для надсилання бібліотеки потрібен обліковий запис MitCad Cloud: спершу увійдіть.</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud sign-in has ended. Sign in again.</source>
+        <translation>Ваш вхід до MitCad Cloud завершився. Увійдіть знову.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud does not have it, or you cannot see it.</source>
+        <translation>MitCad Cloud не має цього, або ви не можете цього бачити.</translation>
+    </message>
+    <message>
+        <source>You do not have the right for this.</source>
+        <translation>У вас немає прав на це.</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud storage is full.</source>
+        <translation>Ваше сховище MitCad Cloud заповнене.</translation>
+    </message>
+    <message>
+        <source>Stopped.</source>
+        <translation>Зупинено.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud could not answer this just now.</source>
+        <translation>MitCad Cloud зараз не зміг на це відповісти.</translation>
+    </message>
+    <message>
+        <source>Sent %1 %2 to MitCad Cloud: in review; it is public once a curator approves it.</source>
+        <translation>%1 %2 надіслано до MitCad Cloud: на перевірці; стане публічним, щойно куратор схвалить.</translation>
+    </message>
+    <message>
+        <source>Sent %1 %2 to MitCad Cloud: approved and listed in the Community library.</source>
+        <translation>%1 %2 надіслано до MitCad Cloud: схвалено й додано до бібліотеки спільноти.</translation>
+    </message>
+    <message>
+        <source>Sent %1 %2 to MitCad Cloud.</source>
+        <translation>%1 %2 надіслано до MitCad Cloud.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::community</name>
+    <message>
+        <source>Its license is not one MitCad Cloud offers for copies, so it cannot be copied into your projects.</source>
+        <translation>Її ліцензія не належить до тих, які MitCad Cloud пропонує для копій, тож її не можна скопіювати до ваших проєктів.</translation>
+    </message>
+    <message>
+        <source>Its license does not allow changed copies, so it cannot be copied into your projects.</source>
+        <translation>Її ліцензія не дозволяє змінених копій, тож її не можна скопіювати до ваших проєктів.</translation>
+    </message>
+    <message>
+        <source>Copying it into your projects needs a MitCad Cloud account.</source>
+        <translation>Для копіювання до ваших проєктів потрібен обліковий запис MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>Your copy will carry %1, as the original&apos;s license asks.</source>
+        <translation>Ваша копія матиме %1, як вимагає ліцензія оригіналу.</translation>
+    </message>
+    <message>
+        <source>No license</source>
+        <translation>Без ліцензії</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off.</source>
+        <translation>MitCad Cloud вимкнено.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not reachable just now.</source>
+        <translation>MitCad Cloud зараз недоступний.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud has had many requests from this computer. Try again in a while.</source>
+        <translation>MitCad Cloud отримав забагато запитів з цього комп’ютера. Спробуйте знову згодом.</translation>
+    </message>
+    <message>
+        <source>It is no longer in the community.</source>
+        <translation>Цього більше немає в спільноті.</translation>
+    </message>
+    <message>
+        <source>Copying needs a MitCad Cloud account: sign in first.</source>
+        <translation>Для копіювання потрібен обліковий запис MitCad Cloud: спершу увійдіть.</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud sign-in has ended. Sign in again.</source>
+        <translation>Ваш вхід до MitCad Cloud завершився. Увійдіть знову.</translation>
+    </message>
+    <message>
+        <source>You do not have the right for this.</source>
+        <translation>У вас немає прав на це.</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud storage is full.</source>
+        <translation>Ваше сховище MitCad Cloud заповнене.</translation>
+    </message>
+    <message>
+        <source>The original&apos;s license does not allow that license for a copy.</source>
+        <translation>Ліцензія оригіналу не дозволяє такої ліцензії для копії.</translation>
+    </message>
+    <message>
+        <source>The picture is larger than MitCad takes.</source>
+        <translation>Зображення більше, ніж приймає MitCad.</translation>
+    </message>
+    <message>
+        <source>Stopped.</source>
+        <translation>Зупинено.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud could not answer this just now.</source>
+        <translation>MitCad Cloud зараз не зміг на це відповісти.</translation>
+    </message>
+    <message>
+        <source>Opening it the first time needs a MitCad Cloud account: sign in first.</source>
+        <translation>Для першого відкриття потрібен обліковий запис MitCad Cloud: спершу увійдіть.</translation>
+    </message>
+    <message>
+        <source>Its license does not allow a copy, so MitCad Cloud cannot give its files to open.</source>
+        <translation>Її ліцензія не дозволяє копіювання, тож MitCad Cloud не може надати її файли для відкриття.</translation>
+    </message>
+    <message>
+        <source>Draft</source>
+        <translation>Чернетка</translation>
+    </message>
+    <message>
+        <source>Published</source>
+        <translation>Опубліковано</translation>
+    </message>
+    <message>
+        <source>Insert %1 from the Community</source>
+        <translation>Вставити %1 зі спільноти</translation>
     </message>
 </context>
 <context>
@@ -56239,6 +62139,17 @@ Signing out also signs out the other Codex programs on this computer that use th
     </message>
 </context>
 <context>
+    <name>mitcad::feedback_refine</name>
+    <message>
+        <source>Help me make my wish clear before I send it.</source>
+        <translation>Допоможи мені чітко сформулювати побажання, перш ніж я його надішлю.</translation>
+    </message>
+    <message>
+        <source>Help me make my wish “%1” clear before I send it.</source>
+        <translation>Допоможи мені чітко сформулювати побажання «%1», перш ніж я його надішлю.</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::flex::FlexEditController</name>
     <message>
         <source>Drag a node to move the item (Shift: the route follows the pointer; Alt: free in space), click + to make it longer, or click the item between two nodes to add a node.</source>
@@ -56394,6 +62305,121 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>The node is let go: it hangs free.</source>
         <translation>Вузол звільнено: тепер він вільно висить.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::links</name>
+    <message>
+        <source>This link cannot be opened: it is not a MitCad Cloud link MitCad knows, so nothing was fetched.</source>
+        <translation>Це посилання не можна відкрити: це не відоме MitCad посилання MitCad Cloud, тому нічого не отримано.</translation>
+    </message>
+    <message>
+        <source>This link opens a project from MitCad Cloud, which is off. Turn it on in Preferences › MitCad Cloud (Connect to MitCad Cloud), then open the link again.</source>
+        <translation>Це посилання відкриває проєкт з MitCad Cloud, який вимкнено. Увімкніть його в «Налаштування › MitCad Cloud» (Підключитися до MitCad Cloud), потім знову відкрийте посилання.</translation>
+    </message>
+    <message>
+        <source>This version of MitCad does not open MitCad Cloud links.</source>
+        <translation>Ця версія MitCad не відкриває посилання MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>MitCad does not open MitCad Cloud links now. Preferences › Links › Open MitCad Cloud links turns them on.</source>
+        <translation>Зараз MitCad не відкриває посилання MitCad Cloud. Увімкнути їх можна в «Налаштування › Посилання › Відкривати посилання MitCad Cloud».</translation>
+    </message>
+    <message>
+        <source>From MitCad Cloud at %1.</source>
+        <translation>З MitCad Cloud о %1.</translation>
+    </message>
+    <message>
+        <source>By %1, from MitCad Cloud at %2.</source>
+        <translation>Автор: %1, з MitCad Cloud о %2.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud Link</source>
+        <translation>Посилання MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>By %1</source>
+        <translation>Автор: %1</translation>
+    </message>
+    <message>
+        <source>No license given</source>
+        <translation>Ліцензію не вказано</translation>
+    </message>
+    <message>
+        <source>License: %1</source>
+        <translation>Ліцензія: %1</translation>
+    </message>
+    <message>
+        <source>This link opens a lesson from MitCad Cloud, which is off. Turn it on in Preferences › MitCad Cloud (Connect to MitCad Cloud), then open the link again.</source>
+        <translation>Це посилання відкриває урок з MitCad Cloud, який вимкнено. Увімкніть його в «Налаштування › MitCad Cloud» (Підключитися до MitCad Cloud), потім знову відкрийте посилання.</translation>
+    </message>
+    <message>
+        <source>Open the lesson “%1” from MitCad Cloud?</source>
+        <translation>Відкрити урок «%1» з MitCad Cloud?</translation>
+    </message>
+    <message>
+        <source>Its course “%1” is installed in Help › Tutorials or brought up to date, and the lesson starts in a design of its own.</source>
+        <translation>Його курс «%1» буде встановлено в «Довідка › Навчальні матеріали» або оновлено, а урок почнеться в окремій моделі.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud Links</source>
+        <translation>Посилання MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud links open another MitCad. Open them in this one?</source>
+        <translation>Посилання MitCad Cloud відкривають інший MitCad. Відкривати їх у цьому?</translation>
+    </message>
+    <message>
+        <source>Let MitCad open MitCad Cloud links from web pages?</source>
+        <translation>Дозволити MitCad відкривати посилання MitCad Cloud з вебсторінок?</translation>
+    </message>
+    <message>
+        <source>Open in MitCad on a MitCad Cloud page then opens its project in this MitCad. Preferences › Links shows where the links open.</source>
+        <translation>Тоді «Відкрити в MitCad» на сторінці MitCad Cloud відкриває її проєкт у цьому MitCad. «Налаштування › Посилання» показує, де відкриваються посилання.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud links open in this MitCad.</source>
+        <translation>Посилання MitCad Cloud відкриваються в цьому MitCad.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud links open in another MitCad.</source>
+        <translation>Посилання MitCad Cloud відкриваються в іншому MitCad.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud links open nothing on this computer.</source>
+        <translation>Посилання MitCad Cloud нічого не відкривають на цьому комп’ютері.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud links now open in this MitCad.</source>
+        <translation>Тепер посилання MitCad Cloud відкриваються в цьому MitCad.</translation>
+    </message>
+    <message>
+        <source>the system refused the change</source>
+        <translation>система відхилила зміну</translation>
+    </message>
+    <message>
+        <source>the system kept another program for them</source>
+        <translation>система залишила для них іншу програму</translation>
+    </message>
+    <message>
+        <source>the desktop file could not be written</source>
+        <translation>не вдалося записати файл .desktop</translation>
+    </message>
+    <message>
+        <source>the list of default programs could not be written</source>
+        <translation>не вдалося записати список типових програм</translation>
+    </message>
+    <message>
+        <source>macOS 12 or newer is needed</source>
+        <translation>потрібна macOS 12 або новіша</translation>
+    </message>
+    <message>
+        <source>the system did not answer in time</source>
+        <translation>система не відповіла вчасно</translation>
+    </message>
+    <message>
+        <source>MitCad could not register its links: %1.</source>
+        <translation>MitCad не вдалося зареєструвати свої посилання: %1.</translation>
     </message>
 </context>
 <context>
@@ -56881,6 +62907,153 @@ Signing out also signs out the other Codex programs on this computer that use th
     </message>
 </context>
 <context>
+    <name>mitcad::moving</name>
+    <message>
+        <source>1 design</source>
+        <translation>1 модель</translation>
+    </message>
+    <message>
+        <source>%1 designs</source>
+        <translation>моделей: %1</translation>
+    </message>
+    <message>
+        <source>1 folder</source>
+        <translation>1 папка</translation>
+    </message>
+    <message>
+        <source>%1 folders</source>
+        <translation>папок: %1</translation>
+    </message>
+    <message>
+        <source>Move the project “%1” to MitCad Cloud</source>
+        <translation>Перемістити проєкт «%1» до MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>%1 in %2</source>
+        <translation>%1 у %2</translation>
+    </message>
+    <message>
+        <source>%1 — in %2</source>
+        <translation>%1 — у %2</translation>
+    </message>
+    <message>
+        <source>1 other file stays on this computer: only designs are uploaded.</source>
+        <translation>1 інший файл залишається на цьому комп’ютері: вивантажуються лише моделі.</translation>
+    </message>
+    <message>
+        <source>%1 other files stay on this computer: only designs are uploaded.</source>
+        <translation>Інших файлів, що залишаються на цьому комп’ютері: %1; вивантажуються лише моделі.</translation>
+    </message>
+    <message>
+        <source>“%1” has no designs to move: only designs go to MitCad Cloud.</source>
+        <translation>«%1» не має моделей для переміщення: до MitCad Cloud переносяться лише моделі.</translation>
+    </message>
+    <message>
+        <source>Its versions are also in a git remote: the copy in MitCad Cloud is public.</source>
+        <translation>Його версії є також у віддаленому репозиторії git: копія в MitCad Cloud публічна.</translation>
+    </message>
+    <message>
+        <source>Its versions are also in a git remote: the copy in MitCad Cloud is private to the organization.</source>
+        <translation>Його версії є також у віддаленому репозиторії git: копія в MitCad Cloud доступна лише організації.</translation>
+    </message>
+    <message>
+        <source>Its versions are also on %1: the copy in MitCad Cloud is public.</source>
+        <translation>Його версії є також на %1: копія в MitCad Cloud публічна.</translation>
+    </message>
+    <message>
+        <source>Its versions are also on %1: the copy in MitCad Cloud is private to the organization.</source>
+        <translation>Його версії є також на %1: копія в MitCad Cloud доступна лише організації.</translation>
+    </message>
+    <message>
+        <source>In %1: private to the organization.</source>
+        <translation>У %1: доступно лише організації.</translation>
+    </message>
+    <message>
+        <source>In %1 as drafts: public from their first save; Publish lists each in the gallery.</source>
+        <translation>У %1 як чернетки: публічні з першого збереження; «Опублікувати» додає кожну до галереї.</translation>
+    </message>
+    <message>
+        <source>In %1 as a draft: public from its first save; Publish lists it in the gallery.</source>
+        <translation>У %1 як чернетка: публічна з першого збереження; «Опублікувати» додає її до галереї.</translation>
+    </message>
+    <message>
+        <source>“%1” moved to MitCad Cloud.</source>
+        <translation>«%1» переміщено до MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>The newest version of each design</source>
+        <translation>Найновіша версія кожної моделі</translation>
+    </message>
+    <message>
+        <source>All saved history (every saved version, oldest first)</source>
+        <translation>Уся збережена історія (кожна збережена версія, від найстарішої)</translation>
+    </message>
+    <message>
+        <source>This project keeps no versions on this computer.</source>
+        <translation>Цей проєкт не зберігає версій на цьому комп’ютері.</translation>
+    </message>
+    <message>
+        <source>The local folder stays as it is; MitCad works in the MitCad Cloud copy from now on.</source>
+        <translation>Локальна папка залишається як є; відтепер MitCad працює з копією в MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>%1 with its %n folders is one project: one license, one history, one card in the gallery</source>
+        <translation>%1 з папками (%n) — один проєкт: одна ліцензія, одна історія, одна картка в галереї</translation>
+    </message>
+    <message>
+        <source>A folder %1 with one project for each of its %n top-level folders</source>
+        <translation>Папка %1 з окремим проєктом для кожної з її папок верхнього рівня (%n)</translation>
+    </message>
+    <message>
+        <source>%1: %n designs</source>
+        <translation>%1 — моделей: %n</translation>
+    </message>
+    <message>
+        <source>and %n more projects</source>
+        <translation>і ще проєктів: %n</translation>
+    </message>
+    <message>
+        <source>“%1” is in MitCad Cloud as a folder with %n projects.</source>
+        <translation>«%1» тепер у MitCad Cloud як папка з проєктами (%n).</translation>
+    </message>
+    <message>
+        <source>Publish “%1” to MitCad Cloud</source>
+        <translation>Опублікувати «%1» у MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>A copy of this design becomes a project of its own; the design here stays as it is.</source>
+        <translation>Копія цієї моделі стає окремим проєктом; модель тут залишається як є.</translation>
+    </message>
+    <message>
+        <source>The project is made at once, with no review; Submit to Community Library sends a library to review first.</source>
+        <translation>Проєкт створюється одразу, без перевірки; «Надіслати до бібліотеки спільноти» спершу надсилає бібліотеку на перевірку.</translation>
+    </message>
+    <message>
+        <source>A copy of “%1” is in MitCad Cloud as a project of its own.</source>
+        <translation>Копія «%1» є в MitCad Cloud як окремий проєкт.</translation>
+    </message>
+    <message>
+        <source>A copy of “%1” is published in the Community gallery as a project of its own, kept in %2.</source>
+        <translation>Копію «%1» опубліковано в галереї спільноти як окремий проєкт, що зберігається в %2.</translation>
+    </message>
+    <message>
+        <source>“%1” is in MitCad Cloud as a draft but could not be published: %2. Publish… on its card on the Start page tries again.</source>
+        <translation>«%1» є в MitCad Cloud як чернетка, але її не вдалося опублікувати: %2. «Опублікувати…» на її картці на сторінці «Початок» спробує знову.</translation>
+    </message>
+    <message>
+        <source>This design is saved in MitCad Cloud as a project of its own; every save of it goes there.</source>
+        <translation>Цю модель збережено в MitCad Cloud як окремий проєкт; кожне її збереження потрапляє туди.</translation>
+    </message>
+    <message>
+        <source>“%1” is saved in MitCad Cloud as a project of its own; every save goes there.</source>
+        <translation>«%1» збережено в MitCad Cloud як окремий проєкт; кожне збереження потрапляє туди.</translation>
+    </message>
+    <message>
+        <source>“%1” is published in the Community gallery and saved in %2; every save goes there.</source>
+        <translation>«%1» опубліковано в галереї спільноти й збережено в %2; кожне збереження потрапляє туди.</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::printing::PrintPanel</name>
     <message>
         <source>1:&amp;1, tiled over pages</source>
@@ -56960,6 +63133,13 @@ Signing out also signs out the other Codex programs on this computer that use th
     </message>
 </context>
 <context>
+    <name>mitcad::publish_suggest</name>
+    <message>
+        <source>Suggest a title, a description, tags and a category for publishing “%1” in the MitCad Cloud Community gallery.</source>
+        <translation>Запропонуй назву, опис, мітки й категорію для публікації «%1» у галереї спільноти MitCad Cloud.</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::render::FinalRender</name>
     <message>
         <source>there is no %1 next to MitCad</source>
@@ -57012,52 +63192,20 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Надіслати відгук</translation>
     </message>
     <message>
-        <source>Report a problem or suggest an improvement. You will see everything the report contains before anything is sent.</source>
-        <translation>Повідомте про проблему або запропонуйте поліпшення. Перед надсиланням ви зможете переглянути весь вміст звіту.</translation>
-    </message>
-    <message>
-        <source>Bug</source>
-        <translation>Помилка</translation>
-    </message>
-    <message>
         <source>Something is broken</source>
         <translation>Щось не працює</translation>
-    </message>
-    <message>
-        <source>Tweak</source>
-        <translation>Покращення</translation>
     </message>
     <message>
         <source>Changes how an existing tool works</source>
         <translation>Змінює роботу наявного інструмента</translation>
     </message>
     <message>
-        <source>Feature</source>
-        <translation>Операція</translation>
-    </message>
-    <message>
         <source>Makes a wholly new tool in MitCad</source>
         <translation>Додає новий інструмент у MitCad</translation>
     </message>
     <message>
-        <source>&amp;Kind:</source>
-        <translation>&amp;Різновид:</translation>
-    </message>
-    <message>
         <source>A short title</source>
         <translation>Короткий заголовок</translation>
-    </message>
-    <message>
-        <source>&amp;Summary:</source>
-        <translation>Короткий &amp;опис:</translation>
-    </message>
-    <message>
-        <source>What happened, what you expected, or what you would like</source>
-        <translation>Що сталося, чого ви очікували або що пропонуєте змінити</translation>
-    </message>
-    <message>
-        <source>&amp;Description:</source>
-        <translation>&amp;Подробиці:</translation>
     </message>
     <message>
         <source>Optional; the report is public</source>
@@ -57072,24 +63220,96 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>&amp;Контакт:</translation>
     </message>
     <message>
-        <source>Include &amp;diagnostics (MitCad&apos;s version, the system, the graphics)</source>
-        <translation>Додати &amp;діагностичні дані (версію MitCad, систему, графіку)</translation>
-    </message>
-    <message>
-        <source>Include a &amp;screenshot of the window</source>
-        <translation>Додати &amp;знімок екрана вікна</translation>
-    </message>
-    <message>
-        <source>&amp;Whole Window</source>
-        <translation>В&amp;есь вікно</translation>
-    </message>
-    <message>
         <source>Undo the crop</source>
         <translation>Скасувати обрізання</translation>
     </message>
     <message>
-        <source>Include the desi&amp;gn (a zip to attach to the issue)</source>
-        <translation>Додати пр&amp;оєкт (ZIP-архів для прикріплення до звіту)</translation>
+        <source>You see everything the report holds before anything is sent.</source>
+        <translation>Ви бачите весь вміст звіту, перш ніж щось буде надіслано.</translation>
+    </message>
+    <message>
+        <source>&amp;Bug</source>
+        <translation>&amp;Помилка</translation>
+    </message>
+    <message>
+        <source>&amp;Tweak</source>
+        <translation>&amp;Удосконалення</translation>
+    </message>
+    <message>
+        <source>Feat&amp;ure</source>
+        <translation>&amp;Функція</translation>
+    </message>
+    <message>
+        <source>&amp;Question</source>
+        <translation>&amp;Запитання</translation>
+    </message>
+    <message>
+        <source>Ask how something works; the answer comes as a reply</source>
+        <translation>Запитайте, як щось працює; відповідь надійде як коментар до звіту</translation>
+    </message>
+    <message>
+        <source>&amp;Summary</source>
+        <translation>&amp;Короткий опис</translation>
+    </message>
+    <message>
+        <source>Already reported</source>
+        <translation>Уже повідомлено</translation>
+    </message>
+    <message>
+        <source>Refine with AI</source>
+        <translation>Уточнити за допомогою ШІ</translation>
+    </message>
+    <message>
+        <source>The chat&apos;s AI asks what is missing and fills in the request; you send it</source>
+        <translation>ШІ розмови запитує, чого бракує, і заповнює запит; надсилаєте ви</translation>
+    </message>
+    <message>
+        <source>Refined with the AI: check it before you send.</source>
+        <translation>Уточнено за допомогою ШІ: перевірте перед надсиланням.</translation>
+    </message>
+    <message>
+        <source>Attach</source>
+        <translation>Додати</translation>
+    </message>
+    <message>
+        <source>&amp;Diagnostics</source>
+        <translation>&amp;Діагностика</translation>
+    </message>
+    <message>
+        <source>Version, system, graphics</source>
+        <translation>Версія, система, графіка</translation>
+    </message>
+    <message>
+        <source>MitCad&apos;s version, the system and the graphics</source>
+        <translation>Версія MitCad, система і графіка</translation>
+    </message>
+    <message>
+        <source>S&amp;creenshot</source>
+        <translation>З&amp;німок екрана</translation>
+    </message>
+    <message>
+        <source>The region; drag on it to crop</source>
+        <translation>Область; перетягніть на ній, щоб обрізати</translation>
+    </message>
+    <message>
+        <source>Drag on it to crop</source>
+        <translation>Перетягніть на ньому, щоб обрізати</translation>
+    </message>
+    <message>
+        <source>A screenshot of the region you dragged over; drag over the part to keep</source>
+        <translation>Знімок області, яку ви обвели; обведіть частину, яку слід залишити</translation>
+    </message>
+    <message>
+        <source>A screenshot of the window; drag over the part to keep</source>
+        <translation>Знімок вікна; обведіть частину, яку слід залишити</translation>
+    </message>
+    <message>
+        <source>The desi&amp;gn</source>
+        <translation>&amp;Модель</translation>
+    </message>
+    <message>
+        <source>A zip with its linked files</source>
+        <translation>Zip-архів з її пов’язаними файлами</translation>
     </message>
     <message>
         <source>A zip of the design, the files it refers to, the report and the screenshot, to attach or e-mail</source>
@@ -57100,6 +63320,30 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Відкрийте проєкт, який потрібно додати</translation>
     </message>
     <message>
+        <source>&amp;Logs</source>
+        <translation>&amp;Журнали</translation>
+    </message>
+    <message>
+        <source>This session and the last</source>
+        <translation>Цей сеанс і попередній</translation>
+    </message>
+    <message>
+        <source>Whol&amp;e Region</source>
+        <translation>Уся &amp;область</translation>
+    </message>
+    <message>
+        <source>Whol&amp;e Window</source>
+        <translation>Усе &amp;вікно</translation>
+    </message>
+    <message>
+        <source>Add &amp;Files…</source>
+        <translation>Додати фа&amp;йли…</translation>
+    </message>
+    <message>
+        <source>Attach other files that show the problem: an exported model, a picture</source>
+        <translation>Додайте інші файли, що показують проблему: експортовану модель, зображення</translation>
+    </message>
+    <message>
         <source>&amp;Preview…</source>
         <translation>&amp;Перегляд…</translation>
     </message>
@@ -57108,20 +63352,339 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Перегляньте та відредагуйте все, що містить звіт, перед його надсиланням.</translation>
     </message>
     <message>
-        <source>Include the &amp;logs of this session and the last one</source>
-        <translation>Додати &amp;журнали поточного й попереднього сеансів</translation>
+        <source>What would &amp;help</source>
+        <translation>Що &amp;б допомогло</translation>
+    </message>
+    <message>
+        <source>What you would like, and what you would use it for</source>
+        <translation>Чого ви хотіли б і для чого це використовували б</translation>
+    </message>
+    <message>
+        <source>What should &amp;work differently</source>
+        <translation>Що має працювати &amp;інакше</translation>
+    </message>
+    <message>
+        <source>The tool, what it does now, and what it should do instead</source>
+        <translation>Інструмент, що він робить зараз і що мав би робити натомість</translation>
+    </message>
+    <message>
+        <source>What you want to &amp;know</source>
+        <translation>Що ви хочете дізна&amp;тися</translation>
+    </message>
+    <message>
+        <source>What you want to do in MitCad, and what you tried</source>
+        <translation>Що ви хочете зробити в MitCad і що ви пробували</translation>
+    </message>
+    <message>
+        <source>What &amp;happened</source>
+        <translation>Що &amp;сталося</translation>
+    </message>
+    <message>
+        <source>What you did, what you expected, and what happened instead</source>
+        <translation>Що ви зробили, чого очікували і що сталося натомість</translation>
+    </message>
+    <message>
+        <source>Send Feedback to MitCad Cloud</source>
+        <translation>Надіслати відгук до MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>You choose who sees each part, and see everything before it is sent.</source>
+        <translation>Ви вибираєте, хто бачить кожну частину, і бачите все перед надсиланням.</translation>
+    </message>
+    <message>
+        <source>Optional; only MitCad&apos;s team sees it</source>
+        <translation>Необов’язково; бачить лише команда MitCad</translation>
+    </message>
+    <message>
+        <source>An e-mail address or name for questions about the report; only MitCad&apos;s team sees it</source>
+        <translation>Адреса електронної пошти або ім’я для запитань щодо звіту; бачить лише команда MitCad</translation>
+    </message>
+    <message>
+        <source>Private: only MitCad&apos;s team</source>
+        <translation>Приватно: лише команда MitCad</translation>
+    </message>
+    <message>
+        <source>A zip of the design and the files it refers to, private unless you choose otherwise</source>
+        <translation>Zip-архів моделі та файлів, на які вона посилається, приватний, якщо ви не виберете інше</translation>
+    </message>
+    <message>
+        <source>MitCad&apos;s log files; they may name files and designs, so they are private unless you choose otherwise</source>
+        <translation>Файли журналів MitCad; вони можуть містити назви файлів і моделей, тому приватні, якщо ви не виберете інше</translation>
+    </message>
+    <message>
+        <source>To MitCad Cloud without an account</source>
+        <translation>До MitCad Cloud без облікового запису</translation>
+    </message>
+    <message>
+        <source>To MitCad Cloud as &lt;b&gt;%1&lt;/b&gt;</source>
+        <translation>До MitCad Cloud як &lt;b&gt;%1&lt;/b&gt;</translation>
+    </message>
+    <message>
+        <source>My &amp;Reports</source>
+        <translation>Мо&amp;ї звіти</translation>
+    </message>
+    <message>
+        <source>The reports you sent to MitCad Cloud, their status and the replies</source>
+        <translation>Звіти, які ви надіслали до MitCad Cloud, їхній стан і відповіді</translation>
+    </message>
+    <message>
+        <source>Goes to the public issue list in your browser.</source>
+        <translation>Надходить до публічного списку проблем у вашому вебпереглядачі.</translation>
+    </message>
+    <message>
+        <source>Goes to the public issue list in your browser. With MitCad Cloud it goes directly, files included.</source>
+        <translation>Надходить до публічного списку проблем у вашому вебпереглядачі. З MitCad Cloud — напряму, разом з файлами.</translation>
+    </message>
+    <message>
+        <source>Either one turns on MitCad Cloud and accepts its Terms of Service.</source>
+        <translation>Будь-яка з цих дій вмикає MitCad Cloud і означає прийняття його Умов надання послуг.</translation>
+    </message>
+    <message>
+        <source>Either one turns on MitCad Cloud and accepts its &lt;a href=&quot;%1&quot;&gt;Terms of Service&lt;/a&gt;.</source>
+        <translation>Будь-яка з цих дій вмикає MitCad Cloud і означає прийняття його &lt;a href=&quot;%1&quot;&gt;Умов надання послуг&lt;/a&gt;.</translation>
+    </message>
+    <message>
+        <source>Sign &amp;In…</source>
+        <translation>&amp;Увійти…</translation>
+    </message>
+    <message>
+        <source>Sign in to MitCad Cloud in your browser</source>
+        <translation>Увійдіть до MitCad Cloud у вашому вебпереглядачі</translation>
+    </message>
+    <message>
+        <source>Once you are signed in, open Send Feedback again to send through MitCad Cloud.</source>
+        <translation>Після входу знову відкрийте «Надіслати відгук», щоб надіслати через MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>Send Without an &amp;Account</source>
+        <translation>Надіслати без &amp;облікового запису</translation>
+    </message>
+    <message>
+        <source>Send this report to MitCad Cloud from this computer, without signing in or giving an e-mail address</source>
+        <translation>Надіслати цей звіт до MitCad Cloud з цього комп’ютера без входу та без адреси електронної пошти</translation>
+    </message>
+    <message>
+        <source>Add Files to the Report</source>
+        <translation>Додати файли до звіту</translation>
+    </message>
+    <message>
+        <source>Remove %1 from the report</source>
+        <translation>Вилучити %1 зі звіту</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>Вилучити %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 · %n vote(s)</source>
+        <translation>
+            <numerusform>%1 · %n голос</numerusform>
+            <numerusform>%1 · %n голоси</numerusform>
+            <numerusform>%1 · %n голосів</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Needs %n more vote(s) before review</source>
+        <translation>
+            <numerusform>Потрібен ще %n голос до розгляду</numerusform>
+            <numerusform>Потрібні ще %n голоси до розгляду</numerusform>
+            <numerusform>Потрібно ще %n голосів до розгляду</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Me Too</source>
+        <translation>У мене теж</translation>
+    </message>
+    <message>
+        <source>Adds your vote and masked diagnostics to that report privately; tells you when it changes</source>
+        <translation>Приватно додає ваш голос і замасковану діагностику до того звіту; повідомляє вас про його зміни</translation>
+    </message>
+    <message>
+        <source>Adds your masked diagnostics privately and tells you when it changes; voting needs more karma</source>
+        <translation>Приватно додає вашу замасковану діагностику й повідомляє вас про зміни; для голосування потрібно більше карми</translation>
+    </message>
+    <message>
+        <source>Added</source>
+        <translation>Додано</translation>
+    </message>
+    <message>
+        <source>Not open to you yet: it needs more karma from your earlier reports</source>
+        <translation>Поки що недоступно: потрібно більше карми з ваших попередніх звітів</translation>
     </message>
     <message>
         <source>MitCad&apos;s log files, to attach to the issue; they may contain file and design names</source>
         <translation>Файли журналу MitCad для прикріплення до звіту. У них можуть бути назви файлів і проєктів</translation>
     </message>
+</context>
+<context>
+    <name>mitcad::report::MyReportsDialog</name>
     <message>
-        <source>Include the &amp;screenshot of the region</source>
-        <translation>Додати &amp;знімок вибраної області</translation>
+        <source>My Reports</source>
+        <translation>Мої звіти</translation>
     </message>
     <message>
-        <source>&amp;Whole Region</source>
-        <translation>&amp;Уся область</translation>
+        <source>Send &amp;Now</source>
+        <translation>Надіслати &amp;зараз</translation>
+    </message>
+    <message>
+        <source>Sends the reports that wait on this computer</source>
+        <translation>Надсилає звіти, що очікують на цьому комп’ютері</translation>
+    </message>
+    <message>
+        <source>Report</source>
+        <translation>Звіт</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>Стан</translation>
+    </message>
+    <message>
+        <source>Who sees it</source>
+        <translation>Хто бачить</translation>
+    </message>
+    <message>
+        <source>Replies</source>
+        <translation>Відповіді</translation>
+    </message>
+    <message>
+        <source>Changed</source>
+        <translation>Змінено</translation>
+    </message>
+    <message>
+        <source>Answer MitCad&apos;s team</source>
+        <translation>Відповісти команді MitCad</translation>
+    </message>
+    <message>
+        <source>Send &amp;Answer</source>
+        <translation>Надіслати &amp;відповідь</translation>
+    </message>
+    <message>
+        <source>Sends your answer to MitCad&apos;s team; it is seen as the report is</source>
+        <translation>Надсилає вашу відповідь команді MitCad; її бачать ті самі, хто бачить звіт</translation>
+    </message>
+    <message>
+        <source>&amp;Open in Browser</source>
+        <translation>&amp;Відкрити у вебпереглядачі</translation>
+    </message>
+    <message>
+        <source>The report&apos;s page in MitCad Cloud</source>
+        <translation>Сторінка звіту в MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>&amp;Refresh</source>
+        <translation>&amp;Оновити</translation>
+    </message>
+    <message>
+        <source>&amp;Open in MitCad Cloud</source>
+        <translation>&amp;Відкрити в MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Opens the report (or your account) in MitCad Cloud in your browser, signed in</source>
+        <translation>Відкриває звіт (або ваш обліковий запис) у MitCad Cloud у вашому вебпереглядачі з виконаним входом</translation>
+    </message>
+    <message>
+        <source>Sign in to MitCad Cloud, or send a report without an account (Help › Send Feedback…), to see the reports you sent, their status and MitCad&apos;s replies here.</source>
+        <translation>Увійдіть до MitCad Cloud або надішліть звіт без облікового запису (Довідка › Надіслати відгук…), щоб бачити тут надіслані звіти, їхній стан і відповіді MitCad.</translation>
+    </message>
+    <message>
+        <source>Sign &amp;In…</source>
+        <translation>&amp;Увійти…</translation>
+    </message>
+    <message>
+        <source>This computer&apos;s identity has an e-mail address or GitHub now: notices come by e-mail too. Sign in to MitCad Cloud for projects.</source>
+        <translation>Ідентичність цього комп’ютера тепер має адресу електронної пошти або GitHub: сповіщення надходять і електронною поштою. Для проєктів увійдіть до MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>Sent from this computer without an account: replies come here, not by e-mail. Open in MitCad Cloud to add an e-mail address or link GitHub, so that notices also come by e-mail and other computers can use the account.</source>
+        <translation>Надіслано з цього комп’ютера без облікового запису: відповіді надходять сюди, а не електронною поштою. Відкрийте в MitCad Cloud, щоб додати адресу електронної пошти або прив’язати GitHub, тоді сповіщення надходитимуть і електронною поштою, а інші комп’ютери зможуть користуватися обліковим записом.</translation>
+    </message>
+    <message>
+        <source>Could not open MitCad Cloud: %1</source>
+        <translation>Не вдалося відкрити MitCad Cloud: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>and %n more.</source>
+        <translation>
+            <numerusform>і ще %n.</numerusform>
+            <numerusform>і ще %n.</numerusform>
+            <numerusform>і ще %n.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>New since you last looked:</source>
+        <translation>Нове з вашого останнього перегляду:</translation>
+    </message>
+    <message>
+        <source>New replies or a new status</source>
+        <translation>Нові відповіді або новий стан</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n report(s) wait on this computer and are sent when MitCad Cloud is reachable.</source>
+        <translation>
+            <numerusform>%n звіт очікує на цьому комп’ютері й буде надісланий, коли MitCad Cloud стане доступним.</numerusform>
+            <numerusform>%n звіти очікують на цьому комп’ютері й будуть надіслані, коли MitCad Cloud стане доступним.</numerusform>
+            <numerusform>%n звітів очікують на цьому комп’ютері й будуть надіслані, коли MitCad Cloud стане доступним.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Reading your reports from MitCad Cloud…</source>
+        <translation>Читання ваших звітів з MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not reachable just now. Try Refresh in a moment.</source>
+        <translation>MitCad Cloud зараз недоступний. За мить спробуйте «Оновити».</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud sign-in has ended. Sign in again to see your reports.</source>
+        <translation>Ваш вхід до MitCad Cloud завершився. Увійдіть знову, щоб побачити свої звіти.</translation>
+    </message>
+    <message>
+        <source>Could not read your reports: %1</source>
+        <translation>Не вдалося прочитати ваші звіти: %1</translation>
+    </message>
+    <message>
+        <source>You have not sent reports. Help › Send Feedback… sends one with the files that show the problem.</source>
+        <translation>Ви ще не надсилали звітів. «Довідка › Надіслати відгук…» надсилає звіт з файлами, що показують проблему.</translation>
+    </message>
+    <message>
+        <source>Your reports in MitCad Cloud, newest first. Select one for its replies.</source>
+        <translation>Ваші звіти в MitCad Cloud, найновіші першими. Виберіть звіт, щоб побачити відповіді.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Reported %n time(s) in all.</source>
+        <translation>
+            <numerusform>Усього повідомлено %n раз.</numerusform>
+            <numerusform>Усього повідомлено %n рази.</numerusform>
+            <numerusform>Усього повідомлено %n разів.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Files: %1</source>
+        <translation>Файли: %1</translation>
+    </message>
+    <message>
+        <source>Reading the replies…</source>
+        <translation>Читання відповідей…</translation>
+    </message>
+    <message>
+        <source>No replies yet.</source>
+        <translation>Відповідей ще немає.</translation>
+    </message>
+    <message>
+        <source>%1, MitCad&apos;s team</source>
+        <translation>%1, команда MitCad</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not reachable just now; your answer is kept here. Send it again in a moment.</source>
+        <translation>MitCad Cloud зараз недоступний; вашу відповідь збережено тут. За мить надішліть її знову.</translation>
+    </message>
+    <message>
+        <source>Could not send your answer: %1</source>
+        <translation>Не вдалося надіслати вашу відповідь: %1</translation>
+    </message>
+    <message>
+        <source>Your answer is sent to MitCad&apos;s team.</source>
+        <translation>Вашу відповідь надіслано команді MitCad.</translation>
     </message>
 </context>
 <context>
@@ -57154,6 +63717,10 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Знімок екрана (його потрібно самостійно прикріпити до форми звіту)</translation>
     </message>
     <message>
+        <source>Screenshot</source>
+        <translation>Знімок екрана</translation>
+    </message>
+    <message>
         <source>An issue form opened from a link cannot take files: Send saves the screenshot and tells you where, to drag it into the form.</source>
         <translation>Форма звіту, відкрита за посиланням, не приймає файлів автоматично. Кнопка «Надіслати» збереже знімок екрана й покаже, звідки перетягнути його у форму.</translation>
     </message>
@@ -57162,8 +63729,20 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Журнал налагодження (його потрібно самостійно прикріпити до форми звіту)</translation>
     </message>
     <message>
+        <source>Debug log</source>
+        <translation>Журнал налагодження</translation>
+    </message>
+    <message>
+        <source>The latest debug log, %1. It stays on this computer unless you check this. A log may contain file paths, design names and entity names.</source>
+        <translation>Останній журнал налагодження, %1. Він залишається на цьому комп’ютері, якщо ви не позначите цей пункт. Журнал може містити шляхи до файлів, назви моделей і назви об’єктів.</translation>
+    </message>
+    <message>
         <source>The latest debug log, %1. It stays on this computer unless you check this: Send then tells you where it is, to drag it into the form. A log may contain file paths, design names and entity names.</source>
         <translation>Останній журнал налагодження, %1. Він залишиться на цьому комп’ютері, якщо не встановити цей прапорець. Тоді кнопка «Надіслати» покаже, звідки перетягнути журнал у форму. У журналі можуть бути шляхи до файлів, назви проєктів та об’єктів.</translation>
+    </message>
+    <message>
+        <source>Design (a zip of it and the files it refers to)</source>
+        <translation>Модель (zip-архів з нею та файлами, на які вона посилається)</translation>
     </message>
     <message>
         <source>Design (a zip you attach to the issue or e-mail)</source>
@@ -57174,6 +63753,14 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Не вдалося створити ZIP-архів проєкту: %1</translation>
     </message>
     <message>
+        <source>%1, %2. It holds the open design as it is now and the designs and files it refers to. Names in it are not masked.</source>
+        <translation>%1, %2. Містить відкриту модель у поточному стані, а також моделі й файли, на які вона посилається. Назви в ньому не замасковано.</translation>
+    </message>
+    <message>
+        <source>It is larger than the %1 a report takes: leave it out.</source>
+        <translation>Перевищує ліміт звіту %1: не додавайте його.</translation>
+    </message>
+    <message>
         <source>%1, %2. It holds the open design as it is now, the designs and files it refers to, this report, the screenshot and the log of this run. Names in it are not masked.</source>
         <translation>%1, %2. Архів містить відкритий проєкт у поточному стані, пов’язані проєкти й файли, цей звіт, знімок екрана та журнал поточного сеансу. Назви в архіві не приховано.</translation>
     </message>
@@ -57182,8 +63769,44 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Архів перевищує обмеження звіту у 25 MB. Надішліть його електронною поштою на адресу %1 і вкажіть його назву у звіті.</translation>
     </message>
     <message>
+        <source>Session logs</source>
+        <translation>Журнали сеансів</translation>
+    </message>
+    <message>
+        <source>%1.</source>
+        <translation>%1.</translation>
+    </message>
+    <message>
+        <source>Added files</source>
+        <translation>Додані файли</translation>
+    </message>
+    <message>
+        <source>%1. Sent as they are, not masked.</source>
+        <translation>%1. Надсилаються як є, без маскування.</translation>
+    </message>
+    <message>
         <source>Duplicate key: mitcad-%1 (the same error gives the same key, so that reports of it can be found together)</source>
         <translation>Ключ для пошуку повторів: mitcad-%1 (однакові помилки мають однаковий ключ, за яким можна знайти всі звіти про них)</translation>
+    </message>
+    <message>
+        <source>Private parts only you and MitCad&apos;s developers see.</source>
+        <translation>Приватні частини бачите лише ви та розробники MitCad.</translation>
+    </message>
+    <message>
+        <source>Private parts only you, MitCad&apos;s developers and %1&apos;s admins and support contacts see.</source>
+        <translation>Приватні частини бачите лише ви, розробники MitCad, адміністратори та служба підтримки %1.</translation>
+    </message>
+    <message>
+        <source>Send uploads this report and the parts you keep checked to MitCad Cloud without an account. Public parts show on MitCad&apos;s feedback board.</source>
+        <translation>«Надіслати» вивантажує цей звіт і позначені частини до MitCad Cloud без облікового запису. Публічні частини показуються на дошці відгуків MitCad.</translation>
+    </message>
+    <message>
+        <source>Send uploads this report and the parts you keep checked to MitCad Cloud as %1. Public parts show on MitCad&apos;s feedback board.</source>
+        <translation>«Надіслати» вивантажує цей звіт і позначені частини до MitCad Cloud як %1. Публічні частини показуються на дошці відгуків MitCad.</translation>
+    </message>
+    <message>
+        <source>%1 keeps reports private.</source>
+        <translation>%1 зберігає звіти приватними.</translation>
     </message>
     <message>
         <source>Send opens the issue form of %1 in your web browser with this report filled in. Nothing is sent until you submit the form there. Issues are public. Your design and its files are never attached.</source>
@@ -57196,6 +63819,42 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>&amp;Send</source>
         <translation>&amp;Надіслати</translation>
+    </message>
+    <message>
+        <source>Only MitCad&apos;s team sees it.</source>
+        <translation>Бачить лише команда MitCad.</translation>
+    </message>
+    <message>
+        <source>Who sees it: Private (always)</source>
+        <translation>Хто бачить: приватно (завжди)</translation>
+    </message>
+    <message>
+        <source>A design is always private: only you and MitCad&apos;s developers see it</source>
+        <translation>Модель завжди приватна: її бачите лише ви та розробники MitCad</translation>
+    </message>
+    <message>
+        <source>A design is always private: only you, MitCad&apos;s developers and %1&apos;s admins and support see it</source>
+        <translation>Модель завжди приватна: її бачите лише ви, розробники MitCad, адміністратори та служба підтримки %1</translation>
+    </message>
+    <message>
+        <source>Who sees it:</source>
+        <translation>Хто бачить:</translation>
+    </message>
+    <message>
+        <source>Public: everyone on the feedback board</source>
+        <translation>Публічно: усі на дошці відгуків</translation>
+    </message>
+    <message>
+        <source>Private: you and MitCad&apos;s developers</source>
+        <translation>Приватно: ви та розробники MitCad</translation>
+    </message>
+    <message>
+        <source>Private to %1 and MitCad&apos;s developers</source>
+        <translation>Приватно для %1 і розробників MitCad</translation>
+    </message>
+    <message>
+        <source>The report&apos;s text: private makes the whole report private</source>
+        <translation>Текст звіту: якщо приватний, увесь звіт стає приватним</translation>
     </message>
     <message>
         <source>Session logs (files you attach to the issue)</source>
@@ -59089,6 +65748,273 @@ Accept keeps the %1 without them; Cancel takes it back.</source>
     <message>
         <source>Turns this sketch into a 3D sketch in place, keeping all its geometry</source>
         <translation>Перетворює ескіз на 3D-ескіз на тому самому місці та зберігає всю геометрію</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::spaces</name>
+    <message>
+        <source>nothing was moved</source>
+        <translation>нічого не переміщено</translation>
+    </message>
+    <message>
+        <source>nothing was renamed</source>
+        <translation>нічого не перейменовано</translation>
+    </message>
+    <message>
+        <source>nothing was deleted</source>
+        <translation>нічого не видалено</translation>
+    </message>
+    <message>
+        <source>it is still in the trash</source>
+        <translation>воно ще в кошику</translation>
+    </message>
+    <message>
+        <source>nothing was made</source>
+        <translation>нічого не створено</translation>
+    </message>
+    <message>
+        <source>nothing changed</source>
+        <translation>нічого не змінилося</translation>
+    </message>
+    <message>
+        <source>Could not read the projects in MitCad Cloud</source>
+        <translation>Не вдалося прочитати проєкти в MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Could not open %1</source>
+        <translation>Не вдалося відкрити %1</translation>
+    </message>
+    <message>
+        <source>Could not move %1</source>
+        <translation>Не вдалося перемістити %1</translation>
+    </message>
+    <message>
+        <source>Could not rename %1</source>
+        <translation>Не вдалося перейменувати %1</translation>
+    </message>
+    <message>
+        <source>Could not make the folder %1</source>
+        <translation>Не вдалося створити папку %1</translation>
+    </message>
+    <message>
+        <source>Could not delete %1</source>
+        <translation>Не вдалося видалити %1</translation>
+    </message>
+    <message>
+        <source>Could not make %1 private</source>
+        <translation>Не вдалося зробити %1 приватним</translation>
+    </message>
+    <message>
+        <source>Could not make %1 public</source>
+        <translation>Не вдалося зробити %1 публічним</translation>
+    </message>
+    <message>
+        <source>Could not make %1</source>
+        <translation>Не вдалося створити %1</translation>
+    </message>
+    <message>
+        <source>Could not download a copy of %1</source>
+        <translation>Не вдалося завантажити копію %1</translation>
+    </message>
+    <message>
+        <source>Could not publish %1</source>
+        <translation>Не вдалося опублікувати %1</translation>
+    </message>
+    <message>
+        <source>Could not change the tags of %1</source>
+        <translation>Не вдалося змінити мітки %1</translation>
+    </message>
+    <message>
+        <source>Could not change the description of %1</source>
+        <translation>Не вдалося змінити опис %1</translation>
+    </message>
+    <message>
+        <source>Could not restore %1</source>
+        <translation>Не вдалося відновити %1</translation>
+    </message>
+    <message>
+        <source>Could not do it</source>
+        <translation>Не вдалося виконати</translation>
+    </message>
+    <message>
+        <source>Projects</source>
+        <translation>Проєкти</translation>
+    </message>
+    <message>
+        <source>Add Project…</source>
+        <translation>Додати проєкт…</translation>
+    </message>
+    <message>
+        <source>My public projects</source>
+        <translation>Мої публічні проєкти</translation>
+    </message>
+    <message>
+        <source>New Public Project…</source>
+        <translation>Новий публічний проєкт…</translation>
+    </message>
+    <message>
+        <source>My private projects</source>
+        <translation>Мої приватні проєкти</translation>
+    </message>
+    <message>
+        <source>New Private Project…</source>
+        <translation>Новий приватний проєкт…</translation>
+    </message>
+    <message>
+        <source>New Project…</source>
+        <translation>Новий проєкт…</translation>
+    </message>
+    <message>
+        <source>%1 used</source>
+        <translation>Використано %1</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 з %2</translation>
+    </message>
+    <message>
+        <source>%1 uses %2</source>
+        <translation>%1 використовує %2</translation>
+    </message>
+    <message>
+        <source>%1 is full: %2 of %3 used. Saving stops until there is room</source>
+        <translation>%1 заповнено: використано %2 з %3. Збереження зупинено, доки не звільниться місце</translation>
+    </message>
+    <message>
+        <source>%1 is nearly full: %2 of %3 used. Saving stops when it is full</source>
+        <translation>%1 майже заповнено: використано %2 з %3. Збереження зупиниться, коли місця не залишиться</translation>
+    </message>
+    <message>
+        <source>%1 uses %2 of %3</source>
+        <translation>%1 використовує %2 з %3</translation>
+    </message>
+    <message>
+        <source>Could not reach MitCad Cloud: %1. Try again when you are online.</source>
+        <translation>Не вдалося зв’язатися з MitCad Cloud: %1. Спробуйте знову, коли будете в мережі.</translation>
+    </message>
+    <message>
+        <source>%1: private projects need MitCad Cloud Pro.</source>
+        <translation>%1: для приватних проєктів потрібен MitCad Cloud Pro.</translation>
+    </message>
+    <message>
+        <source>%1: every project in My public projects is public, from its first save.</source>
+        <translation>%1: кожен проєкт у «Мої публічні проєкти» публічний з першого збереження.</translation>
+    </message>
+    <message>
+        <source>%1: in %2 you may open projects but not move, rename or delete them. An admin of the organization can.</source>
+        <translation>%1: у %2 ви можете відкривати проєкти, але не переміщувати, перейменовувати чи видаляти їх. Це може адміністратор організації.</translation>
+    </message>
+    <message>
+        <source>%1: you do not have the right for this.</source>
+        <translation>%1: у вас немає прав на це.</translation>
+    </message>
+    <message>
+        <source>%1: that name is taken there. Choose another one.</source>
+        <translation>%1: ця назва там уже зайнята. Виберіть іншу.</translation>
+    </message>
+    <message>
+        <source>%1: it is no longer in MitCad Cloud, or you no longer have access to it.</source>
+        <translation>%1: цього більше немає в MitCad Cloud, або ви більше не маєте до нього доступу.</translation>
+    </message>
+    <message>
+        <source>%1: sign in to MitCad Cloud first.</source>
+        <translation>%1: спершу увійдіть до MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>%1: someone is editing a design in it.</source>
+        <translation>%1: хтось редагує в ньому модель.</translation>
+    </message>
+    <message>
+        <source>%1: the storage is full.</source>
+        <translation>%1: сховище заповнене.</translation>
+    </message>
+    <message>
+        <source>%1: too many attempts. Try again in a moment.</source>
+        <translation>%1: забагато спроб. Спробуйте знову за мить.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud refused it</source>
+        <translation>MitCad Cloud відхилив це</translation>
+    </message>
+    <message>
+        <source>%1 is in %2 already: choose another name.</source>
+        <translation>%1 уже є в %2: виберіть іншу назву.</translation>
+    </message>
+    <message>
+        <source>Type a name.</source>
+        <translation>Введіть назву.</translation>
+    </message>
+    <message>
+        <source>A name cannot hold a slash.</source>
+        <translation>Назва не може містити скісну риску.</translation>
+    </message>
+    <message>
+        <source>A name has at most 200 characters.</source>
+        <translation>Назва має не більше 200 символів.</translation>
+    </message>
+    <message>
+        <source>Renamed %1 to %2.</source>
+        <translation>%1 перейменовано на %2.</translation>
+    </message>
+    <message>
+        <source>Deleted %1 from MitCad Cloud.</source>
+        <translation>%1 видалено з MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>Moved %1 to %2.</source>
+        <translation>%1 переміщено до %2.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Moved %n projects to %1.</source>
+        <translation>
+            <numerusform>Переміщено %n проєкт до %1.</numerusform>
+            <numerusform>Переміщено %n проєкти до %1.</numerusform>
+            <numerusform>Переміщено %n проєктів до %1.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Moved %n items to %1.</source>
+        <translation>
+            <numerusform>Переміщено %n елемент до %1.</numerusform>
+            <numerusform>Переміщено %n елементи до %1.</numerusform>
+            <numerusform>Переміщено %n елементів до %1.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Renamed %1 back to %2.</source>
+        <translation>%1 знову перейменовано на %2.</translation>
+    </message>
+    <message>
+        <source>Restored %1.</source>
+        <translation>%1 відновлено.</translation>
+    </message>
+    <message>
+        <source>Moved %1 back.</source>
+        <translation>%1 повернуто назад.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Moved %n back.</source>
+        <translation>
+            <numerusform>%n елемент повернуто назад.</numerusform>
+            <numerusform>%n елементи повернуто назад.</numerusform>
+            <numerusform>%n елементів повернуто назад.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Versions also in a git remote</source>
+        <translation>Версії є також у віддаленому репозиторії git</translation>
+    </message>
+    <message>
+        <source>Versions also on %1</source>
+        <translation>Версії є також на %1</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Only on this computer</source>
+        <translation>Лише на цьому комп’ютері</translation>
     </message>
 </context>
 </TS>

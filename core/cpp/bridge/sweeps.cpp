@@ -362,6 +362,7 @@ std::shared_ptr<geometry::Shape> helix_solid(rust::Str feature, const Frame& fra
   spec.growth = input.growth;
   spec.flip = input.flip;
   spec.freecad = input.freecad;
+  spec.freecad_0_21 = input.freecad_0_21;
   spec.start_flat = input.ends[0];
   spec.start_transition = input.ends[1];
   spec.end_transition = input.ends[2];

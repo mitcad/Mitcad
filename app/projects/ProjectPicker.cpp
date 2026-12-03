@@ -68,6 +68,7 @@ bool offered(const ProjectRow& row, ProjectPickerOptions::Mode mode) {
   switch (row.kind) {
   case ProjectRow::Kind::Local:
   case ProjectRow::Kind::Cloud:
+  case ProjectRow::Kind::MitCadCloud:
     return true;
   case ProjectRow::Kind::NoHistory:
     // Open Project starts its history.
@@ -85,6 +86,8 @@ QString kindText(const ProjectRow& row) {
     return QStringLiteral("cloud");
   case ProjectRow::Kind::NoHistory:
     return QStringLiteral("no versions");
+  case ProjectRow::Kind::MitCadCloud:
+    return QStringLiteral("mitcad cloud");
   default:
     break;
   }
@@ -242,6 +245,7 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
   }
   auto* buttonsRow = new QHBoxLayout;
   QPushButton* other = nullptr;
+  QPushButton* communityButton = nullptr;
   QPushButton* newProject = nullptr;
   QPushButton* newFolder = nullptr;
   if (mode == Mode::Place && options.makeFolder) {
@@ -262,6 +266,14 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
     other = new QPushButton(options.otherText);
     other->setAutoDefault(false);
     buttonsRow->addWidget(other);
+  }
+  if (!options.communityText.isEmpty()) {
+    // MitCad Cloud's community beside the folders (mitcad#2978).
+    communityButton = new QPushButton(options.communityText);
+    communityButton->setObjectName(QStringLiteral("projectPickerCommunity"));
+    communityButton->setToolTip(Text::tr("Publications shared in the MitCad Cloud community, on the Start page"));
+    communityButton->setAutoDefault(false);
+    buttonsRow->addWidget(communityButton);
   }
   buttonsRow->addStretch(1);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
@@ -321,7 +333,7 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
       if (name != nullptr) {
         lines << QStringLiteral("Project picker name at %1").arg(at(name, name->rect().center()));
       }
-      for (const QPushButton* button : {newFolder, newProject, other, ok, cancel}) {
+      for (const QPushButton* button : {newFolder, newProject, other, communityButton, ok, cancel}) {
         if (button != nullptr) {
           lines << QStringLiteral("Project picker button %1 at %2")
                        .arg(buttonName(button), at(button, button->rect().center()));
@@ -465,7 +477,9 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
       top->setData(0, kKeyRole, key);
       top->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
       top->setIcon(0, themeIcon(row.kind == ProjectRow::Kind::Cloud ? QStringLiteral("web") : QStringLiteral("home")));
-      QStringList tip{row.kind == ProjectRow::Kind::Cloud ? Text::tr("Cloud project") : Text::tr("Local project")};
+      // A git remote, never "cloud": the word is MitCad Cloud's (mitcad#2336).
+      QStringList tip{row.kind == ProjectRow::Kind::Cloud ? Text::tr("Versions also in a git remote")
+                                                          : Text::tr("Local project")};
       if (!row.remoteUrl.isEmpty()) {
         tip << row.remoteUrl;
       }
@@ -794,6 +808,13 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
       ProjectPickerResult result;
       result.other = true;
       finish(result, mode == Mode::Design ? QStringLiteral("another file") : QStringLiteral("another folder"));
+    });
+  }
+  if (communityButton != nullptr) {
+    QObject::connect(communityButton, &QPushButton::clicked, &dialog, [&] {
+      ProjectPickerResult result;
+      result.community = true;
+      finish(result, QStringLiteral("browse community"));
     });
   }
 

@@ -106,6 +106,11 @@ echo "$CAPS" | grep -q "$PART hatch $HATCH at 135 deg, [1-9][0-9]* lines" ||
 echo "$CAPS" | grep -q "$OTHER hatch $HATCH at 45 deg, [1-9][0-9]* lines" ||
   ui_fail "Other's caps are not $OTHER with a hatch at 45 degrees: $CAPS"
 echo "ok   caps: $CAPS"
+# Never clipped on the UI thread while the section is shown (mitcad#3086):
+# the caps, their area and hatch come with the section worker's clips.
+grep -q '^Section clips at .* on the UI thread' "$UI_LOG" &&
+  ui_fail "the section was clipped on the UI thread: $(grep '^Section clips at .* on the UI thread' "$UI_LOG" | head -1)"
+ui_expect_log "Section round caps at " "the caps worked out on the section worker's thread"
 # The hatch in the plane (mitcad#2146), in each group: 0.000000 mm off it.
 [ "$(echo "$CAPS" | grep -o ' lines, [0-9.]* mm off the plane' | grep -c ' lines, 0\.000000 mm off the plane')" = 3 ] ||
   ui_fail "the hatch is not in the section plane: $CAPS"
@@ -225,6 +230,10 @@ since=$(tail -n +$((UI_MARK + 1)) "$UI_LOG")
 echo "$since" | grep -q '"origin":\[0,0,0\]}} off the UI thread' && ui_fail "the superseded round's clips were made"
 echo "$since" | grep -q 'Section view ready at {"plane":{"normal":\[1,0,0\],"origin":\[0,0,0\]}}' &&
   ui_fail "the superseded round's result was shown"
+echo "$since" | grep -qF "Section round caps at $AT10 off the UI thread (section worker): 3 bodies with caps in" ||
+  ui_fail "the caps at x = 10 were not worked out on the section worker's thread"
+echo "$since" | grep -q '^Section clips at .* on the UI thread' &&
+  ui_fail "the section was clipped on the UI thread while the round ran"
 [ "$(echo "$since" | grep -c '^Inspect Section Analysis: area ')" = 1 ] ||
   ui_fail "the panel was measured more than once: $(echo "$since" | grep '^Inspect Section Analysis: ')"
 echo "ok   no result of the superseded round"

@@ -43,6 +43,7 @@
 #include "../framework/AppSettings.hpp"
 #include "../framework/AppTheme.hpp"
 #include "../framework/CommandRegistry.hpp"
+#include "../framework/CompactView.hpp"
 #include "../framework/DebugLog.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/MenuBarReveal.hpp"
@@ -420,6 +421,9 @@ void ViewController::applyImportedSettings(const SettingsBeforeImport& was, cons
     // The active component's highlight in the Browser (mitcad#2618).
     through<bool>(before, {QStringLiteral("browser/highlightActiveComponent")}, [] { return browserHighlightActive(); },
                   [](const bool& on) { setBrowserHighlightActive(on); });
+    // Compact view (mitcad#3093): every window's Floating layout follows.
+    through<bool>(before, {compactViewKey()}, [] { return savedCompactView(); },
+                  [](const bool& on) { saveCompactView(on); });
     const ThemeChoice themeNow = themePreference();
     if (themeNow != was.theme) {
       applyThemePreference(themeNow);

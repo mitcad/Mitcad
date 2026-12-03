@@ -1,0 +1,114 @@
+# SPDX-License-Identifier: MIT
+# MitCad links (mitcad#2403, mitcad#2459), the shared steps against the
+# stand-in service (mitcad-cli cloud test-server --scenario links). The
+# wrapper starts MitCad with ${MITCAD_LINK_OWN} (Ada's organization's
+# Gearbox, its design housing.mitcad, version 1) and gives
+# ${MITCAD_LINK_OTHER} (Cleo's public Hex key holder's design
+# hex-key-holder.mitcad; the project also has hex-key-tray.mitcad) and
+# ${MITCAD_LINK_HOSTILE} (an unknown parameter):
+#   1. A fresh MitCad's link to a project of one's own: signed in first,
+#      no question: the working copy with housing.mitcad, shown in the
+#      Projects panel with the design selected, and version 1 beside it in
+#      a tab of its own, named "housing v1" (mitcad#2456). The start's link carries a hand-over id the
+#      wrapper got from the stand-in (mitcad#2460): MitCad reports
+#      `received`, then `opened`, which the wrapper reads in the stand-in's
+#      state.
+#   2. A link to the running MitCad: the wrapper starts MitCad again with
+#      ${MITCAD_LINK_OTHER} once version 1 is open; that start hands the
+#      link over through the local socket and ends. The link's panel lists
+#      the publication's two designs, the linked one selected; the other
+#      one chosen, Open as Copy: hex-key-tray.mitcad as an unsaved copy in
+#      a new tab.
+#   3. A hostile link: refused in words, nothing asked.
+#   4. Preferences › Links › Open MitCad Cloud links off: the message names
+#      the setting.
+#   5. Don't ask again (links/askCloud off): the linked design opened as a
+#      copy without the panel.
+#   6. MitCad Cloud off (Sign Out): the message names the setting.
+# Run by tools/ui-cloud-links-test.sh (Linux), tools/ui-windows-cloud-links-
+# test.ps1 (Windows) and tools/ui-macos-cloud-links-test.sh (macOS).
+wait-idle
+
+# 1. The start's link: a project of one's own, no question.
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as Ada Example$' 60
+focus-main
+wait-log '^Cloud link: answer: open [(]own project[)]$' 60
+wait-log '^Cloud link: opened the working copy [0-9a-f-]{36}, design housing[.]mitcad$' 60
+wait-log '^Cloud link: the Projects panel shows housing[.]mitcad$'
+wait-log '^Projects panel selected .*housing[.]mitcad$' 30
+wait-log '^Cloud link: handoff reported received$'
+wait-log '^Cloud link: handoff reported opened$' 30
+wait-log '^Cloud link: opened version 1 of [0-9a-f-]{36} beside it$' 60
+wait-idle
+expect-document-windows 2
+# The version has no file, only its name: its tab shows that name, whole
+# and with no modified mark (it is unchanged), not "Untitled"
+# (mitcad#2456).
+wait-log "^Document tabs shown: 'housing[^']*' 'housing v1'$" 30
+expect-never '^Cloud link question:'
+expect-never '^Cloud link panel: shown, .*housing'
+screenshot ${MITCAD_CLOUD_SHOTS}/l2-opened.png
+
+# 2. A later start's link, through the socket: a copy of someone else's,
+# the other design chosen in the panel.
+wait-log '^Cloud link from another start: cloud/open project [0-9a-f-]{36} file [0-9a-f-]{36}; parser: ok; policy: ask$' 120
+wait-log '^Cloud link panel: shown, 2 designs [(]hex-key-holder[.]mitcad [|] hex-key-tray[.]mitcad[)], selected hex-key-holder[.]mitcad$' 60
+wait-log '^Cloud link panel: in sight$'
+wait-log '^Cloud link panel open at [0-9]+,[0-9]+$'
+wait-idle
+screenshot ${MITCAD_CLOUD_SHOTS}/l3-copy-panel.png
+click-row cloudLinkDesigns 1
+wait-log '^Cloud link panel: selected hex-key-tray[.]mitcad$'
+button '^Open as Copy$' cloudLinkOpenCopy
+wait-log '^Cloud link: answer: open, design hex-key-tray[.]mitcad$'
+wait-log '^Cloud link panel: hidden$'
+wait-log '^Cloud link: opened a copy of [0-9a-f-]{36} from the Community, license MIT, design hex-key-tray[.]mitcad$' 120
+wait-idle
+expect-document-windows 3
+screenshot ${MITCAD_CLOUD_SHOTS}/l4-copy.png
+
+# 3. A hostile link.
+mark
+open-link ${MITCAD_LINK_HOSTILE}
+wait-log '^Cloud link from test: [0-9]+ bytes; parser: refused [(]unknown[)]; policy: not weighed$'
+focus-dialog '^MitCad Cloud Link$'
+wait-log '^Cloud link message: This link cannot be opened'
+key Return
+focus-main
+expect-no-log '^Cloud link panel: shown'
+
+# 4. Links off.
+mark
+set-setting links/openCloud false
+open-link ${MITCAD_LINK_OTHER}
+wait-log '^Cloud link from test: cloud/open .*; parser: ok; policy: refused [(]links are off[)]$'
+focus-dialog '^MitCad Cloud Link$'
+wait-log '^Cloud link message: .*Preferences › Links › Open MitCad Cloud links'
+key Return
+focus-main
+set-setting links/openCloud true
+
+# 5. Don't ask again: the linked design, no panel.
+mark
+set-setting links/askCloud false
+open-link ${MITCAD_LINK_OTHER}
+wait-log '^Cloud link from test: cloud/open .*; parser: ok; policy: open [(]no question[)]$'
+wait-log '^Cloud link: answer: open [(]not asked[)]$' 60
+wait-log '^Cloud link: opened a copy of [0-9a-f-]{36} from the Community, license MIT, design hex-key-holder[.]mitcad$' 120
+expect-no-log '^Cloud link panel: shown'
+set-setting links/askCloud true
+
+# 6. MitCad Cloud off.
+mark
+command cloud.sign_out
+wait-log '^Cloud: signed out$'
+open-link ${MITCAD_LINK_OWN}
+wait-log '^Cloud link from test: cloud/open .*; parser: ok; policy: refused [(]MitCad Cloud is off[)]$'
+focus-dialog '^MitCad Cloud Link$'
+wait-log '^Cloud link message: .*Preferences › MitCad Cloud'
+key Return
+focus-main
+expect-never 'TestDriver: FAIL'

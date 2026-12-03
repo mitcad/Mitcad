@@ -117,7 +117,7 @@ fn is_direct(r: &Reference) -> bool {
 
 /// Why items of a type that changes bodies are not translated
 /// (mitcad#43); the history's states stand in for them.
-fn not_translated(object_type: &str) -> Option<&'static str> {
+pub(crate) fn not_translated(object_type: &str) -> Option<&'static str> {
     Some(match object_type {
         "FlangeFeature" => "a sheet metal flange: not translated (MitCad has no sheet metal)",
         "PCBFeature" => "an electronics board: not translated",
@@ -294,7 +294,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 .filter(|(_, e)| e["id"].as_str().is_some_and(|id| made.contains(&id)))
                 .map(|(i, _)| i)
                 .collect();
-            let found = linked::chains(
+            let mut found = linked::chains(
                 &parts,
                 &frame,
                 &sources,
@@ -302,6 +302,13 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 plane_body,
                 refs::geometric_tolerance(),
                 &mut |e| self.edge_curves(e, t),
+            );
+            // Their corners where the replay's edges meet (mitcad#2921).
+            linked::close_corners(
+                &parts.entities,
+                &frame,
+                &mut found,
+                refs::geometric_tolerance(),
             );
             if crate::tracing() {
                 for c in &found {
@@ -938,6 +945,8 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         let origin = mm3(origin);
         let normal = geom::unit(normal).ok_or("a plane without a normal")?;
         let mut candidates = Vec::new();
+        // The negated offsets that read the file's definition (below).
+        let mut opposed: Vec<usize> = Vec::new();
         if let Some(def) = &detail.definition
             && def.definition_type.as_deref() == Some("ConstructionPlaneOffsetDefinition")
             && let Some(offset) = self.value(&def.offset)
@@ -949,6 +958,29 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             for base in self.offset_bases(def, origin, normal, d) {
                 candidates.push(Candidate::new(json!({"type": "construction_plane",
                     "definition": {"type": "offset", "plane": base, "distance": offset}})));
+            }
+            // The other way along the base's normal, after it: an `.ipt`
+            // work plane's offset runs along its own normal, MitCad's along
+            // its base's, so where the two normals oppose, the offset
+            // negated is the file's definition, read (a work plane offset
+            // 40 mm from the XY plane lying 40 mm under it, its normal down,
+            // and the planes offset from it, mitcad#2878). The place the
+            // file stores chooses; the parameter keeps driving the offset.
+            if d != 0.0 {
+                let negated = match &offset {
+                    Value::String(s) => json!(format!("-({s})")),
+                    v => json!(-v.as_f64().unwrap_or(0.0)),
+                };
+                for base in self.offset_bases(def, origin, normal, -d) {
+                    if self
+                        .base_normal(&base)
+                        .is_some_and(|n| geom::dot(n, normal) < -0.5)
+                    {
+                        opposed.push(candidates.len());
+                    }
+                    candidates.push(Candidate::new(json!({"type": "construction_plane",
+                        "definition": {"type": "offset", "plane": base, "distance": negated}})));
+                }
             }
         }
         // Mid planes and planes at an angle (the `.ipt` import's): each
@@ -1248,7 +1280,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         // whose entities the file names; the others are guesses.
         let direct = detail.definition.as_ref().is_some_and(direct_entities);
         for (k, c) in candidates.iter_mut().enumerate() {
-            c.input_provenance = if direct && k == 0 {
+            c.input_provenance = if direct && (k == 0 || opposed.contains(&k)) {
                 InputProvenance::Read
             } else {
                 InputProvenance::Inferred
@@ -1462,6 +1494,32 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
     /// The planes an offset plane may be measured from: its planar entity
     /// when the dump has it, else an origin plane or a planar face at
     /// `distance` behind it.
+    /// The normal of an offset plane's base as MitCad has it: an origin
+    /// plane's (`"xy"`, `"xz"`, `"yz"`), a construction plane's datum, or
+    /// a planar face's outward normal; None for anything else.
+    fn base_normal(&self, base: &Value) -> Option<[f64; 3]> {
+        match base {
+            Value::String(s) => match s.as_str() {
+                "xy" => Some([0.0, 0.0, 1.0]),
+                "xz" => Some([0.0, 1.0, 0.0]),
+                "yz" => Some([1.0, 0.0, 0.0]),
+                uid => match self.doc.datum(uid.parse().ok()?) {
+                    Some(Datum::Plane(p)) => Some(p.normal()),
+                    _ => None,
+                },
+            },
+            Value::Object(o) => {
+                let body = o.get("body")?.as_str()?;
+                let face = o.get("face")?.as_str()?;
+                refs::planar_faces(self.doc)
+                    .into_iter()
+                    .find(|(b, f, _)| b.to_string() == body && f.to_string() == face)
+                    .map(|(_, _, p)| p.normal)
+            }
+            _ => None,
+        }
+    }
+
     fn offset_bases(
         &self,
         def: &Definition,
@@ -1776,6 +1834,10 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         item: &TimelineItem,
     ) -> Result<Vec<Candidate>, String> {
         let Some(object_type) = item.object_type() else {
+            // A step on a mesh body (mitcad#2899, `meshes.rs`).
+            if let Some(translated) = self.mesh_step(item) {
+                return translated;
+            }
             return Err("unknown timeline item (type not decoded)".to_owned());
         };
         // Sheet-metal items the decoder read (mitcad#211).
@@ -5481,21 +5543,33 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                         && let Ok((mut c, _)) =
                             self.dressup_by_fingerprints(&subset, sections, make, false)
                     {
-                        let plural = if lost == 1 { "" } else { "s" };
-                        let dropped = format!("{lost} edge{plural}");
-                        c.note = Some(format!(
-                            "{BY_NAME}; {dropped} the file no longer has left out"
-                        ));
+                        // One whole message for one edge and for several,
+                        // the count a plural template's (mitcad#3005).
+                        let plural_count = lost;
+                        c.note = Some(if lost == 1 {
+                            format!("{BY_NAME}; 1 edge the file no longer has left out")
+                        } else {
+                            format!(
+                                "{BY_NAME}; {plural_count} edges the file no longer has left out"
+                            )
+                        });
                         c.input_provenance = InputProvenance::Inferred;
                         let chains = self.by_chains(&c);
                         // The lost references in their place as the edges
                         // that join the others end to end along a face all
                         // of them share (mitcad#343).
                         let joined = self.with_joining_edges(&c, lost).map(|mut j| {
-                            j.note = Some(format!(
-                                "{BY_NAME}; {dropped} the file no longer has taken as the edges \
-                                 joining the others along their common face"
-                            ));
+                            j.note = Some(if lost == 1 {
+                                format!(
+                                    "{BY_NAME}; 1 edge the file no longer has taken as the edges \
+                                     joining the others along their common face"
+                                )
+                            } else {
+                                format!(
+                                    "{BY_NAME}; {plural_count} edges the file no longer has taken \
+                                     as the edges joining the others along their common face"
+                                )
+                            });
                             j
                         });
                         first.push(c);

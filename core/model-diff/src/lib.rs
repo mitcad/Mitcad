@@ -106,10 +106,19 @@ pub struct ParameterState {
     pub kind: &'static str,
     /// The feature whose dimension a model parameter is.
     pub owner: Option<FeatureUid>,
-    pub favorite: bool,
+    /// On the design's form (mitcad#2691; a favourite before it).
+    pub published: bool,
+    /// Its type (mitcad#2691): `number`, `integer`, `boolean`, `choice`
+    /// or `text`.
+    #[serde(rename = "type")]
+    pub value_type: &'static str,
     /// A user parameter's group (mitcad#2180); `""` for none.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub group: String,
+    /// Its other form properties (mitcad#2691): label, help, widget,
+    /// value labels and pictures, condition and formula; compared only.
+    #[serde(skip)]
+    pub form: mitcad_model::parameter_forms::FieldProperties,
 }
 
 /// A parameter that differs.
@@ -127,7 +136,7 @@ pub struct ParameterChange {
     pub from: Option<ParameterState>,
     pub to: Option<ParameterState>,
     /// What differs: `name`, `expression`, `unit`, `value`, `comment`,
-    /// `kind`, `owner`, `favorite`, `group`.
+    /// `kind`, `owner`, `published`, `type`, `group`, `form`.
     pub fields: Vec<&'static str>,
     pub text: String,
 }
@@ -552,12 +561,21 @@ impl<'a> Side<'a> {
                     comment: p.comment().to_owned(),
                     kind: p.kind().as_str(),
                     owner: parameters.owner(p.id()),
-                    favorite: state.favorites.contains(&p.id()),
+                    published: state.is_published(p.id()),
+                    value_type: p.value_type().as_str(),
                     group: state
                         .parameter_groups
                         .group_of(p.id())
                         .unwrap_or_default()
                         .to_owned(),
+                    form: state
+                        .parameter_forms
+                        .get(&p.id())
+                        .map(|form| mitcad_model::parameter_forms::FieldProperties {
+                            published: None,
+                            ..form.clone()
+                        })
+                        .unwrap_or_default(),
                 },
             })
             .collect();
@@ -818,11 +836,17 @@ fn parameter_changes(
                 if x.owner != y.owner {
                     fields.push("owner");
                 }
-                if x.favorite != y.favorite {
-                    fields.push("favorite");
+                if x.published != y.published {
+                    fields.push("published");
+                }
+                if x.value_type != y.value_type {
+                    fields.push("type");
                 }
                 if x.group != y.group {
                     fields.push("group");
+                }
+                if x.form != y.form {
+                    fields.push("form");
                 }
                 if fields.is_empty() {
                     continue;

@@ -13,7 +13,12 @@
 
 namespace mitcad {
 
-QString ProjectState::name() const { return QFileInfo(root).fileName(); }
+QString ProjectState::name() const {
+  if (kind == Kind::MitCadCloud && !cloudProject.isEmpty()) {
+    return cloudProject;
+  }
+  return QFileInfo(root).fileName();
+}
 
 QString ProjectState::describe() const {
   switch (kind) {
@@ -26,6 +31,8 @@ QString ProjectState::describe() const {
                      .arg(name(), root, unfollowedRemotes.join(QStringLiteral(", ")));
   case Kind::Cloud:
     return QStringLiteral("cloud %1 at %2 (%3 %4)").arg(name(), root, remoteName, remoteUrl);
+  case Kind::MitCadCloud:
+    return QStringLiteral("MitCad Cloud %1 at %2 (%3 in %4)").arg(cloudProject, root, cloudService, cloudSpace);
   case Kind::NoHistory:
     return outer.isEmpty() ? QStringLiteral("no versions %1 at %2").arg(name(), root)
                            : QStringLiteral("no versions %1 at %2 (inside %3)").arg(name(), root, outer);
@@ -35,7 +42,9 @@ QString ProjectState::describe() const {
 
 bool ProjectState::operator==(const ProjectState& other) const {
   return kind == other.kind && root == other.root && remoteName == other.remoteName &&
-         remoteUrl == other.remoteUrl && outer == other.outer && unfollowedRemotes == other.unfollowedRemotes;
+         remoteUrl == other.remoteUrl && outer == other.outer && unfollowedRemotes == other.unfollowedRemotes &&
+         cloudService == other.cloudService && cloudSpace == other.cloudSpace && cloudProject == other.cloudProject &&
+         cloudRole == other.cloudRole;
 }
 
 QJsonObject projectsCommand(const QJsonObject& command) {
@@ -62,6 +71,15 @@ ProjectState projectOfInspection(const QJsonObject& inspection) {
   }
   state.root = QDir::cleanPath(inspection.value(QStringLiteral("project_root")).toString());
   if (state.root.isEmpty()) {
+    return state;
+  }
+  const QJsonObject cloud = inspection.value(QStringLiteral("mitcad_cloud")).toObject();
+  if (!cloud.isEmpty()) {
+    state.kind = ProjectState::Kind::MitCadCloud;
+    state.cloudService = cloud.value(QStringLiteral("service")).toString();
+    state.cloudSpace = cloud.value(QStringLiteral("space_name")).toString();
+    state.cloudProject = cloud.value(QStringLiteral("project_name")).toString();
+    state.cloudRole = cloud.value(QStringLiteral("role")).toString();
     return state;
   }
   if (!inspection.value(QStringLiteral("has_history")).toBool()) {

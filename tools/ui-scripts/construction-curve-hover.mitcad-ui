@@ -1,0 +1,143 @@
+# SPDX-License-Identifier: MIT
+# Construction curves in the view with no command (mitcad#3075, GitHub
+# mitcad/Mitcad#1081) on construction-curve-hover.json: HelixCurve1 (F1)
+# about Z, IntersectionCurve1 (F4) beside it, Spring:1 (O1) behind them
+# along Y with a Helix Curve (F5) of its own (mitcad#3147), nothing at the
+# middle of the fitted view between them.
+#   1. The pointer on the helix hovers it as its feature; off it, at the
+#      middle of the view, the hover ends; a click selects it, Escape
+#      clears the selection.
+#   2. The same for the Intersection Curve.
+#   3. The same for the placed component's Helix Curve, as its feature in
+#      the occurrence (mitcad#3147).
+#   4. Construction Geometry off in the Selection Filters: the helix does
+#      not hover; on again, it does.
+#   5. The helix hidden (its light bulb) does not hover; shown again, it
+#      does.
+#   6. Pipe's Path takes the helix clicked in the view, as its feature.
+# Run by tools/ui-construction-curve-hover-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+sleep 1000
+expect-ever '^Construction shown: (.*, )?HelixCurve1(, |$)' 20
+expect-ever '^Construction shown: .*IntersectionCurve1' 20
+expect-ever '^Construction shown: .*HelixCurve[0-9]+ in O1' 20
+expect-ever '^Curve F1 at ' 20
+expect-ever '^Curve F4 at ' 20
+expect-ever '^Curve F5 in O1 at ' 20
+
+# 1. The helix: hovered, left, selected.
+view-pointer move 50 50 none
+mark
+hover-logged '^Curve F1 at '
+wait-log '^Idle hover: feature F1$' 20
+mark
+view-pointer move 50 50 none
+wait-log '^Idle hover: nothing$' 20
+mark
+click-logged '^Curve F1 at '
+wait-log '^Selected: .*\[feature F1\]$' 20
+wait-idle
+mark
+key Escape
+wait-log '^Selected: nothing'
+wait-idle
+
+# 2. The Intersection Curve: hovered, left, selected.
+view-pointer move 50 50 none
+mark
+hover-logged '^Curve F4 at '
+wait-log '^Idle hover: feature F4$' 20
+mark
+view-pointer move 50 50 none
+wait-log '^Idle hover: nothing$' 20
+mark
+click-logged '^Curve F4 at '
+wait-log '^Selected: .*\[feature F4\]$' 20
+wait-idle
+mark
+key Escape
+wait-log '^Selected: nothing'
+wait-idle
+
+# 3. The placed component's Helix Curve (mitcad#3147): hovered, left and
+#    selected as its feature in the occurrence.
+view-pointer move 50 50 none
+mark
+hover-logged '^Curve F5 in O1 at '
+wait-log '^Idle hover: feature F5 in O1$' 20
+mark
+view-pointer move 50 50 none
+wait-log '^Idle hover: nothing$' 20
+mark
+click-logged '^Curve F5 in O1 at '
+wait-log '^Selected: .*\[feature F5 in O1\]$' 20
+wait-idle
+mark
+key Escape
+wait-log '^Selected: nothing'
+wait-idle
+
+# 4. Construction Geometry off: the helix does not hover; on again: it does.
+mark
+click-logged '^Ribbon SOLID/SELECT at '
+popup 'Selection Filters/Construction Geometry'
+wait-log '^Selection filter Construction Geometry: off$'
+wait-idle
+view-pointer move 50 50 none
+sleep 300
+mark
+hover-logged '^Curve F1 at '
+sleep 1000
+expect-no-log '^Idle hover: feature F1$'
+mark
+click-logged '^Ribbon SOLID/SELECT at '
+popup 'Selection Filters/Construction Geometry'
+wait-log '^Selection filter Construction Geometry: on$'
+wait-idle
+view-pointer move 50 50 none
+sleep 300
+mark
+hover-logged '^Curve F1 at '
+wait-log '^Idle hover: feature F1$' 20
+view-pointer move 50 50 none
+wait-idle
+
+# 5. Hidden with its light bulb: no hover; shown again: hovered.
+mark
+model-command '{"cmd":"set_feature_visible","uid":"F1","visible":false}'
+wait-log '^Construction shown: (IntersectionCurve1, HelixCurve[0-9]+ in O1|HelixCurve[0-9]+ in O1, IntersectionCurve1)$' 20
+wait-idle
+view-pointer move 50 50 none
+sleep 300
+mark
+hover-logged '^Curve F1 at '
+sleep 1000
+expect-no-log '^Idle hover: feature F1$'
+view-pointer move 50 50 none
+mark
+model-command '{"cmd":"set_feature_visible","uid":"F1","visible":true}'
+wait-log '^Construction shown: (.*, )?HelixCurve1(, |$)' 20
+wait-log '^Curve F1 at ' 20
+wait-idle
+sleep 300
+mark
+hover-logged '^Curve F1 at '
+wait-log '^Idle hover: feature F1$' 20
+view-pointer move 50 50 none
+wait-idle
+
+# 6. Pipe's Path takes the helix clicked in the view.
+mark
+command solid.pipe
+wait-log '^Command Pipe started'
+click-logged '^Panel Pipe input path at '
+mark
+click-logged '^Curve F1 at '
+wait-log '^Pipe Path: 1 feature \[feature F1\]$' 20
+key Escape
+wait-log '^Command Pipe cancelled' 20
+wait-idle
+expect-never 'Recompute failed'

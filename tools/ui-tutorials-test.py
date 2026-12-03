@@ -9,16 +9,20 @@ Tutorials... shows the Start page's tutorials (mitcad#2346), fetches the
 source and shows its two-step tutorial's card, whose Start installs it and
 opens it in the tutorial pane in the empty design under the page, through
 the real CEF view of the web browser component the build made (the
-tutorial's block made then, in its design). The page's bridge
-(window.mitcad) starts the guide step; a step
-naming a command MitCad does not have is refused; Escape with no command open
+tutorial's block made then, in its design). The page is under the strict
+policy (mitcad#2401): its remote script tag and eval are refused. The
+page's bridge (window.mitcad) starts the guide step; a step
+naming a command MitCad does not have is refused; the step's callout,
+dragged by its text, stays where it was put while a note shows, and a
+double-click on it places it beside its target again (mitcad#3133); Escape with no command open
 ends the step and the input is free, and the page shows it again; another
 command is refused and logged, and the page hears of it; opening the intended command and
 typing the intended value complete the steps and the page gets the events;
 a page outside the tutorial's folder is not shown, and a link to the web
 the user clicks is only offered to the system's browser after a question
-naming its site (mitcad#2615); Leave Tutorial ends the step and closes the
-pane, and the input is free again.
+naming its site (mitcad#2615); the callout's Leave Tutorial, clicked where
+the callout was dragged to, ends the step and closes the pane, and the input
+is free again.
 
 The browser's sandbox (mitcad#2679): every run that starts the web browser
 must log its sandbox's state ("Component browser: sandbox on (...)" or
@@ -166,14 +170,26 @@ STEPS = [
      "done": {"command": "solid.extrude"}},
 ]
 
+# The page is shown under the tutorial pages' strict policy (mitcad#2401,
+# docs/tutorials.md "The strict policy"): its remote script tag (an address
+# nothing answers on, so only the policy's refusal tells) and eval are
+# refused, and the page hears of it; its inline scripts run.
 PAGE = """<!doctype html>
-<html><head><meta charset="utf-8"><title>Two steps</title></head><body>
+<html><head><meta charset="utf-8"><title>Two steps</title>
+<script>
+document.addEventListener('securitypolicyviolation', function (event) {
+  console.log('mitcad:tutorial:policy blocked ' + event.effectiveDirective + ' ' + event.blockedURI);
+});
+</script>
+<script src="http://127.0.0.1:9/remote.js"></script>
+</head><body>
 <h1>Two steps</h1>
 <p>An extrude, step by step.</p>
 <p><a href="%(outside)s">Outside page</a></p>
 <p><a href="https://example.invalid/lesson">Web page</a></p>
 <script>
 function say(text) { console.log('mitcad:tutorial:' + text); }
+try { eval('1 + 1'); say('eval ran'); } catch (error) { say('eval refused'); }
 if (!window.mitcad) {
   say('no bridge');
 } else {
@@ -682,6 +698,10 @@ def workflow(source):
         # The page has the bridge: the application's state, a step of a
         # command MitCad does not have refused, the first step shown.
         "expect-log '^Tutorial page loaded: file:.*/two-steps/index\\.html \\(bridge: yes\\)$' 90",
+        # The strict policy (mitcad#2401): the remote script and eval
+        # refused, the inline scripts run.
+        "expect-log '^Tutorial page says: policy blocked script-src-elem http://127\\.0\\.0\\.1:9' 30",
+        "expect-log '^Tutorial page says: eval refused$' 30",
         "expect-log '^Tutorial page says: state mode=idle$' 30",
         "expect-log '^Tutorial page says: unknown command refused: MitCad has no command no\\.such$' 30",
         "expect-log '^Guide: step extrude started: target command solid\\.extrude, navigation free$' 30",
@@ -693,6 +713,33 @@ def workflow(source):
         "model-command '%s'" % json.dumps(block),
         "wait-idle",
         "expect-model-bodies 1 6000",
+        # The callout moved by hand (mitcad#3133): a drag on its text puts it
+        # lower for the step, which goes on; a note (a command refused) keeps
+        # that place; a double-click on it places it beside its target again.
+        "sleep 500",
+        "capture calloutAt '^Guide: step extrude callout at (-?[0-9]+,-?[0-9]+) '",
+        "capture calloutY '^Guide: step extrude callout at -?[0-9]+,(-?[0-9]+) '",
+        "mark",
+        "drag-from '^Guide: step extrude callout text at ' 0 200",
+        "expect-log '^Guide: step extrude callout moved by hand to -?[0-9]+,-?[0-9]+$' 20",
+        "capture movedAt '^Guide: step extrude callout moved by hand to (-?[0-9]+,-?[0-9]+)$'",
+        "capture movedY '^Guide: step extrude callout moved by hand to -?[0-9]+,(-?[0-9]+)$'",
+        "expect-less ${calloutY} ${movedY}",
+        "expect-widget-property guideCallout visible true",
+        "expect-no-log '^Guide: step extrude (left|done)'",
+        "mark",
+        "command sketch.create",
+        "expect-log '^Guide: command sketch\\.create refused during step extrude$' 20",
+        "expect-widget-property guideCalloutNote visible true",
+        "expect-log '^Guide: step extrude callout at ${movedAt} [0-9]+x[0-9]+$' 20",
+        # The note gone (its size as before), the double-click.
+        "sleep 3500",
+        "expect-widget-property guideCalloutNote visible false",
+        "mark",
+        "dblclick-logged '^Guide: step extrude callout text at '",
+        "expect-log '^Guide: step extrude callout placed beside its target again$' 20",
+        "expect-log '^Guide: step extrude callout at ${calloutAt} [0-9]+x[0-9]+$' 20",
+        "expect-no-log '^Guide: step extrude (left|done)'",
         # Escape with no command open ends the step; the input is free (a
         # command the step held back runs); the page shows the step again.
         "mark",
@@ -756,9 +803,14 @@ def workflow(source):
         "expect-log '^Tutorial: the page of example\\.invalid was not opened$' 20",
         "focus-main",
         "expect-no-log '^Tutorial page loaded: https:'",
-        # Leave Tutorial: the step ends, the pane closes, the input is free.
+        # The callout's Leave Tutorial, clicked where the callout was moved
+        # to (mitcad#3133): the step ends, the pane closes, the input is
+        # free.
         "mark",
-        "command help.leave_tutorial",
+        "drag-from '^Guide: step finish callout text at ' 0 150",
+        "expect-log '^Guide: step finish callout moved by hand to ' 20",
+        "sleep 200",
+        "click-logged '^Guide: step finish leave button at '",
         "expect-log '^Guide: step finish left \\(leave\\)$' 20",
         "expect-log '^Tutorial: pane closed$' 20",
         "expect-widget-property guideCallout visible false",
@@ -771,6 +823,7 @@ def workflow(source):
         "expect-no-log '^Guide: command'",
         "key Escape",
         "wait-idle",
+        "expect-never '^Tutorial page says: (remote script ran|eval ran)$'",
         "quit",
     ]
     return "\n".join(lines) + "\n"

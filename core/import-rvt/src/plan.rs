@@ -630,15 +630,13 @@ fn attach(model: &Model, w: &Wall, footprint: &Path, base: f64, top: f64) -> Att
             out.hi = out.hi.max(zmax) + 1.0;
             out.cuts
                 .extend(surface.planes.iter().map(|(n, o)| (*n, *o, false, None)));
-            out.notes.push(format!(
-                "its top follows {}'s lower surface{}",
-                surface.what,
-                if surface.planes.len() > 1 {
-                    format!(" ({} slopes)", surface.planes.len())
-                } else {
-                    String::new()
-                }
-            ));
+            // The count of slopes a plural template's (mitcad#3005).
+            let (what, plural_count) = (&surface.what, surface.planes.len());
+            out.notes.push(if plural_count > 1 {
+                format!("its top follows {what}'s lower surface ({plural_count} slopes)")
+            } else {
+                format!("its top follows {what}'s lower surface")
+            });
         } else {
             if zmin >= out.hi - 1e-6 {
                 out.notes.push(not_applied(format!(
@@ -730,15 +728,19 @@ fn attach_parts(
     }
     out.extensions.extend(extensions);
     out.cuts.extend(cuts);
-    Ok(format!(
-        "its top follows {} lower surface{} where {} over it, elsewhere its own top",
-        used.iter()
-            .map(|w| format!("{w}'s"))
-            .collect::<Vec<_>>()
-            .join(", "),
-        if used.len() > 1 { "s" } else { "" },
-        if used.len() > 1 { "they are" } else { "it is" }
-    ))
+    let owners = used.join(", ");
+    // One whole message for one and for several, the names alone as the
+    // value (mitcad#3005).
+    Ok(if used.len() > 1 {
+        format!(
+            "its top follows the lower surfaces of {owners} where they are over it, elsewhere its \
+             own top"
+        )
+    } else {
+        format!(
+            "its top follows the lower surface of {owners} where it is over it, elsewhere its own top"
+        )
+    })
 }
 
 /// A wall whose profile is edited: the profile's loops (in the wall's
@@ -7896,7 +7898,8 @@ mod tests {
         let p = plan(&model, model.element(t::WALL_C).unwrap()).unwrap();
         assert!(
             p.notes.iter().any(|n| n
-                == "its top follows roof 44's lower surface where it is over it, elsewhere its own top"),
+                == "its top follows the lower surface of roof 44 where it is over it, elsewhere its \
+                    own top"),
             "{:?}",
             p.notes
         );

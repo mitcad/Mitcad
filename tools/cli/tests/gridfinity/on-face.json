@@ -1,0 +1,17 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Place Component puts a Gridfinity baseplate on a face by its base frame (mitcad#2691), run in the folder where tools/libraries/script_designs.py put the library's designs (gridfinity-library-test.cmake): a block 200 x 150 x 20 (F1), a 3 x 2 baseplate linked with its options and placed by its first frame (base, on its underside) where the click is on the block's top. It lies on the top the right way up, its corner at the click: 126 x 84 from z = 20 to 25, its sockets up. Then a 1x1x3 bin placed by its foot frame on the baseplate's grid stands in a socket without overlapping it: the grid frame is on the plate's top, facing up."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": 200, "width": 150,
+    "height": 20, "operation": "new_body"}},
+  {"cmd": "insert_component", "path": "gridfinity-baseplate.mitcad", "parameters": {"Width": "3", "Depth": "2"},
+   "mount": {"at": {"occurrence": "", "geometry": {"body": "F1.b0", "face": "F1:top"}, "point": [10, 10, 20], "toward": [0, 0, 1]}}},
+  {"expect": {"instances": 2}},
+  {"expect": {"occurrence": "gridfinity-baseplate:1", "body": "F2.b0",
+    "min": [10, 10, 20], "max": [136, 94, 25], "tolerance": 1e-6}},
+  {"expect": {"query": {"query": "joints"}, "result": {"joints": [{"kind": "planar"}]}}},
+  {"comment": "The bin on cell (1, 0): its centre at (10 + 63, 10 + 21), its feet in the socket."},
+  {"cmd": "insert_component", "path": "gridfinity-bin.mitcad", "parameters": {"Width": "1", "Depth": "1", "Height": "3"},
+   "mount": {"frame": "foot", "at": {"occurrence": "gridfinity-baseplate:1", "geometry": "F3", "point": [73, 31, 25], "toward": [0, 0, 1]}}},
+  {"expect": {"instances": 3}},
+  {"expect": {"query": {"query": "interference"}, "result": {"pairs": []}}}
+]

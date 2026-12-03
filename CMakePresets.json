@@ -60,6 +60,28 @@
       "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo", "MITCAD_UPDATE_TEST_HOOKS": "OFF" }
     },
     {
+      "name": "macos-x64",
+      "hidden": true,
+      "inherits": "macos",
+      "description": "Intel Macs (x86_64, mitcad#2994), a separate build on an Intel Mac: triplets/x64-osx-dynamic.cmake, the same deployment target, the render worker with Cycles' CPU device (tools/dev-env/build-cycles-macos.sh on an Intel Mac).",
+      "cacheVariables": {
+        "VCPKG_TARGET_TRIPLET": "x64-osx-dynamic",
+        "CMAKE_OSX_ARCHITECTURES": "x86_64"
+      }
+    },
+    {
+      "name": "macos-x64-debug",
+      "displayName": "macOS Intel Debug",
+      "inherits": "macos-x64",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "MITCAD_UPDATE_TEST_HOOKS": "ON" }
+    },
+    {
+      "name": "macos-x64-release",
+      "displayName": "macOS Intel Release",
+      "inherits": "macos-x64",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo", "MITCAD_UPDATE_TEST_HOOKS": "OFF" }
+    },
+    {
       "name": "windows",
       "hidden": true,
       "inherits": "base",
@@ -83,6 +105,8 @@
     { "name": "linux-release", "configurePreset": "linux-release" },
     { "name": "macos-debug", "configurePreset": "macos-debug" },
     { "name": "macos-release", "configurePreset": "macos-release" },
+    { "name": "macos-x64-debug", "configurePreset": "macos-x64-debug" },
+    { "name": "macos-x64-release", "configurePreset": "macos-x64-release" },
     { "name": "windows-release", "configurePreset": "windows-release" }
   ],
   "testPresets": [
@@ -104,6 +128,16 @@
     {
       "name": "macos-release",
       "configurePreset": "macos-release",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "macos-x64-debug",
+      "configurePreset": "macos-x64-debug",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "macos-x64-release",
+      "configurePreset": "macos-x64-release",
       "output": { "outputOnFailure": true }
     },
     {

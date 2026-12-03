@@ -5,7 +5,7 @@ text. It can also show Finnish, Brazilian Portuguese (`pt_BR`,
 mitcad#2652), Spanish (`es`, mitcad#2654), Italian
 (`it`, mitcad#2656), Japanese (`ja`, mitcad#2655), Simplified Chinese
 (`zh_CN`, mitcad#2650), Ukrainian (`uk`, mitcad#2657), German (`de`,
-mitcad#2653) and French (`fr`, mitcad#2651). Users choose the language in Preferences › General ›
+mitcad#2653), French (`fr`, mitcad#2651) and Polish (`pl`, mitcad#3005). Users choose the language in Preferences › General ›
 Language ([user guide](user-guide.md#language)).
 
 ## How it works
@@ -186,7 +186,9 @@ Language ([user guide](user-guide.md#language)).
   is checked: `repo.translations` counts it unfinished in every language
   until it is translated ([the check](#the-check)); once the command walk
   reaches it, the walk adds its lookup to `app/translations/lookups.tsv`
-  and fails until that list is committed, and `repo.translation-lookups`
+  and fails until that list is committed (under check-all it passes and
+  the check's row `translation-lookups list` says `written` instead,
+  mitcad#3036), and `repo.translation-lookups`
   then fails on each language that does not translate it in the context it
   is looked up in ([the lookup check](#the-lookup-check)).
 - **Translating.** Open the `.ts` file in Qt Linguist, or edit the XML: fill
@@ -379,9 +381,72 @@ translates what it shows the user, as it shows it (mitcad#1284).
   messages` (`repo.model-messages`) refuses a template with a count before
   a word with "(s)", "(es)" or "(ies)", up to two words between and none
   of them a determiner or a word that ends a noun phrase (mitcad#1759).
+- **Plural templates** (mitcad#3005). A message whose count stands before
+  its noun ("3 constraints lost their geometry …") names that format
+  argument `plural_count` in `core/` (`let plural_count = lost;` then
+  `format!("{plural_count} constraints lost their geometry …")`), beside
+  its own message for one ("a constraint lost its geometry …"), since
+  English has two forms. `mitcad-translations messages` lists such a
+  template in `ModelMessageTemplates.cpp` as any other (the count a
+  numbered value: `%1; %2 edges the file no longer has left out`), and
+  its plural form in a list of its own,
+  `app/framework/ModelMessagePluralTemplates.h`: the count as `%n`, the
+  other values numbered without it (`%1; %n edges the file no longer has
+  left out`), each a `QT_TRANSLATE_N_NOOP`, so lupdate makes it a plural
+  entry of `model_<code>.ts`: each language gives its forms (Polish
+  three: `%n krawędź`, `%n krawędzie`, `%n krawędzi`). The main list
+  stays as an earlier build of the tool writes it, so a refresh with one
+  changes neither list. Both are translated (the numbered one with the
+  count after a colon or in brackets). `modelMessage` matches the plural
+  form, not the numbered one (whose first value would take a lead-in
+  with the count, "Hole1: 12", rather than leave it to `%1: %2`): its
+  count matched as a number, the catalogue's form asked for it
+  (`QCoreApplication::translate` with the count) and the other values put
+  back. A template has one count at most; a
+  message with two counts is made of parts or puts one after a colon. A
+  list (`{files}`) is no count: its message for one and for several are
+  two whole messages, with no word ("is", "are", "it", "them") put in as a
+  value.
+- **Counts of several kinds** (mitcad#3077). Counts of different kinds
+  are not joined into one value ("not imported: 2 point clouds, 1 text"):
+  each kind is a warning or a line of its own, a whole message for one
+  and a plural template for several (`not imported: 1 text`, `not
+  imported: {plural_count} point clouds`; the mesh tools' information
+  `Removed 2 triangles from the mesh`, `Filled 1 hole in the mesh`; a
+  sketch's redundant items `Redundant: 2 constraints follow from the
+  others`). Where one message has more counts than its one plural count,
+  the others follow a colon or stand in brackets (`Smoothed 1200 vertices
+  (passes: 5); …`, `Found 3 regions of the mesh; planes: 1, cylinders: 1,
+  free-form: 0`), as the version history's summary for a person does for
+  all of its (`features added: 1`, shown part by part in the language by
+  the Version History window). No helper puts a noun with an English
+  plural ending or an article and a kind's word into a message (the
+  `.3dm` import names an object `the object "Bracket" on the layer
+  Parts`, whole templates; an annotation's refusal says `this kind of
+  annotation …`; an equation curve's and a datum's refusals are one
+  message per kind).
+- **No word of a kind as a value** (mitcad#3148). A message about one of
+  several things of a tool is one whole message for each (Combine's `the
+  target mesh`, `the tool mesh`, `tool mesh 2`; Plane Cut's piece `above`
+  and `below`; Offset's side; a fitted surface's kind; a mesh tool's
+  refusal of a body that is no mesh, one per tool), and a mesh's openings
+  are counts after a colon (`(holes: 2, open edges: 24, edges of more
+  than two triangles: 0)`). A piece a message used to end with (`,
+  trimmed where …`, `; the surface lies …`) is a line of its own. A
+  sketch's own redundant item is one whole message for its kind of
+  constraint or dimension (`Redundant: the Coincident follows from the
+  others`; the entities it is on painted), what it follows from in words
+  only in the agents' text (the detail). The Version History window shows
+  the whole comparison in the language part by part
+  (`app/files/VersionComparison.cpp`): its structure and the diff's fixed
+  words are the application's texts (the context `VersionComparison`),
+  every other part a model message (a sketch's counts are whole messages:
+  `sketch entities added: 3`), names, numbers and values as they are.
 - **Tests.** `test_app`'s model message tests check the matching, the
-  values and English fallback and verify every template in Finnish, Italian,
-  Simplified Chinese, Brazilian Portuguese, Spanish, German, French and the pseudo-language. The pseudo-language marks the
+  values, plural templates (each matched by its message for several and
+  given its forms in every catalogue, mitcad#3077) and English fallback
+  and verify every template in Finnish, Italian,
+  Simplified Chinese, Brazilian Portuguese, Spanish, German, French, Polish and the pseudo-language. The pseudo-language marks the
   model's messages too, so a model message left English shows without
   brackets; `MITCAD_LOG_UNTRANSLATED=1` logs each shown text that stayed
   English (`Untranslated model message: <text>`), but not a text the
@@ -391,7 +456,7 @@ translates what it shows the user, as it shows it (mitcad#1284).
   `interfaceComposed` in `app/framework/Language.cpp`). The language UI
   tests show the model's refusal of a feature that does not exist in
   English, Finnish, Italian, Simplified Chinese, Brazilian Portuguese,
-  Spanish, German, French and the pseudo-language.
+  Spanish, German, French, Polish and the pseudo-language.
 
 ## The check
 
@@ -436,8 +501,20 @@ record, whatever languages the walks walk.
   list changed, with the list written: when it looked up a text the list
   did not have (naming it), or a listed text is gone from the catalogues (a
   text taken out, or a list a walk of another tree wrote); the change that
-  altered the texts commits the list. The list holds only the lookups the
-  check reads (below).
+  altered the texts commits the list. Under `tools/check-all.sh` a changed
+  list does not fail the walk (mitcad#3036): the refresh exits 3 for a list
+  it changed and wrote (1 for an error, which still fails), the walk hands
+  its lines over in `check-logs/ui-command-walk.lookups-changed`
+  (in `MITCAD_UI_LOG_DIR`, the log folder check-all gives every UI test, so
+  also a check-all pinned from before this rule lets it pass), and
+  check-all names the written list in a row of its own,
+  `translation-lookups list` with the result `written` (it
+  passes, as the walk's run again did before), printing the new lookups and
+  "commit it with the change". The walk so runs once in a check: before, it
+  failed, ran again after the other UI tests and passed then only because
+  its first run had written the list, and the test runner took that for a
+  failure under load and lowered its room. The list holds only the lookups
+  the check reads (below).
 - **The check.** The ctest `repo.translation-lookups`
   (`tools/translations/check-lookups.py`, run with `python3 -I`, seconds, no
   build and no walk) reads the list and every catalogue of `languages.txt`
@@ -503,7 +580,14 @@ the toolbar's labels under the icons, where longer captions have the
 least room (mitcad#2779). Pictures for a review of a language's layout:
 `tools/ui-language-look.sh <code> <dir>` saves, on the hidden display and
 in both layouts, the window with its ribbon, the Box panel, the
-Appearances dialog, Preferences and its open language list.
+Appearances dialog, Preferences and its open language list. What those
+pictures would show cut, a script checks with the test step
+`expect-texts-whole` (mitcad#2851): every visible label, button, check
+box and closed drop-down's chosen entry of the focused dialog, or of the
+command panel (`expect-texts-whole commandPanel`), as wide as its text
+needs (a wrapped label as high), naming each cut text; the toolbar's
+labels have their own check. `language-de.mitcad-ui` runs it on the Box
+and Extrude panels, the Appearances dialog and Preferences.
 
 ## The start test
 
@@ -540,7 +624,7 @@ text of MitCad's the menus show, naming the menu; Qt's own texts that
 Qt's catalogue lacks (its key names) are left out, but not the labels of
 Qt's file dialog (Look in, Files of type, File name), which the Qt
 catalogues for Finnish, Brazilian Portuguese, Spanish, Italian,
-Simplified Chinese, Ukrainian, German and French provide.
+Simplified Chinese, Ukrainian, German, French and Polish provide.
 MitCad supplies any missing mnemonic forms in their original Qt context.
 The setup scripts and package checks cover each language's Qt catalogue.
 The start-up logs whether it loaded Qt's catalogue
@@ -583,7 +667,9 @@ The command walk also records the lookups of the
 `MITCAD_RECORD_LOOKUPS` and fails, too, when it recorded no lookup. Each of
 the three writes its lookups beside its log; the Linux walk refreshes
 `app/translations/lookups.tsv` and fails when that list changed, the list
-written to be committed.
+written to be committed; under check-all it passes then and check-all names
+the written list in a row of its own (mitcad#3036, [the lookup
+check](#the-lookup-check)).
 
 ## Contributions
 
@@ -591,6 +677,15 @@ The `.ts` files are plain Qt Linguist files: a translation platform that
 reads them (Weblate, for example) can be connected to the repository later
 without a change of the application (mitcad#1284, item 5). The glossary
 below is the reference for its translators too.
+
+The Polish interface was contributed by GitHub user cyryllo
+(mitcad/Mitcad#583: the catalogues `mitcad_pl.ts` and `model_pl.ts`, the
+Polish glossary and its style), offered to be taken over, and taken over
+and completed for MitCad in mitcad#3005: the texts that came after it
+translated by its glossary and terms, and the model's messages that took
+English words as values ("has" or "have", "was" or "were", a plural "s")
+written as whole messages, a count among them as a plural template
+([below](#the-models-messages)).
 
 ## Glossary
 
@@ -813,6 +908,14 @@ päätä", never "napsauta keskipiste".
 | block (sketch) | lohko | block instance: lohkon ilmentymä (not esiintymä, an occurrence; not kopio, a pattern instance); base point: peruspiste; Create Block: Luo lohko; Insert Block: Lisää lohko; Explode Block: Pura lohko; Edit Block: Muokkaa lohkoa; Finish Block: Lopeta lohko; Cancel Block: Peruuta lohko; Sketch Blocks: Luonnoslohkot |
 | Break, Split at Point, Blend Curve (sketch) | Pilko, Jaa pisteessä, Liitoskäyrä | Trim stays Katkaise; break (the drawing view's) stays katkaisu |
 | Extend to Meet (sketch) | Jatka kohtaamaan | Extend stays Jatka; not Liitä, which is the body Join (mitcad#2178) |
+| MitCad Cloud | MitCad Cloud | the product name, inflected: MitCad Cloudin, MitCad Cloudiin, MitCad Cloudissa, MitCad Cloudista; in compounds MitCad Cloud -projekti, MitCad Cloud -kopio, MitCad Cloud -kirjautuminen; state (its stored state): MitCad Cloud -tilatiedot (mitcad#1957) |
+| sign out | kirjautua ulos | Sign Out of MitCad Cloud: Kirjaudu ulos MitCad Cloudista; signed out: kirjauduttu ulos; Sign in Again: Kirjaudu uudelleen; keychain: avainnippu; web browser: verkkoselain (Selain is the panel) |
+| upload (to MitCad Cloud) | lähettää, lähetys | a save waiting to upload: tallennus (%n saves wait: %n tallennusta odottaa); Retry Uploads Now: Yritä lähetyksiä nyt uudelleen; Get Newer Versions: Hae uudemmat versiot; storage: tallennustila; offline: ei yhteyttä |
+| space (MitCad Cloud) | tila | Spaces: Tilat; My projects: Omat projektit; Shared with you: Jaettu kanssasi; organization: organisaatio; admin: ylläpitäjä; owner: omistaja |
+| working copy | työkopio | |
+| rights, access (MitCad Cloud) | oikeudet, käyttöoikeus | Rights…: Oikeudet…; Who Has Access: Kenellä on käyttöoikeus; Remove Access: Poista käyttöoikeus; roles: Viewer: Katselija; Reader: Lukija; Commenter: Kommentoija; Editor: Muokkaaja; Manager: Hallinnoija; Ask to Edit: Pyydä muokkausoikeutta; Take Over Editing…: Ota muokkaus itsellesi… |
+| licence, license | lisenssi | public project: julkinen projekti; gallery: galleria; share alike: jakaa samoin ehdoin; open hardware: avoin laitteisto |
+| live events (MitCad Cloud) | reaaliaikatapahtumat | blob: tietolohko; hash: tiiviste |
 | Sheet Parts (the tab) | Levyosat | the tab of sheet metal, board and laser-cut sheet (mitcad#2602, the Sheet Metal tab before); sheet metal itself stays ohutlevy, Convert to Sheet Metal stays Muunna ohutlevyksi |
 
 ### Italian (it)
@@ -940,6 +1043,7 @@ English terms as above. Style:
 | chat, conversation | conversazione | New Conversation: Nuova conversazione; chat history: cronologia delle conversazioni |
 | model (an AI's) | modello linguistico | modello alone is a design |
 | sign in | accedere | sign-in: accesso; signed in: connesso |
+| space, roles (MitCad Cloud) | spazio | Spaces: Spazi; My projects: I miei progetti; Shared with you: Condivisi con te; roles: Viewer: Visualizzatore; Reader: Lettore; Commenter: Commentatore; Editor: Editor; Manager: Gestore; Library Manager: Gestione librerie (its toolbar label: Gestione); Copy to My Projects: Copia nei miei progetti |
 | API key | chiave API | |
 | configuration (an assistant's) | configurazione | |
 | extension (an assistant's) | estensione | |
@@ -1199,6 +1303,7 @@ Simplified Chinese style:
 | chat, conversation | 对话 | New Conversation: 新建对话; chat history: 对话历史 |
 | model (an AI's) | 模型 | language model: 语言模型; never 设计, which is a design |
 | sign in | 登录 | sign-in: 登录; signed in: 已登录 |
+| space, roles (MitCad Cloud) | 空间 | Spaces: 空间; My projects: 我的项目; Shared with you: 与您共享; roles: Viewer: 查看者; Reader: 阅读者; Commenter: 评论者; Editor: 编辑者; Manager: 管理者; Library Manager: 库管理器 (its toolbar label: 管理器); Copy to My Projects: 复制到我的项目 |
 | API key | API 密钥 | |
 | configuration (an assistant's) | 设置 | a design's configuration: 配置 |
 | extension (an assistant's) | 扩展 | |
@@ -1431,6 +1536,7 @@ The interface uses the system font. Its Ukrainian letters include і, ї, є and
 | chat, conversation | розмова |  |
 | model (an AI's) | мовна модель |  |
 | sign in | увійти |  |
+| space, roles (MitCad Cloud) | простір | Spaces: Простори; My projects: Мої проєкти; Shared with you: Надані вам; roles: Viewer: Глядач; Reader: Читач; Commenter: Коментатор; Editor: Редактор; Manager: Менеджер; Library Manager: Менеджер бібліотек; Copy to My Projects: Копіювати в мої проєкти |
 | API key | ключ API |  |
 | configuration (an assistant's) | налаштування |  |
 | extension (an assistant's) | розширення |  |
@@ -1671,6 +1777,7 @@ a table of its own, by the same English terms as above. Style:
 | chat, conversation | 会話 | New Conversation: 新しい会話; chat history: 会話履歴 |
 | model (an AI's) | モデル | never デザイン |
 | sign in | サインイン | signed in: サインイン済み |
+| space, roles (MitCad Cloud) | スペース | Spaces: スペース; My projects: マイプロジェクト; Shared with you: 自分と共有; roles: Viewer: 閲覧者; Reader: 読者; Commenter: コメント者; Editor: 編集者; Manager: マネージャー; Library Manager: ライブラリマネージャー; Copy to My Projects: マイプロジェクトにコピー |
 | API key | APIキー | |
 | cache | キャッシュ | |
 | formula | 数式 | Formula Editor: 数式エディター |
@@ -1859,6 +1966,7 @@ Its column is a table of its own, by the same English terms as above.
 | chat, conversation | conversa; New Conversation: Nova conversa; chat history: histórico de conversas |
 | model (an AI's) | modelo de IA; never modelo alone, which is a design |
 | sign in | entrar; sign-in: login; signed in: conectado |
+| space, roles (MitCad Cloud) | espaço; Spaces: Espaços; My projects: Meus projetos; Shared with you: Compartilhados com você; roles: Viewer: Visualizador; Reader: Leitor; Commenter: Comentarista; Editor: Editor; Manager: Gerente; Library Manager: Gerenciador de bibliotecas; Copy to My Projects: Copiar para Meus projetos |
 | API key | chave de API |
 | configuration (an assistant's) | configuração do assistente |
 | extension (an assistant's) | extensão |
@@ -2089,6 +2197,7 @@ terms as above. Style:
 | chat, conversation | conversación | New Conversation: Nueva conversación; chat history: historial de conversaciones |
 | model (an AI's) | modelo | never diseño |
 | sign in | iniciar sesión | sign-in: inicio de sesión; signed in: con sesión iniciada |
+| space, roles (MitCad Cloud) | espacio | Spaces: Espacios; My projects: Mis proyectos; Shared with you: Compartido con usted; roles: Viewer: Visualizador; Reader: Lector; Commenter: Comentarista; Editor: Editor; Manager: Gestor; Library Manager: Gestor de bibliotecas; Copy to My Projects: Copiar a mis proyectos |
 | API key | clave de API | |
 | configuration (an assistant's) | configuración | |
 | extension (an assistant's) | extensión | |
@@ -2240,7 +2349,9 @@ Drive Joint *Antreiben*, Animate Joint *Animieren*, Insert from Library
 Preferences search field is *Suchen* (it is as wide as the page list under
 it). `language-de.mitcad-ui` checks the German layout as Spanish's does
 (marked for both layouts, mitcad#2779) and that no toolbar label of any
-tab is elided.
+tab is elided, and that no label, button or chosen drop-down entry of the
+Box and Extrude panels, the Appearances dialog and Preferences is cut
+(`expect-texts-whole`, mitcad#2851).
 
 | English | German (de) |
 |---|---|
@@ -2340,6 +2451,7 @@ tab is elided.
 | chat, conversation | Unterhaltung; New Conversation: Neue Unterhaltung; chat history: Chatverlauf |
 | model (an AI's) | Sprachmodell; never Konstruktion or Modell alone |
 | sign in | anmelden; sign-in: Anmeldung; signed in: angemeldet |
+| space, roles (MitCad Cloud) | Bereich; Spaces: Bereiche; My projects: Meine Projekte; Shared with you: Für Sie freigegeben; roles: Viewer: Betrachter; Reader: Leser; Commenter: Kommentator; Editor: Bearbeiter; Manager: Verwalter; Library Manager: Bibliotheksverwaltung (its toolbar label: Verwaltung); Copy to My Projects: In meine Projekte kopieren |
 | API key | API-Schlüssel |
 | configuration (an assistant's) | Einrichtung; a design's configuration: Konfiguration |
 | extension (an assistant's) | Erweiterung |
@@ -2583,6 +2695,7 @@ smoke test checks French in both layouts.
 | chat, conversation | conversation; New Conversation: Nouvelle conversation; chat history: historique des conversations |
 | model (an AI's) | modèle de langage (modèle alone in its own context); never conception |
 | sign in | se connecter; sign-in: connexion; signed in: connecté |
+| space, roles (MitCad Cloud) | espace; Spaces: Espaces; My projects: Mes projets; Shared with you: Partagés avec vous; roles: Viewer: Observateur; Reader: Lecteur; Commenter: Commentateur; Editor: Éditeur; Manager: Gestionnaire; Library Manager: Gestionnaire de bibliothèques; Copy to My Projects: Copier dans mes projets |
 | API key | clé API |
 | configuration (an assistant's) | réglages (a design's configuration: configuration) |
 | extension (an assistant's) | extension |
@@ -2695,3 +2808,249 @@ smoke test checks French in both layouts.
 | Break, Split at Point, Blend Curve (sketch) | Couper, Scinder au point, Courbe de raccordement; Trim: Ajuster; break (the drawing view's): interruption |
 | Extend to Meet (sketch) | Prolonger jusqu'à; Extend: Prolonger; not Joindre, which is the body Join |
 | Sheet Parts (the tab) | Pièces en feuille; sheet metal itself: tôlerie; Convert to Sheet Metal: Convertir en tôlerie |
+
+### Polish (pl)
+
+Polish (contributed in mitcad/Mitcad#583, completed in mitcad#3005, see
+[Contributions](#contributions)) follows the terms of the CAD and CAM
+programs people use in Polish and of Polish technical drawing (PN-EN ISO),
+not word-for-word translations. Its column is a table of its own, by the
+same English terms as above. Style:
+
+- Commands, buttons and menu items are imperatives in the singular
+  ("Utwórz szkic", "Zapisz", "Odsuń ścianę"); a "Click … to …" text is
+  "Kliknij …, aby …" ("Kliknij pierwszy punkt, aby zamknąć").
+- Sentence case, no English title case ("Create New Sketch" is "Utwórz
+  nowy szkic"). Quotation marks are „…”.
+- A model message that starts lowercase stays lowercase.
+- Plurals: three forms, as Qt's rule for `pl` has them: one for 1, one for
+  2–4 (22–24, 32–34, …), one for 0, 5–21 and the rest ("%n ściana",
+  "%n ściany", "%n ścian"); a model message's count is a plural template
+  of its own ([The model's messages](#the-models-messages)). A count put
+  in with `%1` rather than `%n` stands after a colon or in brackets
+  ("krawędzie: %1"), so that the noun never needs a case for the number.
+- Units of angle in a label are the symbol: "Point Angle (deg)" is "Kąt
+  wierzchołkowy (°)".
+
+| English | Polish (pl) | Note |
+|---|---|---|
+| design | model | |
+| project | projekt | |
+| Cloud project, Local project | projekt w chmurze, projekt lokalny | |
+| version | wersja | |
+| repository | repozytorium | |
+| sync | synchronizować | |
+| edit lock | blokada edycji | |
+| live updates | aktualizacje na żywo | |
+| component | komponent | |
+| occurrence | wystąpienie | |
+| body | bryła | |
+| mesh | siatka | |
+| feature | operacja | |
+| sketch | szkic | |
+| through the bodies (drawn) | przez bryły | |
+| 3D sketch | szkic 3D | |
+| text (sketch) | tekst | |
+| Flex (the tool and what it lays) | Flex | |
+| relation (3D sketch) | relacja | |
+| On Sketch Plane | Na płaszczyźnie szkicu | |
+| attach, detach (3D sketch) | dołączyć, odłączyć | |
+| handle (3D sketch) | uchwyt | |
+| wall (grown from sketch curves) | ścianka (budynku: ściana) | |
+| profile | profil | |
+| curve | krzywa | |
+| line | linia | |
+| arc | łuk | |
+| circle | okrąg | |
+| rectangle | prostokąt | |
+| slot | rowek | |
+| spline | splajn | a shaft's spline: wielowypust |
+| point | punkt | |
+| vertex | wierzchołek | |
+| edge | krawędź | |
+| face | ściana | |
+| surface | powierzchnia | |
+| plane | płaszczyzna | |
+| axis | oś | |
+| construction geometry | geometria konstrukcyjna | |
+| constraint | wiązanie | |
+| dimension | wymiar | |
+| parameter | parametr | |
+| configuration | konfiguracja | |
+| table | tabela | |
+| extrude | wyciągnięcie | |
+| revolve | obrót | |
+| sweep | przeciągnięcie | |
+| loft | wyciągnięcie złożone | |
+| fillet | zaokrąglenie | |
+| chamfer | faza, fazowanie | |
+| shell | skorupa | |
+| draft | pochylenie | |
+| hole | otwór | |
+| thread | gwint | |
+| pattern | szyk | |
+| mirror | lustro | |
+| offset | odsunięcie | |
+| split | podział | |
+| combine | połącz | |
+| assembly | złożenie | |
+| joint | połączenie | |
+| ground, unground (an occurrence) | unieruchomić, zwolnić | |
+| flexible (an occurrence, a subassembly) | elastyczny | |
+| sheet metal | blacha | |
+| drawing | rysunek | |
+| view (a drawing's) | widok | |
+| orientation cube | kostka orientacji | |
+| standard view | Widok z przodu, z tyłu, z lewej, z prawej, z góry, z dołu | |
+| sheet (a drawing's) | arkusz | |
+| drawing symbols | symbole | |
+| drawing dimensions | wymiarowanie | |
+| annotation | adnotacja | |
+| note | notatka | |
+| geometric tolerance | tolerancja geometryczna | |
+| comment | komentarz | |
+| bill of materials | zestawienie materiałów | |
+| cut list | lista cięć | |
+| stock (cut list) | półfabrykat | |
+| opening (Build) | otwór | |
+| material | materiał | |
+| material properties | właściwości materiału | |
+| built-in materials (their names) | wbudowane materiały | |
+| appearance | wygląd | |
+| texture | tekstura | |
+| property set | zestaw właściwości | |
+| design policy | zasady modelu | |
+| timeline | oś czasu | |
+| Browser | Przeglądarka | |
+| Preferences | Preferencje | |
+| command | polecenie | |
+| command panel | panel polecenia | |
+| AI assistant | asystent AI | |
+| agent | agent | |
+| chat, conversation | rozmowa | |
+| model (an AI's) | model językowy | |
+| sign in | zalogować się | |
+| API key | klucz API | |
+| configuration (an assistant's) | ustawienia | |
+| extension (an assistant's) | rozszerzenie | |
+| listener | usługa nasłuchująca | |
+| cache | pamięć podręczna | |
+| formula | formuła | |
+| expression | wyrażenie | |
+| parent (component) | komponent nadrzędny | |
+| body transfer | przeniesienie brył | |
+| hybrid assembly | złożenie hybrydowe | |
+| snap | przyciągać | |
+| preview | podgląd | |
+| pick | wskazać | |
+| select | zaznaczyć | |
+| navigation | nawigacja | |
+| input bindings | przypisania klawiszy | |
+| typed (a value) | wpisany | |
+| exit code, exit status | kod wyjścia | |
+| web viewer (a project's) | podgląd WWW | |
+| layer (DXF, DWG, 3D print) | warstwa | |
+| view cube, orientation cube | kostka orientacji | |
+| root component | komponent główny | |
+| render environment | środowisko renderowania | |
+| motion study | badanie ruchu | |
+| update | aktualizacja | |
+| report (to the developers) | raport | |
+| render | renderować | |
+| print (3D) | druk 3D | |
+| printer, process (3D print) | drukarka, proces | |
+| preset (a slicer's) | ustawienie wstępne | |
+| print (paper) | drukować | |
+| tolerance | tolerancja | |
+| export | eksportować | |
+| stored bodies | zapisane bryły | |
+| recover | odzyskać | |
+| library | biblioteka | |
+| Start, Solid, Build, Make | Start, Bryła, Budowa, Wytwarzanie | |
+| 3D Print, Laser, CNC | Druk 3D, Laser, CNC | |
+| Create, Modify, Inspect, Insert, Select | Utwórz, Modyfikuj, Sprawdź, Wstaw, Zaznacz | |
+| Auto | Auto | |
+| Cancel | Anuluj | |
+| member (Build) | element konstrukcyjny | |
+| connector | łącznik | |
+| fastener | łącznik | |
+| miter | ucios | |
+| frame (coordinates) | układ | |
+| joint motion | obrót, przesuw | |
+| driver, follower | napędzające, napędzane | |
+| Machine Elements | Elementy maszyn | |
+| gear | koło zębate | worm, worm wheel: ślimak, ślimacznica; crown gear: koło koronowe; sun, planets, carrier: koło słoneczne, satelity, jarzmo |
+| pulley | koło pasowe | |
+| bearing | łożysko | |
+| bore, hub, keyway | otwór, piasta, rowek wpustowy | |
+| mortise and tenon | czop i gniazdo | |
+| equal spacing | równy odstęp | |
+| rail | prowadnica | |
+| section (loft) | przekrój | |
+| relief (sheet metal) | podcięcie | |
+| hem | zawinięcie | |
+| K-factor | współczynnik K | |
+| stitch, unstitch | zszyj, rozszyj | |
+| patch | łata | |
+| thicken | pogrubienie | |
+| boss, rib (plastic) | występ, żebro | |
+| Anaglyph 3D | anaglif 3D | |
+| suppressed (a feature) | wygaszony | |
+| pattern instance | kopia | |
+| helix, coil | helisa, zwój | |
+| replay (an import's history) | odtworzenie | |
+| counterbore, countersink, counterdrill | pogłębienie walcowe, pogłębienie stożkowe, wiercenie stopniowe | |
+| heat-set insert | wkładka wtapiana | |
+| nut pocket | gniazdo na nakrętkę | |
+| print bridging (of a hole) | mostkowanie | |
+| stair run, riser, tread | bieg, podstopnica, stopnica | |
+| prime tower (3D print) | wieża czyszcząca | |
+| key names | Shift, Ctrl, Alt, Enter | |
+| navigation bar, toolbar | pasek nawigacji, pasek narzędzi | |
+| node, twist (a flexible item laid through the model) | węzeł, skręcenie | |
+| gravity, let hang, keep shape (a hanging cable) | grawitacja, swobodny zwis, zachowaj kształt | |
+| setup (CAM) | zamocowanie | |
+| operation (CAM) | zabieg | |
+| toolpath | ścieżka narzędzia | |
+| stock (CAM) | półfabrykat | |
+| work zero, work offset | punkt zerowy przedmiotu, układ przedmiotu | |
+| machine (CNC) | maszyna | |
+| tool (CAM) | narzędzie | |
+| flute length | długość ostrzy | |
+| spindle | wrzeciono | |
+| feed | posuw | |
+| heights, depths (CAM) | wysokości, głębokości | |
+| entry (CAM) | wejście | |
+| holding tab | mostek mocujący | |
+| acknowledge (a warning) | potwierdzić | |
+| toolbar labels | etykiety paska narzędzi | |
+| Fill Hole, Bridge (Form) | Wypełnij otwór, Mostek | |
+| shared miter | wspólny ucios | |
+| rip (sheet metal) | rozcięcie | |
+| layout (toolbars and menus) | układ | |
+| along sketch lines (Build) | wzdłuż linii szkicu | |
+| second direction (sketch pattern) | drugi kierunek | |
+| Manage (the tab), other new tabs and groups | Zarządzaj | |
+| sheet process | proces arkuszowy | |
+| bend allowance, bend deduction | naddatek na gięcie, odliczenie na gięcie | |
+| crease (board) | big (bigowanie) | |
+| kerf (laser) | rzaz | |
+| finger joint | połączenie wczepowe | |
+| glue flap | zakładka do klejenia | |
+| die line | linia wykrojnika | |
+| block (sketch) | blok | |
+| Break, Split at Point, Blend Curve (sketch) | Przerwij, Podziel w punkcie, Krzywa przejściowa | |
+| Extend to Meet (sketch) | Wydłuż do przecięcia | |
+| Sheet Parts (the tab) | Części arkuszowe | |
+| lofted flange | kołnierz złożony | the command: Kołnierz złożony |
+| formed bend (a body's own) | gięcie formowane | |
+| bead (sheet metal) | przetłoczenie | |
+| wood joint | połączenie stolarskie | |
+| weld | spoina | weld symbol: symbol spoiny; fillet weld: spoina pachwinowa; field weld: spoina montażowa |
+| post (CAM postprocessor) | postprocesor | My Post: Mój postprocesor |
+| sub-spindle, live tool (lathe) | przeciwwrzeciono, narzędzie napędzane | insert, holder: płytka, oprawka |
+| exploded view, explode | widok rozstrzelony, rozstrzel | Explode Block stays Rozbij blok |
+| Edit in Place | Edytuj w miejscu | |
+| drawing book | zbiór rysunków | |
+| construction set | zestaw konstrukcyjny | |
+| nest (flat patterns, components) | rozmieść | Nest Flat Patterns: Rozmieść rozwinięcia |

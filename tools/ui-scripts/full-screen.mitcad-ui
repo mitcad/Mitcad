@@ -1,0 +1,130 @@
+# SPDX-License-Identifier: MIT
+# View › Full Screen (mitcad#3100, GitHub mitcad/Mitcad#937) with a fresh
+# profile, in the layout the test starts MitCad in (Floating or Docked; the
+# same steps for both):
+#   1. A normal window of 900 x 600 at 70, 50: F11 puts it in full screen
+#      (logged with its key, the entry's check mark on); F11 again brings
+#      it back at the same place and size (the check mark off).
+#   2. View › Full Screen does the same.
+#   3. A maximized window: F11 puts it in full screen, and leaving it is
+#      maximized again; the same by View › Full Screen.
+#   4. Full screen set on the window itself, as the system's own keys and
+#      buttons set it: the check mark follows it on and off.
+#   5. The tools work through the change: a command's panel opened in full
+#      screen (Measure by its key), F11 leaves full screen with the panel
+#      open, Esc closes it, and F11 again works.
+# Run by tools/ui-full-screen-test.sh (Linux) and
+# tools/ui-windows-full-screen-test.ps1 (Windows), in both layouts.
+expect-ever 'View area' 30
+wait-idle
+expect-ever '^Ribbon button solid\.extrude at ' 30
+expect-command-enabled view.full_screen true
+expect-never 'Conflicting saved shortcuts'
+window-state normal
+expect-window-state normal
+window-resize 900 600
+window-move 70 50
+sleep 300
+wait-idle
+expect-window-place 70 50 900 600
+
+# 1. By its key, from a normal window and back to its place.
+mark
+key F11
+wait-log '^Full screen entered \(F11\)$'
+expect-window-state fullscreen
+wait-log '^Full screen check mark on$'
+wait-idle
+mark
+key F11
+wait-log '^Full screen left \(F11\)$'
+expect-window-state normal
+wait-log '^Full screen check mark off$'
+sleep 300
+wait-idle
+expect-window-place 70 50 900 600
+
+# 2. By the View menu.
+mark
+menu 'View/Full Screen'
+wait-log '^Full screen entered \(F11\)$'
+expect-window-state fullscreen
+wait-log '^Full screen check mark on$'
+wait-idle
+mark
+menu 'View/Full Screen'
+wait-log '^Full screen left \(F11\)$'
+expect-window-state normal
+wait-log '^Full screen check mark off$'
+sleep 300
+wait-idle
+expect-window-place 70 50 900 600
+
+# 3. From a maximized window, which comes back maximized.
+window-state maximized
+expect-window-state maximized
+wait-idle
+mark
+key F11
+wait-log '^Full screen entered \(F11\)$'
+expect-window-state fullscreen
+wait-log '^Full screen check mark on$'
+wait-idle
+mark
+key F11
+wait-log '^Full screen left \(F11\)$'
+expect-window-state maximized
+wait-log '^Full screen check mark off$'
+wait-idle
+mark
+menu 'View/Full Screen'
+wait-log '^Full screen entered \(F11\)$'
+expect-window-state fullscreen
+wait-idle
+menu 'View/Full Screen'
+wait-log '^Full screen left \(F11\)$'
+expect-window-state maximized
+wait-log '^Full screen check mark off$'
+wait-idle
+
+# 4. Set on the window itself, not by the command: the check mark follows.
+window-state normal
+expect-window-state normal
+wait-idle
+mark
+window-state fullscreen
+expect-window-state fullscreen
+wait-log '^Full screen check mark on$'
+expect-no-log '^Full screen entered'
+wait-idle
+mark
+window-state normal
+expect-window-state normal
+wait-log '^Full screen check mark off$'
+wait-idle
+
+# 5. A command's panel through the change.
+mark
+key F11
+wait-log '^Full screen entered \(F11\)$'
+expect-window-state fullscreen
+wait-idle
+key i
+wait-log '^Command Measure started'
+wait-idle
+mark
+key F11
+wait-log '^Full screen left \(F11\)$'
+expect-window-state normal
+wait-idle
+key Escape
+wait-idle
+mark
+key F11
+wait-log '^Full screen entered \(F11\)$'
+expect-window-state fullscreen
+wait-idle
+key F11
+wait-log '^Full screen left \(F11\)$'
+expect-window-state normal
+wait-idle

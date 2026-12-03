@@ -757,6 +757,7 @@ impl LinkResolver for Boards {
             build: None,
             rows: Default::default(),
             non_printable: false,
+            parts: Vec::new(),
         })
     }
 }

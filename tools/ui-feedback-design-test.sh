@@ -17,7 +17,9 @@
 #      the report's Markdown, the screenshot and the log, and nothing of
 #      the project's other design. Both versions of the log keep the
 #      diagnostic events and mask local paths and recent design names
-#      (mitcad#2797).
+#      (mitcad#2797) and the projects' names wherever a line lists them
+#      (Open Recent, the Open dialog's projects, the Project menu,
+#      mitcad#3072).
 #   2. The zip unpacked opens as a project again: the holder loads and
 #      follows its link to the block there.
 #   3. A zip larger than an issue takes (the limit lowered for the test,
@@ -122,9 +124,9 @@ check_zip_log() {
   expect_not_in "$(zip_names "$1")" "mitcad-report/logs/" "$2 ZIP leaves out the unchecked session-log attachment"
 }
 # send_feedback summary [kind]: Send Feedback from the command search, the
-# summary, the kind (bug by default; tweak or feature chosen in the Kind box
-# by its first letter, mitcad#2563), a screenshot, Include the design, then
-# Preview.
+# summary, the kind (bug by default; Tweak (Alt+T) or Feature (Alt+U) chosen
+# by its tile's mnemonic, mitcad#2563), a screenshot, Include the design,
+# then Preview.
 send_feedback() {
   local kind=${2:-bug}
   ui_mark
@@ -132,11 +134,11 @@ send_feedback() {
   ui_focus_dialog '^Send Feedback$'
   ui_expect_new "Send Feedback: the form shows" "the form shows"
   ui_step "summary"                          xdotool type --delay 20 "$1"
-  if [ "$kind" != bug ]; then
-    # The Kind box is before the summary; back to the summary after it.
-    ui_step "kind $kind"                     ui_key shift+Tab "${kind:0:1}" Tab
-  fi
-  ui_step "the screenshot on"                ui_key Tab Tab Tab Tab space
+  case "$kind" in
+    tweak)   ui_step "kind Tweak (Alt+T)"     ui_key alt+t ;;
+    feature) ui_step "kind Feature (Alt+U)"   ui_key alt+u ;;
+  esac
+  ui_step "the screenshot on (Alt+C)"        ui_key alt+c
   ui_expect_new "Feedback screenshot " "the screenshot of the window"
   ui_step "Include the design (Alt+G)"       ui_key alt+g
   ui_expect_new "Feedback design on" "Include the design on"

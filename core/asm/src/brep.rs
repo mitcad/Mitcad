@@ -894,6 +894,44 @@ impl Body {
                 .all(|&(a, b)| a == b && a >= 1)
     }
 
+    /// Leaves the faces `embedded` out of each shell that is closed without
+    /// them: double-sided faces with material on both sides (ASM's
+    /// containment "in"), which lie inside or on a solid and bound no
+    /// volume of their own. ASM keeps them in the solid's shell, where they
+    /// use some of its edges a third time and leave others free, so the
+    /// shell did not close and the body came in as a sheet (mitcad#2848:
+    /// a connector's 474-face body with four such faces, 0.5 µm wide,
+    /// along a fillet). A shell that does not close without them keeps
+    /// them, as before. Returns how many faces were left out.
+    pub fn drop_embedded_faces(&mut self, embedded: &[usize]) -> usize {
+        if embedded.is_empty() {
+            return 0;
+        }
+        let embedded: std::collections::HashSet<usize> = embedded.iter().copied().collect();
+        let mut dropped = 0;
+        for li in 0..self.lumps.len() {
+            for si in 0..self.lumps[li].shells.len() {
+                let shell = &self.lumps[li].shells[si];
+                let before = shell.faces.len();
+                let rest = Shell {
+                    faces: shell
+                        .faces
+                        .iter()
+                        .copied()
+                        .filter(|f| !embedded.contains(f))
+                        .collect(),
+                    wire_edges: shell.wire_edges.clone(),
+                };
+                if rest.faces.len() == before || !self.shell_is_closed(&rest) {
+                    continue;
+                }
+                dropped += before - rest.faces.len();
+                self.lumps[li].shells[si] = rest;
+            }
+        }
+        dropped
+    }
+
     /// Splits shells whose faces fall into groups that share no edge (ASM
     /// allows that in sheet bodies, OCCT does not). The groups of a lump's
     /// only shell are lumps of their own: pieces side by side, not one

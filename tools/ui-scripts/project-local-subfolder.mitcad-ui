@@ -12,6 +12,9 @@ wait-idle
 # 1. New Project on the folder with a file: the offer and its name.
 mark
 command file.new_project
+# The Start page's add card (mitcad#2336); More Options… is the dialog.
+wait-log '^Start page add card more at ' 10
+click-logged '^Start page add card more at '
 focus-dialog '^New Project$'
 wait-log '^New Project dialog: ' 10
 key ctrl+a
@@ -19,9 +22,9 @@ type '${MITCAD_TEST_WORKSHOP}'
 wait-log '^New Project dialog: folder ${MITCAD_TEST_WORKSHOP:re}: other$' 10
 wait-log '^New Project dialog: ${MITCAD_TEST_WORKSHOP:re} holds files: it becomes the project with its subfolders, 0 designs, Create in a New Subfolder offered$' 10
 
-# 2. Cloud with a server that is not there: Create as Local for Now.
+# 2. Git with a server that is not there: Create as Local for Now.
 mark
-key alt+o
+key alt+g
 wait-log '^New Project dialog: storage cloud$' 10
 key alt+e
 type '${MITCAD_TEST_UNREACHABLE}'

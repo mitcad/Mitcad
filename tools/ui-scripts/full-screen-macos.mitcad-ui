@@ -1,0 +1,136 @@
+# SPDX-License-Identifier: MIT
+# View › Full Screen on macOS (mitcad#3150, a follow-up of mitcad#3100): the
+# steps of full-screen.mitcad-ui without its F11 ones, since macOS has no
+# default key, and with the system's own full screen as Control+Command+F
+# and the window's green button turn it (system-full-screen). The system
+# animates it (about a second): each step waits for its end, logged as
+# "Full screen system on|off", before the next one.
+#   1. A normal window of 900 x 600 at 70, 50: View › Full Screen enters the
+#      system's full screen (the check mark on) and leaves it, back at the
+#      same place and size (the check mark off).
+#   2. The system's own full screen: the check mark follows it on and off,
+#      the command not run; the window back at its place and size.
+#   3. One turned on by the system and off by View › Full Screen, and the
+#      other way round.
+#   4. A zoomed (maximized) window: View › Full Screen and the system's own
+#      full screen each leave it zoomed again.
+# Run by tools/ui-macos-full-screen-test.sh in both layouts.
+expect-ever 'View area' 30
+wait-idle
+expect-ever '^Ribbon button solid\.extrude at ' 30
+expect-command-enabled view.full_screen true
+expect-never 'Conflicting saved shortcuts'
+window-state normal
+expect-window-state normal
+window-resize 900 600
+window-move 70 50
+sleep 300
+wait-idle
+expect-window-place 70 50 900 600
+
+# 1. By the View menu, from a normal window and back to its place.
+mark
+menu 'View/Full Screen'
+wait-log '^Full screen entered \(no key\)$'
+wait-log '^Full screen check mark on$'
+wait-log '^Full screen system on$'
+expect-window-state fullscreen
+wait-idle
+mark
+menu 'View/Full Screen'
+wait-log '^Full screen left \(no key\)$'
+wait-log '^Full screen check mark off$'
+wait-log '^Full screen system off$'
+expect-window-state normal
+sleep 300
+wait-idle
+expect-window-place 70 50 900 600
+
+# 2. The system's own full screen (Control+Command+F, the green button):
+# the check mark follows it; the command itself does not run.
+mark
+system-full-screen
+wait-log '^Full screen system on$'
+expect-window-state fullscreen
+wait-log '^Full screen check mark on$'
+wait-idle
+mark
+system-full-screen
+wait-log '^Full screen system off$'
+expect-window-state normal
+wait-log '^Full screen check mark off$'
+expect-no-log '^Full screen (entered|left) '
+sleep 300
+wait-idle
+expect-window-place 70 50 900 600
+
+# 3. On by the system, off by the View menu; on by the menu, off by the
+# system.
+mark
+system-full-screen
+wait-log '^Full screen system on$'
+wait-log '^Full screen check mark on$'
+wait-idle
+mark
+menu 'View/Full Screen'
+wait-log '^Full screen left \(no key\)$'
+wait-log '^Full screen system off$'
+expect-window-state normal
+wait-log '^Full screen check mark off$'
+sleep 300
+wait-idle
+expect-window-place 70 50 900 600
+mark
+menu 'View/Full Screen'
+wait-log '^Full screen entered \(no key\)$'
+wait-log '^Full screen system on$'
+wait-log '^Full screen check mark on$'
+wait-idle
+mark
+system-full-screen
+wait-log '^Full screen system off$'
+expect-window-state normal
+wait-log '^Full screen check mark off$'
+expect-no-log '^Full screen (entered|left) '
+sleep 300
+wait-idle
+expect-window-place 70 50 900 600
+
+# 4. From a zoomed (maximized) window, which comes back zoomed.
+window-state maximized
+expect-window-state maximized
+wait-idle
+mark
+menu 'View/Full Screen'
+wait-log '^Full screen entered \(no key\)$'
+wait-log '^Full screen system on$'
+expect-window-state fullscreen
+wait-log '^Full screen check mark on$'
+wait-idle
+mark
+menu 'View/Full Screen'
+wait-log '^Full screen left \(no key\)$'
+wait-log '^Full screen system off$'
+expect-window-state maximized
+wait-log '^Full screen check mark off$'
+wait-idle
+mark
+system-full-screen
+wait-log '^Full screen system on$'
+expect-window-state fullscreen
+wait-log '^Full screen check mark on$'
+wait-idle
+mark
+system-full-screen
+wait-log '^Full screen system off$'
+expect-window-state maximized
+wait-log '^Full screen check mark off$'
+expect-no-log '^Full screen (entered|left) '
+wait-idle
+
+# The zoomed window made normal is at its place and size again.
+window-state normal
+expect-window-state normal
+sleep 300
+wait-idle
+expect-window-place 70 50 900 600

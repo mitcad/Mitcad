@@ -26,7 +26,9 @@ repository, like the corpora. Per design, `DIR/settled/<design>.jsonl`
 holds the items accepted against their known history state and
 `DIR/unsettled/<design>.jsonl` the others that had candidates (none
 accepted, or accepted unchecked), plus fillet and chamfer items whose
-translation failed or offered no candidates (mitcad#106). Their decoded
+translation failed or offered no candidates (mitcad#106) and items of a
+type without a translation, with their raw record and the reason as
+`translation_error` (mitcad#3002). Their decoded
 edge match diagnostics remain available even without history fallback;
 `candidates` is empty and `accepted` and `answer` are null when none were
 offered or accepted. A rule must not contradict unsettled examples either.
@@ -904,7 +906,13 @@ curve follows then no longer touched it, and a tool face tangent to the
 circle gave an invalid boolean. Before the sketch is added, each linked
 line, circle, arc and ellipse that an edge of the replay's bodies projects
 onto within 2e-3 mm goes to that projection (`snap.rs`; its shared points
-with it; the note counts them: "(n on the model's edges)"). A snap must
+with it; the note counts them: "(n on the model's edges)"). A curve no
+edge projects onto that closely is looked for again within the import's
+geometric tolerance (0.01 mm by default, mitcad#224, mitcad#2921): an
+earlier feature the replay builds a few micrometres otherwise (a sweep
+put together with an exact union) moves every edge on it as far, and the
+curve still follows its edge; the projection rule takes the same second
+pass, and the item's report gives how far such a curve moved. A snap must
 not change the sketch's regions (mitcad#227): the curve is moved only when
 the curves it meets, and how (a crossing, an end on a curve), stay those
 of the file's numbers, for it and for every curve that moves with it (one

@@ -7,9 +7,12 @@
 #include <QString>
 #include <QWidget>
 #include <QtGlobal>
+#include <QtLogging>
 
 #include <Standard_Version.hxx>
 
+#include "cloud/CloudClient.hpp"
+#include "cloud/CloudService.hpp"
 #include "framework/AppSettings.hpp"
 #include "platform/MacChrome.hpp"
 
@@ -43,6 +46,13 @@ void showAboutDialog(QWidget* parent) {
       QStringLiteral("<p>%1</p>")
           .arg(QObject::tr("Qt is used under the GNU LGPL v3 (<a href=\"https://www.gnu.org/licenses/lgpl-3.0.html\">"
                            "gnu.org/licenses/lgpl-3.0.html</a>)."));
+  // MitCad Cloud's address when it is not the default (a test build talking
+  // to staging, mitcad-cloud#36): seen at a glance.
+  const QString cloud = cloudServiceNote(cloudServiceAddress());
+  if (!cloud.isEmpty()) {
+    body += QStringLiteral("<p><b>%1</b></p>").arg(cloud.toHtmlEscaped());
+    qInfo().noquote() << QStringLiteral("About: %1").arg(cloud);
+  }
 #if defined(Q_OS_MACOS)
   body += QStringLiteral("<p>3D input device development tools and related technology are provided "
                          "under license from 3Dconnexion. © 3Dconnexion 1992 - 2018. All rights reserved.</p>");

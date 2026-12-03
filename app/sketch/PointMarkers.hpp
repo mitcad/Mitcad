@@ -77,6 +77,12 @@ struct HighlightStroke {
   // The 4 px line in the sketch curve's own line type (mitcad#1619):
   // dashed for construction geometry, dash-dot for a centre line.
   Qt::PenStyle style = Qt::SolidLine;
+  // That line's pieces as the view lays them on the curve (mitcad#3076,
+  // view/SketchDashes.hpp): when given, they are painted solid with flat
+  // ends in place of `path` in `style`, so that the highlight's dashes lie
+  // on the curve's (Qt's pattern starts at the path's start and lengthens
+  // with the pen).
+  std::vector<QPolygonF> dashes;
 };
 
 // A sketch curve's line type, as the view draws the curve and its

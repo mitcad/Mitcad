@@ -67,7 +67,7 @@ CREATE="$CREATE | Text > [Text | QR Code] | Blocks > [Insert Block | Create Bloc
 CREATE="$CREATE | Patterns > [$PATTERNS] | Project / Include > [$REFERENCES] | Sketch Dimension"
 # The SOLID CREATE menu (mitcad#579), up to the Machine Elements submenu's
 # Bearing: later machine elements may follow it in the submenu.
-SOLID_PATTERNS="Rectangular Pattern | Circular Pattern | Pattern on Path | Pattern at Points"
+SOLID_PATTERNS="Rectangular Pattern | Circular Pattern | Pattern on Path | Pattern at Points | Table Pattern"
 SOLID_CREATE="Create Sketch | - | Extrude | Revolve | Sweep | Loft | Rib | Web | Emboss"
 SOLID_CREATE="$SOLID_CREATE | - | Hole | Cell Grid | Thread"
 SOLID_CREATE="$SOLID_CREATE | - | Box | Cylinder | Cone | Sphere | Torus | Coil | Pipe"

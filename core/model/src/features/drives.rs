@@ -10,6 +10,10 @@
 //! helix angle makes it exact (`m (z1 + z2) / (2 cos beta) = a`).
 //! Cycloidal pairs (mitcad#2607) take the exact and the helix fits only,
 //! with the default rolling circles, and only tooth counts those make.
+//! Lantern pairs (mitcad#2607) take the exact fits only: the gear with
+//! fewer teeth is the lantern gear (pins of the default diameter), the
+//! other its driver, kept where the driver's teeth can be made and stay in
+//! contact a pitch at least.
 //!
 //! Belt Drive goes through the tooth counts of the pulleys near the ratio
 //! and gives for each the catalogue belts that go round them and the
@@ -88,6 +92,18 @@ pub struct GearPairOptions {
     pub limit: usize,
     /// Cycloidal teeth (mitcad#2607): no profile shifts, none undercut.
     pub cycloid: bool,
+    /// A lantern gear and its driver (mitcad#2607): exact fits only.
+    pub lantern: bool,
+}
+
+/// The fewest pins a lantern pair's search takes without `min_teeth`
+/// (mitcad#2607): lantern gears have few pins.
+pub const LANTERN_MIN_TEETH: f64 = 6.0;
+
+/// Which of a lantern pair's gears is the lantern gear: the one with fewer
+/// teeth (the first of two alike).
+pub fn lantern_index(teeth: [f64; 2]) -> usize {
+    usize::from(teeth[1] < teeth[0])
 }
 
 impl Default for GearPairOptions {
@@ -106,6 +122,7 @@ impl Default for GearPairOptions {
             max_helix_angle: 30f64.to_radians(),
             limit: 20,
             cycloid: false,
+            lantern: false,
         }
     }
 }
@@ -171,8 +188,9 @@ fn candidate(
     ratio_deviation: f64,
     options: &GearPairOptions,
 ) -> GearPairCandidate {
-    // Cycloidal teeth (mitcad#2607) have no undercut to correct.
-    if options.cycloid {
+    // Cycloidal and lantern teeth (mitcad#2607) have no undercut to
+    // correct.
+    if options.cycloid || options.lantern {
         return GearPairCandidate {
             module,
             teeth,
@@ -234,6 +252,22 @@ fn cycloid_fits(module: f64, teeth: f64, helix_angle: f64) -> bool {
         dedendum: circle,
     }
     .check_external()
+    .is_ok()
+}
+
+/// Whether a lantern pair of `teeth` (the fewer the lantern's pins, of the
+/// default diameter) can be made, its driver in contact a pitch at least
+/// (mitcad#2607).
+fn lantern_fits(module: f64, teeth: [f64; 2]) -> bool {
+    let i = lantern_index(teeth);
+    gear_profile::lantern::Driver {
+        module,
+        teeth: teeth[1 - i],
+        pins: teeth[i],
+        pin_diameter: gear_profile::lantern::default_pin_diameter(module),
+        backlash: 0.0,
+    }
+    .check()
     .is_ok()
 }
 
@@ -339,7 +373,7 @@ pub fn gear_pairs(
             }
             for sum in sums
                 .into_iter()
-                .filter(|s| *s > 0.0 && !exact(*s) && !o.cycloid)
+                .filter(|s| *s > 0.0 && !exact(*s) && !o.cycloid && !o.lantern)
             {
                 for (z1, z2, ratio, ratio_deviation) in split(sum) {
                     let Some(x) = shifts_for(m, z1, z2, distance, o.pressure_angle) else {
@@ -386,6 +420,10 @@ pub fn gear_pairs(
                 sum += 1.0;
             }
         }
+    }
+    // A lantern gear and a driver whose teeth its pins leave.
+    if o.lantern {
+        out.retain(|c| c.fit == Fit::Exact && lantern_fits(c.module, c.teeth));
     }
     // Cycloidal gears whose default rolling circles make their teeth.
     if o.cycloid {
@@ -901,6 +939,49 @@ mod tests {
             shift,
             backlash: 0.0,
         }
+    }
+
+    /// Lantern pairs (mitcad#2607): exact fits whose driver keeps contact.
+    #[test]
+    fn lantern_pairs_fit_exactly_with_a_driver_that_keeps_contact() {
+        let options = GearPairOptions {
+            ratio: 4.0,
+            helical: false,
+            min_teeth: LANTERN_MIN_TEETH,
+            limit: 1000,
+            lantern: true,
+            ..GearPairOptions::default()
+        };
+        let pairs = gear_pairs(40.0, &options).unwrap();
+        assert!(
+            pairs
+                .iter()
+                .any(|p| p.module == 2.0 && p.teeth == [8.0, 32.0]),
+            "{pairs:?}"
+        );
+        for pair in &pairs {
+            assert_eq!(pair.fit, Fit::Exact, "{pair:?}");
+            assert_eq!(pair.profile_shift, [0.0, 0.0], "{pair:?}");
+            assert!(lantern_fits(pair.module, pair.teeth), "{pair:?}");
+            assert_eq!(lantern_index(pair.teeth), 0, "{pair:?}");
+        }
+        // A driver of 12 teeth leaves a lantern of 6 pins without contact
+        // for a whole pitch: not offered.
+        let small = GearPairOptions {
+            ratio: 2.0,
+            ..options
+        };
+        let pairs = gear_pairs(18.0, &small).unwrap();
+        assert!(
+            !pairs
+                .iter()
+                .any(|p| p.module == 2.0 && p.teeth == [6.0, 12.0]),
+            "{pairs:?}"
+        );
+        assert!(!lantern_fits(2.0, [6.0, 12.0]));
+        assert!(lantern_fits(1.0, [12.0, 24.0]));
+        // The fewer teeth are the lantern's, either way round.
+        assert_eq!(lantern_index([30.0, 10.0]), 1);
     }
 
     #[test]

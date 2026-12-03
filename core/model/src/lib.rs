@@ -249,9 +249,10 @@ pub mod reorient;
 pub use document::ReorientReport;
 // Mount frames of any part and placing a part by one (mitcad#525).
 pub use document::{
-    GridPlace, Inserted, MountAt, MountFrame, MountInput, MountPlan, MountPreview, MountSource,
+    GridPlace, Inserted, MountAt, MountFrame, MountInput, MountOptions, MountPlan, MountPreview,
+    MountSource,
 };
-pub use features::joint::{MountKind, MountSpec};
+pub use features::joint::{MountKind, MountSpec, MountValue};
 // Extrude: a planar body face as the profile (mitcad#535).
 pub use kernel::FaceExtrudeSpec;
 // Revolve: a planar body face as the profile (mitcad#539).
@@ -544,6 +545,14 @@ pub use document::{
 };
 // Interference checks kept in the document (mitcad#2664).
 pub use document::{InterferenceAnalysis, InterferenceBody};
+// Typed and published parameters, their form properties and the design's
+// form (mitcad#2691).
+pub mod parameter_forms;
+pub use document::{Allowed, AllowedValue, FieldEdit, Form, FormField, FormSection, GroupEdit};
+// The form of an inserted configurable component, or of a library's
+// component before it is inserted, and a component with its variants
+// (mitcad#2691).
+pub use document::{ComponentForm, VariantFamily};
 // Thickness Analysis kept in the document (mitcad#2639).
 pub use document::{
     LimitSource, ThicknessAnalysis, ThicknessLimits, ThicknessScale, check_thickness_limits,
@@ -562,3 +571,6 @@ pub use mitcad_image_trace as image_trace;
 pub use document::{
     EvaluatedItem, MAX_PURCHASED_QUANTITY, PurchasedItem, PurchasedItemEdit, PurchasedRow,
 };
+// MitCad's folders for the variables of boards' 3D model paths, set by the
+// application's preference (mitcad#3110).
+pub use document::{board_model_folders, set_board_model_folders};

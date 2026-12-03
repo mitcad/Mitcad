@@ -1,0 +1,208 @@
+# SPDX-License-Identifier: MIT
+# The Start page's projects grouped by where they live (mitcad#2336)
+# against the stand-in service (mitcad-cli cloud test-server --scenario
+# groups: Ada Example's space with the folders Workshop (Roof trusses in
+# it) and Archive and the projects Terrace and Lamp shade, on the free plan
+# with 5 GB; the organization Example Machines); the projects folder holds
+# Shop (local) and Team (versions also in a git remote, a bare repository
+# standing in for it). MITCAD_CLOUD_SERVICE, MITCAD_TEST_CLOUD_BROWSER,
+# MITCAD_TEST_KEYCHAIN=off and MITCAD_START_PAGE=1 set by the wrapper, fresh
+# preferences: MitCad Cloud off.
+#   1. MitCad Cloud off: the Projects group alone; Team shows the git-remote
+#      icon and no cloud wording.
+#   2. Turn on MitCad Cloud: the sign-in as Ada turns it on, and My public
+#      projects (with its usage) and Example Machines appear, their folders
+#      folded.
+#   3. A free account's project menu offers no Make Private…; Open of a
+#      project that is not on this computer shows it with Open.
+#   4. New Folder from the group header's menu: the name typed in place.
+#   5. Rename… of the new folder in place, its notice with Undo.
+#   6. Lamp shade dragged onto the folder moves into it, with its notice.
+#   7. Undo moves it back.
+#  7b. Delete from MitCad Cloud… of the empty folder (its menu without
+#      Rights…: a personal space's folder takes none), its notice with
+#      Undo, and Undo restores it from the service's trash (mitcad#2386).
+#   8. New Public Project… from the group's add row: the card, its name,
+#      Enter makes it in MitCad Cloud.
+#   9. The Projects group folded and unfolded, remembered.
+#  10. Add Project's ways New, Clone and Open keep Location and the buttons
+#      in the same place.
+# Run by tools/ui-start-groups-test.sh (Linux),
+# tools/ui-windows-start-groups-test.ps1 (Windows) and
+# tools/ui-macos-start-groups-test.sh (macOS).
+expect-ever '^Start page at launch: shown$' 30
+expect-ever '^Start page shown$' 30
+wait-idle
+sleep 500
+
+# 1. Off: the Projects group alone, Team's own icon and words.
+wait-log '^Start page groups: Projects$' 30
+wait-log '^Start page group projects: Shop \(local\) \| Team \(git\)$' 30
+wait-log '^Start page project text Team: git-remote, Versions also in a git remote$' 30
+wait-log '^Start page project text Shop: folder, Only on this computer$' 10
+wait-log '^Start page add projects at ' 10
+expect-never '^Start page project text .*[Cc]loud'
+expect-never '^Start page group public'
+expect-never '^Cloud spaces: loaded'
+
+# 2. Turned on: the sign-in, then the cloud groups.
+expect-ever '^Start page cloud turn on at ' 10
+mark
+click-logged '^Start page cloud turn on at '
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as Ada Example$' 60
+focus-main
+wait-log '^Cloud: turned on$' 30
+wait-log '^Cloud spaces: loaded, plan community, 2 spaces$' 30
+wait-log '^Start page groups: Projects \| My public projects \([0-9.]+ KB of 5 GB\) \| Example Machines' 30
+wait-log '^Start page group public: Archive/ \| Workshop/ \| Lamp shade \| Terrace$' 30
+wait-log '^Start page group org:.*: Drivetrain/$' 30
+wait-log '^Start page cloud project Terrace at ' 10
+wait-log '^Start page add public at ' 10
+
+# 3. A free account's menu: no Make Private…; Open shows the project.
+wait-idle
+sleep 300
+mark
+context-menu-logged '^Start page cloud project Terrace at ' 'Open'
+expect-log '^Context menu: Open \| Rename… \| Move to Folder… \| New Folder \| Rights… \| View on the Web \| Download a Copy… \| Remove from This Computer \(off\) \| Delete from MitCad Cloud…$'
+wait-log '^Start page cloud project: Terrace$' 10
+wait-log '^Start page cloud only open at ' 10
+expect-setting start/browseRow cloud
+
+# 4. New Folder, its name typed in place.
+wait-idle
+sleep 300
+mark
+context-menu-logged '^Start page group public at ' 'New Folder'
+expect-log '^Context menu: New Folder \| New Public Project…$'
+wait-log '^Start page name field: New folder$' 10
+wait-log '^Start page name field at ' 10
+wait-idle
+sleep 300
+type Garden
+key Return
+wait-log '^Cloud spaces: folder made Garden in My public projects$' 30
+wait-log '^Start page group public: Archive/ \| Garden/ \| Workshop/ \| Lamp shade \| Terrace$' 10
+wait-log '^Start page cloud folder Garden at ' 10
+
+# 5. Rename… in place, its notice with Undo.
+wait-idle
+sleep 300
+mark
+context-menu-logged '^Start page cloud folder Garden at ' 'Rename…'
+wait-log '^Start page name field: Garden$' 10
+wait-log '^Start page name field at ' 10
+wait-idle
+sleep 300
+key ctrl+a
+type 'Garden shed'
+key Return
+wait-log '^Cloud spaces: renamed Garden to Garden shed$' 30
+wait-log '^Start page notice: Renamed Garden to Garden shed\. \[Undo\]$' 10
+wait-log '^Start page cloud folder Garden shed at ' 10
+
+# 6. Lamp shade dragged onto the folder.
+wait-idle
+sleep 300
+mark
+drag-logged '^Start page cloud project Lamp shade at ' '^Start page cloud folder Garden shed at '
+wait-log '^Start page dropped: Lamp shade on Garden shed$' 10
+wait-log '^Cloud spaces: moved Lamp shade to Garden shed$' 30
+wait-log '^Start page notice: Moved Lamp shade to Garden shed\. \[Undo\]$' 10
+wait-log '^Start page group public: Archive/ \| Garden shed/ \| Workshop/ \| Terrace$' 10
+wait-log '^Start page notice undo at ' 10
+
+# 7. Undo: back where it was.
+wait-idle
+sleep 300
+mark
+click-logged '^Start page notice undo at '
+expect-log '^Start page notice: undo$'
+wait-log '^Cloud spaces: undone: Moved Lamp shade back\.$' 30
+wait-log '^Start page group public: Archive/ \| Garden shed/ \| Workshop/ \| Lamp shade \| Terrace$' 10
+
+# 7b. Delete from MitCad Cloud… of the empty folder (not asked), its notice
+#     with Undo; Undo takes it back from the service's trash (mitcad#2386).
+wait-log '^Start page cloud folder Garden shed at ' 10
+wait-idle
+sleep 300
+mark
+context-menu-logged '^Start page cloud folder Garden shed at ' 'Delete from MitCad Cloud…'
+expect-log '^Context menu: Open \| Rename… \| Move to Folder… \| New Folder \| View on the Web \| Delete from MitCad Cloud…$'
+wait-log '^Start page delete: Garden shed \(empty, not asked\)$' 10
+wait-log '^Cloud spaces: deleted Garden shed$' 30
+wait-log '^Start page notice: Deleted Garden shed from MitCad Cloud\. \[Undo\]$' 10
+wait-log '^Start page group public: Archive/ \| Workshop/ \| Lamp shade \| Terrace$' 10
+wait-log '^Start page notice undo at ' 10
+wait-idle
+sleep 300
+mark
+click-logged '^Start page notice undo at '
+expect-log '^Start page notice: undo$'
+wait-log '^Cloud spaces: undone: Restored Garden shed\.$' 30
+wait-log '^Start page group public: Archive/ \| Garden shed/ \| Workshop/ \| Lamp shade \| Terrace$' 10
+
+# 8. New Public Project… from its add row.
+wait-idle
+sleep 300
+mark
+click-logged '^Start page add public at '
+expect-log '^Start page add: public$'
+wait-log '^Start page add card: New Public Project$' 10
+wait-log '^Start page add card name at ' 10
+wait-log '^Start page add card license at ' 10
+wait-idle
+sleep 300
+type 'Bird feeder'
+key Return
+wait-log '^Cloud spaces: made project Bird feeder in My public projects$' 60
+wait-log '^Start page add card: made Bird feeder$' 10
+
+# 9. The Projects group folded and unfolded.
+mark
+click-logged '^Ribbon tab START at '
+expect-ever '^Start page group projects at ' 30
+wait-idle
+sleep 300
+mark
+click-logged '^Start page group projects at '
+expect-log '^Start page group folded: projects$'
+wait-idle
+sleep 300
+mark
+click-logged '^Start page group projects at '
+expect-log '^Start page group unfolded: projects$'
+wait-log '^Start page project Team at ' 10
+
+# 10. Add Project's three ways keep the card in place: its first field's
+#     line and its buttons stay where they are in New, Clone and Open.
+wait-idle
+sleep 300
+mark
+click-logged '^Start page add projects at '
+wait-log '^Start page add card: Add Project \(new\)$' 10
+capture newCreate '^Start page add card create at \d+,(\d+)$' 10
+capture newLocation '^Start page add card browse at \d+,(\d+)$' 10
+wait-idle
+sleep 300
+mark
+click-logged '^Start page add card way Clone from a Git Remote at '
+wait-log '^Start page add card: Add Project \(clone\)$' 10
+capture cloneCreate '^Start page add card create at \d+,(\d+)$' 10
+capture cloneLocation '^Start page add card browse at \d+,(\d+)$' 10
+expect-near ${cloneCreate} ${newCreate} 0
+expect-near ${cloneLocation} ${newLocation} 0
+wait-idle
+sleep 300
+mark
+click-logged '^Start page add card way Open a Folder at '
+wait-log '^Start page add card: Add Project \(open\)$' 10
+capture openCreate '^Start page add card create at \d+,(\d+)$' 10
+expect-near ${openCreate} ${newCreate} 0
+mark
+click-logged '^Start page add card cancel at '
+expect-log '^Start page add card: canceled$'
+expect-never 'TestDriver: FAIL'

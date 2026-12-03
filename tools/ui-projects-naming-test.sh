@@ -43,7 +43,8 @@ unset EMAIL GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EM
 printf '[user]\n\tname = Ada Tester\n\temail = ada@example.invalid\n[init]\n\tdefaultBranch = main\n' \
   > "$GIT_CONFIG_GLOBAL"
 author="Ada Tester <ada@example.invalid>"
-# The projects folder: the panel lists its projects.
+# The projects folder; the panel lists the open projects only (mitcad#2469):
+# each start opens Design1.mitcad.
 export MITCAD_PROJECTS_DIR=$work/projects
 shop=$MITCAD_PROJECTS_DIR/Shop
 

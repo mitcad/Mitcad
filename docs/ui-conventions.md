@@ -238,9 +238,9 @@ configurations are not affected.
 |---|---|---|
 | **Configurations** | The design's configuration capabilities: its options, rows, rules and bindings; the design as a family of products. UI: the *Configurations…* window, the *Configuration* bar and panel. Not another name for a saved row, and not a configuration of the program (that is a preference or a setting). | `Configurations` (`core/model-base/src/configurations.rs`), `ConfigurationsDialog`, `ConfigurationBar` |
 | **Option** | A user parameter included in the configuration. Its value is chosen by the user or calculated by a formula (*By formula*). Not a command's input or a setting, which user-facing text calls an input or a setting where both could be meant. | `Configurations::options`, `OptionReport` |
-| **Row**, **configuration row** | A named, saved combination of option values. A row may also set other parameters (its *parameter columns*) and carry bill-of-materials data (designation, part number, supplier URL). *Row* within the configuration UI; *configuration row* where an ordinary table row could be meant. Not *preset*, and not *configuration*. UI: the *Rows* tab, the bar's *Row* chooser. | `ConfigurationRow` |
+| **Row**, **configuration row** | A named, saved combination of option values. A row may also set other parameters (its *parameter columns*) and carry bill-of-materials data (designation, part number, supplier URL). *Row* within the configuration UI; *configuration row* where an ordinary table row could be meant (Components in This Design's column *Configuration Row*, which lists presets and rows alike). Not *configuration*. Where a row is chosen (the owner, 29 November 2026, partly reversing "not preset" of 2 November): an open table's row is a **Preset**, its chooser labelled *Preset*, a combination of no row *Custom*; a closed table (*Only these rows*) has no chooser where its options choose the row (`rows_by_options`: a row option, every row giving each one, no two rows of one combination), the row being shown read-only under the options (its designation, else its name), and else the *Row* chooser, *No row* for none. UI: the *Rows* tab (whose lead line says that without Only these rows a row is a preset), the bar's and the form's *Preset* or *Row* chooser, Derived Component's *Preset* or *Row*. | `ConfigurationRow`, `forms::RowChoice` |
 | **Combination** | Option values considered together, such as Black and 1000 mm. An allowed combination need not have a saved row. | `configure` `values`, `RuleViolation` |
-| **Possible values** | The option's defined values before configuration restrictions: a list, a range, the values of a table column, or no value limits of its own. Replaces *Domain* in user-facing text. UI: the Options tab's *Possible Values* column, *Edit Possible Values…*. | `Domain`, `OptionReport::domain` |
+| **Possible values** | The option's defined values before configuration restrictions: a list, a range, the values of a table column, or no value limits of its own. Replaces *Domain* in user-facing text. With *Only these rows*, an option without limits of its own shows what the rows allow, *the rows' values (7)*, the values in its tooltip (mitcad#2691), not *free*. UI: the Options tab's *Possible Values* column, *Edit Possible Values…*. | `Domain`, `OptionReport::domain`, `configurations::rowValues` |
 | **Allowed values** | The possible values left after the restrictions for the current choices: the rules, and *Only these rows*. Distinct from possible values: Length's possible values 300–2000 mm leave, after choosing Black, the allowed values 300–1000 mm under the rule *Black is short*. UI: the bar's choosers offer them; tooltips *Allowed values: …*, *Restricted by …*. | `OptionReport::allowed`, `restricted_by` |
 | **Value** | The option's current text or evaluated number. Replaces the misleading Options column *Default*. UI: the Options tab's *Value* column. | `OptionReport::value`, `text`; `configurations::valueCell` |
 | **Expression** | What determines a value; the value is its evaluated result. An unevaluated formula is never shown as the current value: a By Formula option's Value is its result, its expression in the tooltip. | `OptionReport::expression` |
@@ -268,7 +268,37 @@ configurations are not affected.
   is meant), not a socket or a slot. Say the next action where it is
   known: *Choose an option*, *Enter a value*, *Add a condition*, *Add an
   action* (`emptyPlaceHint`). Dashed empty places stay distinct from the
-  error and warning outlines and badges.
+  error and warning outlines and badges; their dashes are in the
+  secondary text's colour (`TextSecondary`), at least 3:1 on both themes
+  (mitcad#2691: the palette's Mid all but vanished on the dark one).
+- A rule that warns (`warn`) allows the values; the Rules tab's lead
+  line says that rules may warn, the palette lists warn under a heading of
+  its own, *Warnings*, apart from the Actions that take values away, and
+  the rules list marks a rule that warns with *warns* after its name in
+  the secondary text (no status hue: it is no problem), its tooltip the
+  messages (*Warns: …*). The list has no header row: its label *Rules*
+  names it, and its second column (a problem's badge or *warns*) has no
+  one word.
+
+### Parameter forms
+
+The words of a design's form (mitcad#2691,
+[parameter-forms.md](parameter-forms.md)). The JSON keeps
+`published`, `formula`, `overridden`, `driven` and `rows`; user-facing
+text says:
+
+| Term | What it is | In the code |
+|---|---|---|
+| **Form** | A design's published parameters as the person who uses the design sees them: a section per parameter group, a control per parameter, its help, the configuration's rows. UI: Edit Parameters' *Form* tab, *Form Properties…*. Not the sculpted body of the *Form* and *Edit Form* commands: where both could be meant, *parameter form*. | `ParameterForm` (`app/forms/`), the `form` query |
+| **Published** | A user parameter that is on the design's form, by its own choice or its group's; the others are internal helpers. The ★ of Edit Parameters publishes a parameter. It replaces *favorite* (decided with mitcad#2691, as the model's `published` replaces `favorite`): the card that edits the published parameters' values is the **Published Parameters** card (*Favorite Parameters* before; its command and the Manage tab's button label *Published*), and the group at the top of Edit Parameters is *Published*. One card, not two (the owner, 29 November 2026): while the design has options or rows, the *Configuration* card (the Docked panel too) shows the form first, its rows' drop-down or the row shown, in place of its own choosers of those options, and the Published Parameters card is not shown. *Favorite* stays for the library's, the appearances' and the profiles' favorites. | `published` (`favorite` its old name in the JSON), `FavoriteParametersCard` (the code keeps the name) |
+| **Form properties** | How a parameter or a group shows on the form: its label, help, widget, the condition it is shown under, a parameter's type and formula, a group's icon, whether it starts collapsed and the order of what is in it. UI: *Form Properties…* in the context menu of a parameter's or a group's row and of a field or a section on the Form tab, and its dialog *Form Properties of Width*. | `FormPropertiesDialog` |
+| **Label**, **Help** | The name a field or a section shows instead of the parameter's or the group's own name, and the sentence shown as its help. Written by the designer and shown as written: the form never changes their case. | `label`, `help` |
+| **Visible when** | The condition under which a field or a section is shown; a hidden one takes no room. Not *suppressed* or *hidden* in the Browser's sense. | `visible_when`, `visible` |
+| **By formula** (a field) | A parameter whose value is its formula's, as an option's (above). A value typed on the form overrides the formula, which is kept; the field's reset button, *Back to the formula*, makes it By formula again. A field driven by another formula is read-only, its tooltip *By formula: …*. A state, not a problem. | `formula`, `overridden`, `driven` |
+| **Preset**, **Row** (on a form) | The configuration's rows as Configurations (above) offers them: an open table's in the form's *Preset* drop-down, *Custom* for a combination of none; a closed table's row its options chose shown under the fields, read-only (its designation, else its name), with no drop-down; else the *Row* drop-down, *No row* for none (the owner, 29 November 2026). | `rows`, `row`, `closed`, `rows_by_options` |
+| **Per occurrence** | A published parameter that an inserted design keeps for each occurrence (a label's text), not for the component: Form Properties' check *Per occurrence*. Edit Options… changes it in the occurrence it was opened on, its fields under their own heading *This occurrence (Cable box:1)*. | `per_occurrence` |
+| **Bound** (an option on a form) | An inserted component's option that follows a formula of the parent design's parameters, set with the field's **fx** button: its field shows the formula in the one fx style. Not *By formula*, which is the option's own design's formula. | `bindings`, a formula in `parameters` |
+| **All N occurrences**, **Only Cable box:1** | Edit Options' scope (*Apply to*) when the component has several occurrences: the component changes, or only the occurrence it was opened on, named as its Browser row names it (*Only this occurrence* where it has no name), which then uses a component of these values (an existing one when one has them). | `occurrence` of `set_component_parameters` |
 
 ### UI surfaces
 
@@ -334,7 +364,10 @@ not a name for it.
   shown: *the Projects panel*, *the Display page of Tools › Preferences*,
   *Ghost inactive components*.
 - **Names in the Browser and the Timeline** as MitCad makes them:
-  `Root`, `Component1:2`, `Body1`.
+  `Root`, `Component1:2`, `Body1`. A list of results that must tell a
+  body's placements apart (Inspect › Interference) names a body in an
+  occurrence after the occurrence's path name, as the model answers it:
+  `Component1:2/Body1`; a body of the root by its name alone.
 
 Do not force user-facing words to all capitals for visual styling,
 including custom-painted titles and accessibility labels. Preserve the
@@ -416,7 +449,11 @@ label.
 7. **Units and symbols.** A space before a unit ("12 mm"), "°" for
    angles shown to the user ("deg" only in expressions), "×" in sizes
    and counts ("200 × 300 mm", "3 × Wood screw"), "Ø" for diameters, the
-   decimal point. A designation keeps its own form ("M10x1.5",
+   decimal point. A size in a message or a panel's line never breaks
+   inside: its spaces are no-break spaces (U+00A0), in the model's
+   messages too (mitcad#2691: "246 × 246 mm" broke after "246 ×"). A line
+   that names a room smaller than what it is cut from says so ("within 246
+   × 246 mm (the bed less the margin)"), not the bed's own name. A designation keeps its own form ("M10x1.5",
    "608 (8x22x7)" as a stored name).
 8. **Menu paths and pages.** "›" between levels; a page as *the
    Diagnostics page of Tools › Preferences*. Shortcuts through
@@ -457,7 +494,14 @@ label.
     Windows and Linux, where the letter is underlined as the style shows
     it; on macOS, which has no mnemonic convention and where Qt takes no
     Alt shortcuts, no letter is underlined (the application's style
-    answers `SH_UnderlineShortcut` with 0).
+    answers `SH_UnderlineShortcut` with 0). A letter is used once on what
+    is shown together (a dialog, a page of Preferences): Alt then goes to
+    one control, not to two in turn (mitcad#3068). A label for which every
+    letter is taken goes without one, with a comment saying so; a new
+    control may move another's letter to free one. The test-driver step
+    `expect-mnemonics-unique` checks a dialog, and
+    `tools/ui-preferences-mnemonics-test.sh` every page of Preferences in
+    both layouts.
 
 ## 3. Messages and severity
 
@@ -613,7 +657,8 @@ edges, vertices, points).
   shown menus, window titles and the Timeline's cells. A topological
   name (`E{`, `V{`, `F3:side`, `F1:top`), a region key (`r{`) or a bare
   internal id as a whole word (`F57`, `F2` of `F2.b0`, `O3`, `k12`,
-  `p15`, `c4`; not a function key, `Ctrl+F6`, `(F6)`, `F2` alone) fails
+  `p15`, `c4`; not a function key, `Ctrl+F6`, `(F6)`, `F2` alone,
+  `double-click or F2`, `F2 renames it`) fails
   the test with the widget's object path and the text ("Identifier in
   visible text: …"). Fields a person types in are theirs and not read.
   `tools/ui-visible-text-allow.txt` allows a token only where it is a
@@ -947,6 +992,7 @@ dynamic value.
 | Formula | `FormulaName`, `FormulaFunction`, `FormulaKeyword`, `FormulaNumber`, `FormulaUnit`, `FormulaOperator`, `FormulaString` | #0a559f / #86bdff, #6238b5 / #c9b1ff, #961e74 / #f59ad9, #00636c / #4fd1d9, #87420e / #f2a96a, #505664 / #b0b6c0, #505d00 / #c8d46a | the Formula Editor's text by its tokens' kinds (mitcad#2179): names, functions, `LET` and the constants (bold), numbers, units, operators and brackets, quoted texts; texts at least 4.5:1 on the fields and on the two fills below, none of them a status hue. An unknown name is `ErrorText` with the `ErrorBorder` wavy underline (a word or mark beside the color) | |
 | | `FormulaLine`, `FormulaBracket` | #dde3ec / #23272e, #d3e2f7 / #2b3b55 | the line with the caret and the bracket at the caret with its match, fills under the text | |
 | Domain | `ContinuityNone`, `ContinuityG0`, `ContinuityG1`, `ContinuityG2` | #b5179e / #e27ad3, #7b4fd0 / #b398f2, #2166ac / #6b9be0, #00897b / #4dd0c0 | Continuity Analysis' classes (mitcad#2521): an edge drawn magenta where its faces do not touch, violet where they touch (G0), blue where they are tangent (G1), teal where they are curvature continuous (G2); by the view's background, with the legend in the panel; none of the status hues, each at least 30° in hue from the next | |
+| Command feedback | `PreviewPiece`, `PreviewPart` | #2f4fa8, #c04fd0 | a preview's pieces and the parts that join them (mitcad#2691, `CommandDef::previewTone`): every other piece in a dark blue, at least 0.25 in lightness from the preview's light blue and nearly opaque (transparency 0.2, the pins 0.3, the blue 0.5) so that it holds over a light background (a violet of the same lightness read as the same blue once see-through), so that pieces side by side differ, and the pins in a deep magenta at least 40° in hue from both (`app.unit`'s color roles test); none of the status hues, apart from the handles' orange and the cut's red | |
 | Neutral | `FieldBorder` | #6b717a / #80858f | the 1 px frame of a text field, a spin box and a text edit, the 1 px ring of a check box and the 1.5 px ring of a radio button (a 1 px antialiased circle covers no pixel whole) under Qt's portable style (mitcad#2727, `IconSizeStyle`), at least 3:1 on the field's fill and the chrome's surfaces; the style's own outline (the window's colour darkened) read 1.1:1 on a dark window. A focused field keeps the style's focus ring, an indicator the keyboard moved to takes the accent | |
 
 The table's order is the enum's; `allColorRoles`, `colorRoleName`,
@@ -965,6 +1011,15 @@ selection's own styles, as any region's, so it is still found and
 picked. A sketch whose closed curves cross has no outline set: all its
 regions are filled. The same in sketch mode and for the sketches shown
 in the design, in the Docked and the Floating layout.
+
+**A milling toolpath's moves** (mitcad#1013, mitcad#3017): roles of the
+view, not roles of their own, none of them a status hue: rapids dashed
+in `HiddenEdge`, cuts in `PreviewTarget`, moves going straight down
+(plunges) in `Input2`'s orange, moves going down along the way (ramps,
+helices, a ramp down the contour) in `Input4`'s violet, so that a ramp
+reads apart from both a cut and a plunge; the current operation in
+`SelectLine`, one out of date dotted in `HiddenEdge`. A lathe's
+toolpaths draw every move going down as a plunge.
 
 **A curvature comb** (mitcad#2520): what an inspection points at, so
 `PreviewTarget` (by the view's background), not a role of its own: the
@@ -1025,8 +1080,8 @@ fails on:
   plural, `%1 face(s)` or `%2 thin region(s)` (up to two words between,
   none of them a short word; rule 12, mitcad#1758): the count is `%n`.
 
-The commands' developer document (`app/COMMANDS.md`) is read for the
-British spellings only (`--spelling`, mitcad#1478): it names code, log
+The commands' developer document (`app/COMMANDS.md` and its
+continuation `app/COMMANDS-2.md`) is read for the British spellings only (`--spelling`, mitcad#1478): it names code, log
 lines and keys that the other rules would read as UI texts. Its code
 spans may go on over the lines of a paragraph, a list item or a table
 row; a line that would start a list item (`+ 5 mm`) or a heading ends
@@ -1129,6 +1184,51 @@ gap before the column; the fx badge and the Make marker stay after the
 name. With the Rows background every row's box reaches the column at the
 card's right edge, and the card's width counts the column in.
 
+**A configurable component's gear** (mitcad#2778). The row of a
+component that has options (a library part, a linked design: the rows
+whose context menu offers Edit Options…) ends with a gear button, the
+`settings` icon at the row's icon size, after the name and the row's
+other parts after it (the Activate radio button in Classic, the Make
+marker, the fx badge), a gap before it. It shows while the pointer is
+over the row and on the selected rows, and its place is kept on the row
+whether it shows or not, so that the name is elided as far as with it and
+nothing moves when it comes. Its tooltip is *Edit Options*; a click opens
+the component's options as a tool card (Edit Options, [Cards](#14-cards)),
+as the context menu's Edit Options… does, and selects nothing. Its place
+is logged with the row's other parts (`Browser gear <path> at x,y`).
+
+**A component's variants in the Browser** (mitcad#2691). Variants of a
+component (the components a per-occurrence option makes,
+[parameter-forms.md](parameter-forms.md#per-occurrence-options)) are one
+component to the user: where two or more of a family's occurrences are
+siblings (in one folder, or in none), they go under one row with the
+component icon and the family's name, open when it first shows, where the
+first of them is. The row is a heading: no eye, no Activate button, no
+rename; it reads the family's name, a middle dot and how many
+occurrences are under it (`Cable box · 3`), so that it does not read as
+one component's row, and it is grayed while none of its occurrences
+shows. Under it a row says only what tells its occurrence apart: an
+occurrence that keeps the name MitCad gave it is named after the family,
+numbered among the family's occurrences of one parent in their order
+whichever variant each places (`Cable box:2`, not every one
+`Cable box (Shelf A):1`); one the user named keeps that name. Then a
+space, an em dash, a space and its per-occurrence values as `Name =
+value`, joined by `, ` (`Cable box:2 — Label = Shelf A`), empty values
+left out. Under the family's row, which names the family, such a row
+leaves the family's name out and starts with its number, and a single
+value of its own goes without its name (`:2 — Shelf A`; with two,
+`:2 — Label = Shelf A, Slot = 2`), so that a narrow Browser still shows
+what differs; a row alone keeps both. Its full name (`Cable box:2`) and the
+values are in its tooltip; where the
+room ends its text is elided in the middle, so that its number's start
+and its values stay in sight. The shown name and the values are not
+part of the name: a rename in place leaves them out, and one that leaves
+the shown name as it was renames nothing. The family is one component to
+the user, so it has one color: every variant's rows, bars, timeline band,
+section caps and Component Colors take the family's first component's
+color (`componentColorIndex`), the family's row its bar too; a variant
+never takes a palette color of its own.
+
 **Browser row spacing** (mitcad#2513, Preferences › Display, beside
 Timeline) sets the rows' height in both layouts, every row the same:
 **Standard**, the default, the layout's own height (Floating at least
@@ -1204,7 +1304,10 @@ its own under them, as wide as the panel.
 (mitcad#2083): one short line, "No … yet." and the action, in the
 placeholder text color at the view's top left (the Configurations
 window's Options and Rows, the Render Appearances panel's Favorites:
-*No favorites yet. Right-click an appearance to add it to Favorites.*).
+*No favorites yet. Right-click an appearance to add it to Favorites.*;
+the Projects panel, which lists the open projects only, with none open,
+mitcad#2469: *No project is open. Open a project's design, or a project
+with Open Project or from the Start page, and it is listed here.*).
 A list that is empty only because a search or a filter matches nothing
 needs no text.
 
@@ -1301,6 +1404,15 @@ exceptions to these chapters.
   text or color follows these chapters; a reference picture or another
   program never overrides them. A case they do not cover is added here in
   the same change.
+- **Compact view behind its preference** (the maintainers, 3.12.2026,
+  mitcad#3093). A wish to fit more on the screen by packing the chrome
+  tighter at the cost of the design (a card or the toolbar panel cut
+  around another control, a control moved out of its place, gaps, rows
+  or margins below these chapters' values) goes behind **Compact view**
+  (Preferences › Display, a check box, off by default) and is described
+  with it here; the default layout keeps the design at every window
+  size. Packing that does not harm the design needs no preference and
+  belongs to the default.
 
 ## 8. Spacing
 
@@ -1373,6 +1485,39 @@ so Text size scales them all.
   own text in sentence case ([Text style](#2-text-style), rule 1), at
   0.85, DemiBold, in `TextSecondary`. Never forced into capitals, by the
   text or by the font (no `toUpper`, no `QFont::AllUppercase`).
+- **A command panel's sections** (mitcad#2691, `InputDef::heading`) are
+  such headings, in every command's panel: a section runs from the input
+  with the heading to the next heading, or to a list that shows its own
+  title; a list with a heading shows the heading in place of its title. A
+  click on the arrow or the text folds or opens it. A section of inputs
+  that are rarely changed starts folded while they are as the command
+  starts them (Split for Print Bed's Print bed while the printer's bed is
+  used, Table Pattern's Placement by the columns X and Y on the XY plane;
+  [Principles](#7-principles), task first), and then stays as the user
+  leaves it. While folded, a line after the heading in `TextSecondary` at
+  the same size always says what its inputs give (`256 × 256 mm, margin 5
+  mm`), also before anything is picked, elided with "…" where its room
+  ends and whole in its tooltip. The heading stands at the labels' left
+  edge, with its line or without. An error under one of its inputs, or the
+  keyboard sent to one, opens it. The panel's message leaves out a line
+  the folded line already says (*No printer chosen: …* under *Print bed
+  256 × 256 mm (no printer chosen), margin 5 mm*), and shows it again when
+  the section opens.
+- **A command panel's message** (its information, hint or problem) is as
+  high as its text, never a box of a few lines that scrolls, up to its six
+  lines (`CommandMessage::kMaxLines`, mitcad#2691).
+- **Text is never cut in height.** The application font can be larger
+  than Text size says: the system's own text size (Windows' Accessibility
+  › Text size) enlarges it at Text size 100 %. A fixed height that holds a
+  line of text (a button's, a field's) grows with the system's text size
+  too (`uiRoomSize` reads Windows' setting) and is at least that line in
+  the widget's own font plus its border and padding (`uiTextRoomSize`). A
+  widget that places its own labels gives its real height for its width
+  in its size hints, not only in `heightForWidth`, and a box with a height
+  for width in a column that may be narrower than its minimum width has no
+  minimum width there (`QSizePolicy::Ignored`), so that its height is the
+  one for the real width (mitcad#2956, the Measure panel's selection
+  buttons, Selection Filter and result rows, the Hole panel's fields).
 
 ## 11. Icons
 
@@ -1382,40 +1527,34 @@ so Text size scales them all.
   backdrop they stand on (`IconBackdrop`); one stroke weight across a
   row. A command without an icon gets one drawn in this style, never
   third-party art.
-- **Sketches** (mitcad#2785, GitHub mitcad/Mitcad#715): a sketch feature
-  is told apart from the solid features by shape and hue, so that it is
-  found in a long timeline even with the colours muted. These are the
-  features' own assets, shown only where a sketch feature is listed (the
-  timeline strip, the History list, the Browser; `featureIcon`): a 2D
-  sketch (`sketch-feature`, `sketch-feature-locked`) is a flat sheet seen
-  face on (never the solids' dimetric view) with an open drawn contour and
-  its end points; a 3D sketch (`sketch-3d-feature`,
-  `sketch-3d-feature-locked`) a route rising out of a plane that lies in
-  depth. The commands keep their own icons without the violet
-  (mitcad#2869): Create Sketch's pencil over a pale plane (`sketch`),
-  Finish Sketch's check over it (`finish-sketch`), on the toolbar, in
-  menus and in the command search.
-  Their sheet, plane and contour are the icon role `SketchAccent`
-  (source #a040d0): violet, #922fc0 / #dc80ff (one hue: the dark theme's
-  a clear, fully saturated and lighter violet, never a greyed one), at
-  least 3:1 on the surfaces and the hovered fill, at least 45° of hue from
-  the action's and the selection's blue, the construction amber, the
-  status hues and the search's teal. The line work carries the hue and the
-  icon stays calm beside the other features' icons (mitcad#2869): the
-  sheet and the plane are a faint tint, 6 % / 8 % and never above 10 %,
-  with the common outline around them; the contour has the common 1.3
-  weight (no width of its own above it), and its end points are filled
-  points of radius 1.5 without a ring, solid in the full accent: they are
-  filled with the role's point source #b050e0, since a fill of #a040d0 is
-  the faint sheet (mitcad#2908; at the timeline's 24 px a contour of the
-  common weight on pixel edges has no quite opaque pixel, and the points
-  carry the hue). No other icon uses it (no command's
-  either); the
-  sketch tools inside a sketch keep the sketch blue (`Sketch`). The
-  contour leaves the lower right corner free for the lock and the
-  Browser's status badge; the timeline's badge (upper right) covers at
-  most the contour's upper end point, and the sheet and the rest of the
-  contour stay in sight.
+- **Sketches** (mitcad#2785, GitHub mitcad/Mitcad#715): a sketch is told
+  apart from the solid features by its hue, so that it is found in a long
+  timeline, and by its shape with the colours muted. The sketch pencil is
+  drawn in the sketches' violet on the commands and the features alike
+  (owner, mitcad#2869): Create Sketch (`sketch`, `sketch-locked`) is the
+  violet pencil over a pale plane, and a 2D sketch feature in the timeline
+  strip, the History list and the Browser (`sketch-feature`,
+  `sketch-feature-locked`; `featureIcon`) is the same drawing; a 3D
+  sketch feature (`sketch-3d-feature`, `sketch-3d-feature-locked`) a
+  route rising out of the plane, drawn by the same pencil; the 3D sketch
+  command's pencil stroke (`sketch-3d`) is violet too. Finish Sketch keeps
+  its check over the plane (`finish-sketch`, no pencil).
+  The pencil is the icon role `SketchAccent` (source #a040d0): violet,
+  #922fc0 / #dc80ff (one hue: the dark theme's a clear, fully saturated and
+  lighter violet, never a greyed one), at least 3:1 on the surfaces and the
+  hovered fill, at least 45° of hue from the action's and the selection's
+  blue, the construction amber, the status hues and the search's teal. Its
+  strength is the blue pencil's (`Pencil`), so that the Sketch button sits
+  calmly beside its neighbours: the outline solid, the fill the violet at
+  25 % / 35 %; its strokes have the common 1.3 weight (no width of their
+  own above it). The plane under it stays the pale surface (`PaleSurface`,
+  #dbe7f7) with the common outline, never a violet sheet, and no drawn
+  contour or end points. No other icon uses the violet; the pencil of
+  other commands (Edit, Save As) stays the blue `Pencil`, and the sketch
+  tools inside a sketch keep the sketch blue (`Sketch`). The pencil leaves
+  the lower right corner free for the lock and the Browser's status badge;
+  the timeline's badge (upper right) may cover the pencil's back end, and
+  its tip and the plane stay in sight.
 - **Exception** (owner 21.11.2026, mitcad#2159): the top bar's Discord
   pill (`DiscordButton`) shows Discord's official logo mark in white on
   Discord's blurple, unchanged, as Discord's brand guidelines allow for
@@ -1567,20 +1706,33 @@ shown last in it, at first on its first tab.
   names (the shown one on a filled accent rectangle of the control
   radius), the + of the tabs' menu, and at the row's right end the
   command search field; a hairline under the row.
-- **The orientation cube's corner** (Floating, mitcad#2872): when the
-  cube's whole corner (the cube, its house and arrows) fits right of the
-  shown groups, a gap from them, below the tab row, the cube sits there
-  and the card leaves that corner to the view: under the tab row the card
-  ends a gap left of the cube (its corners rounded, the hairline ending
-  there), and clicks in the corner reach the cube. The cards on the upper
-  right start below the cube and never push it into the view. When the
-  groups need the room, the cube is below the panel. The groups never
-  fold to make room for the cube.
+- **The orientation cube's corner** (Floating, mitcad#2872, mitcad#3093):
+  by default the cube's whole corner (the cube, its house and arrows) is
+  below the panel at the view's right edge, at every window size, and the
+  panel is never cut. A tall card on the upper right starts below the
+  cube and scrolls rather than push it toward the view's middle, as long
+  as that leaves the card at least half its room from the panel down (in
+  a shorter window the card goes up and the cube left of it). With
+  **Compact view** on (chapter 7; Preferences › Display, beside the
+  cube's settings, no size limit), the command search moves left in the
+  tab row, a gap from the cube's corner, and the corner takes the panel's
+  upper right corner beside the tabs: the card leaves that corner to the
+  view from its top edge down and ends a gap left of the cube (its
+  corners rounded, the hairline ending there), and clicks in the corner
+  reach the cube; the cards on the upper right start below the cube and
+  never push it into the view. When the tab row has no room for the
+  search beside the cube, or the groups reach into the corner, nothing
+  moves and the cube stays below the panel. Neither the groups nor the
+  search fold or shrink to make room for the cube. The Docked layout
+  keeps its cube in the view's corner in either case.
 - **The groups' row** under it: the shown tab's groups side by side,
   divided by a one-pixel line in the groups' spacing; each group
   its buttons with a short label under each icon (Preferences › Display ›
   Toolbar labels: Icons only turns the labels off; the toolbar panel
-  shows them by default in both layouts) and its caption with ˅ under them, which opens
+  shows them by default in both layouts; a long name's short label is a
+  word or two of the name itself, so that the button and the panel it
+  opens say the same: *Split* for Split for Print Bed, not *Bed Split*,
+  mitcad#2691) and its caption with ˅ under them, which opens
   the group's menu of all its commands. The buttons' icons are 30 px
   with 3 px around them and the thin outline ([Icons](#11-icons)); with
   Icons only the panel is lower than with labels, in every workspace and
@@ -1651,27 +1803,33 @@ Docked tab row before the selector came there).
 
 ### The toolbar and the Tools menu
 
-(The owner, 29.11.2026, mitcad#2774.) **The toolbar panel holds commands
-that start from the open design.** Such a command may reach into the
-user's libraries from the design's side: it works on this design, or
-picks for it from a library. **The libraries themselves, where they come
-from, and program-wide settings are in the Tools menu** (and
-Preferences), not on the toolbar, because they belong to the program and
-work with no design open.
+(The owner, 29.11.2026, mitcad#2774, refined in mitcad#2776.) **The
+toolbar panel holds commands that start from the open design**,
+including **managers that reach the user's libraries from the design**
+(Edit Materials…, Printers…, Library Manager…): such a command works on
+this design, picks for it from a library, or opens the user's libraries
+on what the design uses. **Library sources and program-wide settings are
+in the Tools menu** (and Preferences), not on the toolbar, because they
+belong to the program and work with no design open; so is a command that
+acts on a library rather than on the open design (Submit to Community
+Library…).
 
 - On the toolbar: Manage › Materials (**Edit Materials…**, **Edit
   Appearances…**), Manage › Libraries (**Components in This Design…**,
-  **Publish to Library…**), 3D Print › Printers (**Printers…**,
-  **Processes…**), CNC › Setup (**Machines and Tools…**), Solid ›
-  Insert (**Insert from Library**), Assembly › Insert (**Insert from
-  Library**, **Components in This Design…**, mitcad#2859).
+  **Publish to Library…**, **Library Manager…**), Manage › Share
+  (**Publish Design to MitCad Cloud…**, **Web Viewer…**, **Update Web
+  Viewer**: they publish the open design, mitcad#2777), 3D Print ›
+  Printers (**Printers…**, **Processes…**), CNC › Setup (**Machines and
+  Tools…**), Solid › Insert (**Insert from Library**), Assembly › Insert
+  (**Insert from Library**, **Components in This Design…**, mitcad#2859).
 - In the Tools menu only: Tools › Libraries' **Browse Components…**,
-  **Material Library…**, **Printer Library…**, **Process Library…** and
-  **Library Sources…**; **Tools › Preferences…**, the shortcuts, the
-  macros.
+  **Submit to Community Library…**, **Material Library…**, **Printer
+  Library…**, **Process Library…** and **Library Sources…**; **Tools ›
+  Preferences…**, the shortcuts, the macros.
 - A design-side command on the toolbar keeps its Tools menu entry when
-  it has one (Components in This Design… and Publish to Library… are in
-  both); an app-wide one does not get a toolbar button.
+  it has one (Components in This Design…, Publish to Library… and Library
+  Manager… are in both, Manage › Share's three in File › Share too); an
+  app-wide one does not get a toolbar button.
 
 ## 14. Cards
 
@@ -1682,7 +1840,7 @@ toolbar panel; the right column's (Render's settings) likewise at the
 right.
 
 **The left column** holds, from the top, the Projects, Configuration,
-Favorite Parameters and Browser cards and, with Preferences › Display ›
+Published Parameters and Browser cards and, with Preferences › Display ›
 Timeline: History list (mitcad#2427), the Timeline card under the
 Browser's: titled Timeline, with its chevron, as wide as the Browser's
 card, its content with the Browser card's margins. The cards share the
@@ -1696,9 +1854,16 @@ dock returns to the bottom.
 - **One header per card**: its title (0.95, DemiBold) and at most a
   folding chevron and a small badge or button at its right. No second
   title inside it. A card that the user shows and hides (a tool card
-  such as Favorite Parameters, mitcad#2203) may have two: a button that
+  such as Published Parameters, mitcad#2203) may have two: a button that
   opens the card's full window (its command's icon, 18) and then the
-  close mark last (16), both on the cards' flat 24 px button.
+  close mark last (16), both on the cards' flat 24 px button. Docked, its
+  dock's title row has the same window button before the docks' own float
+  and close buttons, and its content the card's margins (mitcad#2691).
+- **A card that edits what a window shows shows it as the window does**
+  (mitcad#2691, chapter 7's *One of each*): the Published Parameters card
+  is the design's form, compact ([A parameter form](#a-parameter-form)),
+  with the form's labels, choices' labels and widgets, not a list of its
+  own of names and expressions.
 - **Content** 8 px from the card's sides and bottom, 4 px under the
   header; the card is as high as its content and never higher than the
   room (no long empty area).
@@ -1715,6 +1880,35 @@ dock returns to the bottom.
   where even that is too narrow under its label across the card
   (`ListLineLayout`). A field is never squeezed below that width, and its
   error or hint under it is as wide as the field and as high as its text.
+  A list whose rows pair one thing with another (Table Pattern's row
+  values, a column that sets a parameter, mitcad#2691) is one line per
+  row, `[Column ▾] → [Parameter ▾] [×]`: no frame and no row name, the
+  fields' labels their tooltips and accessible names, an arrow between
+  them; never a framed box of rows per item.
+- **Options are a tool card, not a dialog** (mitcad#2778): an inserted
+  component's options (Edit Options, from the Browser's gear or Edit
+  Options…) open as a command's panel, the options' form or choosers its
+  content (no title of their own: the card's header names the command),
+  OK and Cancel its buttons. What the card would keep is shown in the view
+  while it is open (its preview), OK keeps it as one undo step and Cancel
+  (Esc) takes it back. A command whose step depends on a component's
+  options (Place Component) shows them on its own card, under its inputs,
+  where they start from what was chosen before and change the preview at
+  once without starting the step again. A modal dialog of options is not
+  used.
+- **What an empty optional input gives** (mitcad#2691): an optional pick
+  that has a default says the default while nothing is picked (*XY
+  plane*, *Plane origin*), not *None*; *None* is for a choice that does
+  nothing without a pick.
+- **A value field too narrow for its text** (an expression's long name,
+  `connector_clearance`) ends it in "…" while it does not have the
+  keyboard, and has its whole text in its tooltip, before what the field
+  is (mitcad#2691); the value it gives stays under it. Typed in, it scrolls
+  its text as any field.
+- **An empty field says what empty means** where that is not nothing
+  (mitcad#2691): its placeholder, short enough to show whole in a narrow
+  panel (*None (click a dot)*, the rest in the tooltip), or *Auto (…)*
+  where the model works the value out.
 - **A value beside its label** (mitcad#2688): a command panel's value
   field stays beside its label only while it shows an ordinary value with
   its unit whole (`000.00 mm`) beside its own buttons (the step buttons,
@@ -1740,6 +1934,137 @@ dock returns to the bottom.
 - **The Drawings card** stands in a column of its own: the drawing's bar
   and sheet start one card gap right of it, its top level with the
   drawing's bar (logged `Drawing column at x,y beside card x,y WxH`).
+- **An opt-in card** (mitcad#2322, the Start page's MitCad Cloud card): a
+  feature that contacts a service is off until the person turns it on.
+  Its card, in the right column of the Start page under Resources, says
+  in a few rows with 16 px icons what it brings, in one dim line that
+  nothing is contacted until it is turned on and where it is turned off
+  again (Preferences), has one primary button that turns it on, and under
+  it a small dim line that turning it on accepts the service's terms,
+  with links to the terms and the privacy notice. The click is the
+  acceptance: no tick box and no second confirmation. Once on, the card
+  shows its state as a word with the success dot (never the color alone)
+  and the account, with what the person has there at a glance: the storage
+  as a thin bar with its words, a link to their reports with the number of
+  new replies; the projects themselves are in the page's groups, not
+  behind an Open button on the card. The same card material,
+  header and rows as Resources, no decorative picture; where the window is
+  too low for the column, the rows are left out first.
+- **An activity feed on a card** (mitcad#2347, the MitCad Cloud card's
+  Activity): a section heading (sentence case, small, DemiBold, dim) with
+  the number of unread entries beside it as a small pill in the
+  information badge's colors (its words, *3 unread*, in the tooltip and for
+  the screen reader) and a *Show All* link at the heading's right; under it
+  the newest few entries (five at most), one line each with a 16 px icon
+  for the entry's kind and a sentence in words that names who and what
+  (*Ben Example starred Cable clip*), never an id; unread ones in bold
+  until the feed is read again; the entry's longer text in the tooltip. A
+  row is a link: the whole row is clickable with the hover tint of the
+  page's rows and opens the entry's own page. Entries count as read once
+  shown a moment, not when the page only flashes by; the feed is read only
+  while the page shows, and not at all while its service is off.
+- **A service's gallery in a page's column** (mitcad#2335, the Start
+  page's Community row): the row that leads to it shows only while the
+  service is turned on, and nothing is fetched before the row is chosen.
+  Its items are cards in the style of the column's other cards (the
+  picture box, the bold title, the license on the accent's pill where the
+  designs have their type, dim lines with 16 px icons); its categories
+  are filter chips (All first) in rows that wrap; the column's own search
+  field searches it while it is shown, after a short pause in the typing.
+  An item's tags (mitcad#2386) are small pills on its card, in the look of
+  the project card's tags (the hover fill, an 8 px radius, the small
+  font; the accent's tint under the pointer), as many as the card's width
+  and the lines left down to its picture's bottom edge hold (the cards of a
+  row stay as high), in their order: a click on one narrows the gallery to
+  it and does not open the item. A tag is never dropped without a word:
+  the ones with no room are behind a "+N" pill in the same look after the
+  last one shown (mitcad#2484), its tooltip naming them; its click opens
+  the item's details, where every tag is a button. A tag chosen is a checked chip after the categories with its ×
+  after the word; a click takes it away. In the item's details its tags
+  are the same pills as buttons, which go back to the gallery narrowed.
+  An item's details replace the cards in place, with a breadcrumb back
+  and one primary button for the action the item exists for; an action
+  that needs more (an account) puts Sign In… in its place with one dim
+  line why, and an action the item does not allow is not shown, its
+  reason in that line. A failed call is a quiet line with the warning
+  icon and Retry in the column, never a dialog, in words without ids or
+  addresses.
+- **A service's gallery as a tab of a picker window** (mitcad#2360,
+  Browse Components' MitCad Cloud tab): the tab exists only while the
+  service is turned on, is the last tab, and asks nothing of the service
+  until it is first chosen. It keeps the window's layout: the filters above
+  the results (the search field, a category choice with All first, and a
+  check box for what is hidden by default, such as Show drafts), the
+  results as the window's tiles with their pictures, the details beside
+  them, and the window's one primary button, whose text follows what the
+  chosen item allows (Insert, or Sign In… when an account is needed),
+  disabled with its reason in a dim line under the details when the item
+  allows nothing. Buttons that belong to the other tabs (sources, update)
+  are hidden on it. An item that is not final (a draft) says so on its
+  tile and in its details in words. A failed call is a quiet line under the
+  results, in words, never a dialog.
+- **Grouped navigation with per-group add rows** (mitcad#2336, the Start
+  page's project groups): a page's navigation column that lists things
+  by where they live has one group per place, each with a header in the
+  section headings' style (sentence case, small, DemiBold, dim: *My public
+  projects*), a fold arrow before it (the folded state remembered), and at
+  its right only one short piece of state: the storage of the place that
+  holds the quota (*1.2 of 5 GB*, the warning color and the warning icon
+  near the limit, its tooltip in words), or the number of rows while
+  folded. A group shows only while its place exists for the account (a
+  service turned on, a paid plan, a membership); its rows have **one icon
+  each** saying where the thing lives, never a second badge (the group's
+  name says what the icon does not: public or private). A row nested in a
+  folder takes one tree step (16 px) a level. Each group ends with its own
+  add row in Title Case with an ellipsis (*Add Project…*, *New Public
+  Project…*), the `add` icon in the rows' place; an opened folder has an
+  add row of its own that adds into it. No global add row serves every
+  group. Renaming and a new folder edit the name in place (Enter keeps,
+  Escape gives up); a refusal is asked again in place, its reason in the
+  error color under the name, never a dialog. Moves within a group are
+  drag and drop (the target outlined in the drop color) and the menu;
+  between groups only the menu. The last move or rename is undone from its
+  notice at the top of the content column (its words, **Undo**, the close
+  mark); a failure is that notice in the error color, in words.
+- **The add card** (mitcad#2336): an add row opens a card in the content
+  column, not a dialog, set up for what that group makes: its title is the
+  add row's text without the ellipsis, one dim line says where it goes
+  (*In MitCad Cloud, My public projects*), and only that group's fields
+  follow (labels above fields, in sentence case). Several ways of adding
+  are tiles side by side (an icon, a bold title, one dim line under it),
+  the chosen one in the accent's outline. A field checked as it is typed
+  says what it found in one line under it (✓ and the words). The first
+  field has the keyboard, Enter makes it, Cancel returns the column to
+  what it showed; the primary button is the verb of the way (Create,
+  Clone, Open). The dialog with every option stays reachable from the card
+  (More Options…). The card holds still: switching between its ways or a
+  check or refusal appearing moves no row and no button. A line under a
+  field for its check or refusal keeps its room while it is empty, and a
+  way with fewer fields leaves the others' room empty rather than pulling
+  the buttons up. A choice of where something goes names its top level
+  by the group's own name, never a word such as "the top". A card that
+  opens lower than the page (a publish or move form in a low window) is
+  brought into sight: the page scrolls just far enough to show its title
+  and its buttons, the buttons first where the card is higher than the
+  page, and again when a row shown above the buttons moves them
+  (mitcad#3060); a page the user scrolled stays until then.
+- **The project card** (mitcad#2363, mitcad#2387): a cloud project's view
+  starts with one card under its breadcrumb that manages the project: its
+  name (bold) with its license and Public or Private as dim words, then a
+  row per detail, each with its own pencil (the `edit` icon, a flat tool
+  button at the row's end): the tags as quiet chips (the hover fill, fully
+  rounded), the description as dim text. A pencil turns its row into a
+  field in place, never a dialog: a one-line field keeps on Enter, a text
+  field on Save or Ctrl+Enter (Enter is a new line there); Escape or
+  Cancel gives up; a refusal is in the error color under the field. The
+  state is one dim line (*Draft*, *Published 24 Nov 2026*) with its link
+  (**View in Community**); the card's one action (**Publish…**) is at the
+  name row's right and opens its fields in the card itself, labels above
+  fields, Cancel and the verb (**Publish**) at the bottom right, and a dim
+  line for what happens while it works (*Making the 3D view…*). A design
+  card shows the design's tags as the same quiet chips after its type
+  pill (as many as fit), and its menu's **Tags…** edits them in place on
+  the card over that row.
 
 ## 15. The bottom bar
 
@@ -1770,6 +2095,24 @@ places in the log (`Floating cards: … timelineDock x,y WxH`,
   `QDialogButtonBox` with the accept and reject roles, so that their order
   is the platform's (OK first on Windows and KDE, Cancel first on macOS
   and GNOME); the accept is the primary button, the cancel a secondary.
+  A panel lays the pair out by this rule, never as rows of its own in a
+  form or in an order of its own.
+- **No Apply on a command panel** (the maintainers, 2.12.2026,
+  mitcad#3027): a command panel has OK and Cancel only (Close alone where
+  it only shows something), never an Apply or another button that adds
+  and keeps the panel open. Making several in a row is Shift-click on OK:
+  it adds the feature as OK does and starts the same command again with
+  the settings just used (`CommandDef::okAgain`, mitcad#2670; OK's tooltip
+  says so). A command whose accept itself places one more and stays open
+  (Place, `CommandDef::repeats`) names its accept by what it does and its
+  cancel Close; it adds no third button.
+- **OK and Cancel in their place** (the maintainers, 2.12.2026,
+  mitcad#3027): in every panel the pair is one row at the bottom, under
+  the content, at its right end. The row follows the content's height (it
+  moves down when a row or a message shows above it); it never changes
+  its place otherwise: OK and Cancel do not swap places, split apart, have
+  another button between them, stack as rows or sit elsewhere in the
+  card.
 - **Flat buttons** (toolbar, card headers, `setFlatCardButton`): nothing
   painted until hovered.
 - **A window's bottom row** (mitcad#2202, the Parameters window): one
@@ -1777,6 +2120,31 @@ places in the log (`Floating cards: … timelineDock x,y WxH`,
   the closing button (OK) on the right; a tab's actions are hidden while
   another tab is shown, never offered for it.
 - **Toggles**: a checked toggle has an accent outline, not a fill.
+- **Icon tiles** (mitcad#2322, Send Feedback's kind and Attach,
+  `report::ChoiceTile`): a choice of a few kinds, or a few things to
+  include, shown as tiles in one row or in two columns: the icon (24 for
+  a kind, 18 for a toggle), the name, and one dim line under it that
+  says what it means (0.85, `TextSecondary`). A tile is a box of the
+  control radius on the fields' colour (`Window`) with a `Line`
+  hairline; under the pointer `HoverFill`. Checked, the accent's outline
+  (1.5 px), never a filled accent: a kind also takes `HoverFill`, a
+  toggle shows the accent's check mark at its right. Kinds are an
+  exclusive group (the arrow keys move the choice, each name has its Alt
+  key) and replace a drop-down of two to four entries that are worth
+  explaining; the names of kinds are Title Case, a toggle's name sentence
+  case like a check box. Where the form has more to show (Send Feedback
+  to MitCad Cloud), the kinds go compact (the icon beside the name, no
+  line) and the toggles keep only a line that says something new.
+- **Choice tiles** (mitcad#427, mitcad#3104, a command panel's chosen
+  component, material or appearance, `ChoiceTileButton`): the picture,
+  the name and a dim line under it (0.85 of the tile's font, following it
+  as Text size changes). The picture is 40 px for a component's picture
+  and a line high (24 px) for a material's or an appearance's swatch,
+  whose name must stay readable beside it. The name and its line wrap at
+  their words and are never elided (no cut name with a tooltip): the
+  tile's height follows its width, and its least width holds the longest
+  word beside the picture, so that a narrow form puts the tile, with an
+  fx beside it, under its label instead.
 - **Step buttons** (mitcad#2327): a value field that steps (a command
   panel's, a sketch tool's, the sketch's dimension editor) has a small
   up and down arrow pair inside it at its right end, after its fx button
@@ -1815,7 +2183,219 @@ places in the log (`Floating cards: … timelineDock x,y WxH`,
   Body's Keep: Selected, mitcad#2504) are chosen the same way: their faces
   are not there to click before the command has made them, so a dot sits
   inside each piece, and the dots stay while the panel waits for the
-  first click and shows no preview.
+  first click and shows no preview. A table's rows (Table Pattern's
+  Suppressed, mitcad#2691) are chosen so too: a dot at each copy once the
+  preview places them, and before that, also before any object is
+  picked, at each row's place on the plane, read from the table.
+- **A preview's pieces** (mitcad#2691, `CommandDef::previewTone`): a
+  command that cuts a body into pieces (Split for Print Bed) draws the
+  pieces in two alternating tones, the preview's blue (`PreviewAdd`) and
+  `PreviewPiece`, so that two pieces side by side differ, and the parts
+  that join them (pins) in `PreviewPart`. The tones tell things apart;
+  they are no categories and need no legend.
+
+### A parameter form
+
+The form panel (`ParameterForm`, mitcad#2691; the Form tab of Edit
+Parameters, an inserted component's Edit Options card, Insert from
+Library and Place Component's card) is laid out the same wherever it is
+shown:
+
+- **From the top:** the owner's leading rows (Insert from Library's
+  *Version*, `ParameterForm::addLeadingRow`), the *Row* drop-down when the
+  design has rows, the notice of the last edit under it, the form's problems, then the
+  published parameters of no group and the sections. The notice and the
+  problems take no room while empty. An automatic adjustment of the
+  values is Information (the `InfoText` role, plain text), a refused edit
+  an Error (*… is refused: …*, the error's text), the form's problems a
+  Warning; each is a level of [Messages and severity](#3-messages-and-severity).
+- **Under the fields** (mitcad#2691): the warnings of the configuration
+  rules that apply (`warn`) as one Warning notice, in the warning's box
+  (`WarningFill`) with its icon and *Warning:*, as wide as the form, a
+  line per message, taking no room while there is none. The values are
+  allowed: it is no refusal and stays until the values no longer warn.
+  Each message is shown as a sentence ([Text style](#2-text-style) rule
+  5): its first letter in capitals and a period at its end, whatever case
+  the rule's author wrote it in; the logs and the `form` query keep it as
+  written.
+- **The field a warning is about** (its `warnings`, the rules whose
+  condition names it) carries the warning's icon (16) at the end of its
+  label, beside its control, and the messages as the label's and the
+  control's tooltip (*Warning: …*); the box under the fields stays. Every
+  label counts the icon's room (16 and a 4 px gap) at its end in the label
+  column (within its 220 px), shown or not, so that a warning that comes
+  cuts no label and nothing moves when it comes or goes.
+- **A section** is a parameter group: a flat heading with its folding
+  arrow, the group's icon (16, `uiIconSize`) and its label at the section
+  heading's size, weight and color ([Typography](#10-typography)), as the
+  designer wrote it; its help under the heading in `TextSecondary`,
+  folded with it. A click on the arrow, the icon or the label folds it;
+  the section starts as its group says and then stays as the user left it
+  while the form is shown. The arrow is a fixed square (20), and a
+  section's help, fields and subsections start where its icon (or its
+  title, without one) starts, the arrow's width and the heading's 4 px in
+  (mitcad#2691: the rows began left of the title they belong to); a
+  subsection's rows that much further in. A section with a condition that
+  is false is not shown.
+- **A field row:** the label, the control, the reset button, the fx button
+  (a form that offers it) and the help mark, on one center line, 8 px
+  apart: the reset button beside the value it resets. The reset button and
+  the help mark are their 16 px icon with 2 px around it, so that the 8 px
+  is the gap the eye sees. A boolean's check
+  box carries the label itself, and its label column stays empty, so that
+  two texts never say the same. The buttons keep their room while they are
+  hidden, so that every control ends at one x and nothing moves when a
+  value overrides its formula.
+- **The leading rows and *Row*** take the form's label column and the
+  controls' column: their control ends where the fields' controls end,
+  the room of the fields' reset, fx and help columns kept after it
+  (mitcad#2691: they reached the form's right edge).
+- **One label column for the whole form** (mitcad#2691): as wide as the
+  longest label of any field (the owner's leading rows and *Row* too), at
+  most 220 px (120 in the compact form) and at most 45 % of the form's
+  width; a section's labels are narrower by its rows' indentation, so that
+  the controls of every section and depth start at one x. Hidden fields
+  count: a field hidden or shown never moves the column.
+- **A narrow form** (mitcad#2868: a tool card of 264 px): a row whose
+  label is longer than the column may be, or whose control would not show
+  its value whole in the room past the column (a field its text, a spin
+  box its number and arrows, a drop-down its longest choice), puts its
+  label above its control, 2 px over it, and the control takes the row's
+  width; the column is then only as wide as the labels left on their lines
+  need. A value is never elided. A label is elided only as the last
+  resort, where the row itself is narrower than it, with its whole text
+  first in its tooltip. *Preset* and *Row* and the leading rows do the
+  same.
+- **One width for every control:** the controls take the room between the
+  label column and the buttons, whatever their kind and whatever they hold
+  (a spin box, a drop-down, a field, a slider with its 90 px value field,
+  the pictures at its left), so that a field hidden or shown, or a longer
+  value, changes no other control's width (mitcad#2691: hiding a field
+  narrowed the controls of another section). A control narrows to 64 px
+  at least when the form does (a drop-down is not as wide as its longest
+  choice at least); a slider keeps 96 px at least beside its value field's
+  90 px (72 in the compact form), so that its handle has a way to go. Each control has the
+  platform's normal size (`Qt::WA_MacNormalSize`): never the small or mini
+  size a style picks by the room.
+- **The controls** by the parameter's widget: a number's field with its
+  value and unit (a bare number gets the unit), an integer's spin box (the
+  platform's spin box arrows: it takes a whole number, no expression, so
+  it is not a value field of chapter 16's step buttons), a slider with the
+  value's field beside it (90 px), a check box, a drop-down of the choices'
+  labels, the choices' pictures as checkable buttons (48, the label under
+  each, four in a row). A field Enter or leaving it sends, Esc puts the
+  value back; a slider sends when its handle is released or a key moves
+  it; a check box, a choice, a picture and a spin box's arrow at once. On
+  the Form tab each edit is one undo step; in Insert from Library an edit
+  is tried in the form only and Insert keeps the values; in Edit Options
+  (a tool card, mitcad#2778) an edit is tried in the form and then shown
+  in the view as the card's preview, OK keeping it as one undo step and
+  Cancel taking it back; on Place Component's card it changes what the
+  preview places (below).
+- **The help mark** (`help-mark`, 16): a flat button, the help as its
+  tooltip and as the label's and the control's, shown at the mark when it
+  is clicked (touch and the keyboard's reach). Not the information
+  badge: help is no notice, and the mark has no status hue. Its disc is
+  hollow (white on a light theme, a faint one on a dark theme under the
+  light "?"), so that the "?" reads at least 3:1 on both.
+- **The reset button** (`reset-formula`, 16, a turning arrow over an
+  *f*, both in the icons' outline colour): a flat button shown only while
+  the value overrides its formula, its tooltip *Back to the formula: …*;
+  it takes the keyboard by Tab only, as the field before it keeps it on a
+  click. Not in the accent (`Action`): a reset at rest is no chosen state
+  ([Colors](#4-colors) rule 11).
+- **A field driven by a formula** is read-only: a field read-only, any
+  other control disabled, with *By formula: <expression>* as its tooltip;
+  a state, drawn as the palette draws read-only and disabled controls.
+- **A hidden field or section** (its condition false) takes no room.
+- **Empty:** *No published parameters yet.* and where to publish them, in
+  `TextSecondary` ([Lists and trees](#6-lists-and-trees): an empty list
+  says how to fill it).
+- **Width:** the form keeps a form's width, at most 560 px
+  (`ParameterForm::kWidth`), at the left of whatever room its window gives
+  it (the Form tab, Edit Options…, Insert from Library: the form does it,
+  not each window), so that its fields stay near their labels; the Row
+  drop-down and the warning box too. It scrolls up and down, never
+  sideways, its scroll bar's room always kept, so that a field shown or
+  hidden that makes the page scroll or not changes no control's width.
+- **Compact** (`ParameterForm::setCompact`, the Published Parameters
+  card): the same form, its rows 4 px apart and its label column at most
+  120 px, for a narrow card. The card shows nothing of its own beside it
+  (mitcad#2691, [Cards](#14-cards)), and is as wide as the form's whole
+  row needs (its 250 px, or wider) with its margins and a scroll bar:
+  it never clips the buttons' columns.
+- **The fx button** (mitcad#2691; Edit Options… of an inserted
+  component, not the Form tab): a flat button with *fx* (bold italic, as
+  the command panel's fx toggle, `forms::fxButton`) after the reset button
+  of each field that can be bound to the parent design's parameters,
+  before the help mark; the other rows keep its room, so the controls line
+  up. It takes the
+  keyboard by Tab. A bound field shows its formula in a field of the one
+  fx style (`BoundText` on `BoundFill`, the control radius) in place of
+  the control, the fx button checked, its tooltip *Bound to …* (fx again
+  unbinds); it is typed in with the parameter suggestions, and Enter or
+  leaving it takes the formula. Clicking fx on a field that is not bound
+  turns it into that field with the value selected, for a formula to be
+  typed over it; left as it was, the control comes back. A constant typed
+  there chooses the value; an empty field unbinds.
+- **In a dialog that keeps its values at OK** (Insert from Library) **and
+  on a tool card** (Edit Options, Place Component's options; mitcad#2778):
+  no intro above the form (chapter 19: the scope says whom a change
+  reaches, the fx buttons' tooltips what they do). On a tool card the form
+  is compact (as the Published Parameters card's) and scrolls with the
+  card's page as one, its OK and Cancel the panel's; nothing of it sizes
+  the card. Edit Options' scope, *Apply to* with *All N occurrences* and
+  *Only Cable box:1* (radio buttons in one row, All first and chosen), is
+  the form's first row (`ParameterForm::addLeadingRow`): its label in the
+  form's label column, whole, the choices where the controls start
+  ([Alignment](#18-alignment)), side by side while they fit and one under
+  the other in a narrow card (a row of choices asks no more width than its
+  widest choice, so its label is never cut; stacked, the row is as high as
+  its choices and *Apply to* stands on the first one's line, as every
+  leading row's label stands on its control's first line). The
+  per-occurrence fields go under a section of their own at the form's
+  end, its heading naming the occurrence they change, *This occurrence
+  (Cable box:1)*; no note elsewhere says it, and a section they leave
+  empty goes. Insert from Library shows the form in place of the size and
+  the option choosers, in its details column, which scrolls as one page
+  up and down (its parts from the top, the room left after them), so that
+  a low dialog moves whole rows out of sight and never cuts one; the
+  column is never narrower than its page needs. Its Version row is the
+  form's first row (`ParameterForm::addLeadingRow`): *Version* written as
+  the form's labels are (no colon), in the form's label column; without a
+  form it goes back to the size's rows as *Version:*. Its Tab order goes from
+  Version through the form's controls to Linked. At the dialog's smallest
+  size its results show at least one whole tile, whatever the tiles'
+  size. A refused try is the form's error notice, and the values go back.
+- **A reused component** (Insert from Library, Place Component, Only
+  this occurrence): when the design already has a component of the same
+  source and values, the status line says that another occurrence of it
+  was placed, information level, since no new component shows in the
+  Browser.
+- **Form Properties…** (mitcad#2691): a parameter's and a group's dialog
+  in one order: what the form shows (Label, Help, Widget or a group's Icon
+  and Starts collapsed, Visible when), what the value is (a parameter's
+  Type, Formula, By formula), where it is (Published, a parameter's Per
+  occurrence), then a choice's values or a group's order lists. Its fields
+  share one column at most 400 px wide, each followed by the fx button
+  (Visible when, Formula) or that button's room, so that every field ends
+  at one x and a drop-down is as wide as a field. Rows keep their height in
+  a taller dialog: the room left goes under the last row (or to a choice's
+  values), and OK and Cancel stay at the bottom ([Alignment](#18-alignment)).
+  A label is 12 px from its field.
+  A choice that follows something says what that gives: *Automatic
+  (Number)*, *Automatic (Check box)*, *As its group (published)*, *As its
+  parent group (not published)*. An empty Visible when shows *Always
+  shown*. A group's order lists show the labels the form shows, the names
+  in their tooltips, each list with its Move Up and Move Down stacked
+  beside it, enabled while a row that can move is selected; the list and
+  its buttons end where the fields end, the list as high as its rows (six
+  at most, more scroll) at the top of its row beside its label.
+- **The Published column of Edit Parameters** (the ★): right after Name,
+  so that it is in sight in a narrow window; its header is the favorite
+  star in its yellow ([Colors](#4-colors) rule 2) with *Published: …* as
+  its tooltip, its cells check boxes. The *Published* section at the top
+  stays folded as the user folded it, for the design, for the session.
 
 ## 17. States
 
@@ -1844,7 +2424,12 @@ such rows with the palette's highlight set to pure red and fails on any
 red pixel, an edge the band reaches or a square corner. A table drawn
 by a tree view (Edit Parameters' rows, a group's and a parameter's) calls
 `paintTableRowBand` from its `drawRow`, which also turns the style's
-highlight off for every column's delegate (mitcad#2727); a grid's
+highlight off for every column's delegate (mitcad#2727), and every
+column of it (its default delegate too) paints its cells through
+`TableCellDelegate`, without the selected state, so that a style that
+fills a selected cell and colours its text in colours of its own, not
+the palette's, cannot hide a row's text under the band (mitcad#2955;
+`control_contrast` in app.unit checks it on such a style); a grid's
 selected tile (the component picker, Browse Components) is the same band
 behind the whole tile, with its name in the text colour
 (`library/PartGridLook`).
@@ -1889,6 +2474,14 @@ the pointer passing over a field must never run one (mitcad#2924).
   one; removed in mitcad#1990).
 - Stray bars or frames: a box around something that is already in a
   card, a framed group box inside a card.
+- An Apply button on a command panel: Shift-click on OK starts the next
+  one (chapter 16; Constraint had one, mitcad#3027).
+- The default layout packed tighter at the cost of the design: such a
+  wish goes behind Compact view (chapter 7; the toolbar panel cut around
+  the orientation cube on every window was one, mitcad#2872).
+- OK and Cancel that swap places, have a button between them, stand
+  elsewhere than at the panel's bottom right, or are two rows of a form
+  (the drawing title block's Done and Cancel were, mitcad#3027).
 - Duplicated controls: the same command in the top bar and in a card's
   header, a second search field, a toolbar button and a card's button for
   one action.

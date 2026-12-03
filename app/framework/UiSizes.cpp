@@ -108,6 +108,37 @@ TextAndIconSize applyTextAndIconSize(int textPercent, int iconPercent, const QSt
   return sizes;
 }
 
+SystemTextSize applySystemTextSize() {
+  SystemTextSize size;
+  bool ok = false;
+  const int test = qEnvironmentVariableIntValue("MITCAD_TEST_SYSTEM_TEXT_SIZE", &ok);
+  if (ok && test >= 50 && test <= 400) {
+    if (test != kDefaultUiSize) {
+      QFont font = QApplication::font();
+      if (font.pointSizeF() > 0.0) {
+        font.setPointSizeF(font.pointSizeF() * test / 100.0);
+      } else if (font.pixelSize() > 0) {
+        font.setPixelSize(std::max(1, (font.pixelSize() * test + 50) / 100));
+      }
+      QApplication::setFont(font);
+      size.percent = test;
+      size.source = QStringLiteral("MITCAD_TEST_SYSTEM_TEXT_SIZE");
+    }
+  } else {
+#ifdef Q_OS_WIN
+    const QSettings accessibility(QStringLiteral("HKEY_CURRENT_USER\\Software\\Microsoft\\Accessibility"),
+                                  QSettings::NativeFormat);
+    const int factor = accessibility.value(QStringLiteral("TextScaleFactor"), kDefaultUiSize).toInt(&ok);
+    if (ok && factor > kDefaultUiSize && factor <= 225) {
+      size.percent = factor;
+      size.source = QStringLiteral("Windows' Text size");
+    }
+#endif
+  }
+  ui_sizes_detail::systemPercent = size.percent;
+  return size;
+}
+
 TextAndIconSize applyTextAndIconSize() {
   const QSettings settings;
   return applyTextAndIconSize(savedTextSize(settings), savedIconSize(settings), savedFontFamily(settings));

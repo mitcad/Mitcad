@@ -108,7 +108,7 @@ HighlightLayers splineSelected(bool dark) {
   HighlightLayers layers;
   QPolygonF path;
   path << QPointF(4.0, 20.5) << QPointF(40.5, 20.5) << QPointF(76.0, 20.5);
-  layers.strokes.push_back({path, kSelection, false, Qt::SolidLine});
+  layers.strokes.push_back({path, kSelection, false, Qt::SolidLine, {}});
   for (const double x : {20.5, 40.5, 60.5}) {
     layers.markers.push_back({QPointF(x, 20.5), pointMarkerLook(PointState::Free, dark)});
   }
@@ -278,7 +278,7 @@ void lineTypeTests() {
     HighlightLayers layers;
     QPolygonF path;
     path << QPointF(2.0, 20.0) << QPointF(78.0, 20.0);
-    layers.strokes.push_back({path, kSelection, false, style});
+    layers.strokes.push_back({path, kSelection, false, style, {}});
     QImage image = canvas(kLightBackground);
     {
       QPainter painter(&image);
@@ -302,6 +302,34 @@ void lineTypeTests() {
   CHECK(dashDot.size() >= 3);
   CHECK(std::any_of(dashDot.begin(), dashDot.end(), [](int run) { return run <= 7; }));
   CHECK(std::any_of(dashDot.begin(), dashDot.end(), [](int run) { return run >= 10; }));
+
+  // The pieces the view lays on the curve (mitcad#3076): painted in place
+  // of Qt's pattern, each ending where it ends (flat), so that the
+  // highlight's dashes cover the curve's exactly and its gaps are theirs.
+  HighlightLayers laid;
+  QPolygonF path;
+  path << QPointF(2.0, 20.0) << QPointF(78.0, 20.0);
+  HighlightStroke stroke{path, kSelection, false, Qt::DashLine, {}};
+  for (const double from : {10.0, 30.0, 50.0}) {
+    QPolygonF piece;
+    piece << QPointF(from, 20.0) << QPointF(from + 10.0, 20.0);
+    stroke.dashes.push_back(piece);
+  }
+  laid.strokes.push_back(stroke);
+  QImage laidImage = canvas(kLightBackground);
+  {
+    QPainter painter(&laidImage);
+    paintHighlightLayers(painter, laid);
+  }
+  // Three runs of 10 px, the background before, between and after them.
+  const std::vector<int> pieces = runsAlong(laidImage, 20, 4, 72, kSelection);
+  CHECK(pieces.size() == 3);
+  CHECK(std::all_of(pieces.begin(), pieces.end(), [](int run) { return run == 10; }));
+  for (const int x : {6, 25, 45, 65}) {
+    CHECK(alike(laidImage.pixelColor(x, 20), kLightBackground, 8));
+  }
+  // As wide as the highlight: 4 px.
+  CHECK(alike(laidImage.pixelColor(15, 18), kSelection, 8) && alike(laidImage.pixelColor(15, 21), kSelection, 8));
 }
 
 } // namespace

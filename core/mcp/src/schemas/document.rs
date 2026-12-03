@@ -381,7 +381,12 @@ fn analysis_def() -> Value {
         "description": "An interference check: the pairs of bodies that overlap and the volume of each overlap, run again on the same bodies whenever it is opened (the interference query with its name gives them); never shown in the view",
         "properties": {
             "type": {"const": "interference"},
-            "bodies": {"type": "array", "items": {"type": "string"}, "description": "The bodies checked against each other (uids, F2.b0), each once; left out or empty: every body at the timeline marker when it runs, also those added later"}
+            "bodies": {"type": "array", "items": {"oneOf": [
+                {"type": "string", "description": "A body uid (F2.b0), in its component's coordinates"},
+                {"type": "object", "description": "An occurrence's body where that occurrence places it in the design",
+                 "properties": {"body": {"type": "string", "description": "The body's uid"}, "occurrence": {"type": "string", "description": "The occurrence path from the root by ids (O1/O4)"}},
+                 "required": ["body", "occurrence"], "additionalProperties": false}
+            ]}, "description": "The bodies checked against each other, each once in each place; left out or empty: every body at the timeline marker when it runs, also those added later, each where the design places it (once per shown occurrence)"}
         },
         "required": ["type"],
         "additionalProperties": false

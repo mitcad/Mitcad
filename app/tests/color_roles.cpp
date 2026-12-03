@@ -291,6 +291,8 @@ void reservedHueTests() {
       ColorRole::ZebraDark, ColorRole::ZebraLight, ColorRole::CurvatureConcave, ColorRole::CurvatureFlat,
       ColorRole::CurvatureConvex, ColorRole::Isocurve, ColorRole::EnvironmentSky, ColorRole::EnvironmentFloor,
       ColorRole::EnvironmentLight,
+      // mitcad#2691
+      ColorRole::PreviewPiece, ColorRole::PreviewPart,
       // mitcad#2639
       ColorRole::ThicknessLow, ColorRole::ThicknessMiddle, ColorRole::ThicknessHigh, ColorRole::ThicknessOver,
   };
@@ -344,6 +346,17 @@ void reservedHueTests() {
     CHECK(unmeasured.hsvSaturationF() < 0.2);
     CHECK(dark ? unmeasured.lightnessF() < neutral.lightnessF() - 0.1
                : unmeasured.lightnessF() > neutral.lightnessF() + 0.1);
+  }
+  // A preview's pieces (mitcad#2691): its two tones far apart in lightness,
+  // so that two pieces side by side differ once see-through; the joining
+  // parts' far in hue from both.
+  {
+    const QColor add = themeColor(ColorRole::PreviewAdd, false);
+    const QColor piece = themeColor(ColorRole::PreviewPiece, false);
+    const QColor part = themeColor(ColorRole::PreviewPart, false);
+    CHECK(std::abs(add.lightnessF() - piece.lightnessF()) >= 0.25);
+    CHECK(hueDistance(part, add) >= 40.0);
+    CHECK(hueDistance(part, piece) >= 40.0);
   }
   // Continuity Analysis' classes (mitcad#2521): each at least 30° in hue
   // from the next and from any other, on either background.

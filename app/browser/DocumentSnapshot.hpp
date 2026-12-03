@@ -7,6 +7,7 @@
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QPair>
 #include <QString>
 #include <QStringList>
 #include <QVector>
@@ -176,15 +177,32 @@ struct DocumentSnapshot {
     // Such a design linked in a configuration row or with options of its
     // own (mitcad#2695, the `components` query's `link_options`): the row
     // it starts from (empty: the design's default row), the row its values
-    // match (empty: none) and why it cannot be made (empty: it can).
+    // match (empty: none) and why it cannot be made (empty: it can); and
+    // whether its rows are the only combinations (`closed`: else they are
+    // presets, mitcad#2691).
     bool linkOptions = false;
     QString linkConfig;
     QString linkRow;
+    bool linkClosed = false;
     QString linkError;
+    // Inserted with options whose source keeps values per occurrence
+    // (mitcad#2691, the `components` query's `per_occurrence`): those
+    // values as texts by parameter, sorted by name; empty for
+    // any other component.
+    QVector<QPair<QString, QString>> perOccurrence;
+    // A component with variants (the same source and values but for those
+    // kept per occurrence; the query's `variants`), which the Browser shows
+    // as one entry: the family's first component and the entry's name;
+    // empty without variants.
+    QString variantsOf;
+    QString variantsName;
     // The empty component an import made for a referenced file it did not
     // find: the file's path as saved (mitcad#2658, Locate Missing File…);
     // empty for any other component.
     QString missingFile;
+    // A circuit board linked from its .kicad_pcb file (the `components`
+    // query's `board`, mitcad#2847): Board Options… changes how it is read.
+    bool board = false;
   };
   struct Body {
     QString uid;

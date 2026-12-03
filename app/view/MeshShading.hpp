@@ -15,11 +15,15 @@
 // triangles part by the crease angle (40°) or more are drawn sharp, flat
 // faces flat, curved ones smooth. The body itself is not changed: picking,
 // measuring, export and Convert to solid read its own triangles.
+//
+// A mesh body with faces in colors of their own (ColoredMeshBody) or with a
+// texture (TexturedBody) is shaded from the same copy (mitcad#2852).
 
 #include <cstddef>
 #include <memory>
 #include <unordered_map>
 
+#include <AIS_ColoredShape.hxx>
 #include <AIS_Shape.hxx>
 #include <Prs3d_Presentation.hxx>
 #include <PrsMgr_PresentationManager.hxx>
@@ -45,6 +49,10 @@ public:
   // The copy of a face of the source (any of its places), located and
   // oriented as `face`; null when the face has none.
   TopoDS_Shape copyOf(const TopoDS_Shape& face) const;
+  // A shape of the source as drawn: the source itself drawn(), a face its
+  // copy (a face without one itself), a solid, shell or compound rebuilt
+  // with its faces' copies; wires, edges and vertices as they are.
+  TopoDS_Shape drawnOf(const TopoDS_Shape& shape) const;
 
   // For the log and the UI tests: the source's nodes, the copies' vertices,
   // their triangles and the triangles without area left out of them.
@@ -85,5 +93,31 @@ protected:
 private:
   std::shared_ptr<const MeshShading> m_shading;
 };
+
+// A mesh body with faces in colors of their own (mitcad#2852): drawn as
+// AIS_ColoredShape draws it, its shaded mode from its MeshShading's copy with
+// each face's color (its custom aspects) on the face's copy, and the hover
+// and selection highlight of its faces from the copies too. Its shape, its
+// colors as set, its selection and its picking stay the model's.
+class ColoredMeshBody : public AIS_ColoredShape {
+public:
+  ColoredMeshBody(std::shared_ptr<const MeshShading> shading, const TopoDS_Shape& shape);
+
+  const std::shared_ptr<const MeshShading>& meshShading() const { return m_shading; }
+
+protected:
+  void Compute(const occ::handle<PrsMgr_PresentationManager>& manager,
+               const occ::handle<Prs3d_Presentation>& presentation, const int mode) override;
+  void ComputeSelection(const occ::handle<SelectMgr_Selection>& selection, const int mode) override;
+
+private:
+  std::shared_ptr<const MeshShading> m_shading;
+};
+
+// Gives each owner in `selection` of a decomposed face that has a copy in
+// `shading` a hover and selection highlight drawn from the copy (OCCT would
+// shade the model's face with its averaged normals); its picking stays the
+// model face's. For the selections of the mesh bodies' presentations.
+void highlightFacesFromCopies(const occ::handle<SelectMgr_Selection>& selection, const MeshShading& shading);
 
 } // namespace mitcad

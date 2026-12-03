@@ -4,7 +4,9 @@
 //! configured tool change (the manual change dialog, or a DIY changer
 //! remapped to M6 in the machine's configuration), followed by the tool
 //! length offset from the tool table (G43 H). The end is M2. Drilling may
-//! be written as canned cycles (G81, G83, G73 with G98, G80).
+//! be written as canned cycles (G81, G83, G73 with G98, G80). With the
+//! controller's own changer the next tool is selected ahead of its change
+//! (a T word alone after the change, mitcad#3014).
 
 use super::grbl::work_offset;
 use super::{CycleStyle, Job, Output, PostProcessor, ToolChange};
@@ -47,5 +49,11 @@ impl PostProcessor for LinuxCnc {
     fn tool_change(&self, out: &mut Output, change: &ToolChange) -> Result<(), CamError> {
         out.line(format!("T{} M6", change.tool.number));
         Ok(())
+    }
+    /// After a change by the controller's changer and its G43, the next
+    /// tool's T word alone (`T2 M6`, `G43 H2`, `T3`): the changer gets it
+    /// ready while this one cuts (mitcad#3014).
+    fn preloads_next_tool(&self) -> bool {
+        true
     }
 }

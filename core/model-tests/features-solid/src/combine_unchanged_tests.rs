@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! A Combine that succeeds but leaves the solid geometry as it was says so
 //! (mitcad#2810, GitHub mitcad/Mitcad#665), with the mock kernel: a join
-//! of bodies that do not touch gathers them as separate solids in one
-//! body; a cut that removes no material and an intersection whose target
+//! of bodies that do not touch leaves them separate bodies, one per
+//! disconnected piece (mitcad#2986), and features on the pieces resolve
+//! after a recompute; a cut that removes no material and an intersection whose target
 //! lies wholly inside the tools leave the target unchanged, with Keep
 //! Tools on and off. The notice is a remark (information in the result of
 //! `add_feature` and `edit_feature`, nothing on a recompute or in the
@@ -14,7 +15,7 @@ use mitcad_model::Document;
 use mitcad_model::FeatureStatus;
 use mitcad_model::features::combine::{
     CUT_UNCHANGED, CUT_UNCHANGED_TOOLS_GONE, INTERSECT_WHOLE, INTERSECT_WHOLE_TOOLS_GONE,
-    JOINED_APART,
+    JOINED_APART, JOINED_APART_ONE_BODY,
 };
 use mitcad_model::ids::FeatureUid;
 use mitcad_model::notice::NoticePlace;
@@ -88,44 +89,79 @@ fn assert_told_once(doc: &mut Document<MockKernel>, uid: FeatureUid, reply: &Val
     assert_eq!(feature["level"], Value::Null, "{feature}");
 }
 
+fn counting() -> MockKernel {
+    let kernel = MockKernel::default();
+    kernel.counts_solids.set(true);
+    kernel
+}
+
 #[test]
-fn a_join_of_bodies_apart_says_they_are_separate_solids_in_one_body() {
-    let counting = || {
-        let kernel = MockKernel::default();
-        kernel.counts_solids.set(true);
-        kernel
-    };
-    // Two cubes 10 mm apart: one body of two solids, as before, and said.
+fn a_join_of_bodies_apart_says_they_stay_separate_bodies() {
+    // Two cubes 10 mm apart: two bodies right after the join (mitcad#2986),
+    // and said. The target keeps its cube; the tool's cube is a body of
+    // the combine (F3.b0), the tool itself consumed or kept.
     for keep in [false, true] {
         let mut doc = cubes(counting(), &[([0.0, 0.0], 10.0), ([20.0, 0.0], 10.0)]);
         let (uid, reply) = add(&mut doc, combine("F1.b0", &["F2.b0"], "join", keep));
         assert_told_once(&mut doc, uid, &reply, JOINED_APART);
-        let joined = doc.body_shape("F1.b0".parse().unwrap()).unwrap();
-        assert!(joined.history.starts_with("unite("), "{}", joined.history);
+        let target = doc.body_shape("F1.b0".parse().unwrap()).unwrap();
+        assert!(target.history.starts_with("box(F1:"), "{}", target.history);
+        assert!(target.parts.is_empty(), "{target:?}");
+        let piece = doc.body_shape("F3.b0".parse().unwrap()).unwrap();
+        assert!(piece.history.starts_with("box(F2:"), "{}", piece.history);
         let expected: &[&str] = if keep {
-            &["F1.b0", "F2.b0"]
+            &["F1.b0", "F2.b0", "F3.b0"]
         } else {
-            &["F1.b0"]
+            &["F1.b0", "F3.b0"]
         };
         assert_eq!(uids(&doc), expected);
     }
 
-    // Overlapping cubes, cubes that touch at a face, a tool inside the
-    // target and a mixed join that fuses two of three bodies: no notice.
-    for (bodies, tools) in [
-        (vec![([0.0, 0.0], 10.0), ([5.0, 0.0], 10.0)], vec!["F2.b0"]),
-        (vec![([0.0, 0.0], 10.0), ([10.0, 0.0], 10.0)], vec!["F2.b0"]),
-        (vec![([0.0, 0.0], 10.0), ([2.0, 2.0], 2.0)], vec!["F2.b0"]),
+    // Overlapping cubes, cubes that touch at a face and a tool inside the
+    // target: one body, as before, and no notice. A mixed join that fuses
+    // two of three bodies: a body per connected group, no notice.
+    for (bodies, tools, expected) in [
+        (
+            vec![([0.0, 0.0], 10.0), ([5.0, 0.0], 10.0)],
+            vec!["F2.b0"],
+            vec!["F1.b0"],
+        ),
+        (
+            vec![([0.0, 0.0], 10.0), ([10.0, 0.0], 10.0)],
+            vec!["F2.b0"],
+            vec!["F1.b0"],
+        ),
+        (
+            vec![([0.0, 0.0], 10.0), ([2.0, 2.0], 2.0)],
+            vec!["F2.b0"],
+            vec!["F1.b0"],
+        ),
         (
             vec![([0.0, 0.0], 10.0), ([5.0, 0.0], 10.0), ([30.0, 0.0], 10.0)],
             vec!["F2.b0", "F3.b0"],
+            vec!["F1.b0", "F4.b0"],
         ),
     ] {
         let mut doc = cubes(counting(), &bodies);
         let (uid, reply) = add(&mut doc, combine("F1.b0", &tools, "join", false));
         assert!(remarks(&doc, uid).is_empty(), "{bodies:?}: {reply}");
         assert!(reply.get("remarks").is_none(), "{reply}");
+        assert_eq!(uids(&doc), expected, "{bodies:?}");
+        let joined = doc.body_shape("F1.b0".parse().unwrap()).unwrap();
+        assert!(joined.history.starts_with("unite("), "{}", joined.history);
+        assert!(joined.parts.is_empty(), "{joined:?}");
     }
+    // The mixed join's piece apart is the third cube.
+    let mut doc = cubes(
+        counting(),
+        &[([0.0, 0.0], 10.0), ([5.0, 0.0], 10.0), ([30.0, 0.0], 10.0)],
+    );
+    add(
+        &mut doc,
+        combine("F1.b0", &["F2.b0", "F3.b0"], "join", false),
+    );
+    let apart = doc.body_shape("F4.b0".parse().unwrap()).unwrap();
+    assert!(apart.history.starts_with("box(F3:"), "{}", apart.history);
 
     // An equal volume alone proves nothing: the tool inside the target
     // measures as the target (the mock measures the bounds), but the union
@@ -136,13 +172,89 @@ fn a_join_of_bodies_apart_says_they_are_separate_solids_in_one_body() {
     let (uid, _) = add(&mut doc, combine("F1.b0", &["F2.b0"], "join", false));
     assert!(remarks(&doc, uid).is_empty());
 
-    // A kernel that cannot count solids says nothing.
+    // A kernel that cannot count solids says nothing, and its union stays
+    // one body.
     let mut doc = cubes(
         MockKernel::default(),
         &[([0.0, 0.0], 10.0), ([20.0, 0.0], 10.0)],
     );
     let (uid, _) = add(&mut doc, combine("F1.b0", &["F2.b0"], "join", false));
     assert!(remarks(&doc, uid).is_empty());
+    assert_eq!(uids(&doc), ["F1.b0"]);
+}
+
+#[test]
+fn a_join_kept_one_body_holds_its_pieces_apart_in_the_target() {
+    // `one_body` (an importer's join, as the files keep it; mitcad#2986):
+    // two cubes 10 mm apart are one body of two solids, said so; a recompute
+    // keeps it.
+    let mut doc = cubes(counting(), &[([0.0, 0.0], 10.0), ([20.0, 0.0], 10.0)]);
+    let mut def = combine("F1.b0", &["F2.b0"], "join", false);
+    def["one_body"] = json!(true);
+    let (uid, reply) = add(&mut doc, def);
+    assert_told_once(&mut doc, uid, &reply, JOINED_APART_ONE_BODY);
+    assert_eq!(uids(&doc), ["F1.b0"]);
+    let joined = doc.body_shape("F1.b0".parse().unwrap()).unwrap();
+    assert!(joined.history.starts_with("unite("), "{}", joined.history);
+    assert_eq!(joined.parts.len(), 2, "{joined:?}");
+    // The definition keeps the flag.
+    let saved: Value = serde_json::from_str(
+        &doc.query(&format!(r#"{{"query": "feature", "uid": "{uid}"}}"#))
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(saved["def"]["one_body"], true, "{saved}");
+}
+
+/// The feature with `uid` is built without a warning.
+fn assert_ok(doc: &Document<MockKernel>, uid: FeatureUid) {
+    assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok), "{uid}");
+    assert!(doc.warnings(uid).is_empty(), "{:?}", doc.warnings(uid));
+}
+
+#[test]
+fn features_on_the_pieces_of_a_join_apart_resolve_after_recompute() {
+    // Two cubes 10 mm apart joined (mitcad#2986): F1.b0 keeps the first,
+    // F3.b0 is the second. A fillet on each piece names that piece's
+    // faces; the pieces are measured, so their ids are remembered.
+    let kernel = counting();
+    kernel.measures.set(true);
+    let mut doc = cubes(kernel, &[([0.0, 0.0], 10.0), ([20.0, 0.0], 10.0)]);
+    let (join, _) = add(&mut doc, combine("F1.b0", &["F2.b0"], "join", false));
+    assert_eq!(uids(&doc), ["F1.b0", "F3.b0"]);
+    let (on_target, _) = add(
+        &mut doc,
+        json!({"type": "fillet", "body": "F1.b0", "edges": ["E{F1:top|F1:side0}"], "radius": 1}),
+    );
+    let (on_piece, _) = add(
+        &mut doc,
+        json!({"type": "fillet", "body": "F3.b0", "edges": ["E{F2:top|F2:side0}"], "radius": 1}),
+    );
+    let check = |doc: &Document<MockKernel>| {
+        for uid in [join, on_target, on_piece] {
+            assert_ok(doc, uid);
+        }
+        assert_eq!(uids(doc), ["F1.b0", "F3.b0"]);
+        let target = &doc.body_shape("F1.b0".parse().unwrap()).unwrap().history;
+        assert!(target.starts_with("fillet(box(F1:"), "{target}");
+        let piece = &doc.body_shape("F3.b0".parse().unwrap()).unwrap().history;
+        assert!(piece.starts_with("fillet(box(F2:"), "{piece}");
+    };
+    check(&doc);
+
+    // A recompute of everything gives each piece its id again.
+    command(&mut doc, json!({"cmd": "recompute", "all": true}));
+    check(&doc);
+
+    // An upstream edit that moves the target's cube beyond the tool's (so
+    // the target's piece no longer matches the one remembered for it): the
+    // piece holding the target keeps its id, the tool's piece its own.
+    let first: FeatureUid = "F1".parse().unwrap();
+    doc.edit_feature(first, &def(cube([40.0, 0.0], 10.0)))
+        .unwrap();
+    check(&doc);
+    command(&mut doc, json!({"cmd": "recompute", "all": true}));
+    check(&doc);
 }
 
 #[test]

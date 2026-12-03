@@ -263,6 +263,10 @@ void TutorialGuide::start(const GuideStep& step) {
     m_leaveButton = new QPushButton(tr("Leave Tutorial"), callout);
     m_leaveButton->setObjectName(QStringLiteral("guideLeave"));
     m_leaveButton->setFocusPolicy(Qt::NoFocus);
+    // The callout moves by a drag on it (mitcad#3133); its button is a
+    // button.
+    callout->setCursor(Qt::OpenHandCursor);
+    m_leaveButton->setCursor(Qt::ArrowCursor);
     layout->addWidget(m_leaveButton, 0, Qt::AlignRight);
     connect(m_leaveButton, &QPushButton::clicked, this, [this] {
       if (m_host.leave) {
@@ -280,6 +284,10 @@ void TutorialGuide::start(const GuideStep& step) {
   m_target = QRect();
   m_targetLogged = false;
   m_calloutLogged.clear();
+  // A step's own place: beside its target again (mitcad#3133).
+  m_calloutPlace.reset();
+  m_calloutPressed = nullptr;
+  m_callout->setCursor(Qt::OpenHandCursor);
   m_valueMatched.invalidate();
   m_typedLogged.clear();
   m_pickedAtStart = m_host.pickedKinds ? m_host.pickedKinds() : QStringList();
@@ -717,6 +725,10 @@ void TutorialGuide::tick() {
                                 .arg(target.width())
                                 .arg(target.height());
     }
+  } else if (m_callout && window->size() != m_calloutArea) {
+    // The window resized with the target where it was: the callout stays
+    // inside it, at the place the user chose too (mitcad#3133).
+    placeCallout(target);
   }
   if (m_highlight) {
     m_highlight->raise();
@@ -828,33 +840,155 @@ void TutorialGuide::placeCallout(const QRect& target) {
   }
   QWidget* window = m_host.window;
   const QSize size = m_callout->sizeHint().expandedTo(QSize(kCalloutWidth, 0));
+  m_calloutArea = window->size();
   QPoint at;
-  if (target.isNull()) {
+  if (m_calloutPlace.moved()) {
+    // Where the user moved it during this step (mitcad#3133), kept inside
+    // the window as the target moves, a note shows or the window resizes.
+    at = m_calloutPlace.place(size, window->size());
+  } else if (target.isNull()) {
     // No target shown: at the top of the view, in the middle.
     QRect area = window->rect();
     if (m_host.viewer != nullptr && m_host.viewer->isVisible()) {
       area = QRect(m_host.viewer->mapTo(window, QPoint(0, 0)), m_host.viewer->size());
     }
-    at = QPoint(area.center().x() - size.width() / 2, area.top() + kGap);
-  } else if (target.right() + kGap + size.width() <= window->width()) {
-    at = QPoint(target.right() + kGap, target.top());
-  } else if (target.bottom() + kGap + size.height() <= window->height()) {
-    at = QPoint(target.left(), target.bottom() + kGap);
+    at = guideKeptIn(QPoint(area.center().x() - size.width() / 2, area.top() + kGap), size, window->size());
   } else {
-    at = QPoint(target.left() - kGap - size.width(), target.top());
+    // Right of the target, below, above, then left (mitcad#3046, GitHub
+    // mitcad/Mitcad#1013: a bottom timeline as wide as the window had no
+    // room right or below, and the left one clamped back over its icons).
+    // Each is kept in the window; the first that then stays clear of the
+    // target is taken, else the one that covers the least of it.
+    const QPoint candidates[] = {
+        QPoint(target.right() + kGap, target.top()),
+        QPoint(target.left(), target.bottom() + kGap),
+        QPoint(target.left(), target.top() - kGap - size.height()),
+        QPoint(target.left() - kGap - size.width(), target.top()),
+    };
+    qint64 leastCovered = -1;
+    for (const QPoint& candidate : candidates) {
+      const QPoint placed = guideKeptIn(candidate, size, window->size());
+      const QRect covered = QRect(placed, size).intersected(target);
+      const qint64 area = covered.isEmpty() ? 0 : qint64(covered.width()) * covered.height();
+      if (leastCovered < 0 || area < leastCovered) {
+        leastCovered = area;
+        at = placed;
+      }
+      if (area == 0) {
+        break;
+      }
+    }
   }
-  at.setX(std::clamp(at.x(), 0, std::max(0, window->width() - size.width())));
-  at.setY(std::clamp(at.y(), 0, std::max(0, window->height() - size.height())));
   if (m_callout->geometry() != QRect(at, size)) {
     m_callout->setGeometry(QRect(at, size));
-    emit calloutMoved();
+    if (!m_calloutPlace.dragging()) {
+      emit calloutMoved();
+    }
   }
-  const QString logged = QStringLiteral("Guide callout at %1, leave button at %2")
-                             .arg(centerText(m_callout, window), centerText(m_leaveButton, window));
+  if (m_calloutPlace.dragging()) {
+    // While the user drags it: its place is said once the drag ends
+    // (calloutDrag), not at each move of the pointer.
+    return;
+  }
+  // The whole callout too, in the top window's coordinates as the step's
+  // outline: UI tests check the two stay apart (mitcad#3046).
+  const QWidget* top = window->window();
+  const QPoint topAt = top->mapFromGlobal(window->mapToGlobal(at));
+  const QString rect = QStringLiteral("Guide: step %1 callout at %2,%3 %4x%5")
+                           .arg(m_step.id)
+                           .arg(topAt.x())
+                           .arg(topAt.y())
+                           .arg(size.width())
+                           .arg(size.height());
+  // The centres of its text (where a drag moves it, mitcad#3133) and of its
+  // Leave Tutorial there.
+  const QString text = QStringLiteral("Guide: step %1 callout text at %2")
+                           .arg(m_step.id, topText(QPointF(m_text->mapTo(window, m_text->rect().center()))));
+  const QString leave =
+      QStringLiteral("Guide: step %1 leave button at %2")
+          .arg(m_step.id, topText(QPointF(m_leaveButton->mapTo(window, m_leaveButton->rect().center()))));
+  const QString logged = QStringLiteral("Guide callout at %1, leave button at %2; %3; %4; %5")
+                             .arg(centerText(m_callout, window), centerText(m_leaveButton, window), rect, text, leave);
   if (logged != m_calloutLogged) {
     m_calloutLogged = logged;
+    qDebug().noquote() << rect;
+    qDebug().noquote() << text;
+    qDebug().noquote() << leave;
     qDebug().noquote() << QStringLiteral("Guide callout at %1").arg(centerText(m_callout, window));
     qDebug().noquote() << QStringLiteral("Guide leave button at %1").arg(centerText(m_leaveButton, window));
+  }
+}
+
+bool TutorialGuide::calloutDrag(QWidget* widget, QEvent* event) {
+  // Leave Tutorial stays a button: its press, release and click are its own.
+  if (m_leaveButton != nullptr && descends(widget, m_leaveButton)) {
+    return false;
+  }
+  switch (event->type()) {
+  case QEvent::MouseButtonPress: {
+    const auto* mouse = static_cast<QMouseEvent*>(event);
+    if (mouse->button() != Qt::LeftButton) {
+      return false;
+    }
+    m_calloutPlace.press(mouse->globalPosition().toPoint(), m_callout->pos());
+    m_calloutPressed = widget;
+    return true;
+  }
+  case QEvent::MouseMove: {
+    if (!m_calloutPlace.pressed() || widget != m_calloutPressed) {
+      return false;
+    }
+    const auto* mouse = static_cast<QMouseEvent*>(event);
+    if (!(mouse->buttons() & Qt::LeftButton)) {
+      // The release went elsewhere (the window lost the mouse): the drag,
+      // if any, ends where the callout is.
+      m_calloutPressed = nullptr;
+      m_callout->setCursor(Qt::OpenHandCursor);
+      if (m_calloutPlace.release()) {
+        placeCallout(m_target);
+        emit calloutMoved();
+      }
+      return false;
+    }
+    if (m_calloutPlace.move(mouse->globalPosition().toPoint(), QApplication::startDragDistance())) {
+      m_callout->setCursor(Qt::ClosedHandCursor);
+      placeCallout(m_target);
+    }
+    return true;
+  }
+  case QEvent::MouseButtonRelease: {
+    const auto* mouse = static_cast<QMouseEvent*>(event);
+    if (!m_calloutPlace.pressed() || widget != m_calloutPressed || mouse->button() != Qt::LeftButton) {
+      return false;
+    }
+    m_calloutPressed = nullptr;
+    m_callout->setCursor(Qt::OpenHandCursor);
+    if (m_calloutPlace.release()) {
+      // Its place logged and said as after any placement.
+      placeCallout(m_target);
+      emit calloutMoved();
+      qInfo().noquote() << QStringLiteral("Guide: step %1 callout moved by hand to %2")
+                               .arg(m_step.id, topText(QPointF(m_callout->pos())));
+    }
+    return true;
+  }
+  case QEvent::MouseButtonDblClick: {
+    const auto* mouse = static_cast<QMouseEvent*>(event);
+    if (mouse->button() != Qt::LeftButton) {
+      return false;
+    }
+    // Its release that follows is the callout's too.
+    m_calloutPressed = widget;
+    const bool moved = m_calloutPlace.moved();
+    m_calloutPlace.reset();
+    m_calloutPlace.press(mouse->globalPosition().toPoint(), m_callout->pos());
+    if (moved) {
+      placeCallout(m_target);
+      qInfo().noquote() << QStringLiteral("Guide: step %1 callout placed beside its target again").arg(m_step.id);
+    }
+    return true;
+  }
+  default: return false;
   }
 }
 
@@ -930,6 +1064,11 @@ bool TutorialGuide::eventFilter(QObject* watched, QEvent* event) {
     // No step and no hold: only the view's picks, held while the pane is
     // centred.
     return holdsViewInput(widget, event);
+  }
+  // A drag on the callout moves it, a double-click places it beside the
+  // target again (mitcad#3133).
+  if (m_active && m_callout && descends(widget, m_callout) && calloutDrag(widget, event)) {
+    return true;
   }
   switch (event->type()) {
   case QEvent::ShortcutOverride:

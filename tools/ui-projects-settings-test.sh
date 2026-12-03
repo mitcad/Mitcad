@@ -9,14 +9,17 @@
 #      (mitcad#1020: File > Open from Project does its job), in Floating
 #      and in Docked: each layout keeps a choice of its own (mitcad#1990).
 #      Shown with View > Projects, it stays shown at the next start.
-#   2. A flat tree: no row above a project, the projects sorted by the name
-#      shown. A Cloud project's row shows its repository's address
+#   2. A flat tree: no row above a project, the open projects in the order
+#      they were opened (mitcad#2469: each start opens a design of each
+#      project, one in a tab of its own), whatever the name shown. A Cloud
+#      project's row shows its repository's address
 #      (github.com/owner/repository), a Local one the folder's name. A
 #      double-click on the Cloud project opens its Project Settings (not
 #      opening the project); a display name typed there is all its row
-#      shows, stays after a restart, and cleared the address is back. The
-#      row stays expanded and selected when the display name is set or
-#      cleared. The folder and the repository keep their names.
+#      shows, stays after a restart, and cleared the address is back; the
+#      order stays. The row stays expanded and selected when the display
+#      name is set or cleared. The folder and the repository keep their
+#      names.
 #   3. The settings button opens Project Settings of the selected project
 #      for a project row (Local and Cloud), a folder row and a design row
 #      (the current project's).
@@ -67,6 +70,30 @@ row() {
   ui_expect_log "Projects row $1 at " "the row $1 is shown" 20
 }
 
+# open_design path: File > Open (Ctrl+O) of a design in a tab of its own
+# (the open projects are what the panel lists, mitcad#2469).
+open_design() {
+  ui_mark
+  ui_step "open (Ctrl+O)"                ui_key ctrl+o
+  ui_type_path "Open" "$1"
+  ui_focus_main
+  ui_expect_new "Opened $1" "$(basename "$1") opened" 20
+}
+
+# still_expanded description: the Cloud project's row is still expanded:
+# the panel's last rows logged have its design below it (a collapsed row's
+# rows are logged without it).
+still_expanded() {
+  local project arm
+  ui_wait_idle
+  ui_sync
+  project=$(grep -n "^Projects row gripper-work at " "$UI_LOG" | tail -1 | cut -d: -f1)
+  arm=$(grep -n "^Projects row gripper-work/arm.mitcad at " "$UI_LOG" | tail -1 | cut -d: -f1)
+  { [ -n "$project" ] && [ -n "$arm" ] && [ "$arm" -gt "$project" ]; } ||
+    ui_fail "$1: the Cloud project's design is not shown below it"
+  echo "ok   $1"
+}
+
 # settings_button "row key" "logged line" description: selects the row,
 # then the toolbar's settings button, which must log the line.
 settings_button() {
@@ -102,13 +129,14 @@ SHOP=$DOCUMENTS/Shop
 GRIPPER=$DOCUMENTS/gripper-work
 cli project create "$SHOP" --author "$AUTHOR"
 cli project new-design "$SHOP" parts/plate.mitcad --author "$AUTHOR"
+cli project new-design "$SHOP" base.mitcad --author "$AUTHOR"
 cli project create "$GRIPPER" --author "$AUTHOR"
 cli project new-design "$GRIPPER" arm.mitcad --author "$AUTHOR"
 git -C "$GRIPPER" remote add origin git@github.com:acme/gripper.git
 echo "ok   projects made"
 
 echo "--- Floating: hidden by default, shown in its card; a flat tree; a double-click opens the settings"
-ui_start_app --chrome=floating
+ui_start_app --chrome=floating --no-native-dialogs --open "$GRIPPER/arm.mitcad"
 UI_MARK=0
 # The Floating top bar's layout keeps a choice of its own (mitcad#1990).
 ui_expect_log "Projects panel at the start: hidden (no choice yet in this layout)" \
@@ -116,9 +144,11 @@ ui_expect_log "Projects panel at the start: hidden (no choice yet in this layout
 ui_mark
 ui_step "projects panel (search)"        ui_command "Projects"
 ui_expect_new "Projects panel: shown at the next start" "shown, the choice remembered"
-# No row above a project (mitcad#173): the projects are the top rows, by
-# the name shown.
-ui_expect_log "Projects top rows: gripper-work | Shop" "only the projects at the top, by the name shown" 20
+# Shop's design in a second tab: the Cloud project is not its current one.
+open_design "$SHOP/parts/plate.mitcad"
+# No row above a project (mitcad#173): the open projects are the top rows,
+# in the order they were opened (mitcad#2469).
+ui_expect_log "Projects top rows: gripper-work | Shop" "only the projects at the top, in the order opened" 20
 ui_expect_log "Projects names: gripper-work = github.com/acme/gripper | Shop = Shop" \
   "a Cloud project as its repository's address, a Local one as its folder" 20
 row "gripper-work"
@@ -134,19 +164,17 @@ ui_expect_log "Projects panel: Project Settings of $GRIPPER (not the current pro
 ui_focus_dialog '^Project Settings - gripper-work$'
 ui_expect_log "Project Settings dialog: gripper-work, cloud git@github.com:acme/gripper.git" "its settings"
 ui_mark
-named=$UI_MARK # close_settings marks again: the rebuild may come before it
 ui_step "the display name (Alt+D)"       ui_key alt+d
 ui_type_text "Workshop (team)"
 ui_step "take it (Tab)"                  ui_key Tab
 ui_expect_new "Project Settings: display name Workshop (team)" "the display name set"
 close_settings "Project Settings - gripper-work"
-ui_expect_log "Projects names: Shop = Shop | gripper-work = Workshop (team) (set)" \
+ui_expect_log "Projects names: gripper-work = Workshop (team) (set) | Shop = Shop" \
   "the panel shows only the display name" 20
-ui_expect_log "Projects top rows: Shop | gripper-work" "sorted by the display name" 20
-# Moved below Shop: logged at its new place (since the name was typed),
-# still expanded and selected.
-UI_MARK=$named
-ui_expect_new "Projects row gripper-work/arm.mitcad at " "still expanded after the display name was set" 20
+# The order opened, not sorted by the name (mitcad#2469); still expanded
+# and selected.
+ui_expect_log "Projects top rows: gripper-work | Shop" "still in the order opened" 20
+still_expanded "still expanded after the display name was set"
 ui_mark
 ui_step "the settings button"            ui_click_logged "Projects button Project Settings"
 ui_expect_new "Projects panel: settings of $GRIPPER (gripper-work selected)" \
@@ -161,15 +189,18 @@ echo "ok   the folder, the repository and the versions are untouched"
 quit
 
 echo "--- Docked: Floating's choice; the display name stays; the settings button"
-ui_start_app
+# Shop first, then the Cloud project in a second tab: Shop is not its
+# current project.
+ui_start_app --no-native-dialogs --open "$SHOP/base.mitcad"
 UI_MARK=0
 # One choice for both layouts (mitcad#2082): shown in Floating above, shown
 # here too.
 ui_expect_log "Projects panel at the start: shown (as chosen)" \
   "shown in Docked as it was left in Floating"
+open_design "$GRIPPER/arm.mitcad"
 ui_expect_log "Projects names: Shop = Shop | gripper-work = Workshop (team) (set)" \
   "the display name after a restart" 20
-ui_expect_log "Projects top rows: Shop | gripper-work" "only the projects at the top" 20
+ui_expect_log "Projects top rows: Shop | gripper-work" "only the projects at the top, in the order opened" 20
 settings_button "Shop" "Projects panel: settings of $SHOP (Shop selected)" \
   "the settings button with a project row selected"
 ui_expect_log "Project Settings dialog: Shop, local" "Project Settings of the project"
@@ -188,6 +219,14 @@ settings_button "Shop/parts/plate.mitcad" \
   "the settings button with a design row selected"
 ui_expect_log "Projects panel: Project Settings of the current project $SHOP" "the current project's"
 close_settings "Project Settings - Shop"
+# Shop's rows fill the Docked panel: the Cloud project's row below them is
+# scrolled away (logged out of sight, mitcad#3072). Shop collapsed brings it
+# into sight.
+row "Shop"
+ui_mark
+ui_step "select Shop"                    ui_click_logged "Projects row Shop"
+ui_step "collapse it (Left)"             ui_key Left
+ui_expect_new "Projects row gripper-work at " "the Cloud project's row in sight below Shop" 20
 settings_button "gripper-work" "Projects panel: settings of $GRIPPER (gripper-work selected)" \
   "the settings button with the Cloud project's row selected"
 close_settings "Project Settings - gripper-work"
@@ -211,12 +250,12 @@ ui_step "take it (Tab)"                  ui_key Tab
 ui_expect_new "Project Settings: display name cleared: github.com/acme/gripper" "cleared"
 close_settings "Project Settings - gripper-work"
 UI_MARK=$cleared
-ui_expect_log "Projects names: gripper-work = github.com/acme/gripper | Shop = Shop" \
+ui_expect_new "Projects names: Shop = Shop | gripper-work = github.com/acme/gripper" \
   "the repository's address again" 20
-ui_expect_new "Projects top rows: gripper-work | Shop" "sorted by the address again, nothing above it" 20
-# Moved above Shop: logged at its new place (since the name was cleared),
-# still expanded and selected.
-ui_expect_new "Projects row gripper-work/arm.mitcad at " "still expanded after the display name was cleared" 20
+# The order opened (mitcad#2469), nothing above it; still expanded and
+# selected.
+ui_expect_log "Projects top rows: Shop | gripper-work" "still in the order opened, nothing above it" 20
+still_expanded "still expanded after the display name was cleared"
 ui_mark
 ui_step "the settings button"            ui_click_logged "Projects button Project Settings"
 ui_expect_new "Projects panel: settings of $GRIPPER (gripper-work selected)" \
@@ -239,7 +278,7 @@ ui_mark
 ui_step "projects panel (search)"        ui_command "Projects"
 ui_expect_new "Projects panel: shown at the next start" "shown again, remembered"
 quit
-ui_start_app --chrome=floating
+ui_start_app --chrome=floating --open "$SHOP/base.mitcad"
 UI_MARK=0
 ui_expect_log "Projects panel at the start: shown (as chosen)" "shown at the next start (Floating too)"
 row "Shop"

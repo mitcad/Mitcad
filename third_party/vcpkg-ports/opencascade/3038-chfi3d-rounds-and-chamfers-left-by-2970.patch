@@ -1,0 +1,469 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Chamfers: across a tangent edge, and a chamfer's sections on a wide rim
+(mitcad#3038, follow-up of mitcad#2970).
+
+1. A chamfer across the edge between a rounding and the face it runs into
+   (a cylinder of 1.5 by 4 rounded 0.15 at its top, chamfered 0.3 across
+   the top and 0.15 down the rounding; a sphere of 1200 cut at z = 720 and
+   rounded 96, chamfered 192 across the flat and 96 down, past the
+   rounding onto the sphere). A bevel exists: it joins the point on either
+   face at its distance from the edge. OCCT took no edge whose faces are
+   tangent ("There are no suitable edges for chamfer or fillet"). With
+   ChFi3d_Builder::SetTangentEdges (BRepFilletAPI_MakeChamfer, off by
+   default): PerformElement takes such an edge; FaceTangency carries a
+   contour of such edges on into the next such edge, so the rim's one
+   closed edge is a closed contour (its two ends otherwise met at its
+   vertex in a corner that failed); ChFi3d::ConcaveSide, given
+   theAcrossTangency (the builder passes its option at its five calls),
+   finds the side the material lies on from how the faces bend away from
+   their common tangent plane, at points inside each face a little way
+   from the edge (the way doubled from 1e-4 until the faces' normals there
+   part by a thousandth of a radian), judged as where a face turns back.
+   Its old way there, the derivatives plus the second derivatives,
+   depends on the surfaces' parameters: on the sphere's rounding, a
+   B-spline in millimetres, it turned the chamfer to the wrong side and
+   the faces were kept whole (an invalid shell). DRAW's mitcadchamf is
+   chamf with the option.
+
+2. The upper half of a torus of 500 by 0.5 about z, the inner rim of its
+   flat face (499.5) chamfered 0.1 across the face and 0.05 down the tube:
+   "PerformSurf : Fail of approximation!". The walk took steps of about 22
+   (only the face's boundary held them back); the approximation's section
+   search starts on the straight line between two of the walk's points,
+   0.12 inside the arc there, nearer the chamfer distance equation's second
+   solution in the hole (0.2 from the contact) than the contact: the
+   solver took it, the approximation reached 0.15 and the orientation test
+   found none. As patch 1870 does for a surface/restriction blend
+   (mitcad#2161), a chamfer's section between two surfaces is solved again
+   from both contacts' cubic Hermite interpolation of the walked points
+   wherever the solution lies off it by more than ten times the solver's
+   tolerance, and kept where no contact lies farther from its Hermite
+   contact and one lies nearer. Roundings are searched as before.
+
+Result in the OCCT lab (case 3038-torus-rim-and-tangent-edge-chamfers):
+each chamfer one valid solid taking the exact section's volume swept round
+z within 1e-5 (torus inner rim 7.902219, exact 7.902284; cylinder 0.109590;
+cone 0.033508; sphere on the rounding 10932706, past it 30113464, exact
+30113447); before, the inner rim and every tangent edge failed.
+
+diff --git a/src/Draw/TKTopTest/BRepTest/BRepTest_ChamferCommands.cxx b/src/Draw/TKTopTest/BRepTest/BRepTest_ChamferCommands.cxx
+index c95e677e..9a75c168 100644
+--- a/src/Draw/TKTopTest/BRepTest/BRepTest_ChamferCommands.cxx
++++ b/src/Draw/TKTopTest/BRepTest/BRepTest_ChamferCommands.cxx
+@@ -210,6 +210,7 @@ static int chamfer(Draw_Interpretor& di, int narg, const char** a)
+     int         i = 3;
+ 
+     BRepFilletAPI_MakeChamfer aMCh(S);
++    aMCh.SetTangentEdges(!strcmp(a[0], "mitcadchamf"));
+ 
+     while (i + 1 < narg)
+     {
+@@ -313,6 +314,12 @@ void BRepTest::ChamferCommands(Draw_Interpretor& theCommands)
+ 
+   theCommands.Add("chamf", "for help call chamf without arguments", __FILE__, chamfer, g);
+ 
++  theCommands.Add("mitcadchamf",
++                  "as chamf, also across edges whose faces meet tangentially (SetTangentEdges)",
++                  __FILE__,
++                  chamfer,
++                  g);
++
+   theCommands.Add("chamf_throat",
+                   "chamf_throat result shape edge throat",
+                   __FILE__,
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_AppFuncRoot.cxx b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_AppFuncRoot.cxx
+index ea6e32e9..d46d3dec 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_AppFuncRoot.cxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_AppFuncRoot.cxx
+@@ -16,6 +16,7 @@
+ 
+ #include <Blend_AppFunction.hxx>
+ #include <BlendFunc_ConstRad.hxx>
++#include <BlendFunc_GenChamfer.hxx>
+ #include <BRepBlend_AppFuncRoot.hxx>
+ #include <BRepBlend_Line.hxx>
+ #include <gp_Pnt.hxx>
+@@ -305,14 +306,17 @@ void BRepBlend_AppFuncRoot::GetMinimalWeight(NCollection_Array1<double>& Weigths
+ //            arc by its sagitta. Points the approximation inserted carry
+ //            no tangent and are passed over (they lie on the walked
+ //            contact all the same). False where no such points are about
+-//            theParam.
++//            theParam. With theOn 1 or 2, the contact on the first or the
++//            second surface of a blend between two surfaces (a chamfer's,
++//            mitcad#3038).
+ //=======================================================================
+ 
+ static bool BRepBlend_HermiteContact(const occ::handle<BRepBlend_Line>& theLine,
+                                      const double                       theParam,
+                                      const int                          theIndex,
+                                      double&                            theU,
+-                                     double&                            theV)
++                                     double&                            theV,
++                                     const int                          theOn = 0)
+ {
+   int aI1 = theIndex, aI2 = theIndex + 1;
+   while (aI1 >= 1 && theLine->Point(aI1).IsTangencyPoint())
+@@ -335,10 +339,23 @@ static bool BRepBlend_HermiteContact(const occ::handle<BRepBlend_Line>& theLine,
+     return false;
+   }
+   double aU1 = 0., aV1 = 0., aU2 = 0., aV2 = 0.;
+-  aP1.ParametersOnS(aU1, aV1);
+-  aP2.ParametersOnS(aU2, aV2);
+-  const gp_Vec2d aD1  = aP1.Tangent2dOnS1();
+-  const gp_Vec2d aD2  = aP2.Tangent2dOnS1();
++  if (theOn == 2)
++  {
++    aP1.ParametersOnS2(aU1, aV1);
++    aP2.ParametersOnS2(aU2, aV2);
++  }
++  else if (theOn == 1)
++  {
++    aP1.ParametersOnS1(aU1, aV1);
++    aP2.ParametersOnS1(aU2, aV2);
++  }
++  else
++  {
++    aP1.ParametersOnS(aU1, aV1);
++    aP2.ParametersOnS(aU2, aV2);
++  }
++  const gp_Vec2d aD1  = theOn == 2 ? aP1.Tangent2dOnS2() : aP1.Tangent2dOnS1();
++  const gp_Vec2d aD2  = theOn == 2 ? aP2.Tangent2dOnS2() : aP2.Tangent2dOnS1();
+   const double   aS   = (theParam - aT1) / aH;
+   const double   aS2  = aS * aS;
+   const double   aS3  = aS2 * aS;
+@@ -552,6 +569,81 @@ bool BRepBlend_AppFuncRoot::SearchPoint(Blend_AppFunction& Func,
+     }
+   }
+ 
++  // A chamfer between two surfaces has such second solutions too: its
++  // contact at its distance from the guide lies on a circle about
++  // the guide's point in the guide's normal plane (BlendFunc_Corde), which
++  // meets the face's section on both sides of the guide, c and -c across
++  // it. On the inner rim of a torus's flat face, 499.5 round, a chamfer 0.1
++  // across the face was walked in steps of about 22 (only the face's
++  // boundary held them back, the deflection allowed far more): the chord's
++  // sagitta there, 0.12, is past the middle between the two contacts, the
++  // solver took the one in the hole, and the approximation, 0.15 off,
++  // gave a surface whose orientation could not be found ("Fail of
++  // approximation", mitcad#3038). The same test, contact by contact, and
++  // the section solved again from both Hermite contacts; the new solution
++  // is kept where no contact lies farther from its Hermite contact than
++  // before and one lies nearer. (Chamfers only: a rounding's sections are
++  // searched as before.)
++  if (!Trouve && dim == 4 && !BRepBlend_FoldWalk() && dynamic_cast<BlendFunc_GenChamfer*>(&Func) != nullptr)
++  {
++    double aHerm[4] = {0., 0., 0., 0.};
++    if (BRepBlend_HermiteContact(myLine, Param, Index, aHerm[0], aHerm[1], 1)
++        && BRepBlend_HermiteContact(myLine, Param, Index, aHerm[2], aHerm[3], 2))
++    {
++      const auto anOff = [&aHerm](const math_Vector& theX, const int theK) {
++        return std::hypot(theX(2 * theK + 1) - aHerm[2 * theK], theX(2 * theK + 2) - aHerm[2 * theK + 1]);
++      };
++      double aNoise[2];
++      bool   aSuspect = false;
++      for (int k = 0; k < 2; k++)
++      {
++        aNoise[k] = 10. * std::hypot(myTolerance(2 * k + 1), myTolerance(2 * k + 2));
++        if (anOff(Sol, k) > aNoise[k])
++        {
++          aSuspect = true;
++        }
++      }
++      if (aSuspect)
++      {
++        math_Vector aFirst(Sol);
++        math_Vector aStart(1, 4);
++        for (int i = 1; i <= 4; i++)
++        {
++          aStart(i) = aHerm[i - 1];
++        }
++        bool aTook = false;
++        mySolver->Perform(Func, aStart, X1, X2);
++        if (mySolver->IsDone())
++        {
++          math_Vector aRoot(1, 4);
++          mySolver->Root(aRoot);
++          bool aNoWorse = true, aBetter = false;
++          for (int k = 0; k < 2; k++)
++          {
++            aNoWorse = aNoWorse && anOff(aRoot, k) <= anOff(aFirst, k) + aNoise[k];
++            aBetter  = aBetter || anOff(aRoot, k) < anOff(aFirst, k) - aNoise[k];
++          }
++          if (aNoWorse && aBetter)
++          {
++            Sol     = aRoot;
++            aNbIter = mySolver->NbIterations();
++            aTook   = true;
++          }
++        }
++        if (!aTook)
++        {
++          // The first solution, the function's state with it.
++          mySolver->Perform(Func, aFirst, X1, X2);
++          Sol = aFirst;
++          if (mySolver->IsDone())
++          {
++            mySolver->Root(Sol);
++          }
++        }
++      }
++    }
++  }
++
+   // A section far from the walk: where the equations have other solutions
+   // near the line (a rounding of 8.5 whose contact line folds over itself:
+   // the ball's centre where a line crosses the contact line's other
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeChamfer.hxx b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeChamfer.hxx
+index 8fd06755..e3419321 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeChamfer.hxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeChamfer.hxx
+@@ -70,6 +70,12 @@ public:
+     return myBuilder.ChainTurnStops();
+   }
+ 
++  //! Whether the edges added afterwards may be edges whose faces meet
++  //! tangentially (the edge between a rounding and the face it runs into):
++  //! the chamfer joins a point on either face at its distance from the
++  //! edge (ChFi3d_Builder::SetTangentEdges, mitcad#3038). Off by default.
++  void SetTangentEdges(const bool theOn) { myBuilder.SetTangentEdges(theOn); }
++
+   //! Adds edge E to the table of edges used by this
+   //! algorithm to build chamfers, where the parameters
+   //! of the chamfer must be set after the
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d.cxx
+index f7b2137d..4b9395a3 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d.cxx
+@@ -29,6 +29,8 @@
+ #include <BRepAdaptor_Surface.hxx>
+ #include <BRepTopAdaptor_TopolTool.hxx>
+ #include <LocalAnalysis_SurfaceContinuity.hxx>
++#include <GCPnts_AbscissaPoint.hxx>
++#include <gp.hxx>
+ #include <TopOpeBRepTool_TOOL.hxx>
+ 
+ static void Correct2dPoint(const TopoDS_Face& theF, gp_Pnt2d& theP2d);
+@@ -312,7 +314,8 @@ int ChFi3d::ConcaveSide(const BRepAdaptor_Surface& S1,
+                         const BRepAdaptor_Surface& S2,
+                         const TopoDS_Edge&         E,
+                         TopAbs_Orientation&        Or1,
+-                        TopAbs_Orientation&        Or2)
++                        TopAbs_Orientation&        Or2,
++                        const bool                 theAcrossTangency)
+ 
+ {
+   int ChoixConge;
+@@ -423,8 +426,70 @@ int ChFi3d::ConcaveSide(const BRepAdaptor_Surface& S1,
+   }
+   else
+   {
++    // The faces go on tangentially across the edge, each on its side of it
++    // (a chamfer across the edge between a rounding and the face it runs
++    // into, mitcad#3038). The material lies on the side the faces bend
++    // away from their common tangent plane: points inside each face, a
++    // little way from the edge along its inward direction, the way
++    // doubled until the faces' normals there part by a measurable angle
++    // (a thousandth of a radian), are judged as where a face turns back
++    // below: the chord between them against each normal. Without that
++    // (theAcrossTangency off, or no parting within the faces' reach) the
++    // second derivatives below.
++    bool aBent = false;
++    if (theAcrossTangency && dint1.Dot(dint2) < 0.)
++    {
++      const double aReach = std::max(0.25 * GCPnts_AbscissaPoint::Length(CE), Precision::Confusion());
++      for (double aStep = 1.e3 * Precision::Confusion(); aStep <= aReach && !aBent; aStep *= 2.)
++      {
++        double u1, v1, u2, v2;
++        ChFi3d_Coefficient(aStep * dint1, DU1, DV1, u1, v1);
++        ChFi3d_Coefficient(aStep * dint2, DU2, DV2, u2, v2);
++        gp_Pnt q1, q2;
++        gp_Vec du1, dv1, du2, dv2;
++        S1.D1(p2d1.X() + u1, p2d1.Y() + v1, q1, du1, dv1);
++        S2.D1(p2d2.X() + u2, p2d2.Y() + v2, q2, du2, dv2);
++        gp_Vec m1 = du1.Crossed(dv1), m2 = du2.Crossed(dv2);
++        if (m1.Magnitude() <= gp::Resolution() || m2.Magnitude() <= gp::Resolution())
++        {
++          break;
++        }
++        m1.Normalize();
++        m2.Normalize();
++        if (F1.Orientation() == TopAbs_REVERSED)
++        {
++          m1.Reverse();
++        }
++        if (F2.Orientation() == TopAbs_REVERSED)
++        {
++          m2.Reverse();
++        }
++        if (m1.Angle(m2) < 1.e-3)
++        {
++          continue;
++        }
++        aBent = true;
++        const gp_Vec vref(q1, q2);
++        if (m1.Dot(vref) < 0.)
++        {
++          Or1 = TopAbs_REVERSED;
++          m1.Reverse();
++        }
++        if (m2.Dot(vref) > 0.)
++        {
++          Or2 = TopAbs_REVERSED;
++          m2.Reverse();
++        }
++        ns1 = m1;
++        ns2 = m2;
++      }
++    }
+     // the faces are locally tangent - this is fake!
+-    if (dint1.Dot(dint2) < 0.)
++    if (aBent)
++    {
++      // (The orientations and normals found above.)
++    }
++    else if (dint1.Dot(dint2) < 0.)
+     {
+       // This is a forgotten regularity
+       gp_Vec DDU, DDV, DDUV;
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d.hxx
+index cb156fb7..a90f2dea 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d.hxx
+@@ -57,11 +57,16 @@ public:
+   //! if not, it returns the number of choice of the fillet
+   //! or chamfer corresponding to the orientations calculated
+   //! and to the tangent to the guide line read in E.
++  //! With theAcrossTangency, where the faces meet tangentially at E (a
++  //! chamfer across the edge of a rounding, mitcad#3038), the side is the
++  //! one the faces bend away from their common tangent plane, judged at
++  //! points a little way inside each face.
+   Standard_EXPORT static int ConcaveSide(const BRepAdaptor_Surface& S1,
+                                          const BRepAdaptor_Surface& S2,
+                                          const TopoDS_Edge&         E,
+                                          TopAbs_Orientation&        Or1,
+-                                         TopAbs_Orientation&        Or2);
++                                         TopAbs_Orientation&        Or2,
++                                         const bool                 theAcrossTangency = false);
+ 
+   //! Same as ConcaveSide, but the orientations are
+   //! logically deduced from the result of the call of
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+index 03659046..d024e3f0 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+@@ -129,6 +129,16 @@ public:
+   //! The shape being filleted (mitcad#1204).
+   const TopoDS_Shape& InitialShape() const { return myShape; }
+ 
++  //! Whether the contours added afterwards also take an edge whose two
++  //! faces meet tangentially (a chamfer across the edge of a rounding and
++  //! the face it runs into: the bevel joins a point on either face at its
++  //! distance from the edge, mitcad#3038). Off by default: such an edge
++  //! has no rounding, and a chamfer took none either.
++  void SetTangentEdges(const bool theOn) { myTangentEdges = theOn; }
++
++  //! Whether SetTangentEdges is on.
++  bool TangentEdges() const { return myTangentEdges; }
++
+   //! Whether StopChainsAtTurns was called, and its edges (mitcad#1204).
+   bool StopsChainsAtTurns() const { return myStopAtTurns; }
+ 
+@@ -1672,6 +1682,7 @@ private:
+   //! StopChainsAtTurns: whether it was called, its edges, and the vertices
+   //! where it stopped a contour.
+   bool                                                   myStopAtTurns = false;
++  bool                                                   myTangentEdges = false;
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> myTurnThrough;
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> myTurnStops;
+   //! StopChainsAtEndsOf: its edges, and the vertices where a contour
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
+index 3661bf76..4d0180a2 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
+@@ -833,8 +833,26 @@ bool ChFi3d_Builder::FaceTangency(const TopoDS_Edge&   E0,
+   // (PerformElement); a contour coming to it is carried on into it as well,
+   // or it would start a contour of its own that takes the edges before it
+   // again from the other side.
++  // A contour of edges whose faces meet tangentially, taken for a chamfer
++  // (SetTangentEdges, mitcad#3038), goes on into such an edge as into a
++  // sharp one: from E0, tangent itself, into E1 (one closed edge: E0 is
++  // E1), the faces at the vertex otherwise going on tangentially.
++  const auto TangentContour = [&]() {
++    if (!myTangentEdges)
++    {
++      return false;
++    }
++    TopoDS_Face aG[2];
++    int         aNb = 0;
++    for (It.Initialize(myEFMap(E0)); It.More() && aNb < 2; It.Next())
++    {
++      aG[aNb++] = TopoDS::Face(It.Value());
++    }
++    return aNb == 2 && !It.More() && ChFi3d::IsTangentFaces(E0, aG[0], aG[1]);
++  };
+   if (ChFi3d::IsTangentFaces(E1, F[0], F[1])
+-      && !(myStopAtTurns && myTurnThrough.Contains(E1) && MinNormalAngle(E1, F[0], F[1]) > angular))
++      && !(myStopAtTurns && myTurnThrough.Contains(E1) && MinNormalAngle(E1, F[0], F[1]) > angular)
++      && !TangentContour())
+   {
+     //  Modified by Sergey KHROMOV - Fri Dec 21 17:44:21 2001 End
+     return false;
+@@ -1315,7 +1333,9 @@ bool ChFi3d_Builder::PerformElement(const occ::handle<ChFiDS_Spine>& Spine,
+   // ChFi3d::IsTangentFaces takes faces within 0.1 rad for tangent: an edge
+   // asked for whose faces are farther apart than the angular tolerance is
+   // still rounded.
+-  if (ChFi3d::IsTangentFaces(Ec, ff1, ff2) && MinNormalAngle(Ec, ff1, ff2) <= angular)
++  // (Unless the builder takes such edges, SetTangentEdges: a chamfer
++  // across a tangent edge, mitcad#3038.)
++  if (ChFi3d::IsTangentFaces(Ec, ff1, ff2) && MinNormalAngle(Ec, ff1, ff2) <= angular && !myTangentEdges)
+   {
+     return false;
+   }
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 9b4f9197..d72242cb 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -1010,7 +1010,7 @@ bool ChFi3d_Builder::StripeOrientations(const occ::handle<ChFiDS_Spine>& Spine,
+   ff2.Orientation(TopAbs_FORWARD);
+   Sb2.Initialize(ff2);
+ 
+-  ChoixConge = ChFi3d::ConcaveSide(Sb1, Sb2, Spine->Edges(1), Or1, Or2);
++  ChoixConge = ChFi3d::ConcaveSide(Sb1, Sb2, Spine->Edges(1), Or1, Or2, myTangentEdges);
+   Or1        = TopAbs::Compose(Or1, Of1);
+   Or2        = TopAbs::Compose(Or2, Of2);
+   return true;
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_ChBuilder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_ChBuilder.cxx
+index 97f2cb44..7e65e873 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_ChBuilder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_ChBuilder.cxx
+@@ -403,10 +403,10 @@ void ChFi3d_ChBuilder::SetDists(const double       Dis1,
+       }
+       Sb1.Initialize(F1);
+       Sb2.Initialize(F2);
+-      Choix = ChFi3d::ConcaveSide(Sb1, Sb2, csp->Edges(i - 1), Or1, Or2);
++      Choix = ChFi3d::ConcaveSide(Sb1, Sb2, csp->Edges(i - 1), Or1, Or2, TangentEdges());
+       Sb1.Initialize(FirstF1);
+       Sb2.Initialize(FirstF2);
+-      ChoixConge = ChFi3d::ConcaveSide(Sb1, Sb2, csp->Edges(1), Or1, Or2);
++      ChoixConge = ChFi3d::ConcaveSide(Sb1, Sb2, csp->Edges(1), Or1, Or2, TangentEdges());
+       if (ChoixConge % 2 != Choix % 2)
+       {
+         csp->SetDists(Dis2, Dis1);
+@@ -2297,13 +2297,13 @@ void ChFi3d_ChBuilder::ConexFaces(const occ::handle<ChFiDS_Spine>& Spine,
+   Sb1.Initialize(ff1);
+   ff2.Orientation(TopAbs_FORWARD);
+   Sb2.Initialize(ff2);
+-  RC = ChFi3d::ConcaveSide(Sb1, Sb2, Spine->Edges(1), tmp1, tmp2);
++  RC = ChFi3d::ConcaveSide(Sb1, Sb2, Spine->Edges(1), tmp1, tmp2, TangentEdges());
+ 
+   // calculate the connected faces
+   SearchCommonFaces(myEFMap, Spine->Edges(IEdge), f1, f2);
+   Sb1.Initialize(f1);
+   Sb2.Initialize(f2);
+-  Choix = ChFi3d::ConcaveSide(Sb1, Sb2, Spine->Edges(IEdge), tmp1, tmp2);
++  Choix = ChFi3d::ConcaveSide(Sb1, Sb2, Spine->Edges(IEdge), tmp1, tmp2, TangentEdges());
+ 
+   if (RC % 2 != Choix % 2)
+   {

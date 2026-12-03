@@ -1,0 +1,165 @@
+# SPDX-License-Identifier: MIT
+# The Start page's Community found and opened without copying (mitcad#2978)
+# against the stand-in service (mitcad-cli cloud test-server --scenario
+# community: Cleo Example's five publications; MITCAD_CLOUD_SERVICE,
+# MITCAD_TEST_CLOUD_BROWSER, MITCAD_TEST_KEYCHAIN=off,
+# MITCAD_COMMUNITY_PARTS_DIR and MITCAD_START_PAGE=1 set by the wrapper,
+# fresh preferences: MitCad Cloud off):
+#   1. Off: no Browse Community on the cloud card, and Open Project…'s
+#      chooser has no Browse Community….
+#   2. Turn on MitCad Cloud on the cloud card: the sign-in as Ada Example;
+#      the Community row and the card's Browse Community appear, under the
+#      left column's MitCad Cloud heading.
+#   3. Browse Community on the card chooses the row: the gallery.
+#   4. The search box finds the hex key holder; its card's details offer
+#      Copy to My Projects and Open.
+#   5. Open: the publication is fetched into the cache of Community parts
+#      and its design opens read-only in the window, its tab saying so;
+#      nothing is copied into Ada's projects.
+#   6. An edit (the timeline's Extrude1) is refused in words, with Copy to
+#      My Projects in the message band.
+#   7. Open again from the Start tab: from the cache, its tab brought
+#      forward.
+#   8. Open Project… lists Browse Community… while MitCad Cloud is on: it
+#      shows the Start page's Community.
+#   9. Signed out (MitCad Cloud off): Open Project… has no Browse
+#      Community… again.
+# Run by tools/ui-start-community-open-test.sh (Linux),
+# tools/ui-windows-start-community-open-test.ps1 (Windows) and
+# tools/ui-macos-start-community-open-test.sh (macOS).
+expect-ever '^Start page at launch: shown$' 30
+expect-ever '^Start page shown$' 30
+wait-idle
+sleep 500
+
+# 1. Off: no Browse Community on the card, none in Open Project….
+expect-ever '^Start page cloud: off' 10
+expect-ever '^Start page cloud turn on at ' 10
+expect-never '^Start page cloud browse community at '
+expect-never '^Start page community row at '
+mark
+command file.open_project
+focus-dialog '^Open a Project$' 30
+wait-log '^Project picker button Cancel at ' 30
+expect-no-log '^Project picker button Browse Community at '
+button '^Cancel$'
+wait-log '^Open Project cancelled$' 10
+focus-main
+wait-idle
+
+# 2. Turned on: the sign-in, then the row and the card's link.
+sleep 300
+mark
+click-logged '^Start page cloud turn on at '
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as Ada Example$' 60
+focus-main
+wait-log '^Cloud: turned on$' 30
+wait-log '^Start page community row: shown$' 10
+wait-log '^Start page community row at ' 10
+wait-log '^Start page cloud heading at ' 30
+wait-log '^Start page cloud browse community at ' 10
+
+# 3. Browse Community on the card: the row chosen, the gallery.
+wait-idle
+sleep 300
+mark
+click-logged '^Start page cloud browse community at '
+wait-log '^Start page community: browse from the cloud card$' 10
+wait-log '^Start page filter: community$' 10
+wait-log '^Cloud community: search all$' 10
+wait-log '^Start page community cards: 5 of 5 ' 30
+expect-setting start/browseRow community
+
+# 4. The hex key holder's details.
+wait-idle
+sleep 300
+mark
+click-logged '^Start page search at '
+type hex
+wait-log '^Cloud community: search "hex"$' 10
+wait-log '^Start page community cards: 1 of 1 \(p4 Hex key holder\)$' 30
+wait-log '^Start page community card p4 at ' 10
+wait-idle
+sleep 300
+mark
+click-logged '^Start page community card p4 at '
+expect-log '^Start page community: card p4$'
+wait-log '^Start page community details: p4 Hex key holder; license MIT; copy$' 30
+wait-log '^Start page community copy at ' 10
+wait-log '^Start page community open at ' 10
+
+# 5. Open: fetched into the cache, read-only in the window, nothing copied.
+wait-idle
+sleep 300
+mark
+click-logged '^Start page community open at '
+wait-log '^Start page community open: p4$' 10
+wait-log '^Cloud community: fetching part p4$' 10
+wait-log '^Cloud community: part p4 fetched$' 60
+wait-log '^Read-only: on \(Hex key holder is a Community publication, open read-only' 30
+wait-log '^Community publication opened read-only: Hex key holder$' 30
+wait-log '^Community publication tab: Hex key holder \(Community, read-only\)$' 10
+wait-log '^Ribbon tab shown: SOLID$' 10
+expect-no-log '^Cloud community: (copying|copied)'
+expect-no-log '^Open Project: '
+
+# 6. An edit refused in words, Copy to My Projects offered.
+wait-log '^Timeline Extrude1 at ' 30
+wait-idle
+sleep 300
+mark
+dblclick-logged '^Timeline Extrude1 at '
+wait-log '^Read-only: refused ' 10
+wait-log '^Community publication: edit refused \(read-only\)$' 10
+wait-log '^Message band action Copy to My Projects at ' 10
+expect-no-log '^Cloud community: (copying|copied)'
+
+# 7. Open again: from the cache, its tab brought forward.
+wait-idle
+mark
+click-logged '^Ribbon tab START at '
+wait-log '^Start page shown$' 10
+wait-idle
+sleep 300
+mark
+click-logged '^Start page community open at '
+wait-log '^Start page community open: p4$' 10
+wait-log '^Cloud community: part p4 from the cache$' 60
+wait-log '^Community publication: its tab brought forward$' 30
+wait-log '^Community publication opened read-only: Hex key holder$' 10
+expect-no-log '^Cloud community: part p4 fetched$'
+
+# 8. Open Project… lists Browse Community… while MitCad Cloud is on.
+wait-idle
+sleep 300
+mark
+command file.open_project
+focus-dialog '^Open a Project$' 30
+wait-log '^Project picker button Browse Community at ' 30
+button '^Browse Community'
+wait-log '^Project picker Open a Project: browse community$' 10
+focus-main
+wait-log '^Start page community: browse from Open Project$' 10
+wait-log '^Start page filter: community$' 10
+wait-idle
+
+# 9. Off: no Browse Community… in Open Project….
+sleep 300
+mark
+command cloud.sign_out
+wait-log '^Cloud: signed out$' 10
+wait-log '^Start page community row: hidden$' 10
+wait-idle
+sleep 300
+mark
+command file.open_project
+focus-dialog '^Open a Project$' 30
+wait-log '^Project picker button Cancel at ' 30
+expect-no-log '^Project picker button Browse Community at '
+button '^Cancel$'
+wait-log '^Open Project cancelled$' 10
+focus-main
+expect-never 'TestDriver: FAIL'

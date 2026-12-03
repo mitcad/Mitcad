@@ -83,6 +83,14 @@ FavoriteRow favoriteRow(const QJsonObject& parameter) {
   return row;
 }
 
+bool isPublished(const QJsonObject& parameter) {
+  const QJsonValue published = parameter.value(key("published"));
+  if (published.isBool()) {
+    return published.toBool();
+  }
+  return parameter.value(key("favorite")).toBool();
+}
+
 QVector<FavoriteRow> favoriteRows(const QJsonArray& parameters, const QString& sort) {
   std::vector<int> order(static_cast<size_t>(parameters.size()));
   std::iota(order.begin(), order.end(), 0);
@@ -100,7 +108,7 @@ QVector<FavoriteRow> favoriteRows(const QJsonArray& parameters, const QString& s
   QVector<FavoriteRow> rows;
   for (const int index : order) {
     const QJsonObject parameter = parameters.at(index).toObject();
-    if (parameter.value(key("favorite")).toBool()) {
+    if (isPublished(parameter)) {
       rows << favoriteRow(parameter);
     }
   }

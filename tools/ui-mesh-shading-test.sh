@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/OcctViewer.cpp app/view/MeshShading.cpp core/preview/src/shading.rs core/ffi/src/mesh_shading.rs
+# check-all sources: app/OcctViewer.cpp app/view/MeshShading.cpp app/view/TexturedBody.hpp core/preview/src/shading.rs core/ffi/src/mesh_shading.rs
 # Mesh bodies shaded with their sharp edges kept (mitcad#2795, GitHub
 # mitcad/Mitcad#855). An STL file's nodes are shared by all the triangles
 # around them; shaded with one averaged normal per node, a mesh's hard
@@ -18,6 +18,11 @@
 # wall, the centres once for the cap and once for the straight wall: 76
 # vertices, 68 triangles, the one without area left out. Measure picks the
 # mesh's face (its hover drawn from the copy too).
+#
+# The same mesh with its face in a color of its own (Paint - Yellow) and
+# with a texture (Plywood - Birch), made by mitcad-cli (mitcad#2852): each
+# drawn from the same copy ("View mesh body <uid> shaded from its copy,
+# face colors" / ", textured"), Measure still picking the colored face.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-mesh-shading-test.sh
@@ -59,6 +64,18 @@ function facet(ax, ay, az, bx, by, bz, cx, cy, cz) {
 "$CLI" import "$WORK/control.stl" --save "$FILE" > "$WORK/cli.log" 2>&1 ||
   { cat "$WORK/cli.log"; ui_fail "mitcad-cli import"; }
 grep -q "1 faces, 0 edges" "$WORK/cli.log" || { cat "$WORK/cli.log"; ui_fail "no mesh body imported"; }
+# The mesh body's id and its face's name (JSON), for the looks below.
+"$CLI" info "$FILE" --names > "$WORK/names.log" 2>&1 || { cat "$WORK/names.log"; ui_fail "mitcad-cli info"; }
+read -r BODY FACE < <(python3 -c '
+import json, re, sys
+for line in open(sys.argv[1]):
+    found = re.match(r"Faces of (\S+): (.*)$", line)
+    if found:
+        faces = json.loads(found.group(2))
+        print(found.group(1), json.dumps(faces[0]["names"][0]))
+        break
+' "$WORK/names.log")
+[ -n "$BODY" ] && [ -n "$FACE" ] || { cat "$WORK/names.log"; ui_fail "no face name of the mesh body"; }
 
 ui_start_display
 ui_start_app --open "$FILE"
@@ -72,5 +89,39 @@ ui_mark
 ui_step "measure (search)"                 ui_command "Measure"
 ui_expect_new "Pick face " "Measure offers the mesh body's face"
 ui_step "cancel (Esc)"                     ui_key Escape
+ui_expect_log "View mesh body $BODY shaded from its copy" "the plain mesh body drawn from its copy"
+ui_stop_app
+
+# The same mesh with its face in a color of its own, and with a texture
+# (mitcad#2852): drawn from the same copy, the color and the texture on it.
+cat > "$WORK/colored.json" << EOF
+[{"cmd": "set_face_appearance", "uid": "$BODY", "faces": [$FACE], "appearance": "paint_yellow"}]
+EOF
+cat > "$WORK/textured.json" << EOF
+[{"cmd": "set_body_appearance", "uid": "$BODY", "appearance": "plywood_birch"}]
+EOF
+for look in colored textured; do
+  "$CLI" run "$WORK/$look.json" --open "$FILE" --save "$WORK/$look.mitcad" > "$WORK/$look.log" 2>&1 ||
+    { cat "$WORK/$look.log"; ui_fail "mitcad-cli run ($look)"; }
+done
+
+ui_start_app --open "$WORK/colored.mitcad"
+ui_expect_log "Opened $WORK/colored.mitcad" "the mesh with a face color opened"
+ui_expect_log ": 36 nodes drawn as 76 vertices, 68 triangles, 1 without area left out" \
+  "the colored mesh's copy made"
+ui_expect_log "View mesh body $BODY shaded from its copy, face colors" \
+  "the colored mesh drawn from its copy, its face's color on it"
+ui_step "measure (search)"                 ui_command "Measure"
+ui_expect_log "Pick face " "Measure offers the colored mesh body's face"
+ui_step "cancel (Esc)"                     ui_key Escape
+ui_stop_app
+
+ui_start_app --open "$WORK/textured.mitcad"
+ui_expect_log "Opened $WORK/textured.mitcad" "the textured mesh opened"
+ui_expect_log ": 36 nodes drawn as 76 vertices, 68 triangles, 1 without area left out" \
+  "the textured mesh's copy made"
+ui_expect_log "View textured body $BODY: 1 textured looks" "the mesh drawn with its texture"
+ui_expect_log "View mesh body $BODY shaded from its copy, textured" \
+  "the textured mesh drawn from its copy"
 
 ui_finish "UI mesh shading test"

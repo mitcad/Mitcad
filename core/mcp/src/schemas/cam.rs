@@ -32,6 +32,8 @@ pub(super) const COMMANDS: &[&str] = &[
     "cam_post_record",
     // Several machines in one undo step (mitcad#2839).
     "cam_machines_put",
+    // A copy of an operation right after it (mitcad#3019).
+    "cam_operation_duplicate",
 ];
 
 /// Where posts of the user's own are described (mitcad#2838).
@@ -85,12 +87,12 @@ fn setup_fields(description: &str) -> Value {
             "name": text("Its name; default Setup <n>"),
             "bodies": {"type": "array", "description": "The bodies it machines: a body id (\"F2.b0\") or {\"body\", \"occurrence\"}; empty: every body but the stock body"},
             "stock": object("{\"kind\": \"around_bodies\", \"side\", \"top\", \"bottom\"} (margins) or {\"kind\": \"body\", \"body\", \"occurrence\"}"),
-            "wcs": object("The work coordinates: origin ({\"kind\": \"stock\", \"corner\"} or {\"kind\": \"point\", \"at\"}), z (a face, plane or axis reference), x (an axis reference), z_occurrence, x_occurrence"),
+            "wcs": object("The work coordinates: origin ({\"kind\": \"stock\", \"corner\"} or {\"kind\": \"point\", \"at\"}), z (a face, plane or axis reference), x (an axis reference), z_occurrence, x_occurrence; on a mill orientation (z_and_x, the default; z_and_y; x_and_y: the two axes given, the third follows), y (an axis reference), y_occurrence, flip_x, flip_y, flip_z (a given axis turned the other way, the axis that follows with it)"),
             "work_offset": {"type": "integer", "minimum": 1, "maximum": 6, "description": "The work offset, 1-6 (G54-G59); default 1"},
             "safe_height": cam_value("The safe height above the stock; default 15 mm"),
             "machine": {"type": ["string", "null"], "description": "One of the design's machines by its id; null clears it; default the design's only machine"},
             "dialect": {"type": ["string", "null"], "description": "The post-processor's dialect instead of the machine's; null clears it"},
-            "post": object("The post settings (units: millimetres or inches, canned_cycles, comments, ...)"),
+            "post": object("The post settings (units: millimetres or inches, canned_cycles, comments, preload_next_tool, ...)"),
             "probe_work_zero": {"type": "boolean", "description": "Probe the work zero before cutting"},
             "placement": {"type": ["array", "null"], "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": "Where the work zero is in machine coordinates [x, y, z] (mm), for the machine check; null clears it"},
             "visible": {"type": "boolean", "description": "Its toolpaths shown (the Browser's eye); default true"}
@@ -203,7 +205,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "properties": {
                 "machine": {
                     "type": "object",
-                    "description": format!("The machine: id (letters, digits, _ and -), machine {{name, controller (grbl, grblhal, reprapfirmware, millenniumos, mach3, mach4, linuxcnc, carvera, carvera_air, estlcam), travel {{min, max}} (mm, machine coordinates), spindle {{min_rpm, max_rpm, spin_up_seconds, nose_diameter, nose_length}}, max_feed, rapid_feed (mm/min), zones, tool_changer, park, lathe}}, tools {{tools}} ({SECTION}). A lathe has lathe {{turret_stations (1 to 99), chuck_diameter, chuck_length (mm), axes}} and a turning controller (fanuc_turning, linuxcnc_turning, linuxcnc_turning_t_station_offset, linuxcnc_turning_t_offset_station; cam_dialects lists them with lathe true); its travel and zones are in the lathe's axes: X the distance from the spindle axis (a radius, Y unused), Z along the spindle ({TURNING})"),
+                    "description": format!("The machine: id (letters, digits, _ and -), machine {{name, controller (grbl, grblhal, reprapfirmware, millenniumos, mach3, mach4, linuxcnc, carvera, carvera_air, estlcam, haas_pre_ngc), travel {{min, max}} (mm, machine coordinates), spindle {{min_rpm, max_rpm, spin_up_seconds, nose_diameter, nose_length}}, max_feed, rapid_feed (mm/min), zones, tool_changer, park, lathe}}, tools {{tools}} ({SECTION}). A lathe has lathe {{turret_stations (1 to 99), chuck_diameter, chuck_length (mm), axes}} and a turning controller (fanuc_turning, linuxcnc_turning, linuxcnc_turning_t_station_offset, linuxcnc_turning_t_offset_station; cam_dialects lists them with lathe true); its travel and zones are in the lathe's axes: X the distance from the spindle axis (a radius, Y unused), Z along the spindle ({TURNING})"),
                     "properties": {
                         "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"},
                         "machine": {"type": "object"},
@@ -378,6 +380,12 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "tools": {"tools": [{"number": 5, "name": "6 mm flat", "shape": {"kind": "flat"}, "diameter": 6,
                     "flute_length": 18, "length": 25}]}}],
                 "renumbered": [{"machine": "router", "from": 1, "to": 5}]}]
+        }),
+        "cam_operation_duplicate" => json!({
+            "description": "Copies a CAM operation with its values and references right after it in its setup, named with the next free number (\" (2)\", \" (3)\"…) and not generated yet. Result: operation (the copy's id).",
+            "properties": {"operation": operation_id("The operation's id")},
+            "required": ["operation"],
+            "examples": [{"cmd": "cam_operation_duplicate", "operation": 4}]
         }),
         _ => return None,
     };

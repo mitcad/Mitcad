@@ -129,7 +129,8 @@ function Libraries-Menu {
   if (-not $menu.StartsWith("Browse Components$e | - | ")) {
     Ui-Fail "Browse Components... is not the menu's first entry: '$menu'"
   }
-  if ($menu.Contains('Insert from Library') -or $menu.Contains('Community Library')) {
+  # Submit to Community Library (mitcad#2776) is another command.
+  if ($menu.Contains('Insert from Library') -or $menu.Contains('| Community Library')) {
     Ui-Fail "the Libraries menu still has Insert from Library or Community Library: '$menu'"
   }
   Write-Host "ok   Browse Components... once, first"

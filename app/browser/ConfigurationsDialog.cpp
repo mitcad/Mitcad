@@ -106,7 +106,8 @@ void selectUnit(QComboBox* box, const QString& unit) {
 const char* const kOptionsLead =
     "Options are the choices a user of this design makes, such as Color or Length. Each option is a user parameter.";
 const char* const kRowsLead =
-    "A row is a ready-made combination of the options, with its designation and part number.";
+    "A row is a ready-made combination of the options, with its designation and part number. Without Only these "
+    "rows, a row is a preset that fills in the options.";
 const char* const kNoOptions = "No options yet. Add Option… makes a parameter an option.";
 const char* const kNoRows = "No rows yet. Add Row saves the options' values as a row.";
 
@@ -1682,12 +1683,24 @@ void ConfigurationsDialog::fillOptions() {
     if (!valuesFrom.isEmpty()) {
       domain = domain.isEmpty() ? valuesFrom : QStringLiteral("%1: %2").arg(valuesFrom, domain);
     }
+    // An option free of its own in a table of Only these rows (mitcad#2691):
+    // what its rows allow, not free.
+    const QStringList fromRows = report != nullptr && report->domain.isFree() && valuesFrom.isEmpty()
+                                     ? cfg::rowValues(m_table, name, isText(name))
+                                     : QStringList();
+    if (!fromRows.isEmpty()) {
+      domain = tr("the rows' values (%1)").arg(fromRows.size());
+    }
     item->setText(kOptionDomain, domain);
     // Possible values, and what is left of them now: the allowed values.
     if (report != nullptr && !report->restrictedBy.isEmpty()) {
       item->setToolTip(kOptionDomain,
                        tr("Allowed values now: %1 (restricted by %2)")
                            .arg(report->allowed.summary(), report->restrictedBy.join(QStringLiteral(", "))));
+    } else if (!fromRows.isEmpty()) {
+      item->setToolTip(kOptionDomain, tr("Only these rows: the values of the rows, %1. Double-click to edit the "
+                                         "possible values")
+                                          .arg(fromRows.join(QStringLiteral(", "))));
     } else {
       item->setToolTip(kOptionDomain, tr("Double-click to edit the possible values"));
     }

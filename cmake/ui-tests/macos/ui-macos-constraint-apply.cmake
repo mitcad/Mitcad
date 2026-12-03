@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
-# Constraint, one assembly constraint at a time (mitcad#2293): Apply and OK,
-# each its own feature and undo step; the shared steps of
+# Constraint, one assembly constraint at a time (mitcad#2293): Shift + click
+# on OK (mitcad#3027) and OK, each its own feature and undo step; the
+# shared steps of
 # tools/ui-constraint-apply-test.sh and
 # tools/ui-windows-constraint-apply-test.ps1 in the Qt frontend.
 if(APPLE AND BUILD_TESTING AND MITCAD_MACOS_UI_TESTS AND TARGET mitcad AND TARGET mitcad-cli AND BASH_EXECUTABLE)

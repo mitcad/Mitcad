@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT
+# Whether MitCad Cloud links reach this MitCad (mitcad#2450), the third
+# start: nothing takes the links (the wrapper emptied its location), the
+# question "Let MitCad open MitCad Cloud links from web pages?"; Register
+# makes this MitCad their handler (the wrapper checks its location). Run by
+# the wrappers of link-scheme-ask.mitcad-ui.
+wait-idle
+wait-log '^Links: scheme opens nothing$' 60
+wait-log '^Links: scheme question: Let MitCad open MitCad Cloud links from web pages[?]$' 60
+focus-dialog '^MitCad Cloud Links$|^Let MitCad open MitCad Cloud links'
+button '^Register$'
+focus-main
+wait-log '^Links: answer: register$'
+wait-log '^Links: registered$'
+wait-log '^Links: scheme opens this MitCad$'
+expect-setting links/askScheme true
+expect-never 'TestDriver: FAIL'

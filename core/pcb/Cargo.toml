@@ -10,3 +10,7 @@ publish.workspace = true
 
 [lib]
 name = "mitcad_pcb"
+
+[dependencies]
+# The board editor's common settings (kicad_common.json, mitcad#3110).
+serde_json.workspace = true

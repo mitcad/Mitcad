@@ -5,7 +5,13 @@
 # model's `at`) read back each time in Edit Text's Position X and Y. The
 # wrapper replaces ENTER_SKETCH with the frontend's ordinary timeline
 # activation on the fixture's Sketch1: two framing points at (-20, -15)
-# and (20, 15) and a free point at (10, 10).
+# and (20, 15) and a free point at (10, 10). Then Edit Text's Angle
+# stepped with its up and down buttons after a Position typed, at 0, 0 and
+# at 5, -3 (mitcad#3084): every preview keeps the typed Position, OK keeps
+# the last one and Cancel leaves the text as it was. Then a QR code made
+# and Edit QR Code's Module Size stepped, with its Position as it opened
+# and with one typed (mitcad#3146): the code stays at its Position, OK
+# keeps the last preview and Cancel leaves the code as it was.
 #
 # The text is "I" in the bundled Droid Sans, 5 mm high (the Text tool's
 # default): its stem runs from x 0.620 to 1.074 and y 0.349 to 3.220 from
@@ -102,6 +108,223 @@ expect-input-text x '^-12\.5$'
 expect-input-text y '^7\.25$'
 key Escape
 wait-log '^Command Edit Text cancelled'
+wait-idle
+
+# 5. Angle stepped after a Position typed (mitcad#3084, GitHub
+# mitcad/Mitcad#1077): Position 0, 0 and the Angle's up button three
+# times, each preview let settle. Every preview keeps the typed Position
+# (a preview told the Position against the text as the last one left it
+# and sent it only every other time, so the text jumped back to where the
+# panel opened at 1 and 3 deg); OK keeps the last one: at (0, 0), 3 deg.
+mark
+sketch-click-text '^I$'
+expect-selection 1 0
+mark
+command sketch.edit_text
+wait-log '^Command Edit Text started'
+expect-input-text x '^-12\.5$'
+expect-input-text angle '^0 deg$'
+type-in '^Panel Edit Text input x at ' '0'
+type-in '^Panel Edit Text input y at ' '0'
+wait-log '^Preview Edit Text: ok'
+wait-idle
+mark
+click-logged '^Panel Edit Text step-up angle at '
+expect-input-text angle '^1 deg$'
+wait-log '^Preview Edit Text: ok'
+wait-idle
+mark
+click-logged '^Panel Edit Text step-up angle at '
+expect-input-text angle '^2 deg$'
+wait-log '^Preview Edit Text: ok'
+wait-idle
+mark
+click-logged '^Panel Edit Text step-up angle at '
+expect-input-text angle '^3 deg$'
+wait-log '^Preview Edit Text: ok'
+wait-idle
+key Return
+wait-log '^Added Edit Text'
+wait-idle
+
+# Read back: at (0, 0), 3 deg.
+mark
+sketch-click-text '^I$'
+expect-selection 1 0
+mark
+command sketch.edit_text
+wait-log '^Command Edit Text started'
+expect-input-text x '^0$'
+expect-input-text y '^0$'
+expect-input-text angle '^3 deg$'
+
+# 6. A nonzero Position, then the Angle up twice and down once: at
+# (5, -3), 4 deg after OK.
+mark
+type-in '^Panel Edit Text input x at ' '5'
+type-in '^Panel Edit Text input y at ' '-3'
+wait-log '^Preview Edit Text: ok'
+wait-idle
+mark
+click-logged '^Panel Edit Text step-up angle at '
+expect-input-text angle '^4 deg$'
+wait-log '^Preview Edit Text: ok'
+wait-idle
+mark
+click-logged '^Panel Edit Text step-up angle at '
+expect-input-text angle '^5 deg$'
+wait-log '^Preview Edit Text: ok'
+wait-idle
+mark
+click-logged '^Panel Edit Text step-down angle at '
+expect-input-text angle '^4 deg$'
+wait-log '^Preview Edit Text: ok'
+wait-idle
+key Return
+wait-log '^Added Edit Text'
+wait-idle
+
+# 7. Cancel after a Position and an Angle step: the text stays at (5, -3),
+# 4 deg.
+mark
+sketch-click-text '^I$'
+expect-selection 1 0
+mark
+command sketch.edit_text
+wait-log '^Command Edit Text started'
+expect-input-text x '^5$'
+expect-input-text y '^-3$'
+expect-input-text angle '^4 deg$'
+type-in '^Panel Edit Text input x at ' '20'
+wait-log '^Preview Edit Text: ok'
+wait-idle
+mark
+click-logged '^Panel Edit Text step-up angle at '
+expect-input-text angle '^5 deg$'
+wait-log '^Preview Edit Text: ok'
+wait-idle
+key Escape
+wait-log '^Command Edit Text cancelled'
+wait-idle
+mark
+sketch-click-text '^I$'
+expect-selection 1 0
+mark
+command sketch.edit_text
+wait-log '^Command Edit Text started'
+expect-input-text x '^5$'
+expect-input-text y '^-3$'
+expect-input-text angle '^4 deg$'
+key Escape
+wait-log '^Command Edit Text cancelled'
+wait-idle
+
+# 8. A QR code (mitcad#3146): "MC", modules 0.5 mm, its lower left corner
+# at (-15, -12), clear of the points and the text. A click on its first
+# outline piece (the lowest, leftmost contour's) picks it at any module
+# size.
+mark
+command sketch.add_code
+wait-log '^Command QR Code started'
+type-in '^Panel QR Code input content at ' 'MC'
+type-in '^Panel QR Code input module at ' '0.5'
+type-in '^Panel QR Code input x at ' '-15'
+type-in '^Panel QR Code input y at ' '-12'
+wait-log '^Preview QR Code: ok'
+wait-idle
+key Return
+wait-log '^Added QR Code$'
+wait-idle
+
+# 9. Edit QR Code's Module Size stepped with the Position as it opened:
+# the code stays at its corner; OK keeps 1.5 mm.
+mark
+sketch-click-text '^MC$'
+expect-selection 1 0
+mark
+command sketch.edit_code
+wait-log '^Command Edit QR Code started'
+expect-input-text x '^-15$'
+expect-input-text y '^-12$'
+expect-input-text module '^0\.5$'
+click-logged '^Panel Edit QR Code step-up module at '
+expect-input-text module '^1\.5$'
+wait-log '^Preview Edit QR Code: ok'
+wait-idle
+key Return
+wait-log '^Added Edit QR Code'
+wait-idle
+
+# 10. A Position typed, then the Module Size down, up and down (mitcad#3146;
+# a preview built against the sketch as the last one left it sent the typed
+# Position only every other time, so the code went back to its old corner
+# after the steps): OK keeps (-16, -13) and 0.5 mm, read back.
+mark
+sketch-click-text '^MC$'
+expect-selection 1 0
+mark
+command sketch.edit_code
+wait-log '^Command Edit QR Code started'
+expect-input-text x '^-15$'
+expect-input-text y '^-12$'
+expect-input-text module '^1\.5$'
+type-in '^Panel Edit QR Code input x at ' '-16'
+type-in '^Panel Edit QR Code input y at ' '-13'
+wait-log '^Preview Edit QR Code: ok'
+wait-idle
+mark
+click-logged '^Panel Edit QR Code step-down module at '
+expect-input-text module '^0\.5$'
+wait-log '^Preview Edit QR Code: ok'
+wait-idle
+mark
+click-logged '^Panel Edit QR Code step-up module at '
+expect-input-text module '^1\.5$'
+wait-log '^Preview Edit QR Code: ok'
+wait-idle
+mark
+click-logged '^Panel Edit QR Code step-down module at '
+expect-input-text module '^0\.5$'
+wait-log '^Preview Edit QR Code: ok'
+wait-idle
+key Return
+wait-log '^Added Edit QR Code'
+wait-idle
+mark
+sketch-click-text '^MC$'
+expect-selection 1 0
+mark
+command sketch.edit_code
+wait-log '^Command Edit QR Code started'
+expect-input-text x '^-16$'
+expect-input-text y '^-13$'
+expect-input-text module '^0\.5$'
+
+# 11. Cancel after a Position typed and a step: the code stays at
+# (-16, -13), 0.5 mm.
+mark
+type-in '^Panel Edit QR Code input x at ' '-10'
+wait-log '^Preview Edit QR Code: ok'
+wait-idle
+mark
+click-logged '^Panel Edit QR Code step-up module at '
+expect-input-text module '^1\.5$'
+wait-log '^Preview Edit QR Code: ok'
+wait-idle
+key Escape
+wait-log '^Command Edit QR Code cancelled'
+wait-idle
+mark
+sketch-click-text '^MC$'
+expect-selection 1 0
+mark
+command sketch.edit_code
+wait-log '^Command Edit QR Code started'
+expect-input-text x '^-16$'
+expect-input-text y '^-13$'
+expect-input-text module '^0\.5$'
+key Escape
+wait-log '^Command Edit QR Code cancelled'
 screenshot '${MITCAD_TEST_WORK}/sketch-move-text.png'
 
 command sketch.finish

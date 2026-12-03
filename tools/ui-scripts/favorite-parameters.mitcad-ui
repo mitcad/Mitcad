@@ -6,18 +6,20 @@
 # and in the Docked layout (FAVORITES_LAYOUT: floating or docked, in the
 # pictures' names) on favorite-parameters.json saved as
 # favorite-parameters.mitcad in the work folder: width = 1200 mm (600 mm
-# to 2400 mm in 10 mm steps, strict), depth = width / 20 and shelves = 4,
-# none starred. ASCII only: the Windows runner copies it as ASCII.
+# to 2400 mm in 10 mm steps, strict, shown as a slider), depth = width / 20
+# and shelves = 4, none starred. The card is the design's form, compact
+# (mitcad#2691): its rows are the form's. ASCII only: the Windows runner
+# copies it as ASCII.
 #   1. MANAGE > Favorite Parameters with nothing starred: the empty card,
 #      its Open Parameters... opens the Parameters window, where width and
 #      depth are starred: their rows come, width with its slider, depth
-#      with its value under the formula. Pictures, light and dark.
+#      read-only by its formula. Pictures, light and dark.
 #   2. 900 typed into width's field and Enter: 900 mm (the unit added),
 #      one undo step; depth follows.
 #   3. Width's slider dragged: the field shows the value at the handle;
 #      released, the model takes it, one undo step.
-#   4. 2600 typed: above the strict maximum, refused: the field keeps it
-#      with the reason, width keeps its value, no undo step; Esc restores.
+#   4. 2600 typed: above the strict maximum, refused: the form's notice
+#      says why, width keeps its value, no undo step.
 #   5. Undo (a change made elsewhere): the field follows.
 #   6. Depth unstarred in the Parameters window: its row goes; width
 #      unstarred by a model command: the empty card again.
@@ -48,13 +50,13 @@ wait-idle
 mark
 dialog-click-logged '^Parameters width favorite at '
 wait-log '^Parameter width favorite: on' 20
-wait-log '^Favorite parameters card: width = 1200 mm [(]600 mm . 2400 mm, step 10 mm[)]$' 20
+wait-log '^Favorite parameters card: width = 1200 mm [(]slider[)]$' 20
 wait-log '^Parameters depth favorite at ' 20
 wait-idle
 mark
 dialog-click-logged '^Parameters depth favorite at '
 wait-log '^Parameter depth favorite: on' 20
-wait-log '^Favorite parameters card: width = 1200 mm [(]600 mm . 2400 mm, step 10 mm[)]; depth = width / 20 [(]= 60 mm[)]$' 20
+wait-log '^Favorite parameters card: width = 1200 mm [(]slider[)], depth = 60 mm [(]field, by formula[)]$' 20
 wait-idle
 mark
 button '^OK$'
@@ -62,7 +64,7 @@ focus-main
 expect-dialog-gone '^Parameters$'
 expect-ever '^Favorite parameters width slider handle at ' 20
 expect-ever '^Favorite parameters depth at ' 20
-expect-never '^Favorite parameters depth slider at '
+expect-never '^Favorite parameters depth slider handle at '
 wait-idle
 screenshot-widget favoriteParametersDock '${MITCAD_TEST_WORK}/favorite-parameters-light-${FAVORITES_LAYOUT}.png'
 # The card must really be in that theme before its picture: a platform
@@ -82,13 +84,13 @@ wait-idle
 # --- 2. Typed: a bare number gets the unit; one undo step.
 capture-undo-depth typed
 mark
-focus-widget favoriteParameterField_width
+focus-widget parameterFormField_width
 key ctrl+a
 type 900
 key Return
-wait-log '^Favorite parameter width typed: 900$' 20
+wait-log '^Favorite parameters typed: width = 900$' 20
 wait-log '^Favorite parameter width set: 900 mm = 900 mm$' 30
-wait-log '^Favorite parameters card: width = 900 mm [(]600 mm . 2400 mm, step 10 mm[)]; depth = width / 20 [(]= 45 mm[)]$' 30
+wait-log '^Favorite parameters card: width = 900 mm [(]slider[)], depth = 45 mm [(]field, by formula[)]$' 30
 wait-idle
 expect-model-parameter width 900
 expect-undo-depth ${typed} 1
@@ -107,35 +109,29 @@ capture handle '^Favorite parameters width at the handle: ([0-9]+) mm$'
 expect-no-log '^Favorite parameter width set: '
 pointer-logged release '^Favorite parameters width slider handle at ' left 40 0
 wait-log '^Favorite parameter width set: ${handle} mm = ${handle} mm$' 30
-wait-log '^Favorite parameters card: width = ${handle} mm ' 30
+wait-log '^Favorite parameters card: width = ${handle} mm [(]slider[)]' 30
 wait-idle
 expect-less 900 ${handle}
 expect-model-parameter width ${handle}
 expect-undo-depth ${slid} 1
 
-# --- 4. Refused above the strict maximum; Esc restores.
+# --- 4. Refused above the strict maximum: the form's notice says why.
 capture-undo-depth refused
 mark
-focus-widget favoriteParameterField_width
+focus-widget parameterFormField_width
 key ctrl+a
 type 2600
 key Return
-wait-log '^Favorite parameter width refused: 2600: .*above the maximum' 30
-wait-log '^Favorite parameters card: width = ${handle} mm [(]600 mm . 2400 mm, step 10 mm[)] [[]typed 2600, refused: .*above the maximum.*[]]; depth = ' 30
+wait-log '^Favorite parameter width refused: 2600 mm: ' 30
+wait-log '^Favorite parameters notice: ' 30
 wait-idle
 expect-model-parameter width ${handle}
 expect-undo-depth ${refused} 0
-mark
-focus-widget favoriteParameterField_width
-key Escape
-wait-log '^Favorite parameter width restored: ${handle} mm$' 20
-wait-log '^Favorite parameters card: width = ${handle} mm [(]600 mm . 2400 mm, step 10 mm[)]; depth = ' 20
-wait-idle
 
 # --- 5. Undo, a change made elsewhere: the card follows.
 mark
 command edit.undo
-wait-log '^Favorite parameters card: width = 900 mm [(]600 mm . 2400 mm, step 10 mm[)]; depth = width / 20 [(]= 45 mm[)]$' 30
+wait-log '^Favorite parameters card: width = 900 mm [(]slider[)], depth = 45 mm [(]field, by formula[)]$' 30
 wait-idle
 expect-model-parameter width 900
 
@@ -149,7 +145,7 @@ wait-idle
 mark
 dialog-click-logged '^Parameters depth favorite at '
 wait-log '^Parameter depth favorite: off' 20
-wait-log '^Favorite parameters card: width = 900 mm [(]600 mm . 2400 mm, step 10 mm[)]$' 20
+wait-log '^Favorite parameters card: width = 900 mm [(]slider[)]$' 20
 wait-idle
 mark
 button '^OK$'

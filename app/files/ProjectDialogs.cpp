@@ -44,6 +44,7 @@
 #include "../platform/MacDialogs.hpp"
 #include "CloudSection.hpp"
 #include "ProjectSettingsFields.hpp"
+#include "ProjectStorage.hpp"
 #include "Projects.hpp"
 #include "RemoteTask.hpp"
 #include "mitcad_bridge/lib.h"
@@ -245,10 +246,10 @@ QString describeForNewProject(const QJsonObject& answer, bool& ok) {
       .arg(names(answer.value(QStringLiteral("files")), 5).join(QStringLiteral(", ")));
 }
 
-// What a check of a remote to open found (Open from Cloud).
+// What a check of a remote to open found (Open from Git).
 QString describeForOpening(const QJsonObject& answer, bool& ok) {
   if (answer.value(QStringLiteral("new_folder")).toBool()) {
-    return Text::tr("An empty repository is made in this folder: Create Project Here makes a Cloud project in it.");
+    return Text::tr("An empty repository is made in this folder: Create Project Here makes a Git project in it.");
   }
   if (!answer.value(QStringLiteral("reachable")).toBool(true)) {
     ok = false;
@@ -268,7 +269,7 @@ QString describeForOpening(const QJsonObject& answer, bool& ok) {
     return text;
   }
   if (answer.value(QStringLiteral("empty")).toBool()) {
-    return Text::tr("The repository is empty: Create Project Here makes a Cloud project in it.");
+    return Text::tr("The repository is empty: Create Project Here makes a Git project in it.");
   }
   return Text::tr("The repository has files but no MitCad project (%1): Make It a Project adds one beside them.")
       .arg(names(answer.value(QStringLiteral("files")), 5).join(QStringLiteral(", ")));
@@ -280,7 +281,7 @@ RemoteTask* checkRemote(const QString& url, QObject* parent) {
                               parent);
 }
 
-// git's state for the Cloud choice: missing (Cloud is off, with a link to
+// git's state for the Git choice: missing (Git is off, with a link to
 // install it), and whether it has a credential helper (HTTPS by default).
 struct GitState {
   bool missing = false;
@@ -299,7 +300,7 @@ GitState gitState() {
 }
 
 QLabel* gitMissingNote() {
-  auto* label = new QLabel(Text::tr("Cloud projects need the installed git program, which was not found: "
+  auto* label = new QLabel(Text::tr("Git projects need the installed git program, which was not found: "
                               "<a href=\"https://git-scm.com/downloads\">install git</a> and start MitCad again. "
                               "Component libraries over https:// work without it."));
   label->setWordWrap(true);
@@ -332,7 +333,15 @@ private:
   void fitToContents(FitMode mode = FitMode::Fit);
   // Logs the layout once it has settled, for the UI tests.
   void logLayout();
+  // Storage Git (the core's "cloud").
   bool cloud() const { return m_cloudChoice->isChecked(); }
+  // Storage MitCad Cloud (mitcad#2628): Create hands over to its card.
+  bool mitcadCloud() const { return m_mitcadCloud->isChecked(); }
+  ProjectStorage storage() const {
+    return mitcadCloud() ? ProjectStorage::MitCadCloud : cloud() ? ProjectStorage::Git : ProjectStorage::Local;
+  }
+  // A Storage choice made: the rows of that storage shown.
+  void storageChosen();
   void folderChanged();
   void folderChecked();
   void updateState();
@@ -355,6 +364,10 @@ private:
   QPushButton* m_browse = nullptr;
   QRadioButton* m_local = nullptr;
   QRadioButton* m_cloudChoice = nullptr;
+  QRadioButton* m_mitcadCloud = nullptr;
+  QFormLayout* m_form = nullptr;
+  QLabel* m_folderLabel = nullptr;
+  QLabel* m_mitcadNote = nullptr;
   QLineEdit* m_name = nullptr;
   QLineEdit* m_email = nullptr;
   QLabel* m_authorNote = nullptr;
@@ -400,9 +413,14 @@ NewProjectDialog::NewProjectDialog(QWidget* parent, const NewProjectOptions& opt
   auto* layout = new QVBoxLayout(contents);
   scroll->setWidget(contents);
   outer->addWidget(scroll);
-  layout->addWidget(note(Text::tr("A project is a folder whose designs keep their versions: Local on this computer, or "
-                            "Cloud in a git repository that others share.")));
+  layout->addWidget(note(
+      options.mitcadCloud
+          ? Text::tr("A project is a folder whose designs keep their versions: Local on this computer, Git also in a git "
+                     "repository that others share, or MitCad Cloud in MitCad Cloud.")
+          : Text::tr("A project is a folder whose designs keep their versions: Local on this computer, or Git also in "
+                     "a git repository that others share.")));
   auto* form = new QFormLayout;
+  m_form = form;
   m_folder = new QLineEdit(QDir::toNativeSeparators(options.folder.isEmpty() ? freeProjectFolder() : options.folder));
   m_folder->setObjectName(QStringLiteral("projectFolder"));
   m_folder->setMinimumWidth(420);
@@ -411,26 +429,41 @@ NewProjectDialog::NewProjectDialog(QWidget* parent, const NewProjectOptions& opt
   auto* folderRow = new QHBoxLayout;
   folderRow->addWidget(m_folder, 1);
   folderRow->addWidget(m_browse);
-  auto* folderLabel = new QLabel(Text::tr("&Folder:"));
-  folderLabel->setBuddy(m_folder);
-  form->addRow(folderLabel, folderRow);
+  m_folderLabel = new QLabel(Text::tr("&Folder:"));
+  m_folderLabel->setBuddy(m_folder);
+  form->addRow(m_folderLabel, folderRow);
   if (options.folderFixed) {
     m_folder->setReadOnly(true);
     m_browse->hide();
   }
+  // The Storage: Local, Git and, while it is on, MitCad Cloud as one
+  // control (mitcad#2628). Git, never "cloud": the word is MitCad Cloud's
+  // (mitcad#2336); its object name stays projectStorageCloud for the tests.
   m_local = new QRadioButton(Text::tr("&Local – versions on this computer"));
-  m_cloudChoice = new QRadioButton(Text::tr("Cl&oud (git) – versions also in a git repository, shared"));
+  m_cloudChoice = new QRadioButton(Text::tr("&Git – versions also in a git repository, shared"));
+  m_mitcadCloud = new QRadioButton(Text::tr("MitCad Cl&oud – versions in MitCad Cloud, shared"));
   m_local->setObjectName(QStringLiteral("projectStorageLocal"));
   m_cloudChoice->setObjectName(QStringLiteral("projectStorageCloud"));
-  auto* storage = new QButtonGroup(this);
-  storage->addButton(m_local);
-  storage->addButton(m_cloudChoice);
+  m_mitcadCloud->setObjectName(QStringLiteral("projectStorageMitcadCloud"));
+  auto* storageGroup = new QButtonGroup(this);
+  storageGroup->addButton(m_local);
+  storageGroup->addButton(m_cloudChoice);
+  storageGroup->addButton(m_mitcadCloud);
   auto* storageColumn = new QVBoxLayout;
   storageColumn->addWidget(m_local);
   storageColumn->addWidget(m_cloudChoice);
+  storageColumn->addWidget(m_mitcadCloud);
+  if (!options.mitcadCloud) {
+    // Only while MitCad Cloud is on.
+    m_mitcadCloud->hide();
+  }
   form->addRow(Text::tr("Storage:"), storageColumn);
   layout->addLayout(form);
-  m_cloudBox = new QGroupBox(Text::tr("Cloud"));
+  m_mitcadNote = note(Text::tr("Create asks for the project's name, group and license in MitCad Cloud next."));
+  m_mitcadNote->setObjectName(QStringLiteral("projectStorageMitcadNote"));
+  m_mitcadNote->hide();
+  layout->addWidget(m_mitcadNote);
+  m_cloudBox = new QGroupBox(Text::tr("Git Remote"));
   mac::styleSection(m_cloudBox);
   auto* cloudColumn = new QVBoxLayout(m_cloudBox);
   m_section = new CloudSection(checkRemote, describeForNewProject);
@@ -440,7 +473,7 @@ NewProjectDialog::NewProjectDialog(QWidget* parent, const NewProjectOptions& opt
   m_name = m_fields->m_name;
   m_email = m_fields->m_email;
   layout->addWidget(m_fields);
-  m_authorNote = note(Text::tr("With Cloud, the name and email go into every version: anyone who can read the repository "
+  m_authorNote = note(Text::tr("With Git, the name and email go into every version: anyone who can read the repository "
                          "sees them."));
   setWarningStyleSheet(m_authorNote);
   layout->addWidget(m_authorNote);
@@ -511,19 +544,13 @@ NewProjectDialog::NewProjectDialog(QWidget* parent, const NewProjectOptions& opt
       m_folder->setText(QDir::toNativeSeparators(chosen));
     }
   });
-  connect(m_cloudChoice, &QRadioButton::toggled, this, [this](bool on) {
-    m_cloudBox->setVisible(on);
-    m_fields->m_everyone->setVisible(on);
-    m_authorNote->setVisible(on);
-    qInfo().noquote() << QStringLiteral("New Project dialog: storage %1")
-                             .arg(on ? QStringLiteral("cloud") : QStringLiteral("local"));
-    if (on && !m_section->url().isEmpty()) {
-      m_section->recheck();
-    }
-    updateState();
-    fitToContents();
-    logLayout();
-  });
+  for (QRadioButton* choice : {m_local, m_cloudChoice, m_mitcadCloud}) {
+    connect(choice, &QRadioButton::toggled, this, [this](bool on) {
+      if (on) {
+        storageChosen();
+      }
+    });
+  }
   for (QLineEdit* edit : {m_name, m_email}) {
     connect(edit, &QLineEdit::textChanged, this, [this] { updateState(); });
   }
@@ -586,6 +613,8 @@ NewProjectDialog::NewProjectDialog(QWidget* parent, const NewProjectOptions& opt
     m_create->setFocus();
   }
   qInfo().noquote() << QStringLiteral("New Project dialog: %1").arg(folder());
+  qInfo().noquote() << QStringLiteral("New Project dialog: storage choices %1")
+                           .arg(projectStorageChoicesText(options.mitcadCloud));
   if (preset) {
     qInfo().noquote() << QStringLiteral("New Project dialog: storage cloud");
   }
@@ -594,6 +623,29 @@ NewProjectDialog::NewProjectDialog(QWidget* parent, const NewProjectOptions& opt
 }
 
 void NewProjectDialog::fitToContents(FitMode mode) { fitWindowToContents(this, mode); }
+
+void NewProjectDialog::storageChosen() {
+  const bool git = cloud();
+  const bool there = mitcadCloud();
+  m_cloudBox->setVisible(git);
+  m_fields->m_everyone->setVisible(git);
+  m_authorNote->setVisible(git);
+  // MitCad Cloud (mitcad#2628): its card asks the rest, so the folder and
+  // this computer's fields are not asked here.
+  m_form->setRowVisible(m_folderLabel, !there);
+  m_folder->setVisible(!there);
+  m_browse->setVisible(!there && !m_folderFixed);
+  m_fields->setVisible(!there);
+  m_folderNote->setVisible(!there);
+  m_mitcadNote->setVisible(there);
+  qInfo().noquote() << QStringLiteral("New Project dialog: storage %1").arg(projectStorageLogWord(storage()));
+  if (git && !m_section->url().isEmpty()) {
+    m_section->recheck();
+  }
+  updateState();
+  fitToContents();
+  logLayout();
+}
 
 void NewProjectDialog::showEvent(QShowEvent* event) {
   QDialog::showEvent(event);
@@ -613,7 +665,7 @@ void NewProjectDialog::logLayout() {
     const int room = screenNow != nullptr ? screenNow->availableGeometry().height() : 0;
     qInfo().noquote() << QStringLiteral("New Project dialog: layout storage %1, details %2, vertical scroll bar %3 "
                                         "(dialog height %4, screen room %5)")
-                             .arg(cloud() ? QStringLiteral("cloud") : QStringLiteral("local"),
+                             .arg(projectStorageLogWord(storage()),
                                   m_section->detailsOpen() ? QStringLiteral("open") : QStringLiteral("closed"),
                                   m_scroll->verticalScrollBar()->isVisible() ? QStringLiteral("shown")
                                                                              : QStringLiteral("hidden"))
@@ -747,6 +799,19 @@ void NewProjectDialog::updateState() {
   if (m_task != nullptr) {
     return;
   }
+  if (mitcadCloud()) {
+    // MitCad Cloud (mitcad#2628): Create hands over to its card.
+    m_create->setText(Text::tr("&Create"));
+    m_create->setEnabled(true);
+    for (QWidget* widget : std::initializer_list<QWidget*>{m_subfolderRow, m_inSubfolder, m_openInstead, m_localForNow}) {
+      widget->setVisible(false);
+    }
+    m_problem->clear();
+    if (isVisible()) {
+      fitToContents(FitMode::GrowOnly);
+    }
+    return;
+  }
   const QString dir = folder();
   const QString kind = m_check->folder() == dir ? m_check->kind() : QString();
   const bool opens = kind == QLatin1String("project") || kind == QLatin1String("inside_project");
@@ -794,6 +859,15 @@ void NewProjectDialog::updateState() {
 }
 
 void NewProjectDialog::createClicked() {
+  if (mitcadCloud()) {
+    m_section->stopCheck();
+    NewProjectResult result;
+    result.kind = NewProjectResult::Kind::MitCadCloud;
+    m_result = result;
+    qInfo().noquote() << QStringLiteral("New Project: in MitCad Cloud");
+    accept();
+    return;
+  }
   const QString kind = m_check->kind();
   if (kind == QLatin1String("project") || kind == QLatin1String("inside_project")) {
     m_section->stopCheck();
@@ -811,9 +885,9 @@ void NewProjectDialog::createClicked() {
 }
 
 void NewProjectDialog::setBusy(bool busy) {
-  for (QWidget* widget : std::initializer_list<QWidget*>{m_folder, m_browse, m_local, m_cloudChoice, m_name, m_email,
-                                                         m_section, m_fields, m_create, m_openInstead,
-                                                         m_localForNow, m_subfolder, m_inSubfolder}) {
+  for (QWidget* widget : std::initializer_list<QWidget*>{m_folder, m_browse, m_local, m_cloudChoice, m_mitcadCloud,
+                                                         m_name, m_email, m_section, m_fields, m_create,
+                                                         m_openInstead, m_localForNow, m_subfolder, m_inSubfolder}) {
     widget->setEnabled(!busy);
   }
   if (!busy) {
@@ -925,7 +999,8 @@ void NewProjectDialog::finished(RemoteTask* task, bool asCloud) {
 }
 
 // ---------------------------------------------------------------------------
-// Open from Cloud
+// Open from Git (Open from Cloud before mitcad#2628; its log lines keep the
+// old name for the tests)
 
 class OpenFromCloudDialog : public QDialog {
 public:
@@ -965,9 +1040,9 @@ private:
 
 OpenFromCloudDialog::OpenFromCloudDialog(QWidget* parent, const OpenFromCloudOptions& options)
     : QDialog(parent), m_location(projectsDirectory()) {
-  setWindowTitle(Text::tr("Open from Cloud"));
+  setWindowTitle(Text::tr("Open from Git"));
   auto* layout = new QVBoxLayout(this);
-  layout->addWidget(note(Text::tr("Opens a Cloud project from its git repository into a new folder on this computer; each "
+  layout->addWidget(note(Text::tr("Opens a Git project from its git repository into a new folder on this computer; each "
                             "version saved there is sent back. Signing in is git's: an SSH key or a credential "
                             "helper.")));
   m_section = new CloudSection(checkRemote, describeForOpening);
@@ -1292,7 +1367,7 @@ std::optional<QString> askChangeAddress(QWidget* parent, const QString& root, co
     }
     ok = false;
     return Text::tr("This repository has another history: Change… only takes a new address of the same repository. "
-              "Choose an empty repository with Stop Syncing and Share, or open that project with Open from Cloud.");
+              "Choose an empty repository with Stop Syncing and Share, or open that project with Open from Git.");
   };
   auto* section = new CloudSection(checker, describe);
   layout->addWidget(section);

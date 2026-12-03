@@ -146,6 +146,12 @@ cp "$ada/holder.mitcad" "$work/holder-original.mitcad"
   { cat "$work/cli.log"; ui_fail "the newer part"; }
 git -C "$seed" commit -qam "A second cube in the part"
 git -C "$seed" push -q "$team" HEAD:main 2> /dev/null || ui_fail "git push of the newer part to $team"
+# Get newer versions automatically off on Ada's computer (mitcad#3072): on,
+# the open project's background sync (mitcad#2348) takes the newer part as
+# soon as the holder's check finds it (the part has no tab), and Edit in
+# Place finds the part up to date instead of bringing it up to date itself.
+mkdir -p "$ada/.mitcad/local"
+printf '{"take_newer": false}\n' > "$ada/.mitcad/local/sync.json"
 
 # The holders of the remote's locks: "path owner" lines.
 lock_holders() {

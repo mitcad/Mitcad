@@ -33,7 +33,9 @@ namespace mitcad::geometry {
 // tool `after` (the result of boolean(Cut, {&before}, after) where the
 // bodies differ by more than `slack`, mm). Material within `slack` of the
 // faces both have (thinner than about twice `slack`) is left out, as are
-// the slivers along near-coincident faces where the bodies differ.
+// the slivers along near-coincident faces where the bodies differ. The
+// pieces' faces keep their names from both bodies, as in that cut (also
+// where it runs within the boxes, mitcad#2888).
 // Pieces that count are larger than 1e-3 of the largest piece and 1e-9
 // mm^3 (smaller ones are slivers along shared faces).
 BooleanResult removed_material(const Shape& before, const Shape& after, double slack);

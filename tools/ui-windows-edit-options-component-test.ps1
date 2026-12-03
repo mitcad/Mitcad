@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/library/EditOptionsDialog.cpp app/library/PartOptions.cpp app/framework/TestDriver.cpp
+# check-all sources: app/library/EditOptionsPanel.cpp app/library/PartOptions.cpp app/framework/TestDriver.cpp
+# check-all sources: app/commands/EditOptionsCommand.cpp app/MainWindowComponentOptions.cpp
 # check-all sources: core/model/src/document/component_options.rs tools/cli
 # Edit Options of an inserted library part (mitcad#1929) in the build VM,
 # as tools/ui-edit-options-component-test.sh on Linux: the shared steps

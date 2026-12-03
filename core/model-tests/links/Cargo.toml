@@ -18,5 +18,7 @@ mitcad-model-diff = { path = "../../model-diff" }
 serde_json.workspace = true
 # The .kicad_pcb reader's sample board (mitcad#2648).
 mitcad-pcb = { path = "../../pcb" }
+# The 3MF file of a design of several parts read back (mitcad#2947).
+mitcad-3mf = { path = "../../3mf" }
 # The api's commands for the mock kernel, compiled there once (mitcad#2867).
 mitcad-model-tests-support = { path = "../support" }

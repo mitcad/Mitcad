@@ -35,7 +35,7 @@ use super::thread::{
     clearance_value, fitted_clearance, flank_from_fit, size_of, starts_value, thread_clearance,
     thread_part, thread_starts,
 };
-use super::thread_table::ThreadStandard;
+use super::thread_table::{ThreadData, ThreadStandard};
 use super::{
     BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
     ToolUse, is_false,
@@ -48,6 +48,7 @@ use crate::kernel::{
 use crate::parameters::ParamId;
 use crate::sketch::geometry::Curve2;
 use crate::topo::{EdgeName, FaceName};
+use crate::transform::Transform;
 use mitcad_model_base::internal::ids::curve_serde;
 use mitcad_vec3::{cross, dot};
 
@@ -271,7 +272,8 @@ pub struct HoleThread<P = ParamId> {
 }
 
 /// A clearance hole's screw size and fit (mitcad#903): `{"size": "M6",
-/// "fit": "normal"}`. It names where the hole's values came from (the
+/// "fit": "normal"}`, or an inch screw's (mitcad#3034): `{"size": "1/4",
+/// "fit": "fine"}` (ASME B18.2.8's close fit). It names where the hole's values came from (the
 /// `hole_sizes` table: ISO 273's clearance hole, the head's counterbore or
 /// countersink) so that the Hole panel shows them again; the hole itself
 /// is cut at its own `diameter` and `kind`, plain values as any hole's.
@@ -1027,14 +1029,15 @@ impl FeatureInfo for HoleDef {
                 thread.size().check(Some(true))?;
             }
         }
-        // A clearance hole's size is one of the table's (mitcad#903).
+        // A clearance hole's size is one of the table's (mitcad#903), metric
+        // or inch (mitcad#3034).
         if let Some(clearance) = &self.clearance {
             if self.thread.is_some() {
                 return Err(
                     "a clearance hole has no thread: leave out `clearance` or `thread`".to_owned(),
                 );
             }
-            super::hole_sizes::lookup(&clearance.size)?;
+            super::hole_sizes::clearance_lookup(&clearance.size)?;
         }
         // A press-fit hole is a simple one with its own section (mitcad#1517).
         if let Some(fit) = &self.press_fit {
@@ -1705,18 +1708,26 @@ fn offset_point(
     Ok([solve(0), solve(1), solve(2)])
 }
 
-impl<K: Kernel> Evaluate<K> for HoleDef {
-    fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
-        let positions = self.positions(ctx)?;
-        // Holes with a scope find their bodies across components
-        // (mitcad#2131): every body the scope may reach, in the holes'
-        // coordinates, sizes them (Through All) as an extrusion's.
-        let scope = self.cut_scope.as_ref();
-        let discovery = scope.map(|scope| scope.discover(ctx)).transpose()?;
-        let participants = match &discovery {
-            Some(discovery) => discovery.in_source_frame(ctx)?,
-            None => participant_bodies(ctx, Operation::Cut, &self.participants)?,
-        };
+/// What a hole's evaluation builds before it cuts: its tool, the bore's
+/// diameter, the depth a hole through a sheet cuts (`Some(None)`: through
+/// all) and its thread's size.
+struct HoleTool<'a, S> {
+    tool: S,
+    diameter: f64,
+    sheet_depth: Option<Option<f64>>,
+    thread: Option<(&'a HoleThread, ThreadData)>,
+}
+
+impl HoleDef {
+    /// The holes' tool at `positions`, sized against `participants`, its
+    /// faces named after `feature`.
+    fn hole_tool<'a, K: Kernel>(
+        &'a self,
+        ctx: &mut EvalContext<'_, K>,
+        feature: FeatureUid,
+        positions: &[Axis],
+        participants: &[(BodyUid, K::Shape)],
+    ) -> Result<HoleTool<'a, K::Shape>, String> {
         // The size: the table's, or a custom thread's (mitcad#893).
         let thread = match &self.thread {
             Some(thread) => {
@@ -1780,10 +1791,10 @@ impl<K: Kernel> Evaluate<K> for HoleDef {
         };
         // A print shape's roofs over the holes printed lying (mitcad#1515);
         // the hole keeps its diameter.
-        let print_shape = self.print_roofs(ctx, &participants, &positions)?;
+        let print_shape = self.print_roofs(ctx, participants, positions)?;
         // Bridging of the recesses that open toward the print bed
         // (mitcad#1516), its layers the design's layer height.
-        let bridging = self.bridging(ctx, &participants, &positions)?;
+        let bridging = self.bridging(ctx, participants, positions)?;
         // A press fit's section (mitcad#1517), from the nominal diameter.
         let press_fit = match &self.press_fit {
             Some(fit) => {
@@ -1852,13 +1863,9 @@ impl<K: Kernel> Evaluate<K> for HoleDef {
             HoleEnd::ThroughAll => Some(None),
             HoleEnd::Target(_) | HoleEnd::OnTarget(_) => None,
         };
-        let sheet_body = match participants.as_slice() {
-            [(body, _)] => Some(*body),
-            _ => None,
-        };
         let spec = HoleSpec {
-            feature: ctx.uid,
-            positions: &positions,
+            feature,
+            positions,
             diameter,
             shape,
             tip_angle,
@@ -1870,6 +1877,63 @@ impl<K: Kernel> Evaluate<K> for HoleDef {
             bridging,
         };
         let tool = ctx.kernel.hole_tool(&spec).map_err(|e| e.to_string())?;
+        Ok(HoleTool {
+            tool,
+            diameter,
+            sheet_depth,
+            thread,
+        })
+    }
+
+    /// The tool of a table pattern's row (mitcad#2691): the holes where
+    /// the row's values put them (their sketch solved with them), sized by
+    /// them and moved by `placement`, faces named after `feature`.
+    fn placed_holes<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        feature: FeatureUid,
+        placement: &Transform,
+    ) -> Result<K::Shape, String> {
+        let positions: Vec<Axis> = self
+            .positions(ctx)?
+            .iter()
+            .map(|axis| Axis {
+                origin: placement.apply_point(axis.origin),
+                direction: placement.apply_vector(axis.direction),
+            })
+            .collect();
+        let participants = participant_bodies(ctx, Operation::Cut, &self.participants)?;
+        // Objects the original took away are found as it found them.
+        let outer = ctx.objects_before.replace(feature);
+        let built = self.hole_tool(ctx, feature, &positions, &participants);
+        ctx.objects_before = outer;
+        Ok(built?.tool)
+    }
+}
+
+impl<K: Kernel> Evaluate<K> for HoleDef {
+    fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
+        let positions = self.positions(ctx)?;
+        // Holes with a scope find their bodies across components
+        // (mitcad#2131): every body the scope may reach, in the holes'
+        // coordinates, sizes them (Through All) as an extrusion's.
+        let scope = self.cut_scope.as_ref();
+        let discovery = scope.map(|scope| scope.discover(ctx)).transpose()?;
+        let participants = match &discovery {
+            Some(discovery) => discovery.in_source_frame(ctx)?,
+            None => participant_bodies(ctx, Operation::Cut, &self.participants)?,
+        };
+        let uid = ctx.uid;
+        let HoleTool {
+            tool,
+            diameter,
+            sheet_depth,
+            thread,
+        } = self.hole_tool(ctx, uid, &positions, &participants)?;
+        let sheet_body = match participants.as_slice() {
+            [(body, _)] => Some(*body),
+            _ => None,
+        };
         if let (Some(scope), Some(discovery)) = (scope, discovery) {
             return scope.apply(ctx, discovery, tool);
         }
@@ -2003,6 +2067,21 @@ impl<K: Kernel> Evaluate<K> for HoleDef {
         output.threaded_walls = threaded;
         Ok(output)
     }
+
+    /// Only a table pattern's row builds the holes again (mitcad#2691),
+    /// with the row's values; other patterns move the finished tool. Holes
+    /// with a cut scope are moved too.
+    fn placed_tool(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        feature: FeatureUid,
+        placement: &Transform,
+    ) -> Option<Result<K::Shape, String>> {
+        if !ctx.rebuild_tools || self.cut_scope.is_some() || !placement.is_rigid() {
+            return None;
+        }
+        Some(self.placed_holes(ctx, feature, placement))
+    }
 }
 
 #[cfg(test)]
@@ -2102,8 +2181,22 @@ mod tests {
             .map_params::<String, ()>(&mut |_, p| Ok(p.clone()))
             .unwrap();
         assert_eq!(mapped.clearance, def.clearance);
+        // An inch screw's Close and Loose (mitcad#3034) are read as Fine and
+        // Coarse, and written so; another fit is refused.
+        let mut inch = before.clone();
+        inch["clearance"] = serde_json::json!({"size": "1/4", "fit": "loose"});
+        let def: HoleDef<String> = serde_json::from_value(inch.clone()).unwrap();
+        assert_eq!(
+            def.clearance,
+            Some(HoleClearance {
+                size: "1/4".to_owned(),
+                fit: ClearanceFit::Coarse
+            })
+        );
+        inch["clearance"] = serde_json::json!({"size": "1/4", "fit": "coarse"});
+        assert_eq!(serde_json::to_value(&def).unwrap(), inch);
         let mut wrong = before;
-        wrong["clearance"] = serde_json::json!({"size": "M6", "fit": "loose"});
+        wrong["clearance"] = serde_json::json!({"size": "M6", "fit": "tight"});
         assert!(serde_json::from_value::<HoleDef<String>>(wrong).is_err());
     }
 

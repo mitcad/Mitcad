@@ -80,6 +80,17 @@ public:
   // (n)" / "hidden (n)", or "... already shown" when nothing changes.
   void setAllSketches(const QString& occurrence, bool show);
 
+  // Hide All / Show All in the root's menu (mitcad#3090, GitHub
+  // mitcad/Mitcad#1063): the light bulbs of the root's own bodies and of
+  // the occurrences placed in the root, in one undo step `Hide All` /
+  // `Show All`. Nested occurrences and bodies keep their light bulbs; the
+  // origin, construction geometry, sketches and joints are not touched;
+  // bodies and occurrences with a Show When condition follow it. Show All
+  // also shows the root's Bodies folder hidden by its eye. Logs "All Root:
+  // hidden (n)" / "shown (n)", or "All Root: already hidden" when nothing
+  // changes.
+  void setRootContents(bool show);
+
   // After the model or the origin's visibility changed.
   void refresh(const DocumentSnapshot& snapshot);
   // The explode view the 3D view shows (mitcad#2113; empty: none): its
@@ -122,8 +133,10 @@ public:
   void openPolicy(const QString& component);
   // Edit Options… (mitcad#810) of an inserted component (its uid): its
   // options chosen or bound to the design's parameters; OK keeps them as
-  // one undo step (`set_component_parameters`).
-  void editOptions(const QString& component, const QString& name);
+  // one undo step (`set_component_parameters`). `occurrence` is the
+  // occurrence path it was asked on (mitcad#2691: the scope's Only this
+  // occurrence and the per-occurrence options); empty: its first.
+  void editOptions(const QString& component, const QString& name, const QString& occurrence = QString());
   // Show as Envelope… (mitcad#1271) of a linked design's occurrence (its
   // path): the detail size asked (empty: automatic; `current` the one it
   // is shown at, 0 for none), then `set_link_envelope` for this occurrence
@@ -275,6 +288,9 @@ public:
   // Unisolate run the same.
   bool isolateItems(const Selection& items);
   bool unisolate();
+  // Whether isolateItems has a target among the items (the view's context
+  // menu offers Isolate then; mitcad#3097).
+  bool offersIsolate(const Selection& items) const { return !isolationTargets(items).isEmpty(); }
   // Transparent (mitcad#1093), in the view's and the browser's context
   // menus: the bodies of the faces, edges, vertices and bodies of the items
   // and the occurrences of their components (not the root), each once.
@@ -430,6 +446,16 @@ private:
   void selectSet(const QString& name);
   void changeSetMembers(const QString& name, bool replace);
   void removeFromSet(const BrowserNode& member);
+  // Clear Selection Set (mitcad#3102): the set emptied and kept, one undo
+  // step (`set_selection_set_members` with no members), logged "Cleared
+  // selection set Favourites". Find All in Browser: every member's own
+  // rows opened to and selected (BrowserPanel::revealSetMembers), logged
+  // "Found the 3 members of Favourites in the browser".
+  void clearSet(const QString& name);
+  void findSetInBrowser(const QString& name);
+  // The number of members the model lists for a set (none for an unknown
+  // set).
+  int setMemberCount(const QString& name) const;
   // Delete on member rows (mitcad#2219): their links leave their sets
   // (setMemberRemovals), one undo step; their items stay. Logged per set
   // "Removed Block, Sketch1 from selection set Favourites".
@@ -577,6 +603,9 @@ private:
   // the status bar.
   void keptByConditions(const QString& label, const QString& where, const QStringList& kept);
   void activate(const BrowserNode& node);
+  // The gear of a configurable component's row (mitcad#2778): its options'
+  // card, as Edit Options… opens it. Logged "Browser gear click <path>".
+  void optionsClicked(const BrowserNode& node);
   void rename(const BrowserNode& node, const QString& name);
   void renameFeature(const QString& uid, const QString& name);
   void deleteNode(const BrowserNode& node);

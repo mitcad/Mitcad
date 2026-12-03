@@ -1,0 +1,5 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of the Insert from Library form UI test (mitcad#2691, tools/ui-library-form-test.sh): empty but for its parameter Shelf_W (300 mm); the cable box of the test's library is inserted into it through the real UI."},
+  {"cmd": "add_parameter", "name": "Shelf_W", "expression": "300 mm"}
+]

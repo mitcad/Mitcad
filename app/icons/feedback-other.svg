@@ -1,0 +1,6 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- MitCad icon: 24 x 24, dark outline, blue solids, orange actions. Send Feedback's Other kind: a speech bubble with lines (mitcad#2322). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#2b3a4a" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M4 5.5 H20 V16 H10.5 L6 19.8 V16 H4 Z" fill="#c9ddf6"/>
+  <path d="M8 9.3 H16 M8 12.3 H13"/>
+</svg>

@@ -29,3 +29,5 @@ mod wood_joint_tests;
 mod shaft_spline_tests;
 // Weld (mitcad#2644).
 mod weld_tests;
+// Casework (mitcad#2604, step 3).
+mod casework_tests;

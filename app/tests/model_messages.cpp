@@ -10,6 +10,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <vector>
 
 #include <QDir>
 #include <QFileInfo>
@@ -254,9 +255,63 @@ int modelMessageTests() {
   CHECK(catalogue.translate(QStringLiteral("Export failed: feature F3 does not exist"), planted) ==
         QStringLiteral("Export failed: NO FEATURE F3"));
 
+  // mitcad#3005: a template with a count (%n, a Rust message's
+  // {plural_count}). The count is matched as a number and is no value of
+  // %1, %2; the language's form for it is asked with the count, as
+  // QCoreApplication::translate does, so that a language of three forms
+  // (Polish: 2 krawędzie, 5 krawędzi) says each. A translator that gives no
+  // count gets one form, its %n filled.
+  {
+    // The generated list has each such template also as it is with its count
+    // numbered ("%1 edges of %2 …"); that one is not matched, so it takes
+    // neither a count (the plural form does) nor a lead-in with the count
+    // ("Hole1: 12" below: "%1: %2" with the plural form for its value), nor
+    // a word in place of the count ("some edges").
+    const char* const counted[] = {"%1 edges of %2 were left out", "%n edges of %1 were left out",
+                                   "the %1 has %n faces", "%1: %2", "the %1 has %2 faces"};
+    const ModelMessageCatalogue plural(counted, 5);
+    found = plural.match(QStringLiteral("23 edges of Fillet2 were left out"));
+    CHECK(found.found() && std::strcmp(plural.source(found.index), "%n edges of %1 were left out") == 0);
+    CHECK(found.count == 23 && found.values == QStringList{QStringLiteral("Fillet2")});
+    found = plural.match(QStringLiteral("the box has 6 faces"));
+    CHECK(found.found() && found.count == 6 && found.values == QStringList{QStringLiteral("box")});
+    // A count is a number: other words make it no match of the template.
+    CHECK(!plural.match(QStringLiteral("some edges of Fillet2 were left out")).found());
+    CHECK(plural.match(QStringLiteral("feature F12 does not exist")).count == -1);
+    const auto forms = [](const char* source, int count) {
+      if (std::strcmp(source, "%n edges of %1 were left out") != 0) {
+        return QString::fromUtf8(source);
+      }
+      const int tens = count % 100;
+      if (count % 10 >= 2 && count % 10 <= 4 && (tens < 12 || tens > 14)) {
+        return QStringLiteral("POMINIĘTO %n KRAWĘDZIE %1");
+      }
+      return count == 1 ? QStringLiteral("POMINIĘTO %n KRAWĘDŹ %1") : QStringLiteral("POMINIĘTO %n KRAWĘDZI %1");
+    };
+    // The form for the count, the value put back; %n of a form that kept it
+    // is the number.
+    CHECK(plural.translate(QStringLiteral("23 edges of Fillet2 were left out"), forms) ==
+          QStringLiteral("POMINIĘTO 23 KRAWĘDZIE Fillet2"));
+    CHECK(plural.translate(QStringLiteral("5 edges of Fillet2 were left out"), forms) ==
+          QStringLiteral("POMINIĘTO 5 KRAWĘDZI Fillet2"));
+    CHECK(plural.translate(QStringLiteral("Hole1: 12 edges of Fillet2 were left out"), forms) ==
+          QStringLiteral("Hole1: POMINIĘTO 12 KRAWĘDZI Fillet2"));
+    // An untranslated plural template (the English back, its number in it)
+    // keeps the message English.
+    bool english = false;
+    CHECK(plural.translate(QStringLiteral("the box has 6 faces"), forms, &english) ==
+              QStringLiteral("the box has 6 faces") &&
+          english);
+    // Without the count: one form, %n the number.
+    CHECK(plural.translate(QStringLiteral("2 edges of Fillet2 were left out"),
+                           [](const char*) { return QStringLiteral("POMINIĘTO KRAWĘDZIE (%n) %1"); }) ==
+          QStringLiteral("POMINIĘTO KRAWĘDZIE (2) Fillet2"));
+  }
+
   // The placeholders.
   CHECK(fillTemplate(QStringLiteral("%2 and %1"), {QStringLiteral("a"), QStringLiteral("b")}) ==
         QStringLiteral("b and a"));
+  CHECK(fillTemplate(QStringLiteral("%n of %1"), {QStringLiteral("a")}) == QStringLiteral("%n of a"));
   CHECK(fillTemplate(QStringLiteral("%10 %1"), {QStringLiteral("x")}) == QStringLiteral("x0 x"));
   CHECK(fillTemplate(QStringLiteral("100% %3"), {QStringLiteral("x")}) == QStringLiteral("100% %3"));
 
@@ -440,14 +495,16 @@ int modelMessageTests() {
                    {"mitcad_ja.qm", false, true}, {"mitcad_zh_CN.qm", false, true},
                    {"mitcad_uk.qm", false, true}, {"mitcad_pt_BR.qm", false, false},
                    {"mitcad_es.qm", false, false}, {"mitcad_de.qm", false, false},
-                   {"mitcad_fr.qm", false, false}, {"mitcad_xx.qm", true, false}};
+                   {"mitcad_fr.qm", false, false}, {"mitcad_pl.qm", false, false},
+                   {"mitcad_xx.qm", true, false}};
   for (const auto& language : languages) {
     QTranslator translator;
     const QString file = folder.filePath(QString::fromLatin1(language.file));
     CHECK(QFileInfo::exists(file) && translator.load(file));
     int missing = 0;
-    for (int i = 0; i < mitcad::kModelMessageTemplateCount; ++i) {
-      const char* source = mitcad::kModelMessageTemplates[i];
+    // The generated list and its plural forms (mitcad#3005).
+    const std::vector<const char*> sources = mitcad::modelMessageTemplates();
+    for (const char* source : sources) {
       const QString text = translator.translate("ModelMessage", source);
       const bool ok = !text.isEmpty() && (!language.marked || text.trimmed().startsWith(QLatin1Char('[')));
       if (!ok && ++missing <= 10) {
@@ -456,7 +513,7 @@ int modelMessageTests() {
     }
     if (missing > 0) {
       std::fprintf(stderr, "model_messages.cpp: %s: %d of %d model message templates untranslated\n", language.file,
-                   missing, mitcad::kModelMessageTemplateCount);
+                   missing, static_cast<int>(sources.size()));
       ++failures;
     }
     // A model message in the catalogue's language, through the matching:
@@ -580,6 +637,76 @@ int modelMessageTests() {
         }
       }
     }
+  }
+  // mitcad#3077: every plural template (the count as %n: the mesh tools'
+  // counts, the .serp import's and the SolidCraft sketch's left-out items,
+  // the sketch's redundant items, an annotation's picks and those of
+  // mitcad#3005) matches a message for several as its plural form, its
+  // count a number, and every catalogue gives its forms for it.
+  {
+    const std::vector<const char*> sources = mitcad::modelMessageTemplates();
+    const ModelMessageCatalogue withPlurals(sources.data(), static_cast<int>(sources.size()));
+    std::vector<const char*> plurals;
+    for (const char* source : sources) {
+      if (std::strstr(source, "%n") != nullptr) {
+        plurals.push_back(source);
+      }
+    }
+    CHECK(plurals.size() >= 50);
+    for (const char* source : plurals) {
+      // The message for 7 of them, each other value a name.
+      QString message = QString::fromUtf8(source);
+      message.replace(QStringLiteral("%n"), QStringLiteral("7"));
+      for (int k = 9; k >= 1; --k) {
+        message.replace(QStringLiteral("%%1").arg(k), QStringLiteral("Name%1").arg(k));
+      }
+      const mitcad::ModelMessageMatch found = withPlurals.match(message);
+      const bool own = found.found() && std::strcmp(withPlurals.source(found.index), source) == 0 && found.count == 7;
+      if (!own) {
+        std::fprintf(stderr, "model_messages.cpp: \"%s\" is not matched by its plural template \"%s\"\n",
+                     message.toUtf8().constData(), source);
+        ++failures;
+      }
+    }
+    const char* const files[] = {"mitcad_fi.qm",    "mitcad_it.qm", "mitcad_ja.qm", "mitcad_zh_CN.qm",
+                                 "mitcad_uk.qm",    "mitcad_pt_BR.qm", "mitcad_es.qm", "mitcad_de.qm",
+                                 "mitcad_fr.qm",    "mitcad_pl.qm"};
+    for (const char* file : files) {
+      QTranslator translator;
+      CHECK(translator.load(folder.filePath(QString::fromLatin1(file))));
+      for (const char* source : plurals) {
+        for (const int count : {1, 2, 5}) {
+          if (translator.translate("ModelMessage", source, nullptr, count).isEmpty()) {
+            std::fprintf(stderr, "model_messages.cpp: %s has no form for %d of \"%s\"\n", file, count, source);
+            ++failures;
+          }
+        }
+      }
+    }
+    // Polish's three forms, through the matching: the count put in, the
+    // form for it (1; 2-4; 5 and more).
+    QTranslator polish;
+    CHECK(polish.load(folder.filePath(QStringLiteral("mitcad_pl.qm"))));
+    const auto inPolish = [&](const char* english) {
+      return withPlurals.translate(QString::fromUtf8(english), [&polish](const char* s, int count) {
+        return polish.translate("ModelMessage", s, nullptr, count);
+      });
+    };
+    CHECK(inPolish("not imported: 3 point clouds") == QStringLiteral("nie zaimportowano: 3 chmury punktów"));
+    CHECK(inPolish("not imported: 6 point clouds") == QStringLiteral("nie zaimportowano: 6 chmur punktów"));
+    CHECK(inPolish("Removed 2 triangles from the mesh") == QStringLiteral("Usunięto 2 trójkąty z siatki"));
+    CHECK(inPolish("Removed 12 triangles from the mesh") == QStringLiteral("Usunięto 12 trójkątów z siatki"));
+    CHECK(inPolish("Redundant: 2 constraints follow from the others") ==
+          QStringLiteral("Nadmiarowe: 2 wiązania wynikają z pozostałych"));
+    CHECK(inPolish("this kind of annotation takes 2 picks") ==
+          QStringLiteral("ten rodzaj adnotacji wymaga 2 wskazań"));
+    // A count of one is its own whole message, no plural template's.
+    CHECK(inPolish("Removed 1 triangle from the mesh") == QStringLiteral("Usunięto 1 trójkąt z siatki"));
+    // The version history's counts (after a colon) and the .3dm import's
+    // object in words, a value translated in turn.
+    CHECK(inPolish("features added: 2") == QStringLiteral("dodane operacje: 2"));
+    CHECK(inPolish("the object \"Bracket\" on the layer Parts cannot be read: the data ends early") !=
+          QStringLiteral("the object \"Bracket\" on the layer Parts cannot be read: the data ends early"));
   }
 #endif
   return failures;

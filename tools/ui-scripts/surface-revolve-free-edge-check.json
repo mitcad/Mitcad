@@ -1,0 +1,6 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Saved by the UI (mitcad#2889): the surface revolve and the surface helix about the rim's straight free edge rebuild when the design is opened again."},
+  {"expect": {"feature": "Revolve1", "status": "ok"}},
+  {"expect": {"feature": "Helix1", "status": "ok"}}
+]

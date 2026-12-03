@@ -305,6 +305,7 @@ fn parts_of_a_fetched_library_are_placed_by_their_frames() {
         component: component.to_owned(),
         config: None,
         standard: String::new(),
+        part: None,
     };
     let plate = doc
         .insert_library(&part("baseplate"), &InsertOptions::default())
@@ -328,4 +329,80 @@ fn parts_of_a_fetched_library_are_placed_by_their_frames() {
         "{placed:?}"
     );
     assert!(bin.joint.is_some());
+}
+
+/// A grid's free height and a foot's own height (mitcad#2912): written
+/// from the design, checked against it, and a height of 0 or less refused.
+#[test]
+fn a_grids_free_height_is_written_from_the_design_and_checked() {
+    let scratch = Scratch::new("library-mounts-height");
+    let cache = LibraryCache::new(scratch.join("cache"));
+    let dir = scratch.join("mounts");
+    let answer = library_command(
+        &cache,
+        None,
+        json!({"cmd": "library_init", "dir": dir, "id": "test-heights", "name": "Test heights",
+               "license": "CC0-1.0", "authors": ["Mount makers"]}),
+    );
+    assert_eq!(answer["id"], "test-heights", "{answer}");
+    let case = design(
+        [126.0, 84.0, 5.0],
+        &[(
+            [0.0, 0.0, 5.0],
+            [0.0, 0.0, 1.0],
+            json!({"name": "grid", "kind": "grid", "pitch": [42, 42], "cells": [3, 2],
+                   "height": 42}),
+        )],
+    );
+    let flat = design(
+        [42.0, 42.0, 63.0],
+        &[(
+            [21.0, 21.0, 0.0],
+            [0.0, 0.0, -1.0],
+            json!({"name": "foot", "kind": "foot", "footprint": [1, 1], "height": 40}),
+        )],
+    );
+    for (id, name, text) in [("case", "Case", case), ("flat", "Flat bin", flat)] {
+        let added = library_command(
+            &cache,
+            None,
+            json!({"cmd": "library_add", "dir": dir, "text": text, "id": id, "name": name,
+                   "category": "cases"}),
+        );
+        assert_eq!(added["errors"], json!([]), "{id}: {added}");
+    }
+    let manifest = manifest_of(&dir);
+    assert_eq!(
+        component(&manifest, "case")["mounts"],
+        json!([{"name": "grid", "kind": "grid", "joint": "rigid", "pitch": [42.0, 42.0],
+                "cells": [3, 2], "height": 42.0}])
+    );
+    assert_eq!(
+        component(&manifest, "flat")["mounts"],
+        json!([{"name": "foot", "kind": "foot", "joint": "rigid", "footprint": [1, 1],
+                "height": 40.0}])
+    );
+    let (errors, _) = check(&cache, &dir);
+    assert_eq!(errors, Vec::<String>::new());
+
+    // Another height than the design's, and none above 0.
+    let mut broken = manifest.clone();
+    for c in broken["components"].as_array_mut().unwrap() {
+        match c["id"].as_str().unwrap() {
+            "case" => c["mounts"][0]["height"] = json!("50 mm"),
+            "flat" => c["mounts"][0]["height"] = json!(0),
+            _ => {}
+        }
+    }
+    fs::write(dir.join("mitcad-library.json"), broken.to_string()).unwrap();
+    let (errors, _) = check(&cache, &dir);
+    let has = |text: &str| errors.iter().any(|e| e.contains(text));
+    for expected in [
+        "case: cases/case.mitcad: the mount frame grid is grid (rigid), 3 × 2 cells, pitch 42 × \
+         42 mm, height 50 mm in the manifest and grid (rigid), 3 × 2 cells, pitch 42 × 42 mm, \
+         height 42 mm in the design",
+        "flat: mount frame foot: height is 0 mm; it must be above 0",
+    ] {
+        assert!(has(expected), "{expected}\n{errors:#?}");
+    }
 }

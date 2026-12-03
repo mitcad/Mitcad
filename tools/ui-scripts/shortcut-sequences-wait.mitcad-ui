@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: MIT
+# A two-key shortcut that starts a three-key one (mitcad#2900, GitHub
+# mitcad/Mitcad#754), after a restart with the keys that
+# shortcut-sequences.mitcad-ui saved: G, R for 2-Point Rectangle and
+# G, R, R for 2-Point Rounded Rectangle, in Sketch1 of
+# shortcut-sequences.json:
+#   1. G, R and a pause: 2-Point Rectangle only, after the pause.
+#   2. G, R, R: 2-Point Rounded Rectangle only, at once; the pause after it
+#      runs nothing more.
+#   3. G, then the command search's text field: the started keys are given
+#      up, and R after them starts nothing.
+#   4. G, then another window (Keyboard Shortcuts): given up.
+#   5. G, then Finish Sketch: given up as the sketch is left.
+# Run by tools/ui-shortcut-sequences-test.sh (Linux),
+# tools/ui-windows-shortcut-sequences-test.ps1 (Windows) and
+# tools/ui-macos-shortcut-sequences-test.sh (macOS), each after a restart
+# that follows the shared steps of shortcut-sequences.mitcad-ui.
+wait-idle 30
+command view.fit
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+wait-idle
+
+# 1. G, R and a pause: only 2-Point Rectangle.
+focus-widget modelView
+mark
+key g r
+wait-log '^Shortcut sequence waits for a third key: G, R$'
+wait-log '^Shortcut sequence after the pause: G, R$' 10
+wait-log '^Sketch tool 2-Point Rectangle$'
+expect-no-log '^Sketch tool 2-Point Rounded Rectangle$'
+key Escape
+wait-log '^Sketch tool ended: 2-Point Rectangle'
+wait-idle
+
+# 2. G, R, R: only 2-Point Rounded Rectangle.
+focus-widget modelView
+mark
+key g r r
+wait-log '^Shortcut sequence: G, R, R$'
+wait-log '^Sketch tool 2-Point Rounded Rectangle$'
+sleep 1500
+expect-no-log '^Sketch tool 2-Point Rectangle$'
+expect-no-log '^Shortcut sequence after the pause: '
+key Escape
+wait-log '^Sketch tool ended: 2-Point Rounded Rectangle'
+wait-idle
+
+# 3. G, then a text field: given up; R after it starts nothing.
+focus-widget modelView
+mark
+key g
+wait-log '^Shortcut sequence so far: G$'
+command tools.search
+focus-widget commandSearchInput
+wait-log '^Shortcut sequence cancelled: G \(.+\)$'
+key Escape
+wait-idle
+focus-widget modelView
+key r
+sleep 1500
+wait-idle
+expect-no-log '^Sketch tool 2-Point Rectangle$'
+expect-no-log '^Shortcut sequence (waits|after)'
+
+# 4. G, then another window: given up.
+focus-widget modelView
+mark
+key g
+wait-log '^Shortcut sequence so far: G$'
+command tools.shortcuts
+focus-dialog '^Keyboard Shortcuts$'
+wait-log '^Shortcut sequence cancelled: G \(.+\)$'
+key Escape
+expect-dialog-gone '^Keyboard Shortcuts$'
+focus-main
+wait-idle
+
+# 5. G, then Finish Sketch: given up as the sketch is left.
+focus-widget modelView
+mark
+key g
+wait-log '^Shortcut sequence so far: G$'
+command sketch.finish
+wait-log '^Shortcut sequence cancelled: G \(.+\)$'
+wait-idle
+sleep 1500
+expect-no-log '^Sketch tool '
+expect-never 'TestDriver: FAIL'

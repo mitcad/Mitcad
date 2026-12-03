@@ -916,6 +916,123 @@ pub fn join_curves(curves: &[Curve3]) -> Option<Curve3> {
     })
 }
 
+/// The part of `curve` between the fractions `part[0] < part[1]` of its
+/// parameter range (0 its start, 1 its end; [`Projection::part`],
+/// mitcad#2921), of the same kind: a line between its two points, a
+/// conic's or helix's arc between its two angles, a B-spline's piece as a
+/// clamped B-spline with the same points at the same parameters. A line's
+/// and a conic's part may reach past the curve's ends (fractions below 0
+/// or above 1), along the same line, circle or ellipse, a conic's by at
+/// most one turn in all (an outline's corner where the replay's edge ends
+/// a fraction of a micrometre short of its neighbour, mitcad#2921). None
+/// for a point, for fractions not in order, and for a helix's or a
+/// B-spline's outside 0 to 1.
+pub fn curve_part(curve: &Curve3, part: [f64; 2]) -> Option<Curve3> {
+    let [a, b] = part;
+    if !a.is_finite() || !b.is_finite() || a >= b {
+        return None;
+    }
+    let within = (0.0..=1.0).contains(&a) && (0.0..=1.0).contains(&b);
+    if !within && !matches!(curve, Curve3::Line { .. } | Curve3::Conic { .. }) {
+        return None;
+    }
+    let lerp = |lo: f64, hi: f64, f: f64| lo + (hi - lo) * f;
+    Some(match curve {
+        Curve3::Point(_) => return None,
+        Curve3::Line { start, end } => {
+            let at = |f: f64| std::array::from_fn(|k| lerp(start[k], end[k], f));
+            Curve3::Line {
+                start: at(a),
+                end: at(b),
+            }
+        }
+        Curve3::Conic {
+            center,
+            normal,
+            x_axis,
+            major,
+            minor,
+            start,
+            end,
+            closed,
+        } => {
+            let (lo, hi) = if *closed {
+                (0.0, std::f64::consts::TAU)
+            } else {
+                (*start, *end)
+            };
+            // At most one turn.
+            if (hi - lo) * (b - a) > std::f64::consts::TAU * (1.0 + 1e-12) {
+                return None;
+            }
+            Curve3::Conic {
+                center: *center,
+                normal: *normal,
+                x_axis: *x_axis,
+                major: *major,
+                minor: *minor,
+                start: lerp(lo, hi, a),
+                end: lerp(lo, hi, b),
+                closed: false,
+            }
+        }
+        Curve3::Helix {
+            center,
+            axis,
+            x_axis,
+            radius,
+            pitch,
+            start,
+            end,
+        } => Curve3::Helix {
+            center: *center,
+            axis: *axis,
+            x_axis: *x_axis,
+            radius: *radius,
+            pitch: *pitch,
+            start: lerp(*start, *end, a),
+            end: lerp(*start, *end, b),
+        },
+        Curve3::BSpline {
+            degree,
+            poles,
+            weights,
+            knots,
+        } => {
+            let p = *degree as usize;
+            if p == 0 || knots.len() != poles.len() + p + 1 {
+                return None;
+            }
+            let (lo, hi) = (knots[p], knots[poles.len()]);
+            let (t0, t1) = (lerp(lo, hi, a), lerp(lo, hi, b));
+            // Knot insertion works on each coordinate alone (the weights
+            // are the same for all): the piece of (x, y) and of (z, 0).
+            let plane = |pick: &dyn Fn(&[f64; 3]) -> P2| super::geometry::Nurbs {
+                degree: p,
+                control: poles.iter().map(pick).collect(),
+                weights: weights.clone(),
+                knots: knots.clone(),
+            };
+            let xy = plane(&|q| [q[0], q[1]]).piece(t0, t1);
+            let z = plane(&|q| [q[2], 0.0]).piece(t0, t1);
+            if xy.control.len() != z.control.len() {
+                return None;
+            }
+            Curve3::BSpline {
+                degree: *degree,
+                poles: xy
+                    .control
+                    .iter()
+                    .zip(&z.control)
+                    .map(|(q, r)| [q[0], q[1], r[0]])
+                    .collect(),
+                weights: xy.weights,
+                knots: xy.knots,
+            }
+        }
+    })
+}
+
 /// A plane moved by a rigid transform.
 pub fn section_plane(t: &Transform, plane: &DatumPlane) -> DatumPlane {
     DatumPlane {
@@ -1604,12 +1721,14 @@ fn apply_kinds(
 }
 
 /// Whether a projection is of one edge's curve, the curve projected
-/// (mitcad#1784): no section, no chain, no outline.
+/// (mitcad#1784): no section, no chain, no outline, not a part of it
+/// (mitcad#2921).
 fn one_edge(projection: &Projection) -> bool {
     matches!(projection.source.topo(), Some(TopoName::Edge(_)))
         && !projection.section
         && !projection.outline
         && projection.chain.is_empty()
+        && projection.part.is_none()
 }
 
 /// How far apart, relative to the size of the geometry, two curves or
@@ -2861,6 +2980,7 @@ mod tests {
             outline: false,
             automatic: false,
             boundaries: Vec::new(),
+            part: None,
         };
         let warning = |ids: &[u32]| {
             ProjectionFollow {

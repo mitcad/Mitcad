@@ -123,6 +123,7 @@ impl LinkResolver for Library {
             build: None,
             rows: Default::default(),
             non_printable: false,
+            parts: Vec::new(),
         })
     }
 }
@@ -575,8 +576,8 @@ fn a_linked_design_with_options_outside_the_project_is_not_read() {
     let messages = reopened.update_links(Some(&dir)).unwrap();
     let refused = "board: the file is outside the project, so the link is not followed and \
                    it keeps the design saved with the project; to follow it, move the file into \
-                   the project, or make the folder that holds both a project (File › Project › \
-                   New Project…), then Update Link";
+                   the project, or make the folder that holds both a project (File › New \
+                   Project…), then Update Link";
     assert_eq!(messages, [refused]);
     mitcad_model::testing::remove_temp(&dir);
 }

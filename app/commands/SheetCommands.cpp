@@ -1726,7 +1726,8 @@ CommandDef sheetConvertCommand(const CommandContext& context) {
           .withVisible(approximate),
       selectionInput(QStringLiteral("bends"), QObject::tr("Bend Edges"), SelectKind::Edge, 0, 0)
           .withoutMeshes()
-          .withTooltip(QObject::tr("Straight edges between flat faces where the sheet bends; none: a plate"))
+          .withTooltip(QObject::tr("Sharp edges between flat faces where the sheet bends; none: a plate, or the "
+                                   "body's own round bends"))
           .withVisible(exact),
       selectionInput(QStringLiteral("rips"), QObject::tr("Rip Edges"), SelectKind::Edge, 0, 0)
           .withoutMeshes()

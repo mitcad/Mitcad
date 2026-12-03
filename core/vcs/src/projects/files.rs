@@ -129,16 +129,23 @@ fn message_of(verb: &str, paths: &[String]) -> String {
 
 /// The refusal of files over [`LARGE_FILE`] without `allow_large`.
 fn too_large(names: &[String]) -> VcsError {
+    // One whole message for one file and for several (mitcad#3005).
+    let files = names.join(", ");
     refuse(
         ErrorClass::TooLarge,
-        format!(
-            "{} {} larger than 100 MiB: hosting services such as GitHub refuse files that large, \
-             and the history keeps every copy of a file for good; record {} anyway only if this \
-             project stays on this computer or on a server that takes them (allow_large)",
-            names.join(", "),
-            if names.len() == 1 { "is" } else { "are" },
-            if names.len() == 1 { "it" } else { "them" },
-        ),
+        if names.len() == 1 {
+            format!(
+                "{files} is larger than 100 MiB: hosting services such as GitHub refuse files that \
+                 large, and the history keeps every copy of a file for good; record it anyway only \
+                 if this project stays on this computer or on a server that takes them (allow_large)"
+            )
+        } else {
+            format!(
+                "{files} are larger than 100 MiB: hosting services such as GitHub refuse files that \
+                 large, and the history keeps every copy of a file for good; record them anyway only \
+                 if this project stays on this computer or on a server that takes them (allow_large)"
+            )
+        },
     )
 }
 

@@ -25,8 +25,8 @@ use mitcad_model::test_support::{extrude, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::topo::EdgeName;
 use mitcad_model::transform::Transform;
-use mitcad_model::{Document, GeomRef};
-use mitcad_model_api::DocumentApi;
+use mitcad_model::{Document, GeomRef, ParamId};
+use mitcad_model_api::{AnalysisApi, DocumentApi};
 
 const V1: &str = "1111111111111111111111111111111111111111";
 
@@ -109,6 +109,7 @@ impl LinkResolver for Parts {
             build: None,
             rows: Default::default(),
             non_printable: false,
+            parts: Vec::new(),
         })
     }
 }
@@ -193,6 +194,27 @@ fn library() -> Arc<Parts> {
             )],
         ),
     );
+    // A bin whose foot seats 5 mm into a socket, with a base face frame
+    // under it (the Gridfinity bins' pair).
+    add(
+        "seated1x1",
+        "Seated bin",
+        part(
+            [42.0, 42.0, 21.0],
+            &[
+                (
+                    [21.0, 21.0, 5.0],
+                    [0.0, 0.0, -1.0],
+                    json!({"name": "foot", "kind": "foot", "footprint": [1, 1], "pitch": [42, 42]}),
+                ),
+                (
+                    [21.0, 21.0, 0.0],
+                    [0.0, 0.0, -1.0],
+                    json!({"name": "base", "kind": "face", "joint": "planar"}),
+                ),
+            ],
+        ),
+    );
     Arc::new(Parts { designs })
 }
 
@@ -260,7 +282,7 @@ impl Bench {
     }
 }
 
-fn mount_of(doc: &Document<MockKernel>, uid: &Value) -> Option<MountSpec> {
+fn mount_of(doc: &Document<MockKernel>, uid: &Value) -> Option<MountSpec<ParamId>> {
     let uid: FeatureUid = uid.as_str().unwrap().parse().unwrap();
     match &doc.feature(uid).unwrap().def {
         FeatureDef::JointOrigin(def) => def.mount.clone(),
@@ -285,8 +307,8 @@ fn a_joint_origins_mount_is_checked_and_kept_in_the_file() {
     };
     let mount = def.mount.clone().unwrap();
     assert_eq!(mount.kind, MountKind::Grid);
-    assert_eq!(mount.cells, Some([3, 2]));
-    assert_eq!(mount.pitch, Some([42.0, 42.0]));
+    assert_eq!(mount.cell_counts(), Some([3, 2]));
+    assert_eq!(mount.pitch_mm(), Some([42.0, 42.0]));
     // A rigid joint is not written.
     assert!(!text.contains("\"joint\": \"rigid\""), "{text}");
 
@@ -792,4 +814,133 @@ fn a_linked_parts_frames_follow_its_row() {
     );
     // The same joint origin, at the row's height.
     assert_near(origin(&b.doc), [0.0, 0.0, 7.0]);
+}
+
+/// The ground (mitcad#2868): Place Component's click on no geometry is the
+/// active component's XY plane, a fixed plane with the click's point. A
+/// face frame stands there as on a face; a foot too, at the click and
+/// turned by any angle (there are no cells). Before a pick the preview
+/// (`analysis_shape` `mount_preview` without `mount`) shows the part where
+/// an insert without a mount drops it, at the origin.
+#[test]
+fn parts_stand_on_the_ground_at_the_click_and_show_at_the_origin_before_a_pick() {
+    let mut b = bench();
+    let ground = |point: Value| {
+        json!({"geometry": {"origin": [0, 0, 0], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+               "point": point})
+    };
+    let lamp = command(
+        &mut b.doc,
+        json!({"cmd": "insert_component", "library": library_part("lamp"),
+               "mount": {"at": ground(json!([50, 30, 0]))}}),
+    );
+    assert_eq!(lamp["mount"]["kind"], "face");
+    // The middle of its bottom on the click.
+    assert_near(
+        b.placement(&lamp["occurrence"]).translation,
+        [45.0, 25.0, 0.0],
+    );
+    assert_eq!(b.joint(&lamp["joint"])["solved"], true);
+
+    let bin = command(
+        &mut b.doc,
+        json!({"cmd": "insert_component", "library": library_part("bin1x1"),
+               "mount": {"at": ground(json!([100, 60, 0])), "rotate": "45 deg"}}),
+    );
+    assert_eq!(bin["mount"]["kind"], "foot");
+    assert_eq!(bin["mount"]["joint"], "rigid");
+    assert!(bin["mount"]["grid"].is_null(), "{bin}");
+    let placement = b.placement(&bin["occurrence"]);
+    // Its foot (the middle of its bottom) on the click, upright, turned an
+    // eighth.
+    assert_near(placement.apply_point([21.0, 21.0, 0.0]), [100.0, 60.0, 0.0]);
+    assert_near(placement.apply_vector([0.0, 0.0, 1.0]), [0.0, 0.0, 1.0]);
+    let x = placement.apply_vector([1.0, 0.0, 0.0]);
+    let eighth = std::f64::consts::FRAC_1_SQRT_2;
+    assert!(
+        (x[0].abs() - eighth).abs() < 1e-6 && (x[1].abs() - eighth).abs() < 1e-6,
+        "{x:?}"
+    );
+    assert_eq!(b.joint(&bin["joint"])["solved"], true);
+
+    // Before a pick: the part where the drop-in puts it; nothing changes.
+    let revision = b.doc.revision();
+    let shown = b
+        .doc
+        .analysis_shape(
+            &json!({"shape": "mount_preview", "library": library_part("bin1x1")}).to_string(),
+        )
+        .unwrap()
+        .unwrap();
+    let bounds = shown.bounds.unwrap();
+    assert_near(bounds.min, [0.0, 0.0, 0.0]);
+    assert_near(bounds.max, [42.0, 42.0, 21.0]);
+    assert_eq!(b.doc.revision(), revision);
+}
+
+/// A bin on a flat face with no baseplate grid (the owner's report on the
+/// cloud test version: a bin clicked on a part's top was refused with "has
+/// no grid"): it stands there as on the ground, at the click and turned by
+/// any angle. A baseplate elsewhere in the design does not pull it in.
+#[test]
+fn bins_stand_on_a_flat_face_without_a_grid_at_the_click() {
+    let mut b = bench();
+    command(
+        &mut b.doc,
+        json!({"cmd": "insert_component", "library": library_part("baseplate")}),
+    );
+    let top = b.top();
+    let bin = command(
+        &mut b.doc,
+        json!({"cmd": "insert_component", "library": library_part("bin1x1"),
+               "mount": {"at": {"occurrence": "Plate:1", "geometry": top,
+                                "point": [20, 20, 10]},
+                         "rotate": "30 deg"}}),
+    );
+    assert_eq!(bin["mount"]["kind"], "foot");
+    assert!(bin["mount"]["grid"].is_null(), "{bin}");
+    assert_eq!(bin["mount"]["target"]["occurrence"], "Plate:1");
+    let placement = b.placement(&bin["occurrence"]);
+    // Its foot (the middle of its bottom) on the click, upright.
+    assert_near(placement.apply_point([21.0, 21.0, 0.0]), [20.0, 20.0, 10.0]);
+    assert_near(placement.apply_vector([0.0, 0.0, 1.0]), [0.0, 0.0, 1.0]);
+    assert_eq!(b.joint(&bin["joint"])["solved"], true);
+}
+
+/// A bin with a foot that seats in a socket and a base face frame: on a
+/// flat face it stands by its base (its bottom on the face), on a grid by
+/// its foot, the frame asked for being the foot in both.
+#[test]
+fn a_seated_bin_stands_by_its_base_off_a_grid_and_by_its_foot_on_one() {
+    let mut b = bench();
+    let top = b.top();
+    let on_face = command(
+        &mut b.doc,
+        json!({"cmd": "insert_component", "library": library_part("seated1x1"),
+               "mount": {"frame": "foot",
+                         "at": {"occurrence": "Plate:1", "geometry": top, "point": [20, 20, 10]}}}),
+    );
+    assert_eq!(on_face["mount"]["frame"], "base", "{on_face}");
+    assert_eq!(on_face["mount"]["kind"], "face");
+    let placement = b.placement(&on_face["occurrence"]);
+    // Its bottom on the plate's top, not 5 mm into it.
+    assert_near(placement.apply_point([21.0, 21.0, 0.0]), [20.0, 20.0, 10.0]);
+
+    let plate = command(
+        &mut b.doc,
+        json!({"cmd": "insert_component", "library": library_part("baseplate")}),
+    );
+    let grid = plate["frames"][0]["feature"].clone();
+    let on_grid = command(
+        &mut b.doc,
+        json!({"cmd": "insert_component", "library": library_part("seated1x1"),
+               "mount": {"at": {"occurrence": "Baseplate:1", "geometry": grid,
+                                "point": [21, 21, 5]}}}),
+    );
+    assert_eq!(on_grid["mount"]["frame"], "foot", "{on_grid}");
+    assert_eq!(on_grid["mount"]["grid"]["cell"], json!([0, 0]));
+    // Its foot (5 mm above its bottom) on the grid's top: the bottom 5 mm
+    // down in the socket.
+    let placement = b.placement(&on_grid["occurrence"]);
+    assert_near(placement.apply_point([21.0, 21.0, 0.0]), [21.0, 21.0, 0.0]);
 }

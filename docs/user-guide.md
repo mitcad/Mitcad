@@ -78,6 +78,7 @@ search: type the start of a command's name and press Enter.
   - [Fillet](#fillet)
   - [Chamfer](#chamfer)
   - [Shell](#shell)
+  - [Kerf Cuts](#kerf-cuts)
   - [Dogbone](#dogbone)
   - [Fill Cavity](#fill-cavity)
   - [Panelize](#panelize)
@@ -178,16 +179,19 @@ search: type the start of a command's name and press Enter.
   - [Mortise and Tenon](#mortise-and-tenon)
 - [Files and projects](#files-and-projects)
   - [Saving and recovery](#saving-and-recovery)
+  - [Open and Save As](#open-and-save-as)
   - [Several designs at once](#several-designs-at-once)
   - [Versions](#versions)
   - [The Projects panel](#the-projects-panel)
   - [Sharing a project](#sharing-a-project)
   - [Live updates](#live-updates)
   - [Edit locks](#edit-locks)
+  - [MitCad Cloud projects](#mitcad-cloud-projects)
 - [Libraries](#libraries)
   - [Component libraries](#component-libraries)
   - [Component picker](#component-picker)
   - [Community library](#community-library)
+  - [The Library Manager](#the-library-manager)
 - [Import and export](#import-and-export)
   - [File formats](#file-formats)
   - [Import](#import)
@@ -359,6 +363,9 @@ ChatGPT**) starts its own sign-in.
 - **Enter** sends, **Shift+Enter** starts a new line; **Selection** (on
   by default) and **View** say what goes with the message. While the
   agent works, the button is **Stop** (Esc).
+- With the end of the conversation in view, the answer stays in view as
+  it streams in; scroll back to read and your place is kept, scroll down
+  to the end and it follows again.
 - The agent's calls are rows in the conversation; calls in a row between
   two of its sentences are one row (**3 calls (1 failed) · *the latest
   call***) that opens to them. Saving, opening,
@@ -669,7 +676,12 @@ of its frames is copied into the window, which costs a little speed on
 large screens. Some NVIDIA drivers in a Wayland session need this: there
 the window stayed black, or did not show at all, in MitCad 0.70. The
 log's `3D view: drawn in its own EGL context` line says when this is
-used. You can choose it yourself by starting MitCad with
+used. That context draws on the graphics card whenever EGL offers one,
+even where EGL's default display would draw on Mesa's software renderer
+(`llvmpipe`, slow when you orbit), as on a computer with both NVIDIA's
+and Mesa's EGL libraries; the software renderer draws only where no
+graphics card works. The same line, and the log's `OpenGL renderer:`
+line, name the renderer chosen. You can choose it yourself by starting MitCad with
 `QT_XCB_GL_INTEGRATION=xcb_glx`.
 
 If the 3D view's own context cannot start either, MitCad in a Wayland
@@ -772,6 +784,9 @@ first corner at the origin) or a value typed into a drawing tool's box
 (its width). A pick of another plane, a click elsewhere or another value
 is held back with a note (*Not this plane.*, *Not this place.*, *Not this
 value.*), and you can try again.
+When the callout covers something you need, drag it by its text
+elsewhere in the window; it stays there for that step. Double-click it
+to put it back beside what the step outlines.
 While the tutorial's page explains a step you have done, it may keep the
 input held (the callout gone) until you go on to its next step; the pane
 and Leave Tutorial stay free.
@@ -795,6 +810,28 @@ and Leave Tutorial stay free.
   Source…** adds a git repository of tutorials of your own (a course), by
   its address or its folder. The public repository of MitCad's tutorials
   is the default source.
+- **Courses from MitCad Cloud.** A course published in MitCad Cloud has
+  **Open in MitCad** on its page and on each lesson: your browser hands
+  the link (`mitcad://cloud/tutorial?…`) to MitCad, which starts, or
+  comes to the front when it runs already, and asks once, "Open the lesson
+  “Your first sketch” from MitCad Cloud?", with the course's author and
+  the service. **Open** installs the course (or its newer version) from
+  MitCad Cloud into your data folder and starts the lesson in an empty
+  design of its own; your design stays as it is. MitCad offers its web
+  browser component first when it is missing, and asks you to sign in
+  when MitCad Cloud lets only an account download the course. The link
+  names only the course and the lesson: MitCad fetches from the MitCad
+  Cloud service of **Preferences › MitCad Cloud**, never from an address
+  in the link, and a link never adds a git source. The course's lessons
+  are then in the tutorials list, their source "MitCad Cloud: <course>";
+  **Sources › Update** installs its newer version, and removes it when
+  MitCad Cloud no longer offers it. **Preferences › Links** covers these
+  links as the project links ([MitCad Cloud projects](#mitcad-cloud-projects)).
+  To publish a course, see [docs/tutorials.md](tutorials.md#publishing-a-course-in-mitcad-cloud).
+- Every tutorial's pages, whatever their source, run under a strict
+  policy: their scripts, pictures and styles come only from the
+  tutorial's own folder (or the page itself), never from the web, and a
+  page cannot run a command: it shows a step, and you take it.
 - **Escape** (with no command open) ends the step shown; in the
   workspace selector's list or a menu it closes the list. **Leave
   Tutorial** (the callout's button, the pane's, or Help › Leave
@@ -807,16 +844,17 @@ and Leave Tutorial stay free.
 - A tutorial reads only its own design. When you open another design in
   its window (File › Open in the current window, New, Close), the
   tutorial ends and its pane closes.
-- Anyone can publish tutorials, so the pane names where the tutorial
-  comes from under its title (*From github.com/mitcad/tutorials*), and a
+- Anyone can publish tutorials and courses, so the pane names where the
+  tutorial comes from under its title (*From github.com/mitcad/tutorials*,
+  or *By &lt;author&gt;, from MitCad Cloud at &lt;service&gt;*), and a
   tutorial's pages stay inside the tutorial: they cannot show other web
   pages or files, open windows, ask for files, your camera or your
   location, or send your design anywhere. A link to the web that you
   click in a tutorial asks first, naming the site, and then opens in
   your own web browser. A tutorial from another source than MitCad's
-  public repository cannot point at commands that send your design or
-  data out of MitCad (export, publishing, feedback), change your
-  settings or run scripts.
+  public repository, a course from MitCad Cloud included, cannot point at
+  commands that send your design or data out of MitCad (export,
+  publishing, feedback), change your settings or run scripts.
 - A tutorial from another source opens only where MitCad's web browser
   keeps its pages in a sandbox, away from the rest of your computer: on
   macOS, on Linux where the system allows it, not yet on Windows. Where
@@ -862,8 +900,10 @@ Interface size**: 100% (the default), 125%, 150%, 175% or 200%. Icons,
 texts, the toolbar, the panels, the floating cards, the dialogs and what
 MitCad draws over the 3D view (the orientation cube, the navigation bar,
 handles) grow together, and the 3D view draws at the higher resolution.
-The size takes effect when MitCad starts again. It comes on top of the
-display scaling set in your system.
+The size takes effect when MitCad starts again: after OK, MitCad asks
+if you want to restart now (refer to
+[Preferences](#preferences)). It comes on top of the display scaling set
+in your system.
 
 To make only the texts or only the icons smaller or larger, move the
 **Text size** and **Icon size** sliders under it: 80% to 200% in steps of
@@ -876,6 +916,12 @@ without display scaling the fine lines look lighter, at a higher
 Interface size or display scaling they are sharp. **Font** chooses the interface's font:
 **System** (the default) or any font installed on the computer, at the
 Text size. These too take effect when MitCad starts again.
+
+A larger text size set in the system itself (on Windows, Settings ›
+Accessibility › Text size) makes MitCad's texts larger too, at any Text
+size. The controls and the command panel grow with it as with the Text
+size, and in Measure's panel a value that no longer fits beside its name
+is shown whole on the line under it.
 
 In the Floating layout on Windows and Linux every toolbar button shows a
 short name under its icon; elsewhere the buttons show their icons only,
@@ -901,12 +947,39 @@ covers the view:
 - **New Design** makes an empty design in the units for new designs
   (Preferences › General). **Open Design…**, **Open Project…** and
   **Import File…** do what the File menu's Open, Open Project and Import
-  do. Each card shows its keyboard shortcut.
+  do. Each card shows its keyboard shortcut. While MitCad Cloud is on,
+  Open Project… also offers **Browse Community…**, which shows the
+  Community below.
 - Below them, your designs in two columns. On the left, **Recent** and
-  **Pinned**, then under **Projects** the projects of the Projects panel,
-  each with its icon (a Cloud project shows whether it is synced), and
-  **Add project**, which starts New Project. The row you chose is
-  highlighted, and MitCad shows it again the next time it starts.
+  **Pinned**, then your projects grouped by where they live. While
+  MitCad Cloud is on, its part has a heading of its own, **MitCad
+  Cloud**: your groups in MitCad Cloud and, as its last row,
+  **Community**. The row you chose is
+  highlighted, and MitCad shows it again the next time it starts. Click a
+  group's header to fold or unfold it; MitCad remembers which are folded.
+  - **Projects**: the project folders on this computer. One icon says
+    where each lives: a folder when it is only on this computer, a folder
+    with a branch mark when its versions are also in a git remote (its
+    tooltip names the remote's host). Versions waiting to be sent show as
+    ↑2 beside the name.
+  - **My public projects** (while MitCad Cloud is on and you are signed in
+    with an account): your projects in MitCad Cloud. Everything here is
+    public: everyone can see every version you save. Folders come first;
+    click one to open it in place. A project shows a cloud: with a tick
+    when its copy on this computer is up to date, plain when it is only in
+    MitCad Cloud (open it and it is downloaded). The header shows how much
+    of your storage you use, in the warning color when it is nearly full.
+  - **My private projects**, with MitCad Cloud Pro: your private projects.
+  - An organization you belong to has a group of its own, named after it;
+    its projects are private to it.
+  - Each group ends with its own row for adding: **Add Project…** under
+    Projects (a new project, a project folder you already have, or a copy
+    of a git remote), **New Public Project…** under My public projects
+    (inside an opened folder, the row there adds into that folder). The
+    card it opens in the right column is set up for that group: a public
+    project asks for its license. Press Enter to make it, Cancel to go
+    back. **More Options…** in Add Project opens the New Project dialog,
+    which can also make a new git remote.
 - **Recent** shows the files of File › Open Recent as cards: the design's
   name across the top, then a preview of the design, its type, its folder
   and when you last opened or saved it. The name leaves out the file's
@@ -917,7 +990,9 @@ covers the view:
   files have pushed it out of Open Recent. A file that is no longer where
   it was shows as missing, with the whole warning, its folder and
   **Remove** (below the warning icon), which takes it off the list.
-  Right-click a card to open, pin or remove it.
+  Right-click a card to open, pin or remove it. Elsewhere on the Start
+  page a right click shows no menu; the 3D view's menu is there again
+  once a design is shown.
 - Click a project to browse it: the path at the top (the project, then
   each folder; click a part to go back up), its folders as buttons (click
   one to go in), and its designs as cards with their preview, name, folder
@@ -931,11 +1006,40 @@ covers the view:
   arrow keys move in the tree and fold or unfold a folder, Enter goes to
   the folder's designs and Enter on a design opens it. MitCad remembers
   your choice for every project.
-- Type in **Search designs in all projects** to find designs by part of
-  their name, in every project and among the recent designs. Each result
-  names its project and folder, so designs with the same name tell apart.
+- Type in **Search designs, projects and folders** to find projects and
+  MitCad Cloud folders by part of their name, and designs in every project
+  and among the recent designs. Each design names its project and folder,
+  so designs with the same name tell apart.
   Clear the field to go back to the row you chose. The two buttons beside
   the field show the designs as cards or as a compact list.
+- **Community** (only while MitCad Cloud is on, [MitCad Cloud
+  projects](#mitcad-cloud-projects)) shows what people publish in the
+  MitCad Cloud community: the categories as buttons at the top (click one
+  to see only its publications, **All** for every one) and the
+  publications as cards with a picture, the title, the license, the
+  author, the category and the tags. Click a tag on a card to see only the
+  publications that carry it: the tag appears next to the categories,
+  and clicking it there shows the others again. Several tags (up to five)
+  show what carries all of them. Scroll down for more. While Community is
+  chosen, the search field searches the community instead of your designs.
+  Click a card to see its pictures, description, tags and license, with
+  what the license allows; a tag there shows the publications that carry
+  it too. **Copy to My Projects** makes a copy of it in
+  your own MitCad Cloud space and opens it: it is then one of your
+  projects. **Open** just looks at it: its design opens read-only in a
+  tab of its own, whose title says it is a Community publication (choose
+  the design first when the publication has several). You can turn,
+  measure and inspect it; a change is refused with **Copy to My
+  Projects** in the message band, for when you want to change it. MitCad
+  keeps its files on this computer, so opening it again is quick. The
+  first time needs a MitCad Cloud account, as copying does. **View on the
+  Web** opens its page in your browser. Copying needs a MitCad Cloud
+  account: connected without one, the button is **Sign In…**. A
+  publication whose license does not allow changed copies has no Copy
+  button, and a line says why. **Browse Community** on the MitCad Cloud
+  card brings you here from anywhere on the page. If MitCad Cloud cannot
+  be reached, the column says so with **Retry**. When MitCad Cloud is
+  off, the row is not there and MitCad asks MitCad Cloud nothing.
 - Drop a CAD file anywhere on the page to open it, or to import it into
   the design, as on the window.
 - **Resources**: **Component Libraries** opens the component picker,
@@ -944,10 +1048,20 @@ covers the view:
   Keyboard and Mouse Overview and **Connect AI Assistant** the
   assistant's setup ([Connect an AI assistant](#connect-an-ai-assistant)).
 - **What's New in** and the version, at the top right, opens the release
-  notes of your version in the web browser. **Report an Issue** at the
-  bottom opens MitCad's issue list, **Preferences…** the Preferences.
-- Clear **Show start page at launch** at the bottom to start on an
-  empty design instead. The Start tab stays in the toolbar.
+  notes of your version in the web browser.
+- The start page shows each time MitCad starts. Report a problem or a
+  wish with Help › Send Feedback; with MitCad Cloud on, the MitCad Cloud
+  card's title opens MitCad Cloud in your browser and **My Reports** your
+  reports there.
+- Signed in to MitCad Cloud with an account, the card shows your
+  **Activity**: the newest things people did with your publications,
+  projects and reports, such as a star, a comment, a remix, a reply from
+  MitCad's team to your report or a new follower. New ones are in bold,
+  and their number is beside the heading; once the page has shown them,
+  they count as read. Click one to open its page in your browser, signed
+  in; **Show All** opens all of your activity there. MitCad reads it when
+  the start page shows and every few minutes while it shows, never while
+  MitCad Cloud is off. Reports sent without an account have no activity.
 
 A save makes the preview: a picture of the view as it is when you save.
 MitCad keeps the previews in its own data folder, not in your designs or
@@ -982,7 +1096,8 @@ Tools › Preferences has a page for each kind of setting. Refer to
 [Preferences](#preferences).
 
 The layout takes effect when MitCad starts. After a change, MitCad asks
-if you want to restart now. Restart Now closes the window as a quit
+if you want to restart now, in one question with the other settings that
+wait for the next start. Restart Now closes the window as a quit
 does and starts MitCad again with the design open. If the design has
 unsaved changes, MitCad saves it or asks about it first. Cancel keeps
 MitCad open. Later keeps the choice for the next start. On the command
@@ -1023,7 +1138,8 @@ of Windows and Linux has the same title bar row and toolbar panel):
   open design is a flat tab with its name (• marks unsaved changes) and
   its ×, the one shown on a block of the accent color, its name in
   bold; click a tab to show its
-  design, drag it to reorder or to another window, right-click it for
+  design (also a design you left on the Start page with Home: one click
+  shows the design, not the Start page), drag it to reorder or to another window, right-click it for
   Close, Close Others, Close All, Show in Folder and Move to New Window.
   At the right the project indicator and the
   assistant indicator as small icons with a ˅ (their text is in their
@@ -1046,7 +1162,8 @@ of Windows and Linux has the same title bar row and toolbar panel):
   do not fit, the last ones move into a **»** menu at the end of the row,
   each as a submenu of its commands. The Start page has no workspace: the
   toolbar panel is hidden over it, and a click on the design's tab in the
-  title bar row goes back to the design.
+  title bar row goes back to the design, also when you switched to
+  another design and back: one click on its tab shows the design.
 - **Hiding the toolbar panel** for more room: **View › Toolbar Panel**
   or **Ctrl+F1** (**⌘F1** on a Mac; change the key in Tools › Keyboard
   Shortcuts, also to a single key) hides it in both layouts, and the view
@@ -1062,6 +1179,17 @@ of Windows and Linux has the same title bar row and toolbar panel):
   it. Dragging the view across the edge does not
   show it. The same entry or key shows it for good again. The first time
   you hide it, the window tells you how to get it back.
+- **Full screen** for still more room: **View › Full Screen** or **F11**
+  (Windows and Linux) shows the design's window over the whole screen,
+  without its window frame and the desktop's taskbar or panels; the
+  menus, toolbar panel and panels stay as they are. The same entry or key
+  brings the window back as it was: a maximized window maximized, any
+  other at its place and size. The entry's check mark shows whether the
+  window is in full screen, however it got there. If you had given F11 to
+  another command in Tools › Keyboard Shortcuts, that command keeps it and
+  Full Screen has no key until you change it there. On a Mac, use the
+  system's own **⌃⌘F** or the window's green button; View › Full Screen
+  does the same.
 - **Workspaces (Windows and Linux; the Docked layout everywhere):** a
   click on the workspace selector lists the workspaces, each with a line
   on what it is for and its tabs; click one to switch (or use the arrow keys and Enter). **Design** has
@@ -1135,7 +1263,8 @@ of Windows and Linux has the same title bar row and toolbar panel):
 - **Messages** show in a band right above the Timeline, as wide as it.
   Refer to [Messages and their history](#messages-and-their-history).
   Update and remote notices show in a card under the toolbar. MitCad does not show the remote's
-  state. The remote's commands are in File › Project.
+  state. The project's commands are in File › Project (named after the
+  project).
 - **Settings** on macOS (MitCad › Settings, Cmd+,) is a window with the
   same pages as Preferences elsewhere, in the same list. Changes apply at
   once and are saved automatically. There is no OK. After each change the
@@ -1154,7 +1283,9 @@ project and assistant indicators, the chat, Preferences, ? and the version), and
 toolbar panel across the window, with the workspace selector, the tabs
 and the command search. Home shows the Start page, the toolbar panel is
 hidden over it, and a click on the design's tab goes back to the design,
-also with only one design open. On a Mac, where the menus are in the
+also with only one design open. A design left on the Start page while
+you switched to another one shows its design again on the first click on
+its tab. On a Mac, where the menus are in the
 system's menu bar, the Docked toolbar starts with the same **workspace
 selector**; its row of tabs starts with the Start tab and has the
 quick-access group, with Undo and Redo first in it, and the command search
@@ -1344,6 +1475,8 @@ selects the scheme. The schemes are:
   zoom. The view moves from where the pointer is as you press the keys,
   without a jump, and stops where it is when you release them, press
   another key, click, scroll, or move the pointer out of the view.
+  Releasing Alt after Alt + moving the pointer navigated does not open
+  the menus; Alt pressed and released alone still does.
   Moving without keys highlights what a click would select, as always,
   and Shift + click still selects. While a sketch tool draws, Shift and
   Alt keep their meaning for the tool and the pointer moves do not
@@ -1401,20 +1534,21 @@ clears it too. The middle button keeps what your scheme gives it (pan or
 orbit): a click of it never sets or moves the center. A 3D mouse keeps
 its own center.
 
-**Keep zoom on face views** on the Navigation page of Tools ›
-Preferences (MitCad › Settings… on macOS) sets what happens to the zoom
-when you turn the view straight onto a face: with a face of the
-orientation cube, with a standard face view (Front, Back, Left, Right,
-Top, Bottom) or with Look At.
+**Keep zoom on cube turns and face views** on the Navigation page of
+Tools › Preferences (MitCad › Settings… on macOS) sets what happens to
+the zoom when you turn the view with the orientation cube (a face, an
+edge or a corner) or straight onto a face with a standard face view
+(Front, Back, Left, Right, Top, Bottom) or with Look At.
 
 - Off (the default): the view fits the model, as Fit does.
 - On: the view only turns, about the middle of the view, and the model
-  stays as large as it was. Use it to line up holes or edges in a
-  straight view while you work close up. Press **Fit** (F6) when you want
-  to see the whole model.
+  stays as large as it was. Use it to look at the detail you work on
+  close up from another side, straight or at an angle, without zooming
+  and panning back. Press **Fit** (F6) when you want to see the whole
+  model.
 
-Isometric, the home view and the cube's edges and corners always fit.
-MitCad remembers the setting.
+Isometric View (7) and the home view always fit. MitCad remembers the
+setting.
 
 **View › Camera** sets the camera's projection. MitCad remembers it, and
 the same choice is **Camera** in Preferences › Display and in the
@@ -1457,15 +1591,30 @@ Interface size, which enlarges the cube with the rest of the window. In
 the Floating layout the cards on the upper right move below a larger
 cube.
 
-In the Floating layout the cube uses the room at the right end of the
-toolbar panel: when the cube with its house and arrows fits beside the
-toolbar's groups, below the tabs and the command search, it sits there,
-near the upper right corner, and the panel leaves that corner to the
-view. The Command panel and the selection details then start below the
-cube; a tall panel scrolls instead of pushing the cube into the view.
-When the groups need the room (a narrow window, a tab with many groups,
-a larger cube), the cube sits below the toolbar panel as before. Resizing
-the window, changing the tab or the cube's size moves it at once.
+**Label height**, after **Size** on the same row of Preferences › Display,
+makes the names on the cube's faces (FRONT, TOP and the others) taller
+without making the cube larger: 100 % (the default), 110 %, 125 % or
+150 %. Only the letters' height changes; they keep their width, stay in
+the middle of their faces and fit them at every cube size. The view shows
+a new height at once, and Cancel puts the old one back.
+
+In the Floating layout the cube sits below the toolbar panel at the
+view's upper right, whatever the window's size. A tall Command panel or
+selection details panel starts below the cube and scrolls, so the cube
+stays in the upper right corner; only in a window too short for that does
+the panel take the room beside the cube, with the cube left of it.
+
+To gain room on a small screen, turn on **Compact view** in Preferences ›
+Display (off by default). The command search then moves left in the
+toolbar panel's tab row, and the cube with its house and arrows moves up
+into the panel's upper right corner, beside the tabs; the panel leaves
+that corner to the view, so clicks there reach the cube, and the Command
+panel and the selection details start below the cube. When the tab row
+has no room for the search beside the cube (a narrow window, a larger
+cube) or the toolbar's groups reach the corner, nothing moves and the
+cube stays below the panel. The change applies at once in every window;
+resizing the window, changing the tab or the cube's size moves the cube
+at once too. The Docked layout ignores Compact view.
 
 The cube is dark glass over a dark background and frosted light glass
 over a light background. Its face names are printed on it. The edges and
@@ -1526,7 +1675,8 @@ Overview lists it with the other mouse actions.
 The cube keeps its size and place in the corner with each choice, and a
 click on it turns the view to what you clicked. **Size**, beside it, sets
 the cube's size (see the cube's menu above); the view shows a new size at
-once, and Cancel puts the old one back.
+once, and Cancel puts the old one back. **Label height**, after it, makes
+the names on the cube's faces taller (see above).
 
 **View › Anaglyph 3D** shows the view in stereo for red/cyan 3D glasses
 (the red filter over the left eye). It is off by default; select it
@@ -1588,12 +1738,70 @@ When you change it, MitCad draws the open designs again with the new
 choice. It changes only what the view shows: exported meshes (STL, 3MF,
 OBJ, Send to Slicer) and the model itself stay the same.
 
+The **File menu** keeps designs, projects and sharing apart:
+
+- **New Design…** (Ctrl+N), **New Project…** (its Storage: Local, Git or
+  MitCad Cloud), **Open…** (Ctrl+O), **Open Recent** (designs and
+  projects; Recover Designs… last) and **Close** (Ctrl+W).
+- **Save** (Ctrl+S), **Save As…** (a folder, a project or MitCad Cloud),
+  **Save with Description…** (Ctrl+Alt+S, in a project only: it is off
+  for a design in no project), **Version History…** (Ctrl+Shift+H) and
+  **Design Properties…**.
+- **Project** is named after the current project and its kind, for
+  example **Project: Garden (MitCad Cloud)**, **Project: Bracket (Git)**
+  or **Project: Rama (Local)**. The kind reads the same in the project
+  indicator, the Projects panel and Project Settings. A repository with
+  several remotes and none chosen is Git: choose its remote in Project
+  Settings. A folder without versions is **No versions**. The submenu
+  holds **Sync** (Ctrl+Alt+Y), **Open in Browser**, **Project
+  Settings…** and **Close Project**. With no project
+  it is **Project** with New Project… and Open… only.
+  - **Sync** does what the project's kind needs. In a Git project it gets
+    the remote's newer versions and sends yours (it checks for newer
+    versions as it does). In a MitCad Cloud project it gets the newer
+    versions others saved and uploads the saves that wait. A Local project
+    has nothing to sync, so Sync is off there.
+  - **Open in Browser** shows a Git project's repository on its service's
+    web page, and a MitCad Cloud project's page. It is off for a Local
+    project.
+  - **Close Project** closes the project's designs, as Close does (it asks
+    about unsaved changes), and the Projects panel no longer lists the
+    project. The project stays on the disk and on the Start page.
+- **Share** holds **Publish Design to MitCad Cloud…** (while MitCad Cloud
+  is off, it turns it on first: you sign in in your browser), **Web Viewer…** and **Update Web Viewer**
+  ([A project's viewer](#a-projects-viewer)). The Manage tab's **Share**
+  group has the same three ([The Manage tab](#the-manage-tab)).
+- **Import…**, **Export…** and **Print…** (Ctrl+P). Export… also offers,
+  after the model's file types, a **Snapshot of the view**, the **Timeline
+  as a script** and, while a drawing is open, the drawing as **PDF**,
+  **SVG**, **DXF** or **DWG** (its PDF first). Choose one of those, and the
+  next window asks where the file goes.
+- **Exit**.
+
+Commands that are no longer in the File menu are still commands: the
+command search finds them, and their keys work. They are Open from
+Project, Open Read-Only, Open Project, Open from Git, Save to Project,
+Check for Newer Versions (Sync does it), Export Snapshot, Export Timeline
+as Script, Export Drawing, Get Newer Versions, Retry Uploads Now, Rights…,
+Move Project to MitCad Cloud… and Open from MitCad Cloud. **Create
+Drawing…** is in the drawing's Sheet group. If you changed the File menu
+in an earlier version (Customize Toolbar), MitCad moves your changes to
+this menu once: entries that left it go, and your own additions stay.
+
+**The account indicator** beside the project indicator shows your MitCad
+Cloud account: your name when you are signed in, **Not signed in**, or
+**MitCad Cloud off**. Its menu has **Sign In to MitCad Cloud…**, **Sign Out
+of MitCad Cloud** or **Turn on MitCad Cloud…**, as they apply, and **MitCad
+Cloud Preferences…**. The project indicator shows a project's state: up to
+date, newer versions on the remote, or saves that wait. Its menu offers
+**Retry Uploads Now** only while a MitCad Cloud project's uploads fail.
+
 The **View menu** has the standard views, Look At, Fit, the camera, the
 display styles, the background, Grid and Snaps, and the named views. Its
 **Panels** submenu shows and hides the panels: Projects, Browser,
-Timeline, Command (Docked), Chat and Comments…. Export Snapshot… and
-Export Turntable… ([Turntable animation](#turntable-animation)) are in the
-File menu, beside Export….
+Timeline, Command (Docked), Chat and Comments…. A snapshot of the view and
+a turntable ([Turntable animation](#turntable-animation)) are types of
+File › Export….
 The display styles are Shaded, Shaded with Visible Edges Only, Shaded
 with Hidden Edges, Wireframe, Wireframe with Hidden Edges and Wireframe
 with Visible Edges Only. The last one is for clean line pictures of the
@@ -1726,6 +1934,16 @@ In sketch mode the 3D mouse only pans and zooms, in the direction of its
 Navigation mode, until you free its rotation with **Lock Rotation**
 (below). The first button fits everything and the second button goes to
 the home view.
+
+While a drawing is open, the 3D mouse pans and zooms the drawing's sheet
+instead of the 3D view, which stays as it was. The sheet stays flat:
+tilting or twisting the cap does nothing. The speed, the axes, the
+reversed directions and the Navigation mode of the 3D Mouse tab apply:
+in Object mode the sheet follows the cap (pull the cap toward you to zoom
+in), in Camera and Fly mode it moves the other way. A button set to
+**Fit** fits the sheet; the buttons that turn the view (Home, the
+standard views, Look At) do nothing in a drawing. When you close the
+drawing, the 3D mouse moves the 3D view again.
 
 **Lock Rotation** locks and frees the 3D mouse's rotation at any time.
 Give it a button of the device on the 3D Mouse tab (or find it with the
@@ -1958,6 +2176,16 @@ Ctrl or Shift adds it, and in a command it goes into the command's
 input. Esc or a click outside the list closes it. If the pointer moves
 while you hold the button, the drag works as before.
 
+While you edit a sketch, the same works on curves that lie on top of each
+other, such as a construction line drawn along a projected edge: with no
+drawing tool running, press on the place where they overlap and hold
+still. The list shows each curve the selection filter lets you select,
+for example `Line (projected)` and `Line (construction)`; point at a row
+to highlight its curve and click the row to select that curve alone (Ctrl
+or Shift adds it). A press on a single curve held still opens no list, so
+you can still drag the curve after a pause. While a drawing tool runs,
+its presses are the tool's.
+
 **Edit › Invert Selection** selects everything of the same kinds as the
 selection that is shown and not selected, and clears what was selected.
 For example, select one face of a body and invert the selection to select
@@ -2154,7 +2382,25 @@ sequence clashes too, since it would always run first and the sequence
 never: E for Extrude and E, X for another command in the 3D view make OK
 say "E (Extrude) is the start of E, X (…) in the 3D view. Change one of
 them." Saved keys that clash this way are disabled until you change them,
-as other clashes are. The keys that cannot be changed are listed
+as other clashes are.
+
+**Two keys and three keys that start alike.** A two-key sequence may be
+the start of a three-key sequence of the same context: G, R for 2-Point
+Rectangle and G, R, R for 2-Point Rounded Rectangle in a sketch, for
+example. After G, R MitCad then waits a moment, about a second, the
+same pause that ends a recording. Press R again within it for 2-Point
+Rounded Rectangle; pause, and 2-Point Rectangle starts. Another key
+within the pause starts 2-Point Rectangle at once and then does what it
+does on its own; Esc starts neither. The pause applies only where the
+longer command can run now: when the three-key sequence belongs to a
+command of another context (G, R in the 3D view, G, R, R in a sketch),
+or no command has a three-key sequence that starts with G, R, then G, R
+runs at once. Every other key and sequence runs at once when you
+complete it, as before. Keys you have started are given up
+when you leave the sketch, open or close a command's panel, click into a
+text field, or go to another window or design. A single key that starts
+a longer sequence (E and E, X, or E, X, C) and the same keys twice still
+clash, as do keys that start with a reserved key. The keys that cannot be changed are listed
 in gray and marked (reserved): Ctrl+F under Search Timeline, and Enter
 for OK, Esc for Cancel and the others after the commands. A command
 cannot take them ("Ctrl+F is reserved for Search Timeline"). Ctrl+F, F2
@@ -2207,7 +2453,13 @@ buttons of a group are in the order you pinned them; drag one along them
 to put it elsewhere. A command that already has a button in its group
 cannot be pinned again (its **Pin to Toolbar** is unavailable). To unpin
 a command, choose **Unpin from Toolbar** in its row's menu or right-click
-its pinned button. The pins are kept across sessions; commands pinned in
+its pinned button. A command shown in more than one group (the row
+menu's **Also Show in Group…**) is pinned in each group on its own: Pin to
+Toolbar and Unpin from Toolbar act on the group whose menu or button you
+opened them from. **Also Show in Group…** of a pinned command pins it in
+the new group as well and keeps its pin where it was; of an unpinned one,
+it adds it to the group's menu only. **Move to Group…** takes the pin
+along, and **Remove from This Group** takes that group's pin away. The pins are kept across sessions; commands pinned in
 an earlier version of MitCad, which showed them in a separate Pinned
 group, now show in their own groups. In a narrow window the groups fold
 to their names from the right, Create last; before a group folds, the
@@ -2264,16 +2516,18 @@ as MitCad has them.
 |---|---|---|
 | Command Search | S | Find a command by its name or by a keyword; each result shows where the command sits on the toolbar or in the menu bar |
 | New Design, Open, Close | Ctrl+N, Ctrl+O, Ctrl+W | New Design makes a new design. In the current project, which the Projects panel names, the design belongs to that project ([Versions](#versions)). Outside projects it is an untitled design. Open opens a design, or imports a file as a new design. Close closes the design |
-| New Project, Open Project, Open from Cloud, Project Settings | | In File › Project. Make, open, clone or configure a Local or Cloud project ([Versions](#versions)) |
+| New Project | | In the File menu, beside New Design. Make a Local, Git or MitCad Cloud project ([Versions](#versions)) |
+| Project Settings, Close Project | | In File › Project (named after the current project). Configure the project, or close its designs ([The window](#the-window)) |
 | Projects | | Show or hide the Projects panel ([Versions](#versions)) |
 | Save, Save As | Ctrl+S, Ctrl+Shift+S | Save a `.mitcad` design. In a project, Save also saves a version |
-| Save to Project | | Save the design in a project, as Save As does ([Versions](#versions)) |
+| Save to Project | | Save the design in a project, as Save As does ([Versions](#versions)); by the command search |
 | Save with Description | Ctrl+Alt+S | Save, and record a version with a description that you write |
 | Version History | Ctrl+Shift+H | Show the versions of the design. Compare, open or restore a version, or save a copy of it |
-| Sync | Ctrl+Alt+Y | Get the newer versions of the remote and send your versions (a Cloud project) |
+| Sync | Ctrl+Alt+Y | In File › Project. A Git project: get the newer versions of the remote and send your versions. A MitCad Cloud project: get the newer versions and upload the saves that wait. Off in a Local project |
 | Print | Ctrl+P | Print the open drawing, the open sketch at 1:1 or fitted to a page, or the Cut List or Bill of Materials window ([Printing](#printing)) |
 | Undo, Redo | Ctrl+Z, Ctrl+Y | Undo or redo. This includes a dimension change and a drag of the timeline marker |
 | Fit | F6 | Fit the design to the view. If something is selected, Fit shows the selection. If some bodies are isolated, Fit shows only the isolated bodies |
+| Full Screen | F11 | In the View menu: show the window over the whole screen without its frame and the desktop's bars, and back as it was. On a Mac the system's ⌃⌘F instead. If another command has F11 as a key you gave it, it keeps it and Full Screen has none ([The window](#the-window)) |
 | OK, Cancel | Enter, Esc | Accept or cancel a command. Esc also clears the selection |
 | Repeat | Enter | With no command running and outside sketches, start the last command again, as Repeat in the context menu does. Its panel starts with the settings of that command's last OK (the appearance, operation, distance and so on); only the selections are empty. Not while you type in a field, rename a row or work in a list: there Enter keeps its own meaning. Repeat also has a row of its own in Tools › Keyboard Shortcuts, with no key: give it another key there, Space for example. That key repeats the same way, only in the 3D view, and a field, a list, a check box or a button with the focus still gets it as before |
 | Hide/Show | V | Outside sketches: hide the selected bodies, components, sketches and construction geometry, in the view or in the Browser. When the first of them is hidden, show them all. One Undo step undoes it ([Browser](#browser)) |
@@ -2403,6 +2657,7 @@ The other long menus have sections with lines between them too.
     Segment Mesh, Fit Surface ([Mesh tools for reverse
     engineering](#mesh-tools-for-reverse-engineering))
 - Moving: Move/Copy, Align
+- Kerf Cuts ([Kerf Cuts](#kerf-cuts))
 - Joinery ›
   - Dogbone ([Dogbone](#dogbone))
   - Mortise and Tenon ([Mortise and Tenon](#mortise-and-tenon))
@@ -2427,13 +2682,22 @@ shell's inner face onto the rim below it, and the narrow wall between
 them goes. The source joins the target's face.
 
 **Combine** joins, cuts or intersects a **Target Body** with **Tool
-Bodies**; the tools go unless **Keep Tools** is on. When the result
+Bodies**; the tools go unless **Keep Tools** is on. A **Join** gives one
+body per separate piece: bodies that overlap or touch at a face become
+one body, and bodies that do not touch stay separate bodies. The piece
+that holds the target body keeps its name; each other piece is a new
+body of the Combine, and later features that use it still find it after
+you edit earlier features. With Keep Tools on, a tool that does not
+touch the others stays as it was, beside its new piece. A Combine in an
+imported design keeps the separate pieces in one body, as the file has
+them; once you edit it in the Combine panel, it gives one body per piece.
+
+When the result
 leaves the solid geometry as it was, the panel says so, as information,
 and says it again in the message area when you click OK (a recompute
 later does not repeat it). The result is kept as it is:
 
-- **Join** of bodies that do not touch: they stay separate solids, now
-  in one body.
+- **Join** of bodies that do not touch: they stay separate bodies.
 - **Cut** whose tools remove no material (they are beside the target, or
   only touch its face): the target is unchanged. With Keep Tools off,
   the tool bodies still go.
@@ -2698,22 +2962,34 @@ rather than to its shapes:
 | **Parameters** | **Edit Parameters…** ([Parameters and expressions](#parameters-and-expressions)) |
 | **Configurations** | **Configurations…** ([Configurations](#configurations)) |
 | **Materials** | **Edit Materials…** ([Materials](#materials)), **Edit Appearances…** ([Appearances](#appearances)) |
-| **Libraries** | **Components in This Design…** (the design's library components: versions, sizes, updates, bill of materials), **Publish to Library…** (the design added to a library of your own) ([Component libraries](#component-libraries)) |
+| **Libraries** | **Components in This Design…** (the design's library components: versions, sizes, updates, bill of materials), **Publish to Library…** (the design added to a library of your own), **Library Manager…** (your libraries put together and sent to the Community library) ([Component libraries](#component-libraries), [The Library Manager](#the-library-manager)) |
+| **Share** | **Publish Design to MitCad Cloud…** (a copy of the open design as a MitCad Cloud project of its own, [MitCad Cloud projects](#mitcad-cloud-projects)), **Web Viewer…** and **Update Web Viewer** (the project's web pages, [A project's viewer](#a-projects-viewer)) |
 | **Rules** | **Sheet Rules**, **Edit Sheet Rules** ([Sheet metal](#sheet-metal)), **Plastic Rules** (Plastic Feature on its Plastic Rule type) |
 | **Design** | **Recompute All** (every feature computed again), **Units…** (the design's length unit), **Design Properties…** ([Properties](#properties)) |
 
 Every command of the tab has a button of its own (Edit Sheet Rules, which
 opens the same panel as Sheet Rules on the selected sheet's rules, is in
-the Rules menu). The **Material** and **Appearance** tools, which give
+the Rules menu, and Web Viewer… and Update Web Viewer are in the Share
+menu, under the group's name). The **Material** and **Appearance** tools, which give
 bodies a material or a look, are in Solid › Modify; Material is also on
 the Make tabs.
 
 Edit Parameters and Configurations are also in the Edit menu, Edit
 Parameters on the navigation bar too, Design Properties in the File
-menu, and the Libraries group's two commands in **Tools › Libraries**.
-The libraries themselves (**Material Library…**, **Printer Library…**,
+menu, the Libraries group's commands in **Tools › Libraries** (which
+also has **Submit to Community Library…**), and the Share group's three
+in **File › Share**. They are the same commands in both places, available
+at the same times: Publish Design to MitCad Cloud… follows MitCad Cloud
+being on or off and your sign-in, and the web viewer's two work in a
+project that keeps versions. The libraries themselves (**Material Library…**, **Printer Library…**,
 **Process Library…**), **Browse Components…** and **Library Sources…**
 are in **Tools › Libraries** only.
+
+Publish Design to MitCad Cloud… makes the copy a project at once, with no
+review. That differs from **Submit to Community Library…**, which sends
+a library of your own, not a design, and puts its new version through a
+review before it is public. The card of Publish Design says this in a
+line under its title.
 
 ### The context menu
 
@@ -2925,7 +3201,7 @@ thickness or fingers. Glue Flap tapers the flap's ends.
 The **CNC** tab turns bodies and sketches into toolpaths for a CNC
 router or mill and writes them as G-code for the machine's controller
 (grbl, grblHAL, RepRapFirmware, MillenniumOS, Mach3, Mach4,
-LinuxCNC, Makera's Carvera and Carvera Air, and Estlcam); on a lathe it turns bodies and writes the lathe's G-code
+LinuxCNC, Makera's Carvera and Carvera Air, Estlcam, and Haas mills on the classic control); on a lathe it turns bodies and writes the lathe's G-code
 ([Turning on a lathe](#turning-on-a-lathe)). The setups and operations
 are kept with the design, not on the timeline: changing a toolpath
 recomputes nothing of the model, and a change of the model marks the
@@ -3028,6 +3304,16 @@ file, and every program starts with the same notice as comments.
    **Work Zero** is a corner or the middle of the stock's top or bottom,
    or a point you pick; **Z Axis** (a planar face, a plane or an axis)
    and **X Axis** (a straight edge or an axis) turn the work coordinates.
+   On a mill, **Orientation** under **Work Axes** says which two axes you
+   give: **Z axis and X axis** (the usual), **Z axis and Y axis** or
+   **X axis and Y axis**; the third follows from them. Pick each given
+   axis, or leave it empty for the design's own; **Y Axis** takes a
+   straight edge or an axis. **Flip Z**, **Flip X** and **Flip Y** turn
+   a given axis the other way, and the axis that follows turns with it,
+   so the axes stay right-handed: Flip Z turns the part upside down,
+   Flip X turns it half round Z. The stock corners of the Work Zero
+   follow the axes: with Flip X, the stock's top front left corner is
+   the design's corner at the highest X and Y.
    Choose the **Work Offset** (G54 to G59), the **Safe Height**, the
    **Machine**, the **Controller** (the machine's by default) and the
    **Program Units** (millimeters or inches). For a mill, turn on
@@ -3053,7 +3339,19 @@ file, and every program starts with the same notice as comments.
    Clearing** (the areas of planar faces and sketch profiles, with their
    islands), **Rest Machining** (what earlier cutting left, below) and **Drill**
    (points, vertices, round edges or holes' faces). Pick in the view or
-   select before the command. A sketch text is not an outline: Contour
+   select before the command. To pick a whole outline of Contour from
+   one of its edges (a slot, a hole, the part's outside), right-click the
+   edge and choose **Select Chain**: every edge round the flat face beside
+   it that is level with the setup's work plane is added, only the loop
+   that holds the edge, and what you picked before stays. A click still
+   picks or drops one edge. An edge beside no level face (a vertical
+   edge) is refused in the status bar. With Side Outside or Inside, Contour shows
+   an arrow halfway along each outline (an open one when its part side can be told), pointing to the side the
+   tool runs on: click an arrow to cut that outline on the other side
+   (a block's outside and a hole in it inside, in one operation). The
+   flipped outlines' numbers are in **Flipped Outlines**, where you can
+   also type them; they stay on their outlines when you add, remove or
+   reorder picks. On the Line has no arrows. A sketch text is not an outline: Contour
    does not take it and says so. Use **Explode Text** in the text's
    context menu in its sketch first, then pick the curves it makes.
    Choose the **Tool** of the setup's machine: it offers the cutters the
@@ -3079,7 +3377,40 @@ file, and every program starts with the same notice as comments.
    time. Rest Machining follows the walls and has no stepover.
    **Entry** goes down by a plunge, a ramp or a helix; a contour can have
    **Lead in and out** arcs and **Holding tabs**; drilling can peck and
-   use the controller's canned cycle.
+   use the controller's canned cycle. A contour also cuts an open chain
+   of edges (a curved end, one side of a part): **Outside** puts the tool
+   on the side away from the part, **Inside** on the part's side, and
+   **Tangential Extension** runs it on past both ends so that it starts
+   and ends clear of the part. Beside an open chain every depth is cut
+   the same way, back to the start through the air between depths; lead
+   arcs and an extension that would run into the part (its bodies at the
+   cut's depths, beside a chain cut Outside) are refused, and it goes
+   down by a
+   ramp or a plunge (not a helix). When the part's side cannot be told
+   (a sketch line away from the part), cut it **On the Line**. Under
+   **Passes** a contour can take the wall in several light passes:
+   **Multiple Finishing Passes** with their **Number of Finishing Passes**
+   and **Stepover** cuts that many passes beside the outline, the
+   outermost first and the last at the wall; **Finish Feedrate** is the
+   feed of that last pass alone (empty: the cutting feed); **Repeat
+   Finishing Pass** runs it round a closed outline a second time, and
+   **Finishing Overlap** runs it on past its start so the start leaves no
+   mark. Left empty, they change nothing.
+
+   A contour's **Ramp down the contour** cuts each outline in one long
+   ramp instead of passes at set depths, so that the tool never plunges
+   or stops in the cut: it goes round and round a closed outline going
+   down steadily (an open one back and forth, an even number of times),
+   never steeper than the **Ramping Angle** and never more than the
+   **Maximum Ramp Stepdown** a lap (empty: the Step Down), then once
+   along it at the bottom to leave the floor flat. Beside an open chain
+   (Outside or Inside) it goes down along the chain itself: the
+   **Tangential Extension** and the lead arcs run level at the cutting
+   feed, before the chain at the top and after it at the bottom. **Ramp Feedrate** is
+   the feed of the laps going down (empty: the cutting feed). It takes
+   the place of Entry, which the panel hides while it is ticked, and it
+   cannot have holding tabs. The view draws moves that go down along the
+   way (ramps and helices) in their own color, apart from the plunges.
 
    Rest Machining cleans up after a roughing with a smaller tool. Its
    **Rest From** says what left the material: **Previous Operations**
@@ -3125,6 +3456,17 @@ file, and every program starts with the same notice as comments.
    (the setup's by default) and the file to write; its type is the
    controller's (`.nc`, `.gcode`, `.tap`, `.ngc`, `.cnc`). The dialog repeats that
    CAM is highly experimental; check the program before it cuts.
+   To post only some operations (a finish run again after measuring, one
+   new operation), right-click an operation in the Browser (with others
+   of its setup selected, all of them) and choose **Post Process…**: the
+   program has only those, each with the same moves as in the whole
+   program and its own tool change and spindle start. Those moves follow
+   what the setup's earlier operations cut, so run those first: the
+   dialog warns when earlier operations are left out, and the program's
+   name says so (`SETUP 1: TURN FINISHING 1 ONLY (AFTER 2 EARLIER
+   OPERATIONS)`). A lathe finish posted without its roughing is written
+   as moves. A lathe setup that hands the part over to the sub-spindle is
+   posted whole.
 
 **A post of your own.** A MitCad update can change what a controller's
 post writes. To keep a post you have proven on your machine, choose its
@@ -3181,18 +3523,42 @@ settings: the program does not wait for the spindle itself. The spindle
 turns clockwise only, and Estlcam's first output is the coolant: choose
 **Flood** or **Off** as the **Coolant**.
 
+For a **Haas mill on the classic control** (the one before Haas's Next
+Generation Control), choose **Haas pre-NGC** as the **Controller**. To
+start from MitCad's example Haas Mini Mill, open **Machines and Tools…**,
+click **Import from Library…** and choose *Haas Mini Mill (pre-NGC)
+(haas_pre_ngc), MitCad example, version 1*: the design gets its own copy, which you
+edit like any machine and can save into your library. Before you cut,
+check it against your mill: the travel, the spindle's speeds, the fastest
+cutting feed, the tools in the carousel with their numbers (the length
+offset H is the tool's number), your vise and clamps as zones, and the
+control's Setting 9 (Dimensioning), which must match the program's units.
+The program is numbered `O1000` (rename it on the control if another
+program has that number), every number has its decimal point, and a move
+across in X and Y together is written as a straight `G1` at the machine's
+fastest cutting feed, because the control's rapids do not move in a
+straight line; so the fastest cutting feed must not be more than your
+mill's. Use **Flood** or **Off** as the **Coolant**.
+
 In the Browser, the **CAM** folder lists the setups with their
 operations in order. An operation's icon shows its state, its tooltip
 says it in words: up to date, out of date, not generated or suppressed.
 An operation that Generate could not compute is shown in red, its
 tooltip says why (a tool no longer in the machine's library, nothing to
 cut); the mark goes when you change what it depends on or generate it
-again successfully, and the status line says how many failed.
+again successfully, and the status line says how many failed. A setup
+that cannot be computed at all is shown in red too, its tooltip says
+why: its work zero or stock cannot be found, or it has no machine to
+take its tools from (choose one in its panel).
 Double-click a setup or an operation to edit it in its panel. The
 right-click menu has **Edit**, **Generate**, **Suppress**, **Move Up**,
 **Move Down** and **Delete** (a setup also **Simulate** and **Post
 Process…**); drag an operation onto another to put it there, or onto a
-setup to move it to the end of that setup. A setup's eye shows and hides
+setup to move it to the end of that setup. An operation's menu also has
+**Duplicate**: a copy with the same tool, inputs and values comes right
+below it, named with " (2)" (" (3)" when that name is taken), ready to
+change; it is not generated until you generate the setup, and one Undo
+takes it away. A setup's eye shows and hides
 its toolpaths and its stock; the design keeps it, and Undo takes it back.
 
 Faces, profiles, edges and points picked inside a placed component are
@@ -3363,12 +3729,13 @@ one, the design's Z through the middle of the bodies).
    is left. Change, suppress or move the roughing and the finish is out
    of date until you generate again.
 7. **Limits** on **Turn Roughing** and **Turn Finishing** turn one
-   stretch of the profile: **Limit from Z** where it starts towards the
-   face, **Limit to Z** where it ends towards the chuck, in the work's Z
+   stretch of the profile: **Limit Z+** at its end towards the face (the
+   Z+ side), **Limit Z-** at its end towards the chuck (the Z- side), in
+   the work's Z, whichever way the cut runs and with **Reverse Z** too
    (empty: from the face, to the part's end). The stock beyond the limits
    is left as it is, and the tool's nose never goes past them. At **Limit
-   to Z** the tool stops as at a shoulder and goes straight out. At
-   **Limit from Z** it goes down into the stock: as steeply as **Plunge**
+   Z-** the tool stops as at a shoulder and goes straight out. At
+   **Limit Z+** it goes down into the stock: as steeply as **Plunge**
    allows, or with **Don't plunge** as steeply as the insert's back angle
    less 2 degrees; what lies under that line is left. A tool without its
    insert and holder is not sent straight down there with **Don't
@@ -3427,7 +3794,7 @@ one, the design's Z through the middle of the bodies).
    the operation follows the profile on its side, with the setup's stock
    and its own limits, stock to leave and plunge. A profile that starts
    behind the part's face leaves the stock in front of its start: its
-   start is the operation's **Limit from Z** (or the limit you give, if
+   start is the operation's **Limit Z+** (or the limit you give, if
    that is nearer the chuck), and the tool comes in there as at any
    limit. A finish counts only the roughings that follow the same
    geometry. Changing a profile puts the operations that follow it out
@@ -3673,6 +4040,11 @@ shapes inside them. A plate drawn with round holes extrudes as the plate
 with the holes; a small square drawn inside a hole is added, as an
 island; separate shapes are all taken; areas side by side, such as a
 rectangle split by a line, are taken together, so the whole rectangle.
+On a sketch on a face, the face's area around what you drew is not part
+of it: a circle drawn inside the face starts as the circle alone, so Cut
+through the body makes a hole and Intersect keeps the cylinder. A sketch
+with only the face's outline, or with lines drawn across it, starts with
+the face's areas.
 Click an area to take it out or add it, as usual. When the plate is
 used already, the next Extrude starts with one hole's area, so that you
 can extrude it on its own, for example as a boss. If closed curves of
@@ -3782,10 +4154,16 @@ other partway. A widening taper fills a slot or a gap from the height
 where its walls meet, closes a hole it shrinks, and joins separate
 profiles that grow into each other. A narrowing taper ends a narrow part
 where its walls meet, and the rest of the profile goes on to the end.
-Only when the whole profile closes before the end does the extrusion
-fail, with the message "The taper closes the whole profile before the
-end of the extrusion; make the angle or the distance smaller"; the
-profile is shown in the view while the pointer is over the message.
+Only when a narrowing taper closes the whole profile before the end does
+the extrusion fail, with the message "The taper closes the whole profile
+before the end of the extrusion; make the angle or the distance
+smaller"; the profile is shown in the view while the pointer is over the
+message. A widening taper never closes the profile, so it never gives
+this message.
+When the geometry kernel cannot build where the walls meet, the
+extrusion fails with a message that says the taper failed and how far
+from the sketch plane the profile changes its shape; it never keeps the
+walls straight in place of the taper.
 
 **To Object goes toward the object.** A one-sided extrusion up to an
 object goes the way the object lies, whichever way Flip points: a cut
@@ -4133,6 +4511,10 @@ surfaces that they make meet.
   sketch plane crosses the curve. A sketch that you click in the timeline
   or the Browser still goes in as the whole sketch.
 - It shows in the Browser in the Construction folder, with a light bulb.
+- With no command running, the curve lights up when you point at it in
+  the view, and a click selects it, as long as *Construction Geometry* is
+  on in the Selection Filters. The same applies to Helix Curve and
+  Isoparametric Curve.
 - If the curve cannot be made, the panel shows the reason: the planes
   of the sketches are parallel, the curves do not meet, or the result
   divides into branches or into separate pieces (with the points where
@@ -4168,7 +4550,10 @@ The curve is a path in the same way as the curve of an Intersection
 Curve. Select it in the view or in the timeline for Sweep, Pipe, Loft,
 Pattern on Path, or a construction plane or point along a path. Project
 and Intersect take it in a later sketch. It shows in the Browser in the
-Construction folder, with a light bulb.
+Construction folder, with a light bulb. Click its row to select it: the
+view highlights the curve as a selected edge, also in a moved
+component, and a command started then takes it as its path. The same
+goes for Intersection Curve and Isoparametric Curve.
 
 ### Isoparametric Curve
 
@@ -4690,8 +5075,10 @@ the original, measured from the copy's own mouth. Change the thread on
 the original hole and every copy follows.
 
 **Clearance holes.** With *Hole Tap Type* **Clearance** the hole is for
-an ISO metric screw: choose its *Screw Size* (M1.6 to M24) and its *Fit*
-(Fine, Normal or Coarse, the series of ISO 273; Normal by default). The
+a screw that passes through it: no thread is cut. Choose the *Screw
+Standard*, **Metric** (the default) or **Inch**, then the *Screw Size*
+and the *Fit*. For a metric screw the sizes are M1.6 to M24 and the fits
+Fine, Normal or Coarse (the series of ISO 273; Normal by default). The
 size fills in the fields:
 
 | Field | What the size gives | M6, Fit Normal |
@@ -4705,11 +5092,39 @@ M24 has no countersink in the tables, so a countersink keeps its
 values. A tapped hole's countersink is filled in too: just over the
 thread's major diameter, at 90° (6.6 mm for M6x1).
 
+**Inch screws.** With *Screw Standard* **Inch** the sizes are the
+Unified screw sizes #0 to 1 1/2 (#10, 1/4, 3/8, 1 1/8 and so on; a size
+is the same for the coarse and the fine thread, so 1/4 is for a 1/4-20
+and a 1/4-28 screw), 1/4 at first. The socket head counterbores have no
+1 1/8 and 1 3/8, so for those two sizes the counterbore fields stay
+empty and marked. A hole whose size was written with its thread pitch
+(for example `1/4-20` in a script or an imported design) opens as Inch,
+1/4, and keeps `1/4-20` when you click OK without changing the size. The fits are **Close**, **Normal** and
+**Loose**, the fits of ASME B18.2.8 (Normal by default). The recesses
+are for these heads:
+
+| Field | What the size gives | 1/4, Fit Normal |
+|---|---|---|
+| Diameter | the clearance hole of ASME B18.2.8 for the fit | 0.281 in (Close 0.266, Loose 0.297) |
+| Counterbore Diameter and Depth | the counterbore for a socket head cap screw (ASME B18.3), as deep as the head is tall, so that the head is flush with the face | 7/16 in, 1/4 in |
+| Countersink Diameter and Angle | the countersink for an 82° flat countersunk head (ASME B18.3), so that the head is flush with the face | 0.531 in, 82° |
+| Counterdrill Diameter, Depth and Angle | as the counterbore, with a 90° cone | 7/16 in, 1/4 in, 90° |
+
+In a design in inches the fields show these values in inches; in a
+design in millimeters they show them in millimeters (0.281 in is
+7.1374 mm). Changing the *Screw Standard* chooses its first size, M6 or
+1/4. A tapped hole with a Unified thread takes its counterbore and
+counterdrill from the inch screw of its size, as a metric tapped hole
+takes the metric screw's (up to 2 in: the 1 3/4 and 2 socket heads
+have counterbores but no clearance holes); its countersink stays just
+over the thread at 90°, a chamfer against burrs rather than a seat for a
+head.
+
 A field the size fills keeps following the size, the fit and the hole
 type until you type a value in it. Your value then stays when the size
 changes, and so does an expression (`d1 + 2`). Choosing a *Hole Tap
 Type* fills in every field again, except expressions. When you edit a
-clearance hole, it opens with its screw size and fit, and the values you
+clearance hole, it opens with its screw standard, size and fit, and the values you
 typed stay as they are. The hole keeps its values as numbers, so a
 change to the tables in a later version does not change it. Holes made
 in earlier versions open as they were.
@@ -5007,6 +5422,15 @@ row of a 3 × 2 grid of sockets, and then make the grid 4 × 3: the pocket
 stays in the same socket. A pattern of an older design, or one that came
 from an imported design, keeps the names of its copies when you edit it.
 
+A Draft can be among the Features of a pattern or a mirror, with the
+feature whose faces it drafts: a boss with drafted sides, mirrored,
+gets drafted sides too. Each copy leans by the draft's angle about the
+draft's plane or face moved to the copy, so a mirrored boss narrows away
+from the face it stands on just as the original does. Change the draft's
+angle and every copy follows. A Draft patterned without the feature that
+makes its faces finds nothing to draft at the copies, and the pattern
+says so.
+
 **Pattern on Path** repeats its objects along a path. The path is a
 sketch line, an arc or a circle, or lines and arcs of one sketch that
 are joined end to end. MitCad goes along the path from the free end of
@@ -5074,6 +5498,19 @@ in a design that you saved with an earlier version of MitCad keeps its
 result until you edit it. A pattern with **Adjust** of such a mirror
 builds the mirrored extrusion again at each copy, so that each copy ends
 on the faces at its own place.
+
+To mirror across two or more planes, one after another, use
+**Shift-click on OK** in Mirror. It adds the mirror as OK does and then
+opens Mirror again: the Pattern Type, Operation and Compute Option as
+you left them, Objects and Mirror Plane empty. Pick the original and the
+copy that you just made, then the next plane. For example, a body
+mirrored across the YZ plane and then, together with its copy, across
+the XZ plane gives four bodies. Each mirror is a feature of its own with
+one plane, which you can edit, and each is its own undo step. OK's
+tooltip says so. Cancel in the next Mirror keeps the mirrors you already
+added. Enter and a plain click on OK end the command; a disabled OK does
+nothing. If the mirror cannot be added, the panel stays open with your
+picks. When you edit a mirror, its OK only saves the edit.
 
 ## Modify features
 
@@ -5242,6 +5679,12 @@ one face. A distance that ends less than a millionth of a millimeter
 from such a face ends exactly on it. Offset Face and Press Pull cross a
 step in the same way.
 
+Offset Face never gives a body whose moved flat face is not at the
+distance you typed. Where the body built for the move would have it
+elsewhere (for example a flat with a boss that reaches over its edge, or
+a notch cut into its edge), the move is built the other way it can be,
+and where that does not work either, the feature fails and says so.
+
 Moving such a face into the material shortens the feature it ends. When
 it passes into the faces the feature stands on, the feature ends there.
 For example, the free end of a rib moved back into the curved wall the
@@ -5269,7 +5712,10 @@ all the edges of that face. Each set has its own Radius Type:
   positions from 0 at the start to 1 at the end. Add Mid Radius adds a
   row with Set, Position and Radius. In a narrow panel each of them is on
   a line of its own under the row's name. Tab moves from one field to the
-  next
+  next. Round a closed chain (the rim of a hole, a loop rounded all
+  round) the start and the end are the same point, so the start radius
+  and the end radius must be equal; the radius then runs smoothly all
+  round through the Mid Radii and back to the start
 - Asymmetric: a distance on each face. The first distance is on the
   Reference Face
 - Spline: control radii along the chain. The Knots run from 0 to 1, and
@@ -5453,7 +5899,11 @@ A new fillet starts with the Radius of your last fillet, in any design:
 the value that the first set had when you clicked OK. The first fillet
 starts at 2 mm. If the remembered Radius is an expression that names a
 parameter the design does not have, the fillet starts at 2 mm instead.
-When you edit a fillet, its own values show, and neither the edit nor
+In a design with another unit the remembered Radius starts at the same
+length in the unit of that design: a 2 mm radius is 0.0787401575 in in a
+design in inches. A Radius that you typed with another unit than the
+unit of its design, such as 5 mm in a design in inches, stays as you
+typed it. When you edit a fillet, its own values show, and neither the edit nor
 Cancel changes the remembered Radius. MitCad keeps the value on this
 computer, not in the design.
 
@@ -5503,6 +5953,13 @@ are highlighted, and at a corner the error names the corner types that
 would build it. A fillet wider than the face beside its edge is built
 the same way.
 
+A chamfer can also bevel the smooth edge between a fillet and the face it
+runs into, such as the edge between a cylinder's top and the rounding of
+its rim. The bevel joins the points at its distances on the two faces: on
+the rounding, or past it on the face beyond when Distance 2 reaches
+farther than the rounding is wide (a domed cap's rounded rim chamfered
+onto the dome).
+
 A new chamfer starts with the Distance of your last chamfer, in any
 design, as a new fillet starts with the last Radius. Distance 2 and
 Angle start with the values of the last chamfer that had them. The first
@@ -5516,6 +5973,18 @@ it. *Direction* puts the wall inside the body (*Inside Thickness*),
 outside it (*Outside Thickness*) or both. *Shell Type* Rounded rounds the
 outer corners of an outside wall; Sharp keeps them sharp. The faces of
 the body keep their names, so later features on them still find them.
+
+With *Tangent Chain* on (the default), the faces joined to a removed face
+through smooth edges are removed with it. A rounding along even one edge
+of that face joins it smoothly to the side beyond, and the side's own
+roundings may join it to the rest of the body. For example, a block with
+rounded vertical edges and a small rounding along one bottom edge loses
+its sides and top together with its bottom. The shell then removes far
+more than you picked, or is refused when that would be every face. Turn
+*Tangent Chain* off to remove only the faces you pick. The message says
+when the chain is the cause: it reached every face, or it took most of
+the body's faces and the wall could not be built on the few left (moving
+the pointer over the message paints those faces).
 
 Faces can have a wall of their own thickness: under *Own Thickness*,
 click *Add Faces*, pick the faces in the new row's *Faces* and give their
@@ -5556,13 +6025,25 @@ cavity is only where the wall fits. For example, a cap with a flange
 whole. A plate, a fin, a sleeve or a skirt thinner than twice the wall
 stays solid in the same way, flat, curved or tapered, also where its
 ends continue the body's sides (a keel as long as the body), where it
-stands in a corner on two faces, or where it stands on a curved face. Roundings and
+stands in a corner on two faces, or where it stands on a curved face. A
+body of flat faces where four faces meet at a corner keeps its sharp
+corners too: a plate as thick as the wall with a tapered block on it,
+the plate's sides running on up into the block's sides beside a step
+round each corner, shelled with the block's top and the plate's bottom
+open, gets walls of the full thickness along the block, and the plate
+under the steps stays solid down to the opening. Roundings and
 chamfers smaller than the wall do not stop the shell: the inside of the
 wall runs past them, keeping at least the wall's thickness from them.
 An opening whose edges are all rounded, with a wall no thicker than the
 rounding (a box with its top edges rounded 2 mm, shelled 1 mm with the top
 open), opens too, Sharp or Rounded: the wall ends at the rounding's edge
 in a narrow band straight down to the inside of the wall.
+Holes nearer to each other than twice the wall share one wall where they
+are that close: a drum with a ring of radial bores that come within 2 mm
+of each other at their inner ends, shelled 2 mm with no face removed, is
+hollow inside, with the walls round neighbouring bores merged near their
+ends. A shell that would leave the body solid where the cavity belongs
+(further than twice the wall from every face) is refused instead of built.
 
 The feature then shows a warning with the faces where this happened:
 "the wall does not fit under face …; it is left solid there", or "the
@@ -5588,6 +6069,53 @@ built. Rounding the valleys between the domes first (5 mm in that
 example) lets both types build. A gap of up to a micrometre that the
 geometry kernel leaves between two corners of a face of the wall that
 should be one is closed.
+
+### Kerf Cuts
+
+**Kerf Cuts** cuts a row of parallel kerfs into a flat board, so that the
+board bends to a curve: the kerfs are on the side that ends up inside the
+bend, and they close as the board bends. MitCad works out how many kerfs,
+how far apart and how deep, the way the kerf spacing calculator at
+blocklayer.com does, and cuts them into the board. The board stays flat:
+cut the kerfs with a CNC router (they go to CAM like any other cut) or by
+hand from the centers the panel lists. This is not the Sheet Parts tab's
+Kerf Bend, which slits a living hinge into a folded plate.
+
+- *Face*: the flat face to cut into, the inside of the bend.
+- *From*: the board's end the bend is measured from, an end face or an
+  edge of the face. The kerfs run parallel to it, right across the board.
+- *Extent*: In Longer Board puts the bend along a stretch of the board,
+  *Distance* from the end to the curve's start or, with *Measure To*
+  Curve Middle, to its middle. End to End makes the whole board the curve.
+- *Specify By*: the bend's *Radius* and *Angle*, or the *Width* (the span)
+  and *Height* (the rise) of its arc. End to End, where the board's
+  length is the arc, takes one of Radius, Angle, Width and Height. Width +
+  Height there must match the board: the message gives the length the
+  board needs. *Measured On* says whether Radius, Width and Height are of
+  the outside or the inside of the curve. The bend may go up to 360°.
+- *Tool*: Saw / Straight Bit (*Kerf Width*, and *Flute Length*, how deep
+  the bit cuts; empty for a saw), V-Bit / Tapered, Flat Tip (*Tip Width*,
+  0 for a sharp V) or Tapered, Ball Tip (*Ball Radius*). A tapered bit
+  takes its *Diameter* and either its *Included Angle* or its *Flute
+  Length*, as vendors list it: a "R0.5-15-D3.175" taper ball nose is a Ball
+  Radius of 0.5 mm, a Flute Length of 15 mm and a Diameter of 3.175 mm.
+  *From Library* copies the sizes of a tool of your CAM machine library
+  into these fields.
+- *Min Thickness*: the wood left under the kerfs. More than half the
+  board's thickness warns: the board may crack before it bends. The right
+  thickness depends on the wood; test on scrap first.
+- *Kerfs Close*: Touching spaces the kerfs so that they close exactly at
+  the bend (good for 3D prints and wood glue). Glue Gap leaves them open
+  by the gap you give; left empty it spaces them as blocklayer does,
+  slightly open at the bend.
+
+Under the fields the panel shows the result: how many cuts, their
+spacing, the wood between them, how open they stay at the bend, the radii
+and the centers of the kerfs from the board's end, in the design's unit.
+A bend that runs past the board's end, kerfs that would leave less wood
+between them than a kerf is wide, or a cut deeper than the bit reaches
+makes the feature fail with the reason. The board keeps its name, and you
+can edit the values later.
 
 ### Dogbone
 
@@ -5698,6 +6226,20 @@ smoothly into a face that stays, a step forms along the seam. An Offset
 Face made before the option existed opens with it off and keeps its
 faces.
 
+With the option on, Draft tilts a rounded corner that runs along the pull
+direction with the faces beside it. A rounding along the top edge of a
+drafted side cannot be tilted: Draft makes it again at the same radius
+between the drafted side and the top, which stays as it is. This also
+works where a notch or a boss at the rim has cut the rounding or the top
+into pieces.
+
+Draft leaves the features near a drafted side as they are. A boss or pad
+at the rim of the top keeps its shape and hangs over the side where the
+draft leans the side in under it; a hole or notch at the rim breaks out
+through the leaning side. Where the draft would push the side out over
+the mouth of a notch and close it, or pull the side away from under a
+feature standing on it, Draft refuses and says so.
+
 With the option off, Fillet and Chamfer round or bevel only the selected
 edges, also where an edge continues smoothly into one you did not
 select, such as a straight edge that runs into a rounded corner. There
@@ -5708,9 +6250,13 @@ and the edges after it stay as they are. Where the face beyond turns
 the other way, towards the rounding (the rounded end of a slot), the
 rounding or bevel runs out over the next edge instead: it gets shallower
 along that edge and ends just before the edge's far end. Where the next
-edge is too short for that, it ends flat at the corner. Fillets with a
-variable, asymmetric, spline or curvature continuous size cannot end
-these ways: for them, turn Tangent Chain on or select the whole chain.
+edge is too short for that, it ends flat at the corner. A fillet first
+tries to end against the corner directly, which also works for very
+small roundings and for Variable and Spline sizes. Where that does not
+work,
+fillets with a variable, asymmetric, spline or curvature continuous size
+cannot end these ways: for them, turn Tangent Chain on or select the
+whole chain.
 
 ### Cutting across components
 
@@ -5796,7 +6342,17 @@ parallel hole. Under them each pick
 has a group titled by what it is, for example *Selection 1: cylindrical
 face*, with its *Diameter*, *Radius*, *Area*, *Length*, *Volume*,
 *Position*, *Axis through* and *Axis direction* as they apply. Click a
-group's title to fold it. Right-click a value and choose *Copy* to copy
+group's title to fold it.
+
+A *toroidal face* (a ring, or a rounding along a circular edge) shows
+*Inner diameter*, *Outer diameter* and *Tube radius* in the design's
+length unit. For a ring with a 25 mm radius to the middle of its tube
+and a 5 mm tube radius, these are 40 mm, 60 mm and 5 mm. The values
+describe the whole ring the face lies on. A rounding is only part of a
+ring, so its diameters are those of the whole ring; its *Tube radius* is
+the rounding's radius. A ring with no hole in the middle has no *Inner
+diameter*. The card shown when you select the face without a command
+shows the same values. Right-click a value and choose *Copy* to copy
 its number and unit. At the bottom is the history. *Close* (or Enter or
 Esc) closes the panel. Measure only measures: to keep a measurement in
 the design, use *Dimension* on a Make tab ([Annotate](#annotate)).
@@ -6024,7 +6580,7 @@ with dimensions kept from the view needs this version of MitCad: Keep
 stores the plane and the places you saw them in, which older versions do
 not read.
 
-*File › Export Snapshot* saves a picture of the view, 2 or 4 times as
+*Export Snapshot* (File › Export…, its type Snapshot of the view) saves a picture of the view, 2 or 4 times as
 large as the view or a width in pixels, optionally with a transparent
 background, with the shown annotations drawn over it: all of them, none,
 or the shown annotations of one group. *Render Image* also draws the
@@ -6034,7 +6590,11 @@ Outside a command, the selection card shows measurements of the
 selection. When you select an edge, the card shows its length. For a
 circular edge the card also shows the radius and the diameter. For a
 selected face the card shows its area. For a body the card shows its
-area and its volume. The values update after edits and after undo.
+area and its volume. The values are in the unit of the design, as
+**Measure** shows them: in a design in inches, the rim of a cylinder of
+radius 1 in has a length of 6.28319 in, a radius of 1 in and a diameter
+of 2 in; areas are in in² and volumes in in³. The values update after
+edits, after undo and when you change the unit of the design.
 
 The card lists up to eight items. Hover over the text to show their
 full geometry references.
@@ -6108,6 +6668,13 @@ alternate between 45 degrees and 135 degrees. The lines stay in every
 visual style. They also stay when MitCad draws the bodies in Component
 Colors, by appearance or rendered. Small caps get fewer lines, closer
 together. MitCad does not fill large caps with lines.
+
+MitCad cuts the bodies for Section Analysis in the background. While you
+drag the Distance arrow or the Angle ring, or type a new value, the view
+keeps the last cut until the new cut is ready, and the window stays
+responsive. A body that you show or change meanwhile is drawn whole until
+its cut is ready. The area and the outline length come after the view
+shows the new cut.
 
 #### Draft Analysis
 
@@ -6424,9 +6991,16 @@ overlap and by how much. It changes no body and no feature.
 - **Bodies:** the bodies to check against each other. Leave it empty to
   check every body of the design.
 
+Bodies are checked where the design places them, as the view shows them:
+components placed side by side do not overlap, and a component placed
+twice is checked against itself in its other place. A body you pick in a
+component is checked where that occurrence places it. With **Bodies**
+empty, the bodies of a hidden component are left out.
+
 The panel lists each pair of bodies that overlap with the volume they
-share, and the view draws the shared volumes in red. When no bodies
-overlap, it says so.
+share, and the view draws the shared volumes in red. A body in a
+component is named after the component's occurrence, such as
+`Bracket:1/Body2`. When no bodies overlap, it says so.
 
 Bodies are checked where the design places them. When you move a
 component, its bodies move in the check too. A component that is placed
@@ -7050,6 +7624,16 @@ their dark lines have no outline, except in a sketch on a dark face (the
 face's appearance, or else its body's): there they have a thin light
 outline.
 
+The dashes of construction geometry and the dash-dots of center lines
+belong to their curves: they stay where they are on the curve while you
+pan and orbit, and a curve and its reversed copy have the same dashes,
+with a dash in the middle of each line and over the start of a circle.
+When you zoom, they are laid again at their size on the screen once it
+has changed by about a third. The highlight of a hovered or selected
+dashed curve has the same dashes, only wider and in the highlight's
+color, so the curve reads as one clean line; the pointer picks the curve
+in a gap between its dashes too.
+
 In a busy sketch, **Show Unconstrained** finds what is still free. It
 selects every curve and point that is not fully constrained, including
 construction and projected geometry, so they show in the selection
@@ -7073,7 +7657,12 @@ Move/Copy's Rotate turns the value with the geometry it measures, about
 the same center by the same angle, so it keeps its place beside the
 turned geometry. A dimension to geometry that does not move, or to
 geometry that changes shape, keeps its value where it is and still
-measures between its own references.
+measures between its own references. A linear diameter from a centerline
+to a circle's center follows its arrows, which run from the center to its
+mirror image across the centerline: when you move the circle along the
+centerline, or the centerline and the circle follows it, the value
+moves with the arrows; sliding the centerline along itself leaves the
+arrows and the value where they are.
 
 When you zoom in or pan so that part of an angle's arc is in the view
 but the place you gave its value is not, the value is shown on the
@@ -9122,9 +9711,11 @@ change its feature or an earlier one), the point follows; if the face is
 lost, the sketch shows the reference in red and keeps its definition
 until you replace or detach it.
 
-Type values in the palette instead of clicking. A field that you leave
-empty shows the measured value in gray; a value that you type becomes a
-dimension that drives the geometry, also a typed 0:
+Type values in the palette instead of clicking. When the fields appear
+(a Line's once its start is placed), the palette scrolls them into sight
+if the card is too short to show them where they are. A field that you
+leave empty shows the measured value in gray; a value that you type
+becomes a dimension that drives the geometry, also a typed 0:
 
 - **Offsets**: **Delta X**, **Delta Y** and **Delta Z** from the start of
   the segment. The coordinates that you do not type stay free.
@@ -9488,6 +10079,21 @@ is. A design saved before keeps every folder on. To turn on or off the
 eyes of all the items in a folder, right-click the folder and choose
 **Show All** or **Hide All**; Show All also turns on the folder's eye.
 
+**Hide All and Show All for the design.** Right-click the top row of the
+Browser and choose **Hide All** to turn off the eyes of the design's own
+bodies and of the components at the top level, in one undo step. The
+eyes of what is inside a component stay as they are. So after Hide All
+you can show a few items with one click each, and **Show All** brings
+back the top level while the bodies and components that you hid inside
+a component stay hidden. Show All also turns on the eye of the design's
+Bodies folder. A body or a component that follows **Show When** keeps
+its condition, and the status bar names it. A linked design is one
+component here: it is shown or hidden as a whole. The origin,
+construction geometry, sketches and joints are not changed; for
+sketches, use **Show All Sketches** or **Hide All Sketches** in the same
+menu. To hide everything but a few items without changing their eyes,
+select them and choose **Isolate**.
+
 The **Annotations** folder has the same eye. Turn it off to hide all the
 design's annotations in the view; they can then not be clicked or
 dragged there. The annotations that you hid in the Annotations window
@@ -9731,6 +10337,15 @@ for its body. Unisolate shows everything again as the eyes say. Each is
 one Undo step, and neither changes the eyes of the items. They work
 outside sketches, in both window layouts.
 
+**Isolate in the view.** In the view, the context menu of a face, an
+edge, a vertex or a body has the entry **Isolate**, after Hide and
+Transparent. It isolates the bodies of everything that is selected; a
+body in a component placed more than once is isolated in the placement
+that you clicked. While something is isolated, the menu also has
+**Unisolate**, also when you right-click empty space. Unisolate shows
+everything again as the eyes say: a body that you hid with its eye
+stays hidden.
+
 **See inside: Transparent.** The context menu of a body or a component
 has the entry **Transparent**, in the view and in the Browser. It
 applies to all the bodies and components that are selected. On a
@@ -9863,9 +10478,23 @@ item is suppressed or after the timeline marker.
 
 - Click the row of a set to select all its items in the view and in the
   Browser.
-- The menu of a set's row has **Select**, **Add Selection** (adds what is
-  selected now), **Replace with Selection**, **Rename** and **Delete**.
-  **Delete** deletes only the set, never its items.
+- The menu of a set's row has these entries:
+  - **Select** selects the items of the set, as a click on its row does.
+  - **Find All in Browser** opens the folders of the Browser just enough
+    to show the own row of each item, and selects those rows. Folders
+    that are open stay open.
+  - **Add Selection** adds the rows that you selected in the Browser to
+    the set (when no row is selected, the items selected in the view).
+    **Replace with Selection** puts them in place of the items of the
+    set.
+  - **Clear Selection Set** removes all items from the set and keeps the
+    set, so that you can fill it again. For an empty set, this entry and
+    **Find All in Browser** are not available.
+  - **Rename Selection Set** renames the set (also F2).
+  - **Delete Selection Set** deletes only that set, never its items, also
+    when a click on the set's row selected them. Press Delete on the row
+    of a set to delete the selected sets the same way. Undo brings the set
+    back with its items.
 - Click the row of an item to select the item. Its menu is the menu of
   the item's own row, with **Find in Browser** (selects the item's own
   row) and **Remove from Set**. For sketches and features, **Find in
@@ -10015,9 +10644,17 @@ starts at 0.5 in (10 mm in a design in mm), a sketch chamfer at 0.1 in and
 **Sheet Rules** at a thickness of 0.05 in. In cm and m the value is the
 same length (10 mm is 1 cm). Standard sizes keep their value in mm, for
 example a thread's M10x1.5, a gear's module, a 608 bearing and the
-filament diameter of Print Analysis. The Browser's sheet rules row (for
-example `SheetRules1 (0.05 in, R 0.1 in, K 0.44)`) and **Measure** also
-show lengths, areas, volumes and positions in the unit of the design. The
+filament diameter of Print Analysis. A simple **Hole** shows its
+Diameter and the sizes of its counterbore, countersink or counterdrill in
+the unit of the design at the same length as in mm, not rounded: in inches the 6 mm
+Diameter is 0.2362204724 in. When a screw or thread size fills those
+fields, they show the size's values in the unit of the design. A value
+that a command remembers from your last OK, such as the Radius of
+**Fillet**, starts at the same length in the unit of the design: a 2 mm
+radius starts as 0.0787401575 in in a design in inches. The Browser's sheet rules row (for
+example `SheetRules1 (0.05 in, R 0.1 in, K 0.44)`), **Measure** and the
+selection card outside a command also show lengths, areas, volumes and
+positions in the unit of the design. The
 layout grid steps in inches in a design in in or ft, and Grid Settings
 shows its fixed spacing in the unit of the design: refer to [View and
 navigation](#view-and-navigation).
@@ -10039,12 +10676,11 @@ Active Units.
 ### Timeline
 
 The timeline shows the features as icons. Each icon has the color of
-its component. A sketch's icon is a flat sheet seen face on with a drawn
-line on it, in violet, so that sketches are easy to find among the blue
-solid features; a 3D sketch's is a violet line rising out of a plane that
-lies in depth. The History list and the Browser use the same icons, and a
-fully constrained sketch's icon has a lock. The Create Sketch button keeps
-its pencil. A failed feature is red with the error's badge (a red
+its component. A sketch's icon is the Create Sketch button's: a violet
+pencil over a pale plane, so that sketches are easy to find among the blue
+solid features; a 3D sketch's is a line rising out of the plane, drawn by
+the same violet pencil. The History list and the Browser use the same
+icons, and a fully constrained sketch's icon has a lock. A failed feature is red with the error's badge (a red
 circle with "!"), and its tooltip says "Failed:" and the error. A
 feature with a warning is yellow with the warning's badge (a yellow
 triangle with "!"), and its tooltip says "Warning:" and the warning. A
@@ -10382,7 +11018,10 @@ choose **Number** for a number without a unit or **Text** for a text.
 If you click another row, the parameter is also made when it has a name
 and an expression. If MitCad cannot make it, for example because the
 name is taken, the row keeps what you typed, and the line below the
-table tells you why. Each new parameter is one undo step. The empty row
+table tells you why. When you change what the row holds, for example
+correct the name and press Tab, that reason goes away, and the value
+you typed stays; press Enter to make the parameter, and MitCad checks
+the row again. Each new parameter is one undo step. The empty row
 stays last when you sort the table, and it is hidden while you search
 or show only limited parameters. To delete a user parameter, click the
 delete button at the end of its row. The button is gray while something
@@ -10412,7 +11051,7 @@ parameter has.
 that column. Click it again for the reverse order, and a third time to
 go back to the order in which you made the parameters. The arrow in the
 header shows the column and the order. The rows sort inside their
-groups: Favorites, User Parameters and each feature of Model Parameters
+groups: Published, User Parameters and each feature of Model Parameters
 stay where they are. Value, Min, Max and Step sort by their numbers, so
 `1 in` comes after `20 mm`; lengths come first, then angles, then
 numbers without a unit, then texts. Name, Unit, Expression and Comment
@@ -10439,7 +11078,7 @@ a group, double-click its row or press F2. To delete a group,
 right-click its row and choose **Delete**. The parameters of the group
 are not deleted: they move up one level, into the parent group or back
 under User Parameters. MitCad asks before it deletes a group that has
-parameters. A favorite parameter shows both in Favorites and in its
+parameters. A published parameter shows both in Published and in its
 group. The search field finds groups by their names too, with all their
 parameters. Each change of the groups is one undo step, and the groups
 are saved with the design. A design that was saved before groups existed
@@ -10447,8 +11086,9 @@ opens with all its parameters directly under User Parameters.
 
 **Edit Parameters while you edit.** You do not have to finish a
 sketch or close a feature panel to change the parameters. In a sketch,
-open **Edit Parameters** from Sketch › Modify or from the command
-search. The sketch stays open, and its dimensions and geometry follow
+open **Edit Parameters** from Sketch › Modify, from Manage ›
+Parameters, from its Quick Access button or from the command search,
+also while a sketch tool is active. The sketch stays open, and its dimensions and geometry follow
 each change at once. Undo in the sketch takes a change back. In a
 feature panel, click the **Edit Parameters** button at the right of
 the panel title, or use the command search. The panel stays open
@@ -10461,28 +11101,81 @@ change the name or the expression of a value of the feature that you
 edit in the parameter table. Change it in the panel. Click OK in the
 parameter table to go back to the sketch or the panel.
 
-**Favorite Parameters.** Click the ★ of the parameters that you change
-often, then click **Favorite Parameters** in the Manage tab's Parameters
-group. A card opens in the left column, above the Browser (in the
-Docked layout a panel of its own). It lists the starred parameters in
-the order of the Favorites group of Edit Parameters: the name on the
-left, the value on the right, the expression as it is saved (`1200 mm`, `4`). Type a new value and press Enter, or click elsewhere:
-MitCad changes the parameter and computes the design again, one undo
-step. A number without a unit gets the parameter's unit. Esc puts the
-old value back in the field. When a parameter uses other parameters,
-its formula is in the field and its value is in a small gray line under
-it (`= 60 mm`). When a parameter has a minimum and a maximum, a slider
-is under its name and value. While you drag the slider, the field and a
-tip at the handle show the value. When you release the handle, MitCad
-changes the parameter. The arrow keys move the slider one step. When
-MitCad refuses a value, for example above a strict maximum, the field
-keeps what you typed in a red frame with the reason under it, and the
-parameter keeps its value. The card follows every change, also from
-Edit Parameters, Undo or a configuration. Without favorites, the card
-tells how to star them and has **Open Parameters…**. The button in the
-card's title opens Edit Parameters, and × hides the card. Click
-**Favorite Parameters** again to hide or show the card. MitCad shows
-it again at the next start when you left it shown.
+**Published Parameters.** Click the ★ of the parameters that you change
+often, then click **Published Parameters** in the Manage tab's Parameters
+group. The ★ publishes a parameter: it puts it on the design's form (see
+**The design's form** below). A card opens in the left column, above the
+Browser (in the Docked layout a panel of its own). It lists the published
+parameters in the order of the Published group of Edit Parameters: the
+name on the left, the value on the right, the expression
+as it is saved (`1200 mm`, `4`). Type a new value and press Enter, or click
+elsewhere: MitCad changes the parameter and computes the design again,
+one undo step. A number without a unit gets the parameter's unit. Esc
+puts the old value back in the field. When a parameter uses other
+parameters, its formula is in the field and its value is in a small gray
+line under it (`= 60 mm`). When a parameter has a minimum and a maximum,
+a slider is under its name and value. While you drag the slider, the
+field and a tip at the handle show the value. When you release the
+handle, MitCad changes the parameter. The arrow keys move the slider one
+step. When MitCad refuses a value, for example above a strict maximum,
+the field keeps what you typed in a red frame with the reason under it,
+and the parameter keeps its value. The card follows every change, also
+from Edit Parameters, Undo or a configuration. Without published
+parameters, the card tells how to publish them and has **Open
+Parameters…**. The button in the card's title opens Edit Parameters, and
+× hides the card. Click **Published Parameters** again to hide or show
+the card. MitCad shows it again at the next start when you left it shown.
+(Before, the card was called Favorite Parameters and the ★ marked
+favorites.)
+
+**The design's form.** A design that other people configure, such as a
+shelf bracket with a width, a finish and optional holes, can give them a
+form instead of the parameter table. The **Form** tab of Edit Parameters
+shows the form as its user sees it: a section for each parameter group
+that holds published parameters, with the group's icon, title and help,
+and a control for each published parameter: a field for a number, a spin
+box for a whole number, a check box for a yes or no, a drop-down or
+pictures for a choice, a slider where you want one. Hold the pointer over
+a field, or click its **?** mark, to read its help. When the design has
+configuration rows, the **Preset** drop-down at the top sets all the
+values of a preset at once; it says **Custom** while the values match no
+preset. With **Only these rows**, choosing the options chooses the row:
+there is no drop-down, and the row the options chose shows under the
+fields, by its designation (or its name). A **Row** drop-down is there
+only where the options cannot tell the rows apart. A change on the form
+changes the design at once, one undo step for each change. When the
+configuration's rules adjust other values, a line at the top of the form
+says which; a refused change says why there.
+
+Right-click a parameter or a group in the Parameters tab, or a field or a
+section on the Form tab, and click **Form Properties…** to choose how it
+shows on the form:
+
+- **Type** of a parameter: Automatic (from its unit and its limits), or
+  Number, Integer, Boolean (a check box, 1 or 0), Choice (one of its
+  allowed values) or Text.
+- **Published**: on the form, not on it, or as its group is.
+- **Label** and **Help**: the name the form shows instead of the
+  parameter's or the group's own name, and a sentence or two of help.
+- **Widget** of a parameter: Field, Slider (needs a minimum and a
+  maximum), Check box, Drop-down or Pictures; Automatic picks the one for
+  its type. For a choice, give each allowed value a label, and for
+  Pictures a picture: an image file beside the design or the name of a
+  MitCad icon.
+- **Visible when**: a condition, such as `Holes`. The field or the
+  section shows only while it is true. Click **fx** to write it in the
+  Formula Editor.
+- **Per occurrence** of a parameter: where the design is inserted into
+  another design, each occurrence keeps its own value (for example a
+  label's text) instead of one value for the component.
+- **Formula** of a parameter: its default value as a formula, such as
+  `if(Width > 4; 6 mm; 5 mm)`. A value typed on the form overrides it,
+  and the field then has a reset button that puts the formula back. **By
+  formula** is the same in the dialog: on, the value is the formula's;
+  off, the parameter keeps the value it has now.
+- **Icon** and **Starts collapsed** of a group, and the order of its
+  parameters and subgroups on the form: drag them in their lists, or use
+  **Move Up** and **Move Down**.
 
 **Units in the table.** The **Unit** column tells the unit of each
 parameter, so the **Value** column shows only the number in that unit:
@@ -11055,7 +11748,8 @@ once.
 
 A row saves a combination under a name, for the bill of materials and for a
 quick choice. The Rows tab's line says "A row is a ready-made combination
-of the options, with its designation and part number."; while the tab is
+of the options, with its designation and part number. Without Only these
+rows, a row is a preset that fills in the options."; while the tab is
 empty, it says "No rows yet. Add Row saves the options' values as a row."
 
 1. Open **Configurations…** again and click the **Rows** tab.
@@ -11071,10 +11765,12 @@ empty, it says "No rows yet. Add Row saves the options' values as a row."
    prefers the default row's value. It is not the same as an option's
    current value.
 
-The first box of the Configuration bar, **Row**, now chooses a row:
-**Standard** sets White and 1200 mm at once. When the options match no row, the box
-says **No row**. The line above the sheet names the row that the options
-match now.
+The first box of the Configuration bar, **Preset**, now chooses a row:
+**Standard** sets White and 1200 mm at once, and you can still change
+each option after it. When the options match no preset, the box says
+**Custom**. The line above the sheet names the row that the options
+match now. (With **Only these rows**, the options choose the row and the
+bar shows it under them instead of the box.)
 
 ![The Rows tab with the row Standard](images/configurations/shelf-4-rows.png)
 
@@ -11082,7 +11778,8 @@ match now.
 
 The shelf is not made longer than 1000 mm in black. The rule **Black is
 short** says so. The Rules tab's line says "Rules take away values and
-combinations that are not allowed. Most designs need none."; while there
+combinations that are not allowed, or warn about them. Most designs need
+none."; while there
 are no rules, it says "No rules yet. A rule is, for example: when Color
 is Black, Length is at most 1000 mm."
 
@@ -11254,6 +11951,7 @@ hold. A condition compares options and other parameters: `Color ==
 | `then Color not 'Red'` | allows all but the values listed (also written `exclude`) |
 | `then require Depth >= Length / 4: the shelf is too shallow` | the combination must meet the condition, else the message shows |
 | `then forbid: Red is not made in XL` | the combination is refused with the message |
+| `then warn: a wall this thin may break` | the combination is allowed, and the message shows as a warning |
 | `then combination in table Made (Color = Color, Length = Length)` | the options must be a row of the table Made |
 
 Write a text in quotes (`'Black'`) and a length or an angle with its unit
@@ -11269,8 +11967,8 @@ it away, and *else* adds actions for when the condition does not hold.
 **Logic**: *and*, *or*, *not*, *compare* (=, ≠, <, ≤, >, ≥) and *is one
 of*. **Values**: an *option* or another *parameter*, a *number with unit*,
 a *text*, a *table column* and a *formula*. **Actions**: *allow only*,
-*exclude*, *min*, *max*, *step*, *require*, *forbid* and *combination in
-table*. Hover over a block to see what it does, with an example, such as
+*exclude*, *min*, *max*, *step*, *require*, *forbid*, *combination in
+table* and *warn*. Hover over a block to see what it does, with an example, such as
 *max*: "Limits an option's largest value. Example: Length max 1000 mm."
 An action comes with its values filled in from your options (*max* with
 the option's largest value, *allow only* with its first value), so the
@@ -11321,8 +12019,16 @@ same rules as a chooser.
 
 The bar is a panel of its own on the left, between the Projects panel and
 the browser, and shows while the design has options or rows. Collapse it
-with its arrow; MitCad remembers that. Its first box, **Row**, chooses a
-row. Below it is a chooser for each option, in the options' order: a list
+with its arrow; MitCad remembers that. Its first box, **Preset**, chooses
+a row that fills in the options (**Custom** when they match none). With
+**Only these rows**, choosing the options chooses the row, which the bar
+shows under the choosers, by its designation or its name; a **Row** box
+is there only when the options cannot tell the rows apart. In the
+Options tab, an option without values of its own shows *the rows'
+values* there. When the design has published parameters (its form), the
+panel shows that form instead, with its sections, help and the preset or
+row, and the **Published Parameters** card is not shown meanwhile: one
+card, not two. Below the box is a chooser for each option, in the options' order: a list
 for an option with a list of values, a field and a slider for a range, a
 field for a free option, and the value only for an option by formula
 (its expression in the tooltip). The choosers offer only the allowed
@@ -11772,8 +12478,20 @@ picker to remove it. The bodies of the
 component that have no material of their own are made of it. A body in
 a subcomponent uses the nearest component above it that has a default
 material. Without any, a body has no material: the Properties window
-says No material and gives it no mass, while the Center of Mass marker
-counts it as steel.
+says No material and gives it no mass, while the material picker's
+**Default** entry names the built-in default it stands for (**Default
+(Steel)**) and the Center of Mass marker counts it as steel.
+
+New bodies made from a body take its material and appearance: the copies
+of a Rectangular, Circular or Path Pattern or a Mirror of bodies, the
+copies Move/Copy makes with **Copy**, and the further pieces of a body
+that Split Body, Combine or a cut makes. A copy of a wooden board is
+wooden too, and it weighs as the board does. They follow the body they
+were made from: change the board's material or appearance and its copies
+change with it. Give a copy a material or an appearance of its own and
+it keeps that one, also when you edit the pattern or open the design
+again; **Default** in its material picker makes it take its source's
+material again.
 
 #### Mechanical and thermal properties
 
@@ -12493,8 +13211,9 @@ dialog shows the image as it refines, the samples and the time left.
 
 ### Turntable animation
 
-**File › Export Turntable…** saves a video or a sequence of images of the
-camera turning about the model, as on a turntable.
+**Export Turntable…** (the type *Turntable of the view* of File ›
+Export…) saves a video or a sequence of images of the camera turning
+about the model, as on a turntable.
 
 | Option | Choices |
 |---|---|
@@ -12849,6 +13568,15 @@ message band says "board.mitcad changed" with **Update**. Nothing is
 updated on its own; the message stays until you press Update or close it.
 In the Docked layout the message and its button are in the status bar.
 
+**Joints on a linked design stay on their faces.** When the linked design
+changes (a flange added to a bracket, a hole cut), its faces may come in
+another order. Update Link finds each face that a joint, a sketch or
+another feature of yours uses by where it is, so the joint stays on the
+same face and the parts joined to it stay where they were, also when the
+change makes that face larger or smaller. When the face is no longer in
+the linked design, the joint is marked as broken on the timeline and the
+update says so; pick another face for it.
+
 **Looks of a linked design.** The bodies of a linked component have the
 materials and appearances that the linked design gives them. Faces that
 have an appearance of their own in the linked design show it too. Update
@@ -12935,7 +13663,14 @@ and shown parts, and with its components, joints and motion links as
 above. Its values can also follow a parameter of your assembly, such as
 the drawer's depth. Each link reads the design as it rests: a drive or a
 drag saved in the design's file does not move the link's parts; a
-flexible placement still moves them. Inserting the same row again places
+flexible placement still moves them. When a mechanism of the design
+cannot hold with all its joints at rest (a closed linkage that does not
+close there), that mechanism comes in as the file was saved, with a
+message; give its joints rest values at which they hold together to
+bring it in at rest. Rigid groups and joints added to the design, or
+moved in its timeline, come in on Update Link in the design's order, so
+a rigid group made before the joints it should hold for still holds
+its parts together in the link. Inserting the same row again places
 the same component again; another row makes another component, named
 after the row (slide (L450)). **Edit Options…** changes the row or the
 values in place: the joints keep their identity, so a flexible
@@ -12979,8 +13714,10 @@ shows **Configuration row** under **Whole design**, set to the design's
 default row. Choose another row, for example the long version of a frame,
 and click **OK**: the design comes in with its components, made in that
 row. To change the row later, right-click the linked component's row in
-the browser, or the component in the view, and choose **Edit Options…**.
-Choose the row in **Row** and click **OK**: the options take that row's
+the browser, or the component in the view, and choose **Edit Options…**
+(or click the gear after its name in the browser). Choose the row in
+**Preset** (**Row** when the design has **Only these
+rows**) and click **OK**: the options take that row's
 values, except those you bound to this design's parameters. The change is
 one step of Undo. The tooltip of the component's row in the browser names
 its row. If the design cannot be made in its row, the row shows as failed,
@@ -13372,6 +14109,25 @@ lets clicks through. Thus you can pick origin B behind it.
 When you pick B, the preview shows A where the joint puts it. Click
 the button of Origin A again to show A normally for another pick.
 
+Origin B is never taken from the component of origin A. This also
+applies when you pick B again after the preview. Where two components
+lie on top of each other, for example two copies of one block at the
+same place, a click on an edge or a corner takes the one of the other
+component. Another copy of the same component, or another component in
+the same sub-assembly, can be origin B.
+
+The same applies to As-Built Joint's component B, and to geometry 2
+and the second face of Constraint and of each row of Constraint Set:
+they are never taken from the component of the first pick. Every type
+of constraint holds two different components, so this applies to each
+type.
+
+It also works the other way round. When you pick origin A, component A
+or geometry 1 again after the second pick is set, it is never taken
+from the component of the second pick. Where the two components lie on
+top of each other, the click takes the other one. If you click only the
+component of the second pick, the status bar says why nothing was taken.
+
 **Where a joint goes.** A joint belongs to one component. It can move
 only that component's own components. The joint goes into the active
 component. Thus a joint that you make while a sub-assembly is active
@@ -13406,6 +14162,18 @@ move. Two carriages that Build placed are the exception: a Rigid joint
 or a Rigid Group between them makes them move together (see
 "Carriages that move together" under Build).
 
+**Rigid Group.** A Rigid Group holds its components where they are when
+you make it, as one piece. It works wherever it is in the timeline, also
+when the joints that place its components come before it. When you
+drive, drag or animate such a joint, the other components of the group
+follow the one the joint moves. When you move one component of the
+group, the others move with it. When the group cannot hold its
+components together, for example when one of them is grounded and a
+joint moves another, the group fails and the message says what holds
+each component. Groups saved by earlier versions keep joining their
+components as they are where the group comes in the timeline; make such
+a group again to have it hold its components where they are.
+
 **Constraint** holds one component against another, one constraint at a
 time. Each constraint takes away only some motions. To add one:
 
@@ -13421,10 +14189,12 @@ time. Each constraint takes away only some motions. To add one:
    circles, **Outside** or **Inside** for a tangent.
 
 The preview shows the components where the constraint puts them.
-**Apply** adds the constraint and keeps the panel open for the next one.
-The type stays as you selected it. **OK** adds the constraint and closes
-the panel. **Cancel** adds nothing more. Each constraint is a feature of
-its own in the timeline and one undo step. **Suppress** adds it
+**OK** adds the constraint and closes the panel. **Shift-click on OK**
+adds it and opens the panel again for the next one: the type and the
+other settings stay as you left them, and so does the component chosen
+to hold the picks; the picks start empty. OK's tooltip says so.
+**Cancel** in the next one keeps what you already added. Each constraint
+is a feature of its own in the timeline and one undo step. **Suppress** adds it
 suppressed. When a constraint cannot hold, the panel says why. Point at
 the message to see the places in the view.
 
@@ -13489,6 +14259,15 @@ references. With the pointer over a joint's row, the view previews the
 same highlight in lighter colors. When you select something else, the
 highlight is replaced. When you clear the selection, the highlight is
 cleared.
+
+**Drive Joint** (Assemble) moves a joint's free motion to a value.
+Select the joint and the motion, then type the Angle or Distance, or
+drag the ring or the arrow on the joint. A motion with limits stops at
+them. Drag the ring past a limit and the components stay at the limit,
+and the field shows the limit, without an error. Drag back and they
+move back at once. A motion with one limit stops only at that end, and
+a motion without limits turns or slides freely. A value that you type
+past a limit is still an error.
 
 ### Dragging components
 
@@ -13710,6 +14489,13 @@ a set touch:
 Touch means within 0.01 mm. The motion says so. Drive Joint's panel
 says "stopped at contact: Body2 (Pin:1) and Body3 (Wall:1) in
 Contact1". The others say it in the status bar.
+
+While you drag a component, MitCad checks the contact sets in the
+background. The view keeps answering, also when bodies with many faces
+(gears, say) take long to check. When you let go, MitCad checks only the
+way since the last position it showed. If that check takes long, a
+progress dialog shows. Cancel there leaves the components where they
+were before the drag.
 
 When a joint is driven so and stops, it keeps the value where it
 stopped. Bodies that already pass through each other where a motion
@@ -14210,6 +14996,13 @@ generic panel takes any thickness.
   **Lead Angle** and **Worm Length** can stay empty. **Left-handed**
   makes the worm and the wheel left-handed. The face width is the
   wheel's
+- **Crown Drive**: a pinion on a crown gear, their shafts at right
+  angles. Type the **Pinion Teeth** and the **Crown Teeth**. The crown
+  gear needs more teeth than the pinion. The pinion turns as many times
+  as the crown gear has teeth per tooth of its own for one turn of the
+  crown gear. The face width is how far the crown gear's teeth reach
+  along its radius. The teeth narrow outwards, so the panel says how
+  long they can be at most
 
 Type the **Module** and the **Face Width**. Under **Profile** you can
 choose the pressure angle, helical teeth and a backlash. The panel sets
@@ -14246,6 +15039,10 @@ The panel opens with the drive's values. Change them and click **OK**.
 The drive changes where it is. Its gears, joints and links stay the
 same parts, so a hole or a sketch on a gear follows the change. Parts
 the change leaves out are deleted, unless something else uses them.
+A drive you have turned stays turned: each joint keeps its value, and
+the gears linked to it follow the new ratios. When the part you drove
+is now fixed or left out, the driven end of the drive stays where it
+was and the driving end turns to match it.
 
 ### Connect
 
@@ -14386,6 +15183,71 @@ size. The shelf's other edges stay where they are. A second joint at the
 shelf's other end grows it again. The joint is made where the parts are:
 when you move a part later, make the joint again. A rabbet must be at the
 side's edge, with the shelf's face flush with it.
+
+#### Casework
+
+**Casework** (Profile group, beside Panel) makes a whole cabinet, box or
+drawer of wooden panels in one step, with the joints between the panels
+already cut. Each panel is a body named after the part, such as Left
+Side, Shelf 1, Back or Lid, and each joint is a Wood Joint you can open
+and change. The sizes you type become parameters of the casework, in a
+group of their own: for a cabinet `Cabinet1_Width`, `Cabinet1_Thickness`
+and the others.
+Change one in the Parameters list, and every panel and joint follows: a
+wider cabinet gets longer shelves, a longer bottom and a longer back, all
+still in their dados and rabbets. One Undo takes the whole casework back.
+
+1. Choose the **Type**: **Cabinet**, **Box** or **Drawer**.
+2. Type the outside **Width**, **Depth** (front to back) and **Height**.
+3. Leave **Thickness** empty for the type's usual panels (18 mm for a
+   cabinet, 10 mm for a box, 12 mm for a drawer), or type your own.
+   **Joint Depth** is how deep the dados, rabbets and grooves are; empty
+   takes a third of the thickness.
+4. Choose the **Material**, for example Birch Plywood or Oak.
+5. Set the type's options, then click **OK**. With **As a Component** on
+   (the default), the casework is a component of its own.
+
+A **cabinet** has two sides, a bottom and a top in rabbets at the sides'
+ends, **Shelves** spaced evenly between them, a **Back** in rabbets along
+the sides' back edges (or none), and **Doors** over the front (none, one
+or two, with the **Door Gap** round each). With **Shelf Joint** Dado the
+shelves are fixed, each end in a dado. With Shelf Pins they are loose
+and rest on pins: each side gets two rows of 5 mm holes, 32 mm apart, 37
+mm from the front and from the back (the System 32 layout), so you can
+move the shelves later.
+
+A **box** has two sides, a front and a back joined at the corners by the
+**Corner Joint** (Box Joint, Through Dovetail, Half-Blind Dovetail,
+Rabbet, or Butt for plain corners), and a **Bottom** in a groove round
+the inside or in a rabbet round the bottom edge. Its **Lid** is none, a
+Lift-Off or Hinged panel on top, or **Sliding**: the lid runs in grooves
+of the sides and the back, and the front is lower, so the lid slides out
+over it.
+
+A **drawer** is a box without a lid, with a **Drawer Front** that reaches
+**Front Overlay** past it on each side. **Slide Clearance** is the room
+for a drawer slide on each side: two construction planes show where the
+slides' outer faces are, so the opening must be the drawer's width plus
+twice the clearance. Hinges and drawer slides are not placed.
+
+MitCad says in words when the sizes do not hold the panels, for example
+when the cabinet is too low for its shelves or the joints are as deep as
+the panels are thick, and then makes nothing.
+
+**Example: a bookshelf.** Choose Casework, Type Cabinet, and type 800 ×
+300 × 1200 mm. Leave Thickness empty (18 mm) and choose Birch Plywood.
+Set Shelves to 3 with Shelf Joint Dado, and keep the Back in a rabbet
+(6 mm). Click OK. Each shelf sits in a 6 mm dado in both sides and is 6
+mm longer at each end than the space between the sides, so its size is
+the size to cut. To make the bookshelf wider, set `Cabinet1_Width` to 1000
+mm in the Parameters list: the shelves, the bottom, the top and the back
+grow, and the dados and rabbets follow.
+
+**Example: a box with a sliding lid.** Choose Casework, Type Box, and
+type 200 × 120 × 80 mm with a Thickness of 10 mm. Set the Corner Joint to
+Box Joint, keep the Bottom in a groove, and set the Lid to Sliding.
+Click OK. The corners get their fingers, the bottom sits in a groove
+round the inside, and the lid slides out over the lower front.
 
 #### Welds
 
@@ -14833,6 +15695,12 @@ on the ground. *Flat* puts its thinner side across the plane it lies on.
 members. Change its distance, count or the members' size. MitCad lays
 the members out again.
 
+Until you pick a member, the panel only says what to pick. This is a
+hint, not an error, and **OK** stays off until the pick. Timber Frame,
+Fasteners, Swap Fastener, Length, Ends, Rotate 90°, Flip and Placement
+wait for their first pick the same way. Only a pick the command cannot
+use, such as a member of no set, shows an error.
+
 ### Timber frames
 
 **Wall** and **Floor / Roof** make a whole frame in one step. The frame
@@ -14992,10 +15860,10 @@ follow when the sketch changes. The extents of the four features are:
 | Feature | Extent |
 | --- | --- |
 | Surface Extrude | A distance one way, both ways, or two distances |
-| Surface Revolve | A full turn or an angle about a sketch line, an axis or a straight edge |
+| Surface Revolve | A full turn or an angle about a sketch line, an axis or a straight edge, a straight open edge of a surface too |
 | Surface Sweep | Along a path of sketch curves or edges, the open edges of a surface too |
-| Surface Loft | Through sections in order. Each section is a sketch curve with the curves joined to it, a profile, or a face of a body or a surface (its edges); a point can be the first or the last section. A 3D sketch's curves can be sections in any plane. Rails guide a loft of profiles or faces; a rail can be curves of a 3D sketch. Each end has a Start Condition or an End Condition, as a [Loft](#loft) has, Perpendicular to Face too |
-| Surface Helix | Revolutions and a pitch, revolutions and a height, or a height and a pitch about a sketch line, an axis or a straight edge, rising along it, with a growth ([Helix](#helix)) |
+| Surface Loft | Through sections in order. Each section is a sketch curve with the curves joined to it, a profile, or a face of a body or a surface (its edges); a point can be the first or the last section. A 3D sketch's curves can be sections in any plane. Rails guide a loft of profiles or faces, and a loft of sketch curves whose sections are closed, such as two circles; a rail can be curves of a 3D sketch. Each end has a Start Condition or an End Condition, as a [Loft](#loft) has, Perpendicular to Face too |
+| Surface Helix | Revolutions and a pitch, revolutions and a height, or a height and a pitch about a sketch line, an axis or a straight edge (a straight open edge of a surface too), rising along it, with a growth ([Helix](#helix)) |
 
 A section of a Surface Loft can also be a chain of edges. Select the
 edges of a body, or the open edges of a surface, one after the other.
@@ -15007,6 +15875,16 @@ selects only that edge. At a chain of edges, Perpendicular to Face
 without a face leaves the face that the edges bound. A chain of edges
 can be a section together with sketch curves, but not with profiles,
 faces or points.
+
+Between two sections that lie at an angle to each other, such as two
+circles on perpendicular planes, a Surface Loft without rails runs
+straight from one section to the other; each point of the first section
+goes to the point of the second that the turn from the one plane to the
+other brings it to, so the side never twists. To bend the side around a
+corner instead, add rails, for example two arcs that run from one
+section to the other around the corner and meet each section at points
+across from each other. A rail needs closed sections; open sketch curves
+as sections take no rails.
 
 **Offset Surface** copies the faces you select out along their normals
 by a distance. The faces can be faces of a solid or of a surface. The
@@ -15052,6 +15930,12 @@ Surface Sweep's **Path** and a Surface Loft's **Rail** take open edges
 too, one edge per click, with the other edges of the same body: the
 open edges left when you trim a surface or take a face off a body.
 They have no Whole Opening; click each open edge of the path.
+**Plane Along Path**, **Plane Normal to Path at Point** and **Point
+Along Path** take open edges as their path the same way.
+
+The **Axis** of Surface Revolve and Surface Helix takes a straight open
+edge: click it as you click any straight edge. A curved open edge is not
+taken.
 
 These commands have **Whole Opening**, on at first. With Whole Opening
 on, a click on an open edge takes the whole opening that the edge is on:
@@ -15427,6 +16311,9 @@ selects the gear:
   angles. See [Worms](#worms) below.
 - **Crown:** a face gear with its teeth on its face, turned by a spur
   pinion at right angles. See [Crown gears](#crown-gears) below.
+- **Lantern** and **Lantern Driver:** a gear of round pins between two
+  discs, and the spur gear whose teeth are made for those pins. See
+  [Lantern gears](#lantern-gears) below.
 
 Every gear has these values:
 
@@ -15441,7 +16328,7 @@ Every gear has these values:
 
 The values of a gear are parameters. You can type expressions, and you
 can change the values later in the parameters. A spur, helical,
-herringbone, bevel or crown gear can have a **Bore** and a **Hub**. The bore is
+herringbone, bevel, crown or lantern gear can have a **Bore** and a **Hub**. The bore is
 plain, or it has an optional **Keyway** of DIN 6885 for its diameter, or
 it has a thread size. For a thread size, the bore is the tap drill of
 the thread, shown as a cosmetic thread. The hub is on the end face of
@@ -15572,6 +16459,41 @@ or pinion, turn **Make the Pair** off and use **Mesh With**: the new
 gear lies beside the other at its **Mesh Angle**, turned so that the
 teeth engage. The panel shows the diameters and the ratio. **Gear
 Pair** does not make crown gears, because their axes are not parallel.
+
+#### Lantern gears
+
+A lantern gear has round pins between two discs instead of teeth. A
+spur gear, the driver, turns it. The teeth of the driver are exactly the
+shape that the pins leave as the two turn together, so the two mesh
+without interference. Either gear can drive the other.
+
+| Value | Meaning |
+| --- | --- |
+| **Pins** | The number of pins of the lantern gear, at least 5. For a **Lantern Driver**, the pins of the lantern gear that it drives |
+| **Pin Diameter** | The diameter of the pins. It is *Auto* when you leave it empty: half the pitch |
+| **Face Width** | For a lantern gear, the length of the pins between the discs. The driver must not be wider than this |
+| **Disc Thickness** | The thickness of each disc of a lantern gear. It is *Auto* when you leave it empty: the diameter of a pin |
+
+The pins lie on the pitch circle. Its diameter is the module times the
+number of pins. One disc is below the plane of the gear and the other disc is after the
+pins. The discs reach one module outside the pins. A lantern gear has no
+pressure angle, no profile shift and no backlash. The **Backlash** of
+the driver gives the play.
+
+A **Lantern Driver** has the same module and pin diameter as its
+lantern gear, and its own **Teeth**. Its teeth reach out to where they
+are a quarter module wide. A pin stays in contact with a tooth from the
+line between the axes until the tip of the tooth. This must last at
+least one pitch, so the next pin is in contact before the last one
+leaves. If it does not, the panel says what to change: give the driver
+more teeth, give the lantern gear more pins, or make the pins thinner.
+The panel shows this **contact ratio** in its results.
+
+Place the second gear where it goes and use **Mesh With** on the first,
+as for spur gears. The center distance is the sum of the pitch radii.
+If the lantern gear has a bore, the tips of the driver must stay outside
+it. **Gear Pair** makes lantern pairs too: set its **Type** to
+**Lantern**. The gear with fewer teeth is the lantern gear.
 
 To let meshed gears turn together, do these steps:
 
@@ -16164,11 +17086,20 @@ and click OK.
     one flat face when the angle between them is less than this, and
     their corners lie within the weld tolerance of one plane.
   - The mesh must be closed: every edge must be on exactly two
-    triangles. Otherwise MitCad refuses it and the panel says how many
-    open edges (edges of one triangle only) and non-manifold edges
-    (edges of more than two triangles) it has. Repair the mesh in a mesh
-    tool, or try a larger weld tolerance. A mesh with a closed shell
-    inside another (a hollow part) is refused too.
+    triangles. Otherwise MitCad refuses it. The panel says that the mesh
+    is open (it has holes: edges of one triangle only) or not manifold
+    (edges of more than two triangles), with how many such edges it has.
+    Repair an open mesh in a mesh tool, or try a larger weld tolerance.
+    For a mesh that is not manifold, try a smaller weld tolerance: a
+    large one can join parts of the surface that lie close together.
+  - Some faults that STL files often have are repaired on the way:
+    triangles that are in the file twice, a wall of no thickness between
+    two parts that touch (the parts become one solid), and very thin
+    triangles that are thinner than the weld tolerance.
+  - A hollow part converts: a closed shell inside another becomes a
+    cavity in the solid. Shells that pass through each other are refused.
+  - If the new solid is not valid, the panel says what is wrong with it,
+    for example that the boundary of a face crosses itself.
   - The mesh can have at most 500 000 triangles; above that the panel
     says how many it has. A typical printed part has a few hundred
     thousand triangles or fewer.
@@ -16329,7 +17260,7 @@ The same features are in scripts, `mitcad-cli run` and MCP
 
 The Sheet Parts tab holds the commands for sheet metal bodies: Face, Flange,
 Hem, Bend, Fold, corners, cuts, reliefs, Unfold, Refold and the Flat Pattern
-([app/COMMANDS.md](../app/COMMANDS.md#sheet-metal)). This section
+([app/COMMANDS.md](../app/COMMANDS-2.md#sheet-metal)). This section
 describes the sheet rules, the Flat Pattern exports, and the options of
 Flange, Hem, Bend, Corner Relief, Sheet Cut, Perforate and Bead.
 
@@ -16673,6 +17604,21 @@ bend ends where its corner lets it. Without bend edges, a plate of the
 thickness of the rules becomes a sheet of one panel. The preview shows
 the sheet while you pick.
 
+A body whose flanges are already joined by round bends, such as an
+imported sheet-metal part, converts without bend edges: pick a flat
+face of one flange as the **Face** and leave **Bend Edges** empty. Each
+round bend (a cylindrical face between two flat faces, with a second
+cylinder about the same axis on its other side) stays a bend with the
+radius the body has, so the sheet keeps the part's shape, and its Flat
+Pattern develops the bends with the K-factor of the rules, with the
+holes and cut-outs of the flanges. The thickness of the rules must be
+the part's wall: when it is not, MitCad says how thick the bend's wall
+is, so you can choose rules of that thickness. Leave **Own Bend
+Radius** off, or give it the radius the bends have. When the body is
+neither such a part nor a plate, the message gives the body's volume
+divided by the face's area: that is an average over the whole body, not
+a measured wall thickness.
+
 The Face may also be a cylindrical or conical face: a rolled tube or a
 cone, closed or a part of one, with its holes. Pick it without bend
 edges. The face is unrolled at the neutral surface of the rules'
@@ -16880,12 +17826,16 @@ A `*` in the window title shows that the design has unsaved changes,
 and so does a `•` after the design's name on its tab when several designs
 share a window. On a Mac, the title bar row shows **Edited** under the
 design's name.
+A design that has no file yet has the name of what it was made from on
+its tab and in the window title: a version opened as a design of its own
+("housing v1"), or an imported file opened as a new design. Only a new,
+empty design is **Untitled**.
 **New**, **Open** and the close of a design ask about unsaved changes
 first. If another program changed the file after you opened it, **Save**
 asks before it writes over the file. If you open a file that is not a
 valid design, MitCad names the place of the error.
 
-**Save of a new design.** When you have a Cloud project (refer to
+**Save of a new design.** When you have a Git project (refer to
 [Sharing a project](#sharing-a-project)), **Save** (Ctrl+S) of a design
 that has no file yet asks where to save it:
 
@@ -16898,9 +17848,69 @@ Select **Remember my choice** to save new designs the same way from now
 on, without the question. To get the question back, set **Save of a new
 design** to **Ask** on the General page of **Tools › Preferences**
 (**MitCad › Settings** on macOS). There you can also choose **On this
-computer** or **To a project** yourself. Without a Cloud project, Save
+computer** or **To a project** yourself. Without a Git project, Save
 of a new design works as Save As. Save As, Save to Project and the Save
 of a design that has a file do not change.
+
+### Open and Save As
+
+**Open…** (Ctrl+O) opens one dialog for every place a design can come
+from. The places are listed on the left:
+
+- **This computer**: type the path of a design, or of a file that Open
+  imports as a new design (STEP, an `.f3d` design and the other formats
+  of [File formats](#file-formats)), and press Enter. **Browse…** opens
+  the system's file dialog instead. The list below shows the files that
+  you opened last on this computer.
+- **Projects**: your projects with their designs. Select a design and
+  click **Open**, or select a project to open it with the design that
+  you opened last in it. **Browse and Search…** opens the project
+  browser of **File › Open from Project…**, with its folders, versions
+  and search. **Another Folder…** opens a folder that is not listed as a
+  project, or makes a folder of designs a project.
+- **MitCad Cloud** (only while MitCad Cloud is on): **Continue** lists
+  your MitCad Cloud projects and the files shared with you, as **Open
+  from MitCad Cloud…** does. The one that you choose is downloaded and
+  opens.
+- **Git address**: paste the address of a project's git repository.
+  **Open** then asks for its folder on this computer, and gets the
+  project.
+
+**Read-only** opens a design without its edit lock, so that you can look
+at it while someone else edits it. It applies to This computer and to a
+project's design. Open asks about the unsaved changes of the open design
+first, when the design that you open replaces it.
+
+**Open Recent** lists the designs that you opened or saved last, each
+with its project, and below them the projects that you used last. Each
+entry has the icon of its kind: a design, a Local project, a Git
+project or a MitCad Cloud project. Its tooltip tells the kind and where
+it is. A project opens with the design that you opened last in it.
+**Clear Recent Files** empties the list of designs. **Recover
+Designs…** is the last entry.
+
+**Save As…** (Ctrl+Shift+S) asks where the design goes:
+
+- **This computer**: the path of the file, with the design's name
+  filled in. Type another name or path and press Enter, or click
+  **Browse…** for the system's file dialog. If the file is there
+  already, MitCad asks before it replaces it.
+- **A project**: **Continue** opens the project picker. In a project,
+  the picker starts in the design's project and folder, and **Another
+  Folder…** saves outside the projects. Else it is the picker of
+  **File › Save to Project…**, with **New Project…**. Every save of the
+  design in a project records a version.
+- **MitCad Cloud** (only while MitCad Cloud is on): the design becomes a
+  new MitCad Cloud project of its own, and every save of it goes there.
+  **Continue** opens the Start page's form for the project's name,
+  place, license and tags.
+
+A design in a project starts at **A project**, other designs at **This
+computer**. Save As always leaves the file that the design came from
+where it was. **Open Project…**, **Open from Project…**, **Open
+Read-Only…**, **Open from MitCad Cloud…** and **Save to Project…** stay
+in the command search and keep their shortcuts. They go straight to
+their own dialogs.
 
 ### Several designs at once
 
@@ -16993,11 +18003,14 @@ designs. You cannot get them back.
 
 ### Versions
 
-A **project** is a folder whose designs keep their versions. A project
-is **Local** or **Cloud**. In a Local project, the versions are on this
-computer. In a Cloud project, the versions are also in a git repository
-that other people share (refer to [Sharing a
-project](#sharing-a-project)).
+A **project** is a folder whose designs keep their versions. Its
+**storage** is **Local**, **Git** or **MitCad Cloud**. In a Local
+project, the versions are on this computer. In a Git project, the
+versions are also in a git repository that other people share (refer to
+[Sharing a project](#sharing-a-project)). A MitCad Cloud project is kept
+by the MitCad Cloud service (refer to [MitCad Cloud
+projects](#mitcad-cloud-projects)). Older versions of MitCad called a Git
+project a Cloud project.
 
 Every **Save** (Ctrl+S) of a design in a project records a version.
 MitCad names the version after what you did since the last save, for
@@ -17007,8 +18020,10 @@ that you type. A save without a change records no version. A save after
 a change of only the view (Origin folder shown, Isolate) records no
 version. Autosave never records a version.
 
-**New Project.** **File › Project › New Project…** makes a project. The
-dialog has these fields:
+**New Project.** **File › New Project…** makes a project. The Start
+page's **Add Project** card asks for a new project's name and place;
+its **More Options…** opens the New Project dialog. The dialog has these
+fields:
 
 - **Folder:** a full path. The default is Documents/Mitcad/Project1, or
   the first such folder that is free. If the folder is a project
@@ -17022,11 +18037,16 @@ dialog has these fields:
   keep the folder as it is, use **Create in a New Subfolder** instead of
   Create. It makes the project in a new folder inside the chosen one,
   named in the **New subfolder** field (New Project by default).
-- **Storage:** Local, or Cloud with the Cloud section (refer to [Sharing
-  a project](#sharing-a-project)).
+- **Storage:** one choice of **Local**, **Git** with the Git Remote
+  section (refer to [Sharing a project](#sharing-a-project)), or
+  **MitCad Cloud**. MitCad Cloud is offered only while MitCad Cloud is on.
+  With MitCad Cloud, the folder and the fields of this computer go away,
+  and **Create** opens the card of a new MitCad Cloud project, which asks
+  for its group, name, folder and license (refer to [MitCad Cloud
+  projects](#mitcad-cloud-projects)).
 - **Author:** the name and the email address that every version records.
   MitCad fills them in from git's settings, or else from Preferences ›
-  Cloud. MitCad keeps them in the project's repository. The email
+  Git. MitCad keeps them in the project's repository. The email
   address is part of every version.
 
 **Create** makes the folder, its repository and the project's first
@@ -17035,7 +18055,7 @@ had. MitCad shows the project in the **Projects panel**, ready for **New
 Design** (refer to [The Projects panel](#the-projects-panel)). If you
 cancel, the folder stays as it was.
 
-**Open Project.** **File › Project › Open Project…** opens a folder. If
+**Open Project.** **Open Project** (File › Open…, the Projects place) opens a folder. If
 the folder is a project, MitCad shows it in the Projects panel. Then it
 opens the design that you opened last in that project, or else the
 newest design. An empty project opens no design. An older project
@@ -17052,8 +18072,8 @@ Open Recent lists each design with its project, for example
 opens a design from your projects. You browse the projects as you browse
 folders, in a window like a file dialog:
 
-- On the left, the window lists the projects that the Projects panel
-  lists, Local and Cloud, with their icons, and their folders. On the
+- On the left, the window lists your projects, Local and Git, with
+  their icons, and their folders. On the
   right, it lists the folder's sub-folders first. Then it lists the
   folder's designs with their version, their edit lock, their last
   change and who made the change. A double-click (or Enter) goes into a
@@ -17074,8 +18094,8 @@ folders, in a window like a file dialog:
 **The project indicator.** The project indicator shows the current
 project in the status bar, where the version was. On a Mac, it is beside
 the design's name in the title bar row. It shows, for example, `Robot
-arm · Local · v14`, `Robot arm · Cloud · ✓` or `Not in a project`. A
-Cloud project also shows `↑2` for versions to send, `↓1` for newer
+arm · Local · v14`, `Robot arm · Git · ✓` or `Not in a project`. A
+Git project also shows `↑2` for versions to send, `↓1` for newer
 versions, or `Offline, ↑2 waiting`. A click on the indicator opens its
 menu: **Sync Now**, **Check for Newer Versions**, **Version History**,
 **Project Settings**, **Open in Browser** and **New Design**. For a
@@ -17086,7 +18106,7 @@ the File menu, right after Save As.
 project, as Save As does. The window then shows the file in the project.
 The file that the design came from stays where it was. A new, untitled
 design is saved in the project the first time. A dialog lists your
-projects, Local and Cloud, with their folders. Select a project and a
+projects, Local and Git, with their folders. Select a project and a
 folder in it. Then type the design's name. If the folder already has
 that name, the dialog shows it and waits for another name.
 
@@ -17105,8 +18125,9 @@ new project is in the design's own folder, when that folder is no
 project's and no repository's. Else the new project is in a new folder
 named after the design. **Another Folder…** takes a project that the
 list does not have. Every save of the design in a project records a
-version. Save with Description, Version History and Project Settings
-offer Save to Project for a design in no project.
+version. Version History and Project Settings offer Save to Project for
+a design in no project. Save with Description is off for such a design,
+because a version is kept only in a project.
 
 Note: Older versions of MitCad had **File › Project › Move to a
 Project…**. It moved the design out of its folder. A shortcut that you
@@ -17117,14 +18138,32 @@ settings:
 
 - The project's display name
 - The project's folder
-- The project's storage, Local or Cloud
+- The project's **Storage**: one choice of Local, Git and, while MitCad
+  Cloud is on, MitCad Cloud
 - On this computer: the author, if MitCad sends each version at once,
-  and how often MitCad checks the remote. Preferences › Cloud gives the
+  and how often MitCad checks the remote. Preferences › Git gives the
   defaults.
+
+A change of the **Storage** changes where the versions are:
+
+- **Local → Git** shows the Git Remote section and **Share** (refer to
+  [Sharing a project](#sharing-a-project)). Nothing changes before Share.
+- **Git → Local** asks first, then stops syncing. The versions stay here
+  and in the repository.
+- **Local or Git → MitCad Cloud** closes Project Settings and moves the
+  project to MitCad Cloud, as **Move Project to MitCad Cloud…** does: the
+  Start page's card asks for its group, name, folder, license and what to
+  upload, and nothing changes before **Move** (refer to [MitCad Cloud
+  projects](#mitcad-cloud-projects)).
+
+The settings of a MitCad Cloud project show its folder, its Storage
+(MitCad Cloud; it is not moved back from there, so Local and Git are off)
+and where it is in MitCad Cloud. Its **Sharing** part has **Rights…**:
+who has access to the project and why.
 
 The **Display name** is the name that the Projects panel shows for the
 project on this computer. It never renames the folder or the repository.
-If you clear it, the default name comes back: a Cloud project's
+If you clear it, the default name comes back: a Git project's
 repository address such as `github.com/acme/gripper`, or a Local
 project's folder name.
 
@@ -17159,7 +18198,8 @@ compares the selected version with the version before it, or with the
 open design. The open design includes its unsaved changes. The
 comparison lists parameters, timeline features, sketches, components and
 bodies. **Compare Geometry** also compares the volumes and the areas of
-the bodies.
+the bodies. The changes and the comparison are shown in the interface
+language; names, values and the fields of a definition stay as they are.
 
 Version History has these buttons:
 
@@ -17181,7 +18221,7 @@ yet.
 
 ### The Projects panel
 
-The **Projects panel** (View › Projects) lists your projects, their
+The **Projects panel** (View › Projects) lists your open projects, their
 folders and their designs. It is on the left above the Browser. On a
 Mac, it is a card above the Browser. It is hidden until you show it
 (File › Open from Project opens a project's design without it); MitCad
@@ -17208,11 +18248,20 @@ folder. The panel starts hidden when you have no project. When you show
 or hide the panel yourself (View › Projects), MitCad remembers your
 choice.
 
-**Which projects.** The panel lists the projects that you made, opened
-or cloned on this computer, newest first. It also lists the projects in
-the projects folder (Documents/Mitcad). **Add Existing Project Folder…**
-adds a project from another place. **Remove from List** takes a project
-out of the panel and deletes nothing.
+**Which projects.** The panel lists only the projects that are open: a
+project is open while one of its designs is open in a window or a tab of
+MitCad. An empty project counts while it is open in a window. The
+projects are in the order that you opened them. When you close the last
+open design of a project, the project leaves the panel. A design outside
+projects adds nothing. Each window's panel lists the same projects. With
+no project open, the panel says so. To open a project, open one of its
+designs, use **File › Open…** (the Projects place), or open it from the
+Start page. **Add Existing Project Folder…** (in the panel's Projects
+menu) opens a project from another place. The Start page and Open
+Project still list all the projects that you made, opened or cloned on
+this computer, and the projects in the projects folder (Documents/Mitcad).
+**Remove from List** is on the Start page: it takes a project out of
+those lists and deletes nothing.
 
 **Remove Project.** **Remove Project…** makes a project's folder an
 ordinary folder again. It is on the project's context menu, in the
@@ -17226,7 +18275,7 @@ a question tells you what happens:
   brought back.
 - If the folder was a git repository before the project, it keeps its
   history. A new version takes the project's files out.
-- For a Cloud project, only this computer's copy stops being a project.
+- For a Git project, only this computer's copy stops being a project.
   The repository on the server does not change.
 - A design that keeps data in the project is saved as a single file
   first, so it opens without the project.
@@ -17240,12 +18289,12 @@ make a project in a subfolder, or in the same folder again.
 
 **Rows.** Each project is a row of its own. Only its folders, designs and
 other files are below it, sorted by name. A project shows the display name that you
-gave it in Project Settings. Without a display name, a Cloud project
+gave it in Project Settings. Without a display name, a Git project
 shows its repository's address, for example `github.com/acme/gripper`,
 `gitlab.com/group/sub/part` or a shared folder's path. A Local project
-shows its folder's name. The icon and the tooltip tell Local from Cloud.
+shows its folder's name. The icon and the tooltip tell Local from Git.
 The names get the width. The state beside them is in short marks, and
-the tooltip says it in full. A Cloud project shows its sync state as a
+the tooltip says it in full. A Git project shows its sync state as a
 cloud icon. The icon has a check when the project is in sync. It is
 crossed out when the remote cannot be reached. `↑2` shows versions to
 send, and `↓1` shows newer versions.
@@ -17365,12 +18414,14 @@ MitCad asks before it records it.
 **Project Settings.** **Project Settings…** (the settings button of the
 toolbar) opens the settings of the selected project. For a selected
 folder or design, it opens the settings of their project. A double-click
-on a Cloud project also opens its settings. The settings of another
-project open without that project.
+on a Git project also opens its settings. The settings of another
+project open without that project. A MitCad Cloud project's settings have
+its Rights….
 
 **Other commands.** **Version History…**, **Show in Folder** and **Sync
 Now** work on the selected design or project. For another project, that
-project opens first. **New Project…** and **Open from Cloud…** are in
+project opens first. **Publish Design to MitCad Cloud…** in a design's menu
+publishes a copy of that design as a MitCad Cloud project of its own. **New Project…** and **Open from Git…** are in
 the panel too.
 
 **Save.** **Save** of a new, untitled design in a project starts in the
@@ -17382,21 +18433,22 @@ sends each change as it sends a saved version.
 
 ### Sharing a project
 
-A **Cloud** project shares its versions through a git repository. The
+A **Git** project shares its versions through a git repository. The
 repository is on a git service (GitHub, GitLab, Forgejo or Gitea, or any
 server) or in a shared folder. This needs the git program (Git for
-Windows on Windows).
+Windows on Windows). Older versions of MitCad called it a Cloud project;
+the word *cloud* is MitCad Cloud's now (refer to [MitCad Cloud
+projects](#mitcad-cloud-projects)).
 
-You get a Cloud project in three ways:
+You get a Git project in three ways:
 
-- **New Project** with Storage **Cloud**
-- **Project Settings** of a Local project, with **Cloud** and **Share**.
-  Share sends the whole history. The dialog lists the authors whose
-  names and email addresses the versions carry.
-- **File › Project › Open from Cloud…**, which opens a Cloud project
-  that exists
+- **New Project** with Storage **Git**
+- **Project Settings** of a Local project, with Storage **Git** and
+  **Share**. Share sends the whole history. The dialog lists the authors
+  whose names and email addresses the versions carry.
+- **Open from Git…**, which opens a Git project that exists
 
-**The Cloud section.** Paste the repository's address into **Repository
+**The Git Remote section.** Paste the repository's address into **Repository
 address**. MitCad accepts these forms:
 
 - The address that your server's clone button shows:
@@ -17453,7 +18505,7 @@ Local project. You can share it later in Project Settings. For a folder
 with files, it makes the project in the new subfolder, unless you
 clicked Create for the whole folder before.
 
-**Open from Cloud.** **Open from Cloud** clones a project into a new or
+**Open from Git.** **Open from Git** clones a project into a new or
 empty folder. The default folder is Documents/Mitcad/<repository>. The
 dialog shows a summary of what the repository holds, for example
 `Project "robot-arm": 14 versions, latest 2026-10-07 by Your Name`. An
@@ -17498,10 +18550,10 @@ Codeberg publish. For another server, compare them with the fingerprints
 that its administrator gives. If you trust the server, MitCad adds the
 keys to your `~/.ssh/known_hosts`.
 
-**In a Cloud project.** These rules apply in a Cloud project:
+**In a Git project.** These rules apply in a Git project:
 
 - MitCad sends every version that Save records at once. Project Settings
-  can set that to off, with Preferences › Cloud as the default. Offline,
+  can set that to off, with Preferences › Git as the default. Offline,
   versions wait, and the indicator shows them (`Offline, ↑2 waiting`).
   MitCad sends them when it can reach the repository again.
 - MitCad never waits for the server while you work. Save, Save to
@@ -17530,6 +18582,24 @@ keys to your `~/.ssh/known_hosts`.
   Project Settings sets how often, or never. The indicator shows newer
   versions (`↓1`). A newer version of the open design shows a notice
   under the toolbar with **Sync Now**.
+- **Get newer versions automatically** (on by default; Project Settings,
+  with Preferences › Git as the default) makes your projects follow
+  the repository by themselves. You do not see a dialog:
+  - The projects on the Start page that are not open are checked when
+    the Start page shows, and then as often as each project checks. One
+    after another, in the background. When nothing on this computer is
+    in the way, MitCad takes their newer versions and sends the versions
+    that wait. Their marks (`↓1`, `↑2`) then go away.
+  - MitCad leaves a project as it is when its files have changes that no
+    version records, when you and someone else both have new versions,
+    or when the server refuses the sign-in. The project keeps its marks,
+    and their tooltip says why. **Sync** then asks what it needs.
+  - The open project takes newer versions after a check only when none
+    of its open designs has unsaved changes and none of the files that
+    the newer versions change is open. Otherwise the notice with **Sync
+    Now** shows, as before.
+  - With the setting off, only **Sync** takes newer versions. The marks
+    still show them.
 - **Sync** (File › Project › Sync, Ctrl+Alt+Y) saves the open design,
   takes the newer versions of the remote and sends your versions after
   them. Thus the history stays one line. If the file of the design
@@ -17598,16 +18668,17 @@ repository on the timer.
 subscribes, publishes one message under the prefix and waits for it. It
 lists the steps.
 
-**Preferences › Cloud.** **Tools › Preferences › Cloud** has these
+**Preferences › Git.** **Tools › Preferences › Git** has these
 settings:
 
-- The git program that sends and gets the versions of Cloud projects.
+- The git program that sends and gets the versions of Git projects.
   MitCad finds it on `PATH`, on Windows also where Git for Windows
   installs itself, or you select it. The sign-in is git's own. Local
   projects need no git program.
 - The default author, used when git has none
-- The defaults of projects: if MitCad sends each version at once, and
-  how often it checks for newer versions
+- The defaults of projects: if MitCad sends each version at once, if it
+  gets newer versions automatically, and how often it checks for newer
+  versions
 - If live updates are permitted. When off, no project connects to a
   broker.
 - The broker that New Project offers
@@ -17618,7 +18689,7 @@ settings:
 
 ### Edit locks
 
-In a Cloud project, a design has one editor at a time. When you open a
+In a Git project, a design has one editor at a time. When you open a
 design, MitCad takes its **edit lock** on the remote. The lock is a
 reference of the repository's own, outside its branches. Anyone else who
 opens the design gets it **read-only** and can ask for the lock. Other
@@ -17729,6 +18800,238 @@ someone else holds: **Send Anyway** or **Cancel**.
 locks. The locks of other people stay. `mitcad-cli lock status` lists
 them, and `mitcad-cli lock release --force` removes them.
 
+### MitCad Cloud projects
+
+**MitCad Cloud is offered in every MitCad.** A fresh MitCad shows the
+MitCad Cloud card on the start page, the account indicator, the MitCad
+Cloud commands and pages in Preferences, and the offer in Send Feedback;
+it still contacts MitCad Cloud only after you turn it on (below). On a
+computer where MitCad Cloud should not be offered at all, set
+`cloud/available` to `false` in MitCad's settings file: MitCad then shows
+none of what this section describes and never contacts MitCad Cloud.
+
+MitCad uses https://cloud.mitcad.org unless it is started with
+`--cloud-service <address>` (for a test build, for example
+`--cloud-service https://cloud-staging.mitcad.org`). Then About and the
+MitCad Cloud dialogs show the address in use. Sign-ins are kept per
+address.
+
+**MitCad Cloud is off until you turn it on.** While it is off, MitCad
+never contacts MitCad Cloud: no sign-in, no upload, no report goes there,
+and its commands are not in the menus. You turn it on in one step, from
+the start page's MitCad Cloud card, from Help › Send Feedback, from Tools
+› Preferences › MitCad Cloud or from **File › Turn on MitCad Cloud…**:
+MitCad opens your browser to sign in (or, in Send Feedback, registers
+this computer when you choose **Send Without an Account**). Connecting
+accepts MitCad Cloud's Terms of Service; see its Privacy Notice (both are
+linked in Preferences, which also shows when you accepted them). If you
+cancel the sign-in, MitCad Cloud stays off. After that MitCad remembers
+the connection and resumes it at each start.
+
+Turning it off (Preferences › MitCad Cloud, or **Sign Out of MitCad
+Cloud**) signs this computer out and stops every upload. Your cloud
+projects stay on the service; their working copies stay on this
+computer and open as local folders, with "Off" in the project indicator,
+until you turn MitCad Cloud on again. If you are signed out from
+elsewhere (for example the computer removed from your account on the
+web), MitCad Cloud turns off and the status bar says so.
+
+A **MitCad Cloud** project is kept by the MitCad Cloud service instead of
+a git repository: your organization's or your own space online, with
+rights per file. You need no git program.
+
+- **File › Turn on MitCad Cloud…** (once it is on, **File › MitCad Cloud ›
+  Sign In to MitCad Cloud…**) opens your browser to sign in; come back to
+  MitCad after. MitCad keeps the sign-in in your
+  system's keychain, so you sign in once per computer. If no browser
+  opens, copy the address the dialog shows into one.
+- **Open from MitCad Cloud…** lists your spaces (My projects and your
+  organizations) and **Shared with you**. Open a project, or a file
+  shared with you alone. MitCad fetches the files you can read into a
+  folder of its own; a file you cannot read shows as **No access**, and
+  a Restricted one is not listed at all.
+- **Open in MitCad** on a project's page in MitCad Cloud (on the web)
+  opens it here instead of downloading files: your browser hands the
+  link (`mitcad://cloud/open?…`) to MitCad, which starts, or comes to
+  the front when it runs already. A project of your own (or one you may
+  edit) opens at once, without a question, as **Open from MitCad Cloud…**
+  opens it: the **Projects** panel shows it with the link's design
+  selected, and the design opens. A link to a version opens that version
+  beside the newest as a design of its own ("housing v3"), which changes
+  nothing in the project. A link to someone else's public project or
+  design shows the **MitCad Cloud Link** panel (beside the **Projects**
+  panel) before anything is fetched: the project's designs, the linked
+  one selected, and its title, maker and license under them. Choose a
+  design and **Open as Copy** opens it as a copy in a new tab, not saved
+  yet: its license and attribution stay in its **Community** properties,
+  as **Insert from Community…** keeps them, and **Save** asks where to
+  keep it. **Cancel** opens nothing. A link names only the project, the design and the
+  version: MitCad always fetches from the MitCad Cloud service of
+  **Preferences › MitCad Cloud**, with your sign-in, and never from an
+  address in the link; a link that is anything else is refused and
+  fetches nothing. Links open only while MitCad Cloud is on;
+  **Preferences › Links** turns them off (**Open MitCad Cloud links**);
+  with **Ask before opening a MitCad Cloud link** off, someone else's
+  linked design opens as a copy without the panel. The installers register the `mitcad://` links on Windows,
+  macOS and Linux, and uninstalling removes them. A MitCad the links do
+  not reach (a second installation, or one whose registration was
+  removed) offers to take them when it starts, and **Preferences › Links ›
+  Make This MitCad Open Links** does it at any time
+  ([Preferences](#preferences)).
+- **Community** on the Start page ([The Start tab](#the-start-tab))
+  browses the community's publications (**Browse Community** on the Start
+  page's MitCad Cloud card, or **Browse Community…** in Open Project…,
+  takes you there); **Open** shows one read-only in a tab of its own
+  without copying it, and **Copy to My Projects** copies one into your
+  own space as a new project, under its license, and opens it.
+- **Insert from Community…** (or the **MitCad Cloud** tab of Insert from
+  Library's Browse Components) finds parts others published in the
+  Community and places one in your design. Search by words, pick a
+  category, and tick **Show drafts** to see projects their makers have not
+  published yet (marked Draft). A part's details show its license and the
+  credit it asks for. **Insert** copies the part into your MitCad Cloud
+  projects (as the Community asks of every reuse), keeps it on this
+  computer and places it in your design as a linked component; inserting
+  it again takes it from this computer. Its component's properties (the
+  **Community** set) keep the title, the maker, the license, the
+  attribution to give when you share your work, and where it came from.
+  Inserting needs a MitCad Cloud account (**Sign In…** in its place
+  otherwise); parts come as MitCad designs only.
+- **New Project…** with Storage **MitCad Cloud** (the command **New
+  Project in MitCad Cloud…**) makes a project in your space or an
+  organization's folder. A project in your own (free) space is public
+  from its first save, under the license you choose; an organization's
+  projects are private to it. **Project Settings…** of a Local or Git
+  project with Storage **MitCad Cloud** (the command **Move Project to
+  MitCad Cloud…**) moves the whole current local project to a new MitCad
+  Cloud project (also in a local project's menu on the Start page);
+  unsaved changes are asked about first. The Start page opens with the card of a new project in My
+  public projects, titled after the project. The card lists the designs
+  that go, with their folders and how many there are; only designs are
+  uploaded, and every other file of the folder, such as `.gitignore` or
+  notes, stays on this computer, as the card says. A project whose
+  versions are also in a git remote (on github.com, say) is told that its
+  copy in MitCad Cloud is public; a project without a design cannot be
+  moved. You choose the group (My public projects, or an organization
+  you can make projects in, where it is private to the organization),
+  the name (the project's, at first), the folder, the license and the
+  tags others find it by, as for a new project, then
+  whether to upload the newest version of each design or all their saved
+  history, and click **Move**. Afterwards MitCad works in the MitCad
+  Cloud copy, and a notice says where the project went: in My public
+  projects as a draft, public from its first save, and listed in the
+  gallery once you publish it; **View on the Web** opens its page. The
+  local folder stays as it is. Enter in the card's **Tags** field never
+  makes, moves or publishes anything: click the button (or press Enter
+  in the name). The Projects panel lists MitCad Cloud projects with their space and
+  the saves that wait.
+- **Publish Design to MitCad Cloud…** puts one design into MitCad Cloud
+  on its own: a copy of it becomes a project of its own at once, with no
+  review, and the design
+  stays where it is, unchanged and open. It works on the open design (in
+  File › Share and the Manage tab's Share group) or on a design in the Projects panel (its
+  menu), in any project or outside one; unsaved changes are asked about
+  first, and the saved design goes. The Start page opens with the card
+  of a new project in My public projects, titled after the design: you
+  choose the name (the design's, at first), the folder, the license and
+  the tags others find it by, as for a new project, and the description
+  and the gallery's category of its publication, and click **Publish**;
+  nothing else of the design's folder or project is uploaded. The copy
+  is published in the Community gallery at once, with the design's
+  picture and a 3D view of it. MitCad then goes back to your design, and
+  a notice says the copy is in the gallery; **View on the Web** opens its
+  page. If the gallery refuses it, the copy stays a draft and MitCad says
+  why: **Publish…** on its card on the Start page tries again.
+- **Folders and projects.** In MitCad Cloud a *folder* is your workspace
+  and a *project* is one thing you share as one: one license, one
+  history, one set of rights, one card in the Community gallery. Keep a
+  workspace with many parts as a folder of projects. When you move a
+  local project with top-level folders to MitCad Cloud, the card asks once:
+  keep it **one project**, or make **a project per folder** inside a
+  MitCad Cloud folder named after it (chosen first when it has more than
+  three folders); each project takes the versions of its own designs.
+- **What is public.** Everything in **My public projects** is public from
+  its first save: anyone can see and download every version, under the
+  license you chose. **My private projects** needs MitCad Cloud Pro;
+  while MitCad Cloud offers no paid plans, every project in your own space
+  is public and MitCad says so if you try to make one private. An
+  organization's projects are private to the organization.
+- **What the Community shows.** A public project is in MitCad Cloud's
+  Community from its first save, with its name, owner, license, tags,
+  the newest save and a picture. MitCad makes the picture when you save:
+  the 3D view of the design you saved, as you see it, at 1200 × 900
+  pixels on a transparent background, the same look as the designs'
+  pictures on the Start page. It is kept in the project as
+  `.mitcad/preview.png` and uploaded with the save, only when it changed,
+  so a save that changes nothing in the view adds no new version of it.
+  To choose the picture, turn the view the way you want it before you
+  save. It goes with the project's downloads and copies. MitCad does
+  this only for MitCad Cloud projects, never for local or git projects,
+  and the `.mitcad` folder is not shown in MitCad's project lists.
+- **Reorganize from the Start page** ([The Start tab](#the-start-tab)):
+  right-click a project or folder in a MitCad Cloud group to **Rename…** it
+  (type the new name in place and press Enter), **Move to Folder…**, make a
+  **New Folder**, **Make Private…** or **Make Public…** (with Pro), see
+  **Rights…**, **View on the Web**, **Download a Copy…** as a plain local
+  folder, **Remove from This Computer** (only the copy here) or **Delete
+  from MitCad Cloud…**. Drag a project or folder onto a folder or the
+  group's header to move it; Ctrl-click (Command-click on a Mac) or
+  Shift-click to move several together. Moving keeps a project's history,
+  rights and links, and its copy on this computer follows it. The notice
+  at the top of the right column has **Undo** for the last move, rename
+  or delete. Deleting asks once and says what happens: the copy on this
+  computer stays as a local folder. A deleted project or folder goes to
+  MitCad Cloud's trash first, so **Undo** in its notice brings it back
+  with everything in it. A name already used in the same folder is asked
+  again in place. A folder in your own space is only a place for your
+  projects: it has no **Rights…** of its own; give access to the projects
+  in it.
+- **The project card.** A MitCad Cloud project's view on the Start page
+  starts with a card for the project: its license, Public or Private, its
+  tags, its description and whether it is a **Draft** (every project is
+  one from its first save) or **Published**. Click a pencil to change the
+  tags (press Enter to keep them) or the description (click **Save** or
+  press Ctrl+Enter); press Escape to give up. The description is the one
+  the project's page in the Community shows. **Publish…** opens the
+  publication's title, description (the project's), tags, category and
+  pictures in the card; **Publish** makes the publication with the
+  designs' pictures and a 3D view of the designs for the web, and the
+  project is then Published. A publication holds the MitCad project, its
+  pictures and that 3D view: no STEP, 3MF, STL or drawing files. The
+  pictures and the 3D view are made from the designs on this computer, so
+  open the project here first to include them.
+- **A design's tags.** On the Start page, a design of a MitCad Cloud
+  project shows its tags after its type. Right-click the design and choose
+  **Tags…** to change them in place (press Enter to keep them). A design's
+  tags help people find the project in the Community.
+
+Saving works as with local files. Each save is written on your computer
+at once and uploaded in the background; the project indicator says
+**Uploading…**, **Saved to MitCad Cloud 14:02** or **Offline: 3 saves
+wait**. Offline, saves wait and upload when MitCad Cloud can be reached
+again (**Retry Uploads Now** in the indicator's menu). When the storage
+is full, the save stays on your computer and the bar under the toolbar
+says so.
+
+If someone else saved the same design first, MitCad asks what to do with
+your whole file: keep yours as the newest version (theirs stays in the
+history), take theirs (yours is kept as a copy), or save yours as a new
+file "… (mine)". MitCad never merges two versions of a design.
+
+**Edit locks:** opening a design you may edit takes its edit lock, as in
+a Git project. When someone else is editing it, the bar under the
+toolbar says who; you can look and measure, **Ask to Edit**, or **Open a
+Copy**. When they finish, the bar says so and **Start Editing** takes the
+lock. With the Reader right you can read a design but not change it. A
+linked component from a file you cannot open is shown as it was saved;
+you cannot update or open it.
+
+**Rights…** (in **Project Settings…** of a MitCad Cloud project, its
+Sharing part, or the indicator's menu) shows who has access and why: the
+project's in Project Settings, the open design's in the indicator's menu.
+A Manager adds a person by e-mail address with a role (Viewer, Reader,
+Editor or Manager) or removes access given there.
+
 ## Libraries
 
 Libraries give you standard components and the designs that other people
@@ -17751,8 +19054,11 @@ table of its sizes.
   libraries you have, of the community indexes, or of your favorites.
 - **Components in This Design…** shows the library components of the
   open design; **Publish to Library…** adds the design to a library of
-  your own. Both are also in the Manage tab's **Libraries** group
-  ([The Manage tab](#the-manage-tab)).
+  your own and sends the library to MitCad Cloud. Both are also in the Manage tab's **Libraries** group
+  ([The Manage tab](#the-manage-tab)). **Library Manager…** puts your
+  own libraries together (also in the Manage tab), and **Submit to
+  Community Library…** sends one to the MitCad Cloud Community library
+  for review ([The Library Manager](#the-library-manager)).
 - **Material Library…**, **Printer Library…** and **Process Library…**
   open the Materials, Printers and Processes managers on My library,
   also with no design open (refer to [Where print items live](#where-print-items-live)).
@@ -17765,6 +19071,8 @@ MitCad's component library has these components:
 - Nuts (ISO 4032)
 - Washers (ISO 7089)
 - The slot profiles, connectors and other components of the Build tab
+- Gridfinity bins and baseplates, configurable (refer to [Gridfinity bins
+  and baseplates](#gridfinity-bins-and-baseplates))
 
 The screws, nuts and washers have the sizes M1.6 to M24 (the
 countersunk screws M3 to M20). Up to its version
@@ -17810,7 +19118,7 @@ If MitCad cannot fetch a library, it says why in plain words: the server
 cannot be reached (check the network and the address), there is no
 repository at that address, the server asks for a sign-in (turn on **Use
 the installed git program**), or an SSH address needs the installed git
-program. Cloud projects still need git; libraries from `https://` addresses
+program. Git projects still need git; libraries from `https://` addresses
 do not.
 
 **Auto-update** has an effect only while the library is on. When you
@@ -17832,7 +19140,8 @@ The tabs above the grid select what it lists:
 - **Favorites**: the components that you starred
 
 When you select another tab, the search, the filters and the selected
-component stay.
+component stay. The window opens where you left it: on each tab, the
+group that it showed and the component that you selected last time.
 
 To insert a component:
 
@@ -17866,7 +19175,11 @@ opens instead of the component going to the origin:
 1. Select where it goes before **Insert from Library**, or click it in
    **Place Component**: for a screw, nut or washer the rim (the round
    edge) or the round face of a hole; for a component that lies on a
-   face, a flat face or a plane.
+   face, a flat face or a plane, the origin's planes too (they show
+   while the command runs). A Gridfinity bin goes on a baseplate's
+   cells; on any other flat face or plane it stands on its bottom where
+   you clicked. Until you click, the component shows at the origin,
+   where Enter drops it in.
 2. The component shows there at once: a screw in the hole, its head on
    the face.
 3. Press **Place** (Enter). MitCad makes the component and a joint to
@@ -17877,6 +19190,25 @@ opens instead of the component going to the origin:
 **Mount Frame** chooses the frame when the component has several,
 **Rotate** turns the component about the frame, **Offset** leaves a gap
 and **Flip** takes the other end of the hole.
+
+A component with options shows them in **Place Component** too, under
+the placing fields: its form (or its option choosers), starting with what
+you chose in **Insert from Library**, so you do not have to choose there
+first. Change an option and the component in the view follows at once,
+also before you have clicked a place: its shape, its mount frame and the
+cells of a grid that it covers. In a narrow card a field whose label and
+value do not both fit on one line has its label above it. The
+place that you clicked stays. **Place** places the component with the
+options shown, and the next one starts with them too.
+A component that stands on a grid of cells, such as a bin on a
+baseplate, goes on the cells under the click. A grid inside a case or a
+drawer can have a ceiling: in **Joint Origin**, a grid's **Free Height**
+is the room above its cells, up to the lid or the drawer above. Place
+Component then refuses a component that reaches higher, and says why:
+`Bin 2x1x9 is 63 mm tall; Case:1's grid has room for 42 mm`. The
+component's height comes from its own size, in the size or options that
+you insert it in. When its size gives a wrong height, for example a
+handle that folds down, give its foot frame a **Height**.
 
 Enter without a pick drops the component in at the origin. A component
 without mount frames always goes to the origin: the message band says
@@ -18000,8 +19332,12 @@ A component that allows only its listed rows (**Only these rows** in its
 Configurations window) has only those combinations. You select it by its
 sizes as before.
 
-**Edit Options…** in the context menu of an inserted component (in the
-browser) changes its options later. The options belong to the
+**Edit Options** changes the options of an inserted component later.
+Click the gear after the component's name in the browser (it shows when
+the pointer is over the row and on the selected row), or choose **Edit
+Options…** in its context menu. The options open in a panel, as a
+command's do, and the view shows each change at once: the component's
+shape, where it stands and its mount frames. The options belong to the
 component, so all its occurrences change. For each option you can:
 
 - Select a value in its chooser.
@@ -18010,7 +19346,51 @@ component, so all its occurrences change. For each option you can:
   Editor. The option then follows the parameters: when you change
   **Shelf_W** in **Edit Parameters**, the component changes too.
 
-Select **OK** to keep the options. This is one undo step.
+Select **OK** to keep the options. This is one undo step. **Cancel**
+(Esc) puts the component back as it was.
+
+**Designs with a form.** When a configurable design has a form (its
+published parameters, refer to **The design's form** under Parameters),
+**Insert from Library** and **Edit Options…** show that form instead of
+the choosers: the **Preset** drop-down (with **Only these rows**, the row
+the options choose, under the fields), the sections with their help, and a
+control for each field, filtered by the rules. A change is tried on the
+form at once (a note says which values the rules adjusted, a refused
+change says why). **Insert from Library** changes the design only when
+you select **Insert**; **Edit Options** shows a change in the view at
+once and keeps it when you select **OK**:
+
+- **Insert from Library** inserts the component with the values on the
+  form. If the design already has a component of the same design and
+  version with the same values, MitCad does not make another one: it
+  places another occurrence of that component, and the status line says
+  so.
+- In **Edit Options…**, the **fx** button beside an option binds it to a
+  formula of this design's parameters, such as `Shelf_W - 2 * Wall`: type
+  the formula in the field, which then has the blue fx look. Click **fx**
+  again to choose a value instead.
+- When the component has more than one occurrence, **Apply to** chooses
+  **All N occurrences** (the component changes) or **Only this
+  occurrence**: the occurrence that you opened Edit Options on then uses
+  a component with the new values, and the others stay as they are.
+- A field that the design keeps **per occurrence**, such as a label's
+  text, changes only the occurrence that you opened Edit Options on. The
+  panel names such fields under the form.
+
+Some library components are made of several parts, for example a box and
+its lid. **Insert from Library** inserts each part as a component of its
+own, such as **Carry case Shell** and **Carry case Lid**. The parts share
+their options: **Edit Options…** on one part changes all the parts that
+you inserted together. The bill of materials shows each part on its own
+row.
+
+To insert only one part, choose it in the **Part** list under
+**Version** before you select **Insert**. **All parts** inserts every
+part. The list shows only for a component with parts, and only for
+**Linked**: a copy always takes the whole design. When the part has
+mount frames, you place it by one of its own frames. A copy that you
+make with **Paste New** is a plain copy of the part's bodies. It has no
+options, and **Edit Options…** on the other parts does not change it.
 
 The Build tab's component picker shows the options of a configurable component
 under the grid. Click the tile, then change the options. The component that
@@ -18084,6 +19464,94 @@ on), and only when you ask with one of these commands:
 An update adds branches and tags. It removes nothing. Git's automatic
 garbage collection is off in these clones. Thus the versions that
 designs use stay readable.
+
+#### Gridfinity bins and baseplates
+
+Gridfinity is an open storage system: bins stand on a baseplate in a grid
+of 42 mm cells, and their heights are units of 7 mm. MitCad's component
+library has three configurable Gridfinity designs in the group
+**Workshop › Gridfinity**:
+
+- **Gridfinity Bin**
+- **Gridfinity Baseplate**
+- **Gridfinity Drawer Baseplate**: a baseplate that fills a drawer
+
+They are configurable library designs: each has options in sections,
+rules that keep the options together and rows of ready-made choices. You
+choose them as for any component with options (refer to [Components with
+options](#components-with-options)). Their dimensions come from the open
+project gridfinity-rebuilt-openscad (MIT license).
+
+**A drawer full of bins**
+
+1. In **Insert from Library**, search `Gridfinity` and select **Gridfinity
+   Drawer Baseplate**. Type the inside of the drawer in **Drawer width**,
+   **Drawer depth** and **Drawer height**. **Cells across** and **Cells
+   deep** show how many cells fit. **Leftover across** and **Leftover
+   deep** show what the cells leave: the plate fills it as padding.
+   **Padding** puts it on both sides, or the cells at the start or at the
+   end. **Highest bin** shows how many height units a bin with a stacking
+   lip can have.
+2. Insert the baseplate: click the drawer's floor in **Place Component**,
+   or press Enter to put it at the origin. Its **Mount Frame** is
+   **base**, the corner of its underside: the plate lies on the face the
+   right way up, that corner at the click. It stays free on the face,
+   so drag it into place, or join its corner with **Joint** later.
+3. Select **Gridfinity Bin** and choose its options, or a preset such as
+   **2x1x6 Dividers**. Insert it: in **Place Component**, click a cell of
+   the baseplate. The bin seats in the sockets of the cells under the
+   click. **Rotate** turns it by quarter turns. A cell that another bin
+   stands on is refused, with the bin that stands there.
+4. Place more bins in the same way. A bin with other options is another
+   component.
+
+For a baseplate of its own size, use **Gridfinity Baseplate** with
+**Width** and **Depth** in cells instead.
+
+**The bin's options**
+
+| Section | Option | What it does |
+|---|---|---|
+| Size | **Width**, **Depth** | The size in cells of 42 mm |
+| Size | **Height** | Units of 7 mm, the feet included and the stacking lip not. **Inside height** and **Outside height** show what that gives |
+| Base | **Base** | **Feet** seat in a baseplate's sockets. **Flat** gives a flat bottom: then **Baseplate** says that the bin does not fit a baseplate |
+| Base | **Holes** | Magnet holes (6.5 x 2.4 mm), screw holes (M3) or both, in each cell's corners |
+| Base | **Half grid** | Feet on half cells of 21 mm |
+| Base | **Holes in the corners only** | Holes only in the bin's four outer corners |
+| Walls | **Stacking lip** | **Standard**, **Flat top** or **None**: the rim another bin stands in |
+| Walls | **Lip notches** | A notch at each inner grid line of the lip, so that a smaller bin stacked on top stays on its cells |
+| Walls | **Wall thickness**, **Floor thickness**, **Divider thickness** | **By formula**: the wall from the height, the floor thick enough for the holes, the divider 1.2 mm |
+| Interior | **Compartments across**, **Compartments deep** | A grid of compartments |
+| Interior | **Custom compartments** | Compartments from the design's table **Compartments** instead |
+| Interior | **Scoop**, **Label shelf** | A rounded scoop along the front wall, a shelf for a label along the back wall |
+
+**By formula** options follow the other options: a higher bin gets a
+thicker wall. Type a value to use your own, for example a wall of 2 mm.
+The outside of the bin stays the same. Reset the option to get the
+formula back.
+
+Some options do not go together. MitCad then adjusts the other option or
+refuses the change, and says why:
+
+- **Half grid** with holes puts them in the corners only.
+- A **Flat** base has no half grid.
+- **Lip notches** need a stacking lip and more than one cell.
+- The holes need a thick enough base: a floor thinner than the holes need
+  is refused.
+- A label shelf needs room: a bin too low for it is refused.
+
+The bill of materials names each bin by its options, for example
+`Gridfinity Bin 2x1x6`.
+
+**Custom compartments.** To give a bin compartments of different sizes,
+insert it as a copy, open **Edit Parameters**, and edit the table
+**Compartments** in the **Tables** tab: one row per compartment, **X** and
+**Y** its first cell (from 0), **W** and **H** how many cells it takes.
+Then switch on **Custom compartments**.
+
+**The baseplate's options.** **Width** and **Depth** in cells, and
+**Holes**: **None** gives open sockets 5 mm high; magnets or screws add a
+floor under the sockets with the holes in each cell's corners.
 
 ### Component picker
 
@@ -18196,13 +19664,115 @@ licenses. The table is not legal advice.
 | CERN-OHL-P-2.0, -W-2.0, -S-2.0 | Permissive, weakly and strongly reciprocal hardware licenses |
 
 **Tools › Libraries › Publish to Library…** (also Manage › Libraries)
-adds the open design to a library of your own. This library is a folder that keeps versions like a
-project. When the library is new, MitCad makes the folder and you select
-its license. The command does these steps:
+adds the open design to a library of your own and sends the library to
+the Community library of MitCad Cloud. A curator reviews it there before
+it is public.
 
-1. Records the design with an image of the view.
-2. Pushes the library to a remote that you give.
-3. Copies the entry, so that you can propose it to a community index.
+1. In **Library**, select one of your libraries, or **New library…**.
+   For a new library, type its **Library name** and select its
+   **License**. MitCad makes the id from the name and shows it under the
+   name. MitCad also makes the library's folder, in the Libraries folder
+   of your MitCad documents folder: you do not select a folder.
+2. In **Component**, type the **Name** (at first, the design's name).
+   MitCad makes the component's id from the name and shows it under the
+   name. **Group** is the component's place in the tree of groups. Type a
+   path of names (`Fasteners/Screws`), or select **Choose…** to select it
+   in the tree (refer to [The Library Manager](#the-library-manager)).
+   You can also give a standard and tags. Usually, an image of the view
+   is the component's preview.
+3. If you want, type **Notes for the reviewers**.
+4. Select **Publish**. MitCad adds the design to the library and sends
+   the library to MitCad Cloud. The dialog then says that the version is
+   in review, or what the Community library still needs. If you sent this
+   library before, MitCad raises its version (for example from 0.1.0 to
+   0.1.1) before it sends it.
+
+If MitCad Cloud is off or you are not signed in, **Publish** turns MitCad
+Cloud on and asks you to sign in first, as Publish Design to MitCad Cloud
+does. If you cancel the sign-in, nothing is sent. To keep the component
+in your library without an account, select **Save to Library Only**:
+**Publish** sends the library later.
+
+**Library Manager** opens the Library Manager on the library, where you
+can change its details and the places of its components.
+
+**Git library (advanced)** is for a library that you keep in a folder
+that you select and share with git. It is closed each time the dialog
+opens. Open it to select the **Library folder**, then select **Add to
+Folder**. A new library in the folder takes the name and license that you
+give for New library. **Push** pushes the library to the **Remote** that
+you give, and **Index Entry** copies the entry, so that you can propose
+it to a community index.
+
+### The Library Manager
+
+**Manage › Libraries › Library Manager…** (also in **Tools ›
+Libraries**) puts a library of your own together. With a design open, it
+opens on the libraries of the design: the ones that you published the
+design to, and those of its components that are yours. With no design
+open, it shows all your libraries. **Add Library Folder…** adds a library
+folder that you have to the list.
+
+- The **Components** tab shows the library's components with their
+  previews. For the selected component, you can change its name,
+  description, standard, tags and license, and see the sizes of its
+  configuration table.
+- **Places** shows where the component is listed in the tree of groups.
+  The first place is its home. **Add Place…** opens the group picker,
+  **Make Home** makes the selected place the home, and **Remove Place**
+  removes it.
+- The **Library** tab has the library's name, description, license,
+  homepage, version, authors and sources.
+- MitCad writes each change to the library's manifest at once and checks
+  the library again. **Check** lists what is missing, in words.
+
+The group picker shows one tree: the groups of your libraries and of the
+libraries that you have, together with the Community tree of MitCad
+Cloud when MitCad Cloud is on. Type in the search field to find a group.
+To make a new group, select the group above it and then **New Group…**.
+While you type the name, MitCad shows similar groups that exist already;
+select **Use Similar Group** when one fits. A new group is a proposal:
+MitCad marks it as proposed until the curators approve it.
+
+#### Submit to Community Library
+
+**Submit to Community Library…** (in the Library Manager and in **Tools ›
+Libraries**) sends your library to the Community library of MitCad
+Cloud. You send the whole library as a new version, not a single design.
+Add designs to the library first with Publish to Library, which can also
+send the library at once.
+
+1. The dialog shows what is new or changed since the last approved
+   version, and what the Community library still needs, such as a
+   version number or a place for each component. Fill these in the
+   Library Manager.
+2. If the curators moved groups of the last approved version, the dialog
+   offers their groups. Keep **Use the curators' groups** selected, so
+   that your library uses them and does not propose those groups again.
+3. Write what changed, then select **Send for Review**. Sending needs a
+   MitCad Cloud account.
+
+The version goes to review before it is public. Until a curator approves
+it, only you see it. This is different from **Publish Design to MitCad
+Cloud**, which makes one design a project of its own and public at once.
+
+The Library Manager shows the state of the version that you sent last:
+
+| State | What it means |
+|---|---|
+| In review | A curator has not answered yet. Nobody else sees the version |
+| Approved | The version is listed in the Community library |
+| Not approved | The curator's reason, and the reasons for single components when the curator gave them. Correct the library and send a new version |
+
+The notices tell you the curator's answer.
+
+**Browse Components** shows the components of the Community library in
+the same tree of groups as your installed libraries, with the library's
+name and the badges **Community** and **Verified**. **Source** shows all
+components, the installed ones, your own, or the Community library's.
+When you insert a Community component, MitCad gets its library's version
+from MitCad Cloud, and the design keeps that version as it keeps the
+version of every library component.
 
 The format of a library is in [libraries.md](libraries.md).
 
@@ -18277,8 +19847,11 @@ Each format is imported in its own way:
   triangles meet at 40° or more, the edge between them is drawn sharp,
   and flat faces are drawn flat. Below that angle the surface is shaded
   smoothly, so a curved wall cut into ten or more pieces per turn looks
-  round. Only the picture changes: the mesh keeps its triangles for
-  measuring, export and Convert Mesh.
+  round; a wall of eight or fewer pieces per turn (45° or more between
+  them) is shaded faceted, each piece flat, as the mesh really is. Faces
+  in colors of their own, textures and the preview pictures an agent
+  asks for shade the mesh the same way. Only the picture changes: the
+  mesh keeps its triangles for measuring, export and Convert Mesh.
 - 3MF is imported as mesh bodies too, also a project saved by a slicer.
   Each part of the file becomes a mesh body named after the part (a
   slicer's project names its objects in its settings, and MitCad takes
@@ -18329,7 +19902,7 @@ Each format is imported in its own way:
   **Cancel**.
 - If a linked component's file is outside the project already, the
   message at opening tells you what to do: move the file into the
-  project, or make the folder that holds both a project (File › Project ›
+  project, or make the folder that holds both a project (File ›
   New Project…), then use Update Link.
 
 Insert SVG asks for these values:
@@ -18434,8 +20007,10 @@ There are other ways to open or import a file:
 - Open opens any of these file types as a new design.
 - On macOS, a double-click in Finder, Open With, a drop on the Dock
   icon and `open -a Mitcad file` do the same as Open.
-- Open Recent remembers the ten latest files, each with the preview its
-  last save made. The [Start tab](#the-start-tab) shows them as cards.
+- Open Recent remembers the ten latest files, and the projects you used
+  last ([Open and Save As](#open-and-save-as)). The [Start
+  tab](#the-start-tab) shows the files as cards, each with the preview
+  its last save made.
 
 On macOS, the title bar shows the file's proxy icon. The close button
 shows a dot while the design has unsaved changes.
@@ -18822,7 +20397,14 @@ of moved components. A STEP file is then an assembly, with the parts
 placed as the components are. When all the bodies are directly in the
 root component (Root › Bodies), the STEP file is one part that holds
 the solids directly, without an assembly level, each solid with its
-body's name and color. In a design with components, the
+body's name and color. Sheet bodies (open surfaces and single faces)
+are included: they sit in that same part beside the solids, each with
+its own name, color and position, and come back as open bodies when the
+file is opened again. A body made of several solids or several separate
+surfaces sits in that part too, each of its pieces with the body's name
+and color, and comes back as one body. Two bodies with the same name
+cannot share the part (they would come back as one body): the file then
+holds a part per body. In a design with components, the
 Coordinates row writes each body in its own component's coordinates
 instead. When the design has coordinate systems (Construct › Coordinate
 System), the Coordinates row also offers each of them: choose *In
@@ -18903,7 +20485,7 @@ each file has its body's name, made unique when two bodies share a name.
 Characters that a file name cannot hold are replaced. The design does
 not change.
 
-**File › Export Drawing** writes the selected bodies, or every visible
+**Export Drawing** (by the command search) writes the selected bodies, or every visible
 body, as a drawing for the workshop or a supplier. The drawing has
 front, top and right views with sizes, hole diameters and a hole table.
 The formats are PDF, SVG, DXF and DWG ([Drawings](#drawings)).
@@ -18915,7 +20497,7 @@ the other: commands, comments and checks of the result. You can take a
 design's timeline out as a script, record what you do as a macro, and
 run either again.
 
-**File › Export Timeline as Script…** writes the design's timeline as a
+**Export Timeline as Script…** (File › Export…, its type Timeline as a script) writes the design's timeline as a
 script: the parameters, then each feature in timeline order with a
 comment of its name, then checks of the bodies at the end (how many,
 each body's volume and number of faces). Run on an empty design, the
@@ -19093,7 +20675,11 @@ and the bodies replaced.
 
 The *Import tolerance* setting (Preferences › General) is the distance
 that replayed geometry can be from the file's geometry where it is not
-exact. MitCad finds the edges and faces that the file names in this
+exact. The default is 0.01 mm, and the allowed range is 0.001 mm to 1 mm.
+Preferences shows and edits the value in the unit of *Default units for
+new designs*. In inches, 0.01 mm shows as 0.000394 in, and 0.001 in is
+0.0254 mm. A change of that unit changes only how the value shows, not
+the distance. MitCad finds the edges and faces that the file names in this
 tolerance. A feature's new faces must lie on the file's faces in this
 tolerance.
 
@@ -19509,7 +21095,10 @@ The import does this:
   rebuilds the design.
 - Sketches are editable, with their constraints and dimensions, on the
   plane or face on which the design put them. Curves projected from
-  bodies are imported fixed where they are. A few constraints have no
+  bodies are imported fixed where they are. A text is imported as the
+  outlines of its letters, fixed where they are. A feature that uses
+  every profile of the sketch takes the letters with their holes (the
+  inside of an o or a P) left open. A few constraints have no
   MitCad counterpart: a line's angle to the sketch's axis, an arc's
   sweep, a slot's overall length. These are not imported, and the
   sketch is marked partial.
@@ -19523,7 +21112,9 @@ The import does this:
   imported as [Convert Mesh](#convert-mesh). Faces and edges are found
   by the names that the design gave them and the points at which they
   were picked (clicked). After that, MitCad's own names identify them.
-  Bodies keep the design's names.
+  Bodies keep the design's names. A box, cylinder or other primitive
+  that joins or cuts changes only the bodies that the design names for
+  it.
 - Components and their occurrences are imported at their placements.
   Joints are imported as MitCad joints where they hold at the positions
   in which the design puts the parts. Other joints are imported as
@@ -19711,10 +21302,26 @@ a new design that holds the board. MitCad asks **Insert Board**:
 - **Holes:** *All holes* drills every pad's and via's hole. *Mounting
   holes only* drills the holes without copper and those of mounting
   holes. *No holes* drills none.
-- **Copper as thin bodies:** the pads, tracks, vias and filled zones of
-  the top and bottom layers, 0.035 mm thick on the board's faces.
-- **Silkscreen as thin bodies:** the silkscreen's lines and shapes. Its
-  texts are left out.
+- **Copper as thin bodies:** the pads, tracks, vias, filled zones and
+  texts of the top and bottom layers, 0.035 mm thick on the board's
+  faces. A filled zone keeps its clearances around pads, vias and tracks
+  as holes. If a layer cannot be built, the board comes in without that
+  layer, and the status bar and the log say which layer is left out.
+- **Silkscreen as thin bodies:** the silkscreen's lines, curves, shapes
+  and texts.
+
+Texts come in where the board places them, as high as the board's text
+size, turned, aligned and mirrored as the board has them, with the
+references and values of the parts filled in. The board program draws
+its texts in its own font, which MitCad does not have: MitCad draws
+them in its default font, or in the font the board names when this
+computer has it. So the letters look a little different. The log says
+what is not drawn: knockout texts, text boxes, and the font of a text
+when this computer does not have it.
+
+The holes chosen go through the copper and the silkscreen too. Each
+side's copper and silkscreen is one body. When pads or tracks of a side
+could not be built, the log says how many are missing.
 
 MitCad remembers the choices. The board comes in as a component named
 after the file:
@@ -19727,9 +21334,25 @@ after the file:
   bottom is turned over below the board. Mounting holes, logos and other
   footprints that are not parts do not become components.
 - A part's body is its 3D model's STEP file. When the board names a VRML
-  model, MitCad reads the STEP file of the same name beside it. A part
-  whose model cannot be read is a box of its courtyard, 1 mm high, and
-  the log says why for each such part.
+  model, MitCad reads the STEP file of the same name beside it. A model
+  in the 3D library is found in the library installed on the computer,
+  also when the board names the library of an older version and only a
+  newer one is installed. A part whose model cannot be read is a box of
+  its courtyard, 1 mm high, and the log says why for each such part.
+- A model path may name its folder by a variable, such as a third-party
+  library's. MitCad takes the folders you gave the variables in the board
+  editor's own settings, so you do not have to set them again. To point a
+  variable at another folder in MitCad, or to give one the board editor
+  does not know, open Preferences › Assembly and use **Circuit boards' 3D
+  model folders**: **Add…** chooses a folder, then type the variable's
+  name (`KICAD9_3DMODEL_DIR` or your own) in its row. A variable set in
+  the environment is taken as it is. MitCad's folder comes before the
+  board editor's settings; a model that folder does not have is still
+  looked for in the board editor's folder and in the installed library.
+  Update Link reads the board again with the new folders.
+- A part keeps the colors of its STEP file, on the whole body and on
+  faces colored on their own, as when the STEP file is opened by
+  itself.
 - Each part's reference, value, footprint, side and other properties are
   its properties (Property Sets), and its description and part number
   are what the Bill of Materials lists.
@@ -19740,6 +21363,14 @@ reads the board again, and so does opening the design. The board stays
 where you placed it, keeps the options it was inserted with, and joints
 to its parts stay. Keep the board file in the design's project so that
 the link is followed.
+
+To change the holes, the copper or the silkscreen of a board you have
+inserted, right-click the board in the Browser or in the view and
+choose **Board Options…**. The dialog shows the options the board is
+read with. OK reads the board again with the new ones; its parts and
+their places stay. One Undo takes the change back. Save the design
+first: as with Update Link, MitCad reads the board file again only for
+a saved design.
 
 ## Outputs
 
@@ -19882,7 +21513,10 @@ MitCad finds slicers in these places:
 To use a slicer that MitCad did not find, choose **Other program…** in
 **Open in** or in the Print Settings and pick the program. On macOS, you
 can pick an application bundle (`Name.app`). An application bundle that
-you pick also gets the files through `open -a`.
+you pick also gets the files through `open -a`. On Linux, you can pick
+the launcher of a slicer's Flatpak (in `exports/bin` of the Flatpak
+installation). MitCad then starts the Flatpak so that it can read the
+files in the temporary folder, as it does for a Flatpak that it finds.
 
 #### Geometry only or a print project
 
@@ -20317,16 +21951,17 @@ Delete the component, and its drawings go too.
 
 **Creating one.** Use one of these:
 
-- File › Create Drawing: a drawing of the whole design. With bodies or
-  components selected, in the browser or the 3D view, a drawing of them
-  (below).
+- Create Drawing… in the drawing's Sheet group, or the Drawing workspace: a drawing of the whole design.
+  With bodies or components selected, in the browser or the 3D view, a
+  drawing of them (below).
 - The context menu of a component in the browser: Create Drawing.
 - The context menu of a Drawings folder: Create Drawing.
 
 **A drawing of a few parts.** To draw one part of a large design (a
 shop drawing of a single bracket, say), select it first: click the
 component (Bracket:3) or the body in the browser or the 3D view, Ctrl+click
-to add more, then choose File › Create Drawing (or its button). The
+to add more, then choose Create Drawing… (the drawing's Sheet group, or
+its button). The
 drawing still goes into the design's Drawings folder, but it is named for
 what you selected (Bracket:3 Drawing; Plate and Rail Drawing for two
 items, Plate and 2 More Drawing for more) and its first **Base View**
@@ -20455,8 +22090,12 @@ dashes starting at the same point. Lines closer together than twice the visible 
 is smaller than that at its scale. A fillet or chamfer smaller than
 0.7 mm on the sheet is drawn as a sharp corner: the edges on either
 side meet, and its arc and tangent edges are left out. A tangent edge
-that runs that close to another edge is left out too, and so is an
-edge shorter than the line is wide. At a larger scale, or in a detail
+that runs that close to another edge all along is left out too, and so
+is an edge shorter than the line is wide. A tangent edge that comes that
+close only in part, such as one running into the outline, is drawn
+whole, and a hidden edge behind a seen tangent edge never takes its
+place. Short pieces that together make a longer line, such as the
+outline where it runs onto a fillet, are drawn. At a larger scale, or in a detail
 view, the fillet shows again. Hidden edges that fall on one another,
 such as a hollow part's inner edges at its front and at its back in a
 front view, are drawn as one dashed line from end to end, and hidden
@@ -20807,7 +22446,7 @@ annotations in the 3D view keep ISO.
 
 Radius and diameter values and leader notes are horizontal on a shoulder
 under both. Under ISO the value stands on the shoulder; under ASME a
-radius's or a diameter's leader ends in a short shoulder and the value
+radius's, a diameter's or a hole callout's leader ends in a short shoulder and the value
 sits beside its end, its first line centered on it and further lines
 below. Drag the value across the circle's center to put it on the other
 side. The exports (PDF, SVG, DXF, DWG) write the dimensions as the sheet
@@ -20819,8 +22458,11 @@ sits where the leader meets the rim, on the side of the hole its text
 is on. Place the text left of the hole and the arrow is on the left;
 drag the text round the hole and the arrow goes round with it (the
 leader snaps to 45° unless you hold **Alt**). On a hole seen from the
-side, the arrow stays on the wall where you clicked. Select the callout
-for its panel:
+side, the arrow stays on the wall where you clicked. On an ASME sheet
+(the drawing's *Standard*) the leader ends in a short 3 mm shoulder, as a
+diameter's does, and the lines sit beside its end: the first line
+centered on it, the others below it. On an ISO sheet the lines stand on
+a shoulder as wide as the text. Select the callout for its panel:
 
 - *Text Before* goes in front of the first line, *Text After* after the
   last, a space between (`TYP 4x Ø6.6 ↧ 20`). Each is a box of a few
@@ -20985,7 +22627,7 @@ revision table. Create Drawing and Sheet… offer:
 - your own templates, kept in your library beside your materials and
   print profiles;
 - the templates of the project the design is in, kept in the project;
-- **Simple Title Block**: the block File › Export Drawing draws.
+- **Simple Title Block**: the block Export Drawing draws.
 
 Choosing a template in Create Drawing or Sheet… also sets its sheet
 size and its projection method (ISO first angle, ANSI third angle; a
@@ -21085,7 +22727,7 @@ edges to cut. MitCad keeps it in the Drawings folder with the drawings,
 and it follows the design: change a component, and its outline changes.
 
 **Creating one.** Select the bodies to cut in the browser or the 3D view
-(or none), then File › Create Drawing (or Create Drawing in a Drawings
+(or none), then Create Drawing… (or Create Drawing in a Drawings
 folder's menu). In the dialog, set **Kind** to **Cut Sheet** and type
 the material's **Width** and **Height** (600 × 300 mm unless changed).
 MitCad names it CutSheet1, CutSheet2 and so on, adds the selected bodies
@@ -21168,7 +22810,7 @@ simulator and run it first without the torch firing.
 
 #### Export Drawing
 
-File › Export Drawing writes the bodies as a drawing on a sheet. The
+Export Drawing (by the command search) writes the bodies as a drawing on a sheet. The
 drawing has one of these formats:
 
 | Format | Use                         |
@@ -21416,7 +23058,7 @@ looks around. Hold Through walls to pass through walls and floors.
 #### A project's viewer
 
 People without MitCad can look at a project's designs in a web
-browser. **File › Project › Web Viewer** enables the project's web
+browser. **File › Share › Web Viewer** enables the project's web
 viewer. MitCad then writes a folder `web` into the project. The folder
 holds:
 
@@ -21435,13 +23077,13 @@ holds:
 
 The folder is part of the project's versions. Web Viewer records the
 folder as a version, with the setting. Thus others get the folder with
-the project, and a Cloud project sends it to the repository. From then
+the project, and a Git project sends it to the repository. From then
 on, each Save that records a version also writes that design's page
 and the index again, in the same version.
 
 **Project Settings › Web viewer › Update the web viewer on each Save**
 disables that, or enables it again, for everyone in the project. When
-it is off, **File › Project › Update Web Viewer** writes every page and
+it is off, **File › Share › Update Web Viewer** writes every page and
 the index when you want. Update Web Viewer also removes the pages of
 designs that were deleted or renamed. Both commands work in projects
 that keep versions.
@@ -21459,9 +23101,26 @@ Web Viewer writes the index again from all designs.
 ### Preferences
 
 **Tools › Preferences** holds the settings of MitCad. It has one page
-for each kind of setting: General, Navigation, Display, Cache, Cloud,
+for each kind of setting: General, Navigation, Display, Cache, Git,
 Updates, 3D Print, Diagnostics, Textures, AI Assistants, Fonts, Sketch,
-Suppliers and Assembly.
+Suppliers, Assembly, MitCad Cloud and Links. **Links** has **Open MitCad
+Cloud links** (on: an **Open in MitCad** link on MitCad Cloud's pages,
+of a project or of a tutorial's lesson, opens in MitCad while MitCad
+Cloud is on, see [Tutorials](#tutorials)) and **Ask before opening a
+MitCad Cloud link** (on: someone else's design shows its panel first and
+a lesson its question, whose **Don't ask again** turns it off; a project
+of your own never asks),
+see [MitCad Cloud projects](#mitcad-cloud-projects). Under them a line says
+where the links open: in this MitCad, in another MitCad (another
+installation or build), or nowhere. **Make This MitCad Open Links** makes
+this MitCad the one your browser hands them to, for your user account and
+without administrator rights; the line then says this MitCad. When MitCad
+Cloud is on and the links do not reach this MitCad, MitCad asks once when it
+starts, "Let MitCad open MitCad Cloud links from web pages?" (or "MitCad
+Cloud links open another MitCad. Open them in this one?"): **Register** does
+the same as the button, **Not Now** asks again at the next start, and
+**Don't ask again** stops the question (**Restore Defaults** for Links
+brings it back). If registering fails, the status bar says why.
 Command search finds each page by its name or by what it sets, for example "autosave",
 "slicer" or "git". The result shows as *Preferences: Cache* and so on.
 The window opens no larger than the screen, and you can resize it.
@@ -21483,6 +23142,22 @@ automatically. There is no OK. After each change the note *Changes are
 saved automatically* shows under the page for a few seconds. The
 background can follow the system's appearance.
 
+**Settings that take effect at the next start.** The **Language**,
+**Interface size**, **Text size**, **Icon size**, **Font** and **Layout**
+are read only when MitCad starts. Each has a note or a question that
+says so. When you click OK after a change to one or more of them, MitCad
+asks one time if you want to restart now. The question names all the
+waiting changes. **Restart Now** closes the window as a quit does and
+starts MitCad again. If the design has unsaved changes, MitCad saves it
+or asks about it first. Cancel keeps MitCad open. A saved design opens
+again after the restart; without one, MitCad starts as usual. **Later**
+keeps the changes for the next start. MitCad does not ask when you set
+such a setting back to the value it started with, or when you change
+only other settings. In the macOS Settings window, which has no OK, a
+**Restart Now** button shows at the bottom while such a change waits. It
+does not interrupt you while you move a slider, and it goes away when
+you set the value back.
+
 **Environment** (Display page; **View background** in the macOS Settings
 window) sets the background of the 3D view. Its default on every
 platform is **Follow System** (in the list: *Automatic Background (follow
@@ -21501,9 +23176,9 @@ guide that explains its settings.
 |---|---|---|
 | **General** | The **Language** of the interface. The *Import tolerance* of imported files. **Autosave**: on or off, 1 to 60 minutes, the folder with Open Folder. **Default units for new designs**: mm, cm, m, in or ft (mm by default). **Ask to activate the component of a picked face**. **Show the version in the view** (on by default). **Show used sketches under their features** (off by default; see [Browser](#browser)). **Extrude starts with**: Operation from the bodies it touches (the default) or New Body (see [Extrude](#extrude)). **Save of a new design**: Ask (the default), On this computer or To a project (see [Saving and recovery](#saving-and-recovery)). | [Import](#import), [Saving and recovery](#saving-and-recovery), [Units](#units), [Components](#components), [The window](#the-window), [Layouts](#layouts), [Extrude](#extrude) |
 | **Navigation** | The mouse scheme for orbit, pan and zoom | [View and navigation](#view-and-navigation) |
-| **Display** | **Camera**, **Orientation cube** (with its **Size**), **Focal length** (perspective and **Anaglyph 3D**), **Interface size**, **Text size**, **Icon size**, **Font**, **Anaglyph 3D** (**Stereo depth**, **Convergence**), **Selection color**, **Selected line width**, **Layout**, **Timeline** ([The History list](#the-history-list)), **Browser row spacing**, **Browser background** (with **Rows at most**), **Browser Activate button** and **Browser Show eye**, **Ghost inactive components**, **Pick the active component first**, **Highlight the active component in the Browser**, **Small circles**, **Origin planes** | [The window](#the-window), [View and navigation](#view-and-navigation), [Selection](#selection), [Layouts](#layouts), [Components](#components) |
+| **Display** | **Camera**, **Orientation cube** (with its **Size**, **Label height** and **Compact view**), **Focal length** (perspective and **Anaglyph 3D**), **Interface size**, **Text size**, **Icon size**, **Font**, **Anaglyph 3D** (**Stereo depth**, **Convergence**), **Selection color**, **Selected line width**, **Layout**, **Timeline** ([The History list](#the-history-list)), **Browser row spacing**, **Browser background** (with **Rows at most**), **Browser Activate button** and **Browser Show eye**, **Ghost inactive components**, **Pick the active component first**, **Highlight the active component in the Browser**, **Small circles**, **Origin planes** | [The window](#the-window), [View and navigation](#view-and-navigation), [Selection](#selection), [Layouts](#layouts), [Components](#components) |
 | **Cache** | The cache of computed results: on or off, the size, the folder, **Clear**, the memory limit | [Cache of computed results](#cache-of-computed-results) |
-| **Cloud** | The git program, the default author, the defaults of projects, live updates, the broker, **Known brokers** | [Sharing a project](#sharing-a-project), [Live updates](#live-updates) |
+| **Git** | The git program, the default author, the defaults of projects, live updates, the broker, **Known brokers** | [Sharing a project](#sharing-a-project), [Live updates](#live-updates) |
 | **Updates** | The automatic check for updates: on or off. Pre-releases: offered or not | [Updates](#updates) |
 | **3D Print** | The slicer | [3D printing](#3d-printing) |
 | **Diagnostics** | **Write a debug log** | [Debug log](#debug-log) |
@@ -21538,7 +23213,8 @@ and the toolbar floats under it as one panel with the workspace selector
 at its left. Refer to [Layouts](#layouts).
 
 The layout takes effect when MitCad starts. After a change, MitCad asks
-if it must restart now. **Restart Now** closes the window as a quit
+if it must restart now, one time for all the settings that wait for the
+next start (refer to [Preferences](#preferences)). **Restart Now** closes the window as a quit
 does. Then it starts MitCad again with the design open. Before the
 window closes, MitCad saves a design with unsaved changes, or asks
 about it. Cancel keeps MitCad open. **Later** keeps the selection for
@@ -21555,9 +23231,9 @@ of them can be set to off. Refer to [Components](#components) and
 by default. Clear it to hide the bar at the bottom of the view. Refer to
 [View and navigation](#view-and-navigation).
 
-**Cloud.** The Cloud page of Tools › Preferences sets:
+**Git.** The Git page of Tools › Preferences sets:
 
-- The git program that sends and gets the versions of Cloud projects.
+- The git program that sends and gets the versions of Git projects.
   MitCad finds it on `PATH`, on Windows also where Git for Windows
   installs itself. You can also select it. Git does its own sign-in.
   Local projects do not need git. The line under the field shows the
@@ -21614,7 +23290,7 @@ Assistant adds its folder too. Refer to [mcp.md](mcp.md).
 The **Language** setting of the General page selects the language of
 MitCad's menus, toolbar, panels and dialogs: **Automatic**, **English**,
 or a language MitCad has, listed by its own name. **Deutsch** is German,
-**Français** is French, **Italiano** is Italian,
+**Français** is French, **Italiano** is Italian, **Polski** is Polish,
 **Suomi** is Finnish, **Español** is Spanish,
 **Português (Brasil)** is Brazilian Portuguese, **日本語** is Japanese,
 **Українська** is Ukrainian and
@@ -21779,26 +23455,76 @@ at most five. GitHub's downloads redirect to its CDN. More:
 **Help › Send Feedback** reports a problem or suggests an improvement.
 You do not leave MitCad. The report has:
 
-- The kind, which starts the issue's title (`Bug:`, `Tweak:` or
-  `Feature:`):
+- The kind, one of four tiles at the top. The first three start the
+  issue's title (`Bug:`, `Tweak:` or `Feature:`):
   - **Bug**: something is broken.
   - **Tweak**: changes how an existing tool works.
   - **Feature**: makes a wholly new tool in MitCad.
+  - **Question**: ask how something works; the answer comes as a reply.
+
+  Click one, press its Alt key (Alt+B, Alt+T, Alt+U, Alt+Q), or move
+  between them with the arrow keys.
 - A summary
-- A description
+- A description. Its label follows the kind: **What happened** for a
+  bug, **What should work differently** for a tweak, **What would help**
+  for a feature, **What you want to know** for a question.
 - A contact address, if you want one. The issue tracker is public.
-- The diagnostics: MitCad's version, the system, Qt and Open CASCADE,
-  the graphics renderer and driver, and the window's layout, size and
-  device pixel ratio (the ratio the window draws at when the report is
-  made, fractional as the system's scaling sets it: 1.35 at 135 %). They
-  are on by default.
-- A screenshot of the window, if you tick it. To crop it, drag over the
-  part to keep. **Whole Window** undoes the crop.
-- **Include the design**, if you tick it (off by default; offered while
-  a design is open). MitCad then makes a zip for the report, so that the
-  developers can open your design as you see it.
-- **Include the logs of this session and the last one**, if you tick it
-  (off by default). See [Troubleshooting](#troubleshooting).
+- Under **Attach**, four toggles; a toggle that is on has a blue outline
+  and a check mark:
+  - **Diagnostics**: MitCad's version, the system, Qt and Open CASCADE,
+    the graphics renderer and driver, and the window's layout, size and
+    device pixel ratio (the ratio the window draws at when the report is
+    made, fractional as the system's scaling sets it: 1.35 at 135 %). On
+    by default.
+  - **Screenshot**: a screenshot of the window. To crop it, drag over the
+    part to keep. **Whole Window** undoes the crop.
+  - **The design** (off by default; offered while a design is open).
+    MitCad then makes a zip for the report, so that the developers can
+    open your design as you see it.
+  - **Logs**: the logs of this session and the last one (off by
+    default). See [Troubleshooting](#troubleshooting).
+
+A strip above the buttons says where the report goes. While MitCad Cloud
+is off, it goes to the public issue list in your browser. The strip also
+offers **Sign In…** and **Send Without an Account**: either one turns
+MitCad Cloud on and accepts its Terms of Service (linked in the strip),
+and the report then goes to MitCad Cloud directly, files included. If you
+chose Send Without an Account and cancel the form before sending, MitCad
+Cloud is off again: nothing was contacted.
+
+The form does not block the window: you can look something up in the
+design, or use the chat, while it is open. Help › Send Feedback again
+brings the open form to the front; there is one form at a time.
+
+**Refine with AI.** For a wish, while the chat's AI agent is ready (set
+up and signed in, see [Chat with an AI agent](#chat-with-an-ai-agent)),
+**Refine with AI** is beside the description. It opens the chat with your
+summary and description as
+typed so far, the screenshot when **Screenshot** is on, the open design's
+name (not its content) and the similar reports the form found. The agent
+follows a guide of MitCad's own for wishes: a wish says **what** you want,
+**why** (the problem or the work it is for) and **how** you would use
+it. It asks you only what is missing, one or two short questions at a
+time. When MitCad already has a related feature, it names it with where
+it is and asks whether you have tried it and whether it is enough; if it
+is, you need not send the wish. Then it fills in the summary and the
+description:
+
+```text
+What: …
+Why: …
+How it would be used: …
+Existing features: <name> (<where>) — tried: yes/no; enough: no, because …
+```
+
+Your own earlier text stays below it under *In my own words:*, unless
+the agent's text already holds it with your answers. The agent never
+sends: the note *Refined with the AI: check it before you send.* under
+the description stays until you edit the summary or the description, and
+Preview and Send are yours. A report the agent filled says in its
+diagnostics *Pre-triaged by an AI agent*; nothing of the chat's
+conversation goes with it. The form moves beside the chat when it would
+cover it.
 
 **Help › Send Feedback on a Region** (F9) starts with the part of the
 screen where the problem is. The screen dims and the pointer becomes a
@@ -21887,6 +23613,119 @@ Administrators and builds of their own point the reports at another
 issue tracker with the setting `reports/issueUrl`. Its value is an
 issue list's address, `https://host/owner/repository/issues`, or a
 template with `{title}` and `{body}`.
+
+#### Feedback through MitCad Cloud
+
+While MitCad Cloud is off (until you turn it on, see
+[MitCad Cloud projects](#mitcad-cloud-projects)), feedback goes as
+described above and nothing goes to MitCad Cloud.
+
+When you are signed in to MitCad Cloud (the account indicator's Sign In…),
+Help › Send Feedback and the error reports send the report there
+directly, with its files. No browser and no e-mail are needed. Without
+an account, everything works as described above, and the form's strip
+has **Sign In…** to send files directly the next time, and **Send Without
+an Account**. While MitCad Cloud is off, either one turns it on.
+
+**Send Without an Account** sends the report to MitCad Cloud from this
+computer, without signing in and without an e-mail address. The form
+goes to MitCad Cloud as described below; nothing is sent before you click
+Send in the preview. At the first send, MitCad says in one sentence what
+is sent: it makes a key on this computer, registers its public half with
+MitCad Cloud, and the report then goes there under the name "MitCad app
+user". The key stays in the system keychain, and later reports go the
+same way without asking. MitCad's replies and status changes show in
+**Help › My Reports**, and when MitCad starts the status bar says when
+there are new ones; they do not come by e-mail. **Open in MitCad Cloud**
+in My Reports (and in the message after sending) opens the report in your
+browser, signed in. There you can add an e-mail address or link a GitHub
+account: notices then come by e-mail too, and you can use the account on
+other computers. Reinstalling MitCad on another computer makes a new
+identity; an e-mail address keeps one.
+
+The form is titled **Send Feedback to MitCad Cloud**, and its strip says
+"To MitCad Cloud as" your account (or "without an account"), with **My
+Reports**. In addition:
+
+- **Add Files…** under Attach attaches other files that show the
+  problem. Each added file shows as a chip; its × removes it.
+- While you type the summary, **similar reports** show under it in a box
+  headed **Already reported**, at most three. **Me Too** adds your vote
+  and this computer's masked diagnostics to one, privately, and you hear
+  when it changes. You can still send your own report. A report that
+  waits for votes before MitCad's team looks at it says so: "Needs 7
+  more votes before review". When voting needs more karma from your
+  earlier reports than you have, Me Too still adds your diagnostics and
+  you still hear when it changes, but no vote is added; its tooltip says
+  so.
+- Only MitCad's team sees the contact, and the design's zip is private.
+- A kind that is not open to you yet is shown off, its tooltip saying
+  "Not open to you yet: it needs more karma from your earlier reports".
+  MitCad Cloud may keep some kinds for reporters whose earlier reports
+  helped. If MitCad Cloud refuses a report for its kind, MitCad shows its
+  reason ("Could not send the report: a feature request needs more karma
+  from your earlier reports than you have now."); such a report is not
+  kept to be sent later.
+
+**Preview** shows the same masked report. Every part now has **Who sees
+it**:
+
+- **Public**: everyone on MitCad's feedback board.
+- **Private**: only you and MitCad's developers. If you are a member of
+  an organization in MitCad Cloud, also its admins and support contacts.
+
+The report's text is the report's own visibility: private text makes the
+whole report private. The design's zip is always private: it has no
+choice. MitCad preselects the rest:
+
+| Part | Preselected |
+|---|---|
+| The text (title, description, what happened) | Public |
+| The diagnostics (masked) | Public |
+| The screenshot | Private |
+| The logs | Private |
+| The design's zip | Private, always |
+| Added files | Private |
+
+An organization's member's reports are private by default. If the
+organization keeps reports private, every part is private, and the
+preview says so. A private report is invisible to everyone else, even
+its title.
+
+**Send** uploads the report and its files, with progress. A broken
+connection continues where it stopped. A report takes up to 200 MB of
+files, which do not count in your storage. When it is sent, a message
+names the report's issue, with **Open Report** for its page (**Open in
+MitCad Cloud**, signed in, when you sent it without an account). A crash or
+an internal error of a known kind joins the issue of that error, and the
+message says how many reports it has.
+
+When MitCad offers a crash or an internal error that MitCad Cloud knows
+already, the offer says so: how many reports it has and whether it is
+being fixed or fixed in a version. **Look at Report…** shows its page.
+Sending adds your report to it, with your version and platform; the
+design and the logs stay private.
+
+If MitCad Cloud cannot be reached, the report waits on this computer:
+"Your report waits and is sent when MitCad Cloud is reachable." MitCad
+sends it later, by itself or with **Send Now** in My Reports.
+
+Signed in to MitCad Cloud with an account, **Help › My Reports** opens
+your reports page on MitCad Cloud in your browser; the **My Reports**
+link in Send Feedback opens the list below in MitCad. Without an account,
+**Help › My Reports** opens that list.
+
+**My Reports** lists the reports you sent: who sees each, its
+status (New, Needs info, Confirmed, Planned, In progress, Fixed in
+0.64, Won't do, Duplicate, and Answered for a question that has its
+answer) and the replies of MitCad's team. Select a
+report to read the replies; new replies and status changes since you last
+looked are listed above the reports, and their reports are in bold.
+**Open in Browser** shows its page (without an account: **Open in MitCad
+Cloud**, signed in). When
+MitCad's team replied or asked something, type your answer under the
+replies and click **Send Answer**. Your answer is seen as the report is,
+and a report that needed information goes back to the team.
 
 ### Debug log
 
@@ -21980,8 +23819,8 @@ developers' debugger; the newest 5 are kept. On Linux and macOS the
 error report holds the crash's stack, and the system keeps its own crash
 reports.
 
-**Send the logs.** In **Help › Send Feedback**, tick **Include the logs
-of this session and the last one**. The preview shows the files in the
+**Send the logs.** In **Help › Send Feedback**, turn on **Logs** under
+**Attach** (this session and the last one). The preview shows the files in the
 section **Session logs**; untick it to leave them out. With the design
 included, they go into the design's zip. Otherwise **Send** copies them
 into a folder of `reports` and opens it: drag them into the issue form.
@@ -22023,7 +23862,7 @@ Environment variables:
 | `MITCAD_LOG_STDERR=1` | A terminal MitCad was started from shows every line of its log, not only warnings and errors ([Debug log](#debug-log)) |
 | `MITCAD_LANGUAGE` | `en`, `fi`: the language of the interface, over Preferences; `--language` comes first |
 | `MITCAD_PROJECTS_DIR` | Where New Project puts projects, instead of Documents/Mitcad |
-| `MITCAD_GIT` | The git program when it is not on `PATH`. Preferences › Cloud sets it for the application |
+| `MITCAD_GIT` | The git program when it is not on `PATH`. Preferences › Git sets it for the application |
 | `MITCAD_LIBRARIES_DIR` | Where fetched component libraries are kept |
 | `MITCAD_TEXTURES_DIR` | Where the texture sources' thumbnails and fetched maps are kept |
 
@@ -22165,12 +24004,12 @@ AppImage, `MitCad.AppImage cli <command>` runs it.
     changes in a file that the sync would change stop it. MitCad keeps
     your history from before the sync in a backup for 30 days, the
     latest five always.
-- Local and Cloud projects:
+- Local and Git projects:
   - `project inspect folder` tells what a folder is, with its designs
-    and settings: a Local or Cloud project, a repository, designs, or
+    and settings: a Local or Git project, a repository, designs, or
     empty.
   - `project create folder --author "Name <email>" [--url <url>]` makes
-    a project with its first version. With `--url`, it makes a Cloud
+    a project with its first version. With `--url`, it makes a Git
     project. An empty server repository gets its versions. A repository
     with files, such as a README, is taken in beside the project.
   - `project settings folder [--set '{"shared": {"edit_locks":
@@ -22198,9 +24037,9 @@ Each of these words has one meaning in MitCad, its menus and this guide:
 | Term | Meaning |
 |---|---|
 | **Design** | One `.mitcad` file: a single component or an assembly |
-| **Project** | A folder that is one git repository and holds designs and folders. **Local** or **Cloud** ([Versions](#versions), [Sharing a project](#sharing-a-project)) |
+| **Project** | A folder of designs and folders that keeps their versions. **Local**, **Git** or **MitCad Cloud** ([Versions](#versions), [Sharing a project](#sharing-a-project)) |
 | **Folder** | A folder inside a project |
 | **Version** | A recorded state of a design (one commit of the project's repository) |
-| **Owner** | A user or an organization on a git service: the first part of a Cloud project's address |
+| **Owner** | A user or an organization on a git service: the first part of a Git project's address |
 | **Projects panel** | The panel of projects, folders and designs. The **Browser** stays the design's feature tree |
 | **Projects folder** | Where new projects go by default (Documents/Mitcad) |

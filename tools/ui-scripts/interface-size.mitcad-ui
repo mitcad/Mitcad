@@ -10,7 +10,8 @@
 #      and fields whole (the test step expect-interface-size, which logs
 #      "Interface size layout: ...").
 #   3. Preferences shows 150%; 100% chosen there is kept for the next
-#      start, with no change before it.
+#      start, with no change before it; Restart MitCad asks once
+#      (mitcad#3008), Later.
 # Run by tools/ui-interface-size-test.sh in the Docked and the Floating
 # layout.
 expect-ever '^Interface size: 150% [(]Qt scale factor 1[.]5; the user.s QT_SCALE_FACTOR none[)]$' 10
@@ -35,6 +36,13 @@ expect-widget-property preferencesInterfaceSize currentText '150%'
 qt-choice preferencesInterfaceSize '100%'
 key Return
 expect-dialog-gone '^Preferences$'
+# Read only at a start (mitcad#3008): one question whether to restart now;
+# Escape is Later.
+focus-dialog '^Restart MitCad$'
+expect-log '^Startup restart: asked for interface size$' 10
+key Escape
+expect-dialog-gone '^Restart MitCad$'
+expect-log '^Startup restart: later [(]interface size at the next start[)]$' 10
 focus-main
 expect-log '^Preferences: interface size 100% [(]at the next start[)]$' 10
 expect-setting appearance/interfaceSize 100

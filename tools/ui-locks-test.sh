@@ -503,6 +503,11 @@ ui_expect_new "Sync: push, 0 replayed, sent" "sent" 30
 echo "ok   the version is on the remote"
 ui_mark
 ui_step "save as (Ctrl+Shift+S)"        ui_key ctrl+shift+s
+# Save As's places (mitcad#2628): a design of a project starts at A
+# project; Continue (Enter) shows the project picker.
+ui_expect_new "Save As dialog place: projects" "Save As starts at A project" 20
+ui_focus_dialog '^Save As$'
+ui_step "a project (Enter)"             ui_key Return
 # The project picker (mitcad#176): in a read-only window the design's own
 # name is taken (a copy is saved).
 ui_expect_new "/part.mitcad: exists" "the project picker, the own name taken" 20
@@ -915,6 +920,11 @@ ui_step "check for newer versions" ui_command "Check for Newer Versions"
 ui_expect_new "Remote check: ahead 1, behind 1" "MitCad knows the project diverged" 30
 ui_mark
 ui_step "save under another name" ui_key ctrl+shift+s
+# Save As's places (mitcad#2628): a design of a project starts at A
+# project; Continue (Enter) shows the project picker.
+ui_expect_new "Save As dialog place: projects" "Save As starts at A project" 20
+ui_focus_dialog '^Save As$'
+ui_step "a project (Enter)"             ui_key Return
 ui_focus_dialog '^Save in a Project$'
 ui_step "the saved name" ui_type_text "saved"
 ui_expect_new "/saved.mitcad: free" "the new name is free"
@@ -943,6 +953,11 @@ ui_expect_new "Edit lock refreshed: part.mitcad (idle)" "the original lock is st
 if [ "$save_as_case" = reverse ]; then
   ui_mark
   ui_step "save back to the original name" ui_key ctrl+shift+s
+  # Save As's places (mitcad#2628): a design of a project starts at A
+  # project; Continue (Enter) shows the project picker.
+  ui_expect_new "Save As dialog place: projects" "Save As starts at A project" 20
+  ui_focus_dialog '^Save As$'
+  ui_step "a project (Enter)"             ui_key Return
   ui_focus_dialog '^Save in a Project$'
   # The original file already exists: the ordinary file dialog permits
   # the explicit overwrite that the project picker's new-name field refuses.

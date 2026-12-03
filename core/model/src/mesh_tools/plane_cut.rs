@@ -61,10 +61,13 @@ pub fn plane_cut(
     let above_any = side.iter().zip(&used).any(|(d, u)| *u && *d > 0.0);
     let below_any = side.iter().zip(&used).any(|(d, u)| *u && *d < 0.0);
     if !above_any || !below_any {
-        return Err(format!(
-            "the plane does not cut the mesh: the whole mesh lies {} it",
-            if above_any { "above" } else { "below" }
-        ));
+        // One whole message for each side (mitcad#3148).
+        return Err(if above_any {
+            "the plane does not cut the mesh: the whole mesh lies above it"
+        } else {
+            "the plane does not cut the mesh: the whole mesh lies below it"
+        }
+        .to_owned());
     }
     let mut vertices = mesh.vertices.clone();
     let mut in_plane: Vec<bool> = side.iter().map(|d| *d == 0.0).collect();

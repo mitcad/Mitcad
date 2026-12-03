@@ -5,14 +5,18 @@
 // can be suppressed one by one (P9).
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <optional>
+#include <vector>
 
 #include <QJsonArray>
 
-#include <gp_Trsf.hxx>
+#include <gp_Pnt.hxx>
 
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
 #include "PatternOptions.hpp"
+#include "PatternPlaces.hpp"
 
 namespace mitcad::cmd {
 namespace {
@@ -179,25 +183,23 @@ QList<int> suppressedOf(const CommandState& state) {
 InputDef suppressedInput() {
   return textInput(QStringLiteral("suppressed"), QObject::tr("Suppressed"), QString())
       .withTooltip(QObject::tr("Copies left out, by number (2, 5): click the dots in the view"))
-      .withToggles([](const CommandState& state, const CommandContext& model, const QJsonObject& preview) {
+      .withToggles([](const CommandState& state, const CommandContext&, const QJsonObject& preview) {
+        // Each dot where the model says its element is (mitcad#3050): at
+        // the copy as built (an Adjust copy rebuilt at its place included),
+        // at the original moved there while the element is suppressed.
         std::vector<Manipulator> toggles;
-        const auto center = centerOf(state.items(objectsKey(state)), model);
-        const QJsonArray elements = preview.value(QStringLiteral("elements")).toArray();
-        if (!center) {
-          return toggles;
-        }
         const QList<int> off = suppressedOf(state);
-        for (int i = 1; i < elements.size(); ++i) {
-          const QJsonArray rows = elements[i].toArray();
-          const auto at = [&rows](int r, int c) { return rows.at(r).toArray().at(c).toDouble(); };
-          gp_Trsf place;
-          place.SetValues(at(0, 0), at(0, 1), at(0, 2), at(0, 3), at(1, 0), at(1, 1), at(1, 2), at(1, 3), at(2, 0),
-                          at(2, 1), at(2, 2), at(2, 3));
+        const std::vector<std::optional<gp_Pnt>> points = elementPointsOf(preview);
+        for (std::size_t i = 1; i < points.size(); ++i) {
+          if (!points[i]) {
+            continue;
+          }
+          const int element = static_cast<int>(i);
           Manipulator toggle;
           toggle.kind = Manipulator::Kind::Toggle;
-          toggle.origin = center->Transformed(place);
-          toggle.element = i;
-          toggle.on = !off.contains(i);
+          toggle.origin = *points[i];
+          toggle.element = element;
+          toggle.on = !off.contains(element);
           toggles.push_back(toggle);
         }
         return toggles;
@@ -222,15 +224,24 @@ void loadSuppressed(const QJsonObject& feature, CommandState& state) {
   state.setText(QStringLiteral("suppressed"), numbers.join(QStringLiteral(", ")));
 }
 
-// An arrow from the objects' middle along an axis input, against it while
+// Where the handles start: the original's place the model reports in the
+// preview (mitcad#3144: a joined feature's own extrusion, not the body
+// faces it merged into, the same place as the copies' dots of
+// mitcad#3050), the picked objects' middle before a preview.
+std::optional<gp_Pnt> seedOf(const CommandState& state, const CommandContext& model, const QJsonObject& preview) {
+  return patternSeedOf(preview, centerOf(state.items(objectsKey(state)), model));
+}
+
+// An arrow from the original's place along an axis input, against it while
 // the check input `flip` is on and the direction is not symmetric (choice
-// input `type`). The value is signed: a handle dragged past the middle
+// input `type`). The value is signed: a handle dragged past the original
 // gives a negative distance.
-std::function<std::optional<Manipulator>(const CommandState&, const CommandContext&)>
+std::function<std::optional<Manipulator>(const CommandState&, const CommandContext&, const QJsonObject&)>
 alongAxis(const QString& axis, const QString& flip, const QString& type) {
-  return [axis, flip, type](const CommandState& state, const CommandContext& model) -> std::optional<Manipulator> {
+  return [axis, flip, type](const CommandState& state, const CommandContext& model,
+                            const QJsonObject& preview) -> std::optional<Manipulator> {
     const Selection& axisItems = state.items(axis);
-    const auto center = centerOf(state.items(objectsKey(state)), model);
+    const auto center = seedOf(state, model, preview);
     if (axisItems.isEmpty() || !center) {
       return std::nullopt;
     }
@@ -243,13 +254,15 @@ alongAxis(const QString& axis, const QString& flip, const QString& type) {
   };
 }
 
-// A ring about an axis input's line through the foot of the objects'
-// middle, its reference toward the middle: a circular pattern's Total
-// Angle about that axis.
-std::function<std::optional<Manipulator>(const CommandState&, const CommandContext&)> ringAbout(const QString& id) {
-  return [id](const CommandState& state, const CommandContext& model) -> std::optional<Manipulator> {
+// A ring about an axis input's line through the foot of the original's
+// place, its reference toward that place: a circular pattern's Total Angle
+// about that axis.
+std::function<std::optional<Manipulator>(const CommandState&, const CommandContext&, const QJsonObject&)>
+ringAbout(const QString& id) {
+  return [id](const CommandState& state, const CommandContext& model,
+              const QJsonObject& preview) -> std::optional<Manipulator> {
     const Selection& axis = state.items(id);
-    const auto center = centerOf(state.items(objectsKey(state)), model);
+    const auto center = seedOf(state, model, preview);
     if (axis.isEmpty() || !center) {
       return std::nullopt;
     }
@@ -317,7 +330,7 @@ CommandDef rectangularPatternCommand(const CommandContext& context) {
       directionTypeInput(QStringLiteral("direction_type1"), QObject::tr("Direction Type")),
       valueInput(QStringLiteral("quantity1"), QObject::tr("Quantity"), ValueKind::Unitless, QStringLiteral("3")).withStepMinimum(1),
       lengthInput(QStringLiteral("distance1"), QString())
-          .withManipulator(alongAxis(QStringLiteral("direction1"), QStringLiteral("flip1"),
+          .withPreviewManipulator(alongAxis(QStringLiteral("direction1"), QStringLiteral("flip1"),
                                      QStringLiteral("direction_type1"))),
       flipInput(QStringLiteral("flip1"), QObject::tr("Flip"))
           .withTooltip(QObject::tr("Copies against the direction"))
@@ -329,7 +342,7 @@ CommandDef rectangularPatternCommand(const CommandContext& context) {
           .withVisible(second),
       lengthInput(QStringLiteral("distance2"), QStringLiteral("2"))
           .withVisible(second)
-          .withManipulator(alongAxis(QStringLiteral("direction2"), QStringLiteral("flip2"),
+          .withPreviewManipulator(alongAxis(QStringLiteral("direction2"), QStringLiteral("flip2"),
                                      QStringLiteral("direction_type2"))),
       flipInput(QStringLiteral("flip2"), QObject::tr("Flip 2"))
           .withTooltip(QObject::tr("Copies against the second direction"))
@@ -341,7 +354,7 @@ CommandDef rectangularPatternCommand(const CommandContext& context) {
           .withVisible(third),
       lengthInput(QStringLiteral("distance3"), QStringLiteral("3"))
           .withVisible(third)
-          .withManipulator(alongAxis(QStringLiteral("direction3"), QStringLiteral("flip3"),
+          .withPreviewManipulator(alongAxis(QStringLiteral("direction3"), QStringLiteral("flip3"),
                                      QStringLiteral("direction_type3"))),
       flipInput(QStringLiteral("flip3"), QObject::tr("Flip 3"))
           .withTooltip(QObject::tr("Copies against the third direction"))
@@ -452,7 +465,7 @@ CommandDef circularPatternCommand(const CommandContext& context) {
           .withAccepts(isAxial),
       valueInput(QStringLiteral("quantity"), QObject::tr("Quantity"), ValueKind::Unitless, QStringLiteral("4")).withStepMinimum(1),
       valueInput(QStringLiteral("angle"), QObject::tr("Total Angle"), ValueKind::Angle, QStringLiteral("360 deg"))
-          .withManipulator(ringAbout(QStringLiteral("axis"))),
+          .withPreviewManipulator(ringAbout(QStringLiteral("axis"))),
       // The angle centred on the originals (mitcad#545); a full turn is the
       // same either way.
       checkInput(QStringLiteral("symmetric"), QObject::tr("Symmetric"), false)
@@ -465,7 +478,7 @@ CommandDef circularPatternCommand(const CommandContext& context) {
           .withVisible(second),
       valueInput(QStringLiteral("angle2"), QObject::tr("Total Angle 2"), ValueKind::Angle, QStringLiteral("360 deg"))
           .withVisible(second)
-          .withManipulator(ringAbout(QStringLiteral("axis2"))),
+          .withPreviewManipulator(ringAbout(QStringLiteral("axis2"))),
       checkInput(QStringLiteral("symmetric2"), QObject::tr("Symmetric 2"), false)
           .withTooltip(QObject::tr("Copies on both sides about the second axis, the angle centered on them"))
           .withVisible(second),
@@ -739,6 +752,12 @@ CommandDef mirrorCommand(const CommandContext& context) {
       operationInput(QObject::tr("Join a mirrored body to its original where they touch")),
   };
   def.enabled = [&context] { return hasBodies(context); };
+  // Mirror across several planes one after another (mitcad#3095, GitHub
+  // mitcad/Mitcad#896): Shift + click on OK adds this mirror and opens the
+  // next with the Type, Operation and Compute Option just used, its object
+  // and plane picks empty, so the original and its copy can be picked
+  // together; each mirror stays one feature of one plane.
+  def.okAgain = true;
 
   def.build = [](const CommandState& state, const CommandContext&) {
     Built result;

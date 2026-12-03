@@ -76,7 +76,7 @@ fn decimate_makes_a_new_mesh_body_and_hides_the_scan() {
     // A cube's corners are all sharp: nothing to take away.
     assert_eq!(
         doc.infos(uid),
-        ["Decimated from 12 triangles to 12 triangles; the surface moved up to 0 mm"]
+        ["Decimated to 12 triangles (from 12); the surface moved up to 0 mm"]
     );
     assert_new_mesh_body(&mut doc, mesh, uid, "Decimate1");
 }
@@ -134,7 +134,14 @@ fn remove_region_by_triangles_brush_and_lasso() {
         &mut doc,
         json!({"type": "mesh_remove", "body": "F3.b0", "triangles": [0, 1], "fill": true}),
     );
-    assert_eq!(doc.infos(uid), ["Removed 2 triangles; filled 1 hole"]);
+    // A line for each count, each a whole message (mitcad#3077).
+    assert_eq!(
+        doc.infos(uid),
+        [
+            "Removed 2 triangles from the mesh",
+            "Filled 1 hole in the mesh"
+        ]
+    );
     assert_new_mesh_body(&mut doc, mesh, uid, "RemoveRegion1");
     // A lasso round the top seen from above, and a brush at a corner.
     let uid = add(
@@ -143,7 +150,7 @@ fn remove_region_by_triangles_brush_and_lasso() {
                "lassos": [{"normal": [0, 0, 1],
                            "points": [[-1, -1, 20], [11, -1, 20], [11, 11, 20], [-1, 11, 20]]}]}),
     );
-    assert_eq!(doc.infos(uid), ["Removed 2 triangles"]);
+    assert_eq!(doc.infos(uid), ["Removed 2 triangles from the mesh"]);
     doc.undo();
     let uid = add(
         &mut doc,
@@ -191,7 +198,7 @@ fn segment_makes_a_body_per_region() {
     );
     assert_eq!(
         doc.infos(uid),
-        ["Found 6 regions: 6 planes, 0 cylinders and 0 free-form regions"]
+        ["Found 6 regions of the mesh; planes: 6, cylinders: 0, free-form: 0"]
     );
     for k in 0..6 {
         let shape = doc.body_shape(BodyUid::new(uid, k)).unwrap();

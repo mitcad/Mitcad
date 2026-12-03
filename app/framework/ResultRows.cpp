@@ -28,7 +28,11 @@ namespace mitcad {
 
 // A row of a name and its value: side by side, the name in its group's
 // column; where the width is too small for both, the value on a line of
-// its own under its name, indented, so that neither is cut.
+// its own under its name, indented, so that neither is cut. Its size hints
+// say the height it needs at its width, the value's line under the name
+// included (mitcad#2956, GitHub mitcad/Mitcad#960): a container that lays
+// out by the hints rather than by heightForWidth gave a value under its
+// name one line, and the next row covered it at Windows' text size 175 %.
 class ValueLine : public QWidget {
 public:
   ValueLine(QLabel* name, QLabel* value, QWidget* parent) : QWidget(parent), m_name(name), m_value(value) {
@@ -40,6 +44,7 @@ public:
   }
   void setNameWidth(int width) {
     m_nameWidth = width;
+    m_stacked = !fits(this->width());
     updateGeometry();
     place();
   }
@@ -68,19 +73,36 @@ public:
       watched->installEventFilter(this); // once: Qt moves a repeated one to the front
     }
   }
-  QSize sizeHint() const override { return {m_nameWidth + kGap + m_value->sizeHint().width(), lineHeight()}; }
+  // As high as it is laid out at its width now: one line, or two with the
+  // value under its name.
+  QSize sizeHint() const override { return {m_nameWidth + kGap + m_value->sizeHint().width(), shownHeight()}; }
   QSize minimumSizeHint() const override {
-    return {std::max(m_name->sizeHint().width(), kIndent + m_value->sizeHint().width()), lineHeight()};
+    return {std::max(m_name->sizeHint().width(), kIndent + m_value->sizeHint().width()), shownHeight()};
   }
   bool hasHeightForWidth() const override { return true; }
-  int heightForWidth(int width) const override {
-    return fits(width) ? lineHeight() : m_name->sizeHint().height() + m_value->sizeHint().height();
-  }
+  int heightForWidth(int width) const override { return fits(width) ? lineHeight() : stackedHeight(); }
 
 protected:
   void resizeEvent(QResizeEvent* event) override {
     QWidget::resizeEvent(event);
+    // The value goes under its name or back beside it: the height the
+    // hints say changes with it.
+    const bool stacked = !fits(width());
+    if (stacked != m_stacked) {
+      m_stacked = stacked;
+      updateGeometry();
+    }
     place();
+  }
+  bool event(QEvent* event) override {
+    // A label's size changed (its font, its text): a widget without a
+    // layout of its own is sent this; its hints and places again.
+    if (event->type() == QEvent::LayoutRequest) {
+      m_stacked = !fits(width());
+      updateGeometry();
+      place();
+    }
+    return QWidget::event(event);
   }
   bool eventFilter(QObject* watched, QEvent* event) override {
     switch (event->type()) {
@@ -113,6 +135,8 @@ private:
 
   bool fits(int width) const { return m_nameWidth + kGap + m_value->sizeHint().width() <= width; }
   int lineHeight() const { return std::max(m_name->sizeHint().height(), m_value->sizeHint().height()); }
+  int stackedHeight() const { return m_name->sizeHint().height() + m_value->sizeHint().height(); }
+  int shownHeight() const { return m_stacked ? stackedHeight() : lineHeight(); }
   void place() {
     const int w = width();
     if (fits(w)) {
@@ -136,6 +160,7 @@ private:
   QLabel* m_name;
   QLabel* m_value;
   int m_nameWidth = 0;
+  bool m_stacked = false; // the value under its name at the width it has
   std::function<void(bool)> m_hovered;
   std::function<void()> m_clicked;
   bool m_on = false;
@@ -146,6 +171,17 @@ namespace {
 QString at(const QWidget* widget) {
   const QPoint point = GlassCard::mapToHost(widget, widget->rect().center());
   return QStringLiteral("%1,%2").arg(point.x()).arg(point.y());
+}
+
+// A box of the answer as wide as its column gives it, with no minimum width
+// of its own there (mitcad#2956): a column narrower than a child's minimum
+// width (the panel squeezes rather than growing past its page, mitcad#198)
+// gives a child with a height for width the height for that wider minimum,
+// where more values fit beside their names, and the rows laid out at the
+// real width were cut in height, the stretch under the panel's rows taking
+// the rest (at Windows' text size 175 %, GitHub mitcad/Mitcad#960).
+void followColumnWidth(QWidget* box) {
+  box->setSizePolicy(QSizePolicy::Ignored, box->sizePolicy().verticalPolicy());
 }
 
 // A label of one line: never wrapped, its text whole (a row's width is
@@ -163,6 +199,7 @@ QLabel* lineLabel(const QString& text) {
 
 ResultRows::ResultRows(const QString& command, QWidget* parent) : QFrame(parent), m_command(command) {
   setObjectName(QStringLiteral("commandResultRows"));
+  followColumnWidth(this);
   auto* layout = new QVBoxLayout(this);
   layout->setContentsMargins(8, 6, 8, 6);
   layout->setSpacing(0);
@@ -198,12 +235,14 @@ void ResultRows::set(const Inspection& result) {
     return;
   }
   m_content = new QWidget(this);
+  followColumnWidth(m_content);
   auto* column = new QVBoxLayout(m_content);
   column->setContentsMargins(0, 0, 0, 0);
   column->setSpacing(4);
   // The pair's values.
   if (!result.values.empty()) {
     auto* pair = new QWidget(m_content);
+    followColumnWidth(pair);
     auto* rows = new QVBoxLayout(pair);
     rows->setContentsMargins(0, 0, 0, 0);
     rows->setSpacing(2);
@@ -229,6 +268,7 @@ void ResultRows::set(const Inspection& result) {
     header->setFont(bold);
     column->addWidget(header, 0, Qt::AlignLeft);
     auto* body = new QWidget(m_content);
+    followColumnWidth(body);
     auto* rows = new QVBoxLayout(body);
     // Indented under its header's arrow.
     rows->setContentsMargins(18, 0, 0, 0);
@@ -388,6 +428,28 @@ QStringList ResultRows::places() const {
     lines << QStringLiteral("%1 at %2").arg(name, at(row.text));
     if (row.line->stacked()) {
       stacked << row.key;
+    }
+    // Its line as high as its name and value need at its width, the value
+    // under its name included (mitcad#2956).
+    const int high = row.line->heightForWidth(row.line->width());
+    if (row.line->height() < high) {
+      cut << QStringLiteral("%1 height (%2 of %3)").arg(row.key).arg(high).arg(row.line->height());
+      // Where the height was lost: each box from the row up to the panel,
+      // its height, what it asks for at its width and its minimum.
+      QStringList chain;
+      const QWidget* stop = parentWidget() != nullptr ? parentWidget()->parentWidget() : nullptr;
+      for (const QWidget* box = row.line; box != nullptr && box != stop;
+           box = box->parentWidget()) {
+        chain << QStringLiteral("%1 %2x%3 hfw %4 hint %5 min %6 hasHfw %7")
+                     .arg(QString::fromLatin1(box->metaObject()->className()))
+                     .arg(box->width())
+                     .arg(box->height())
+                     .arg(box->hasHeightForWidth() ? box->heightForWidth(box->width()) : -1)
+                     .arg(box->sizeHint().height())
+                     .arg(box->minimumSizeHint().height())
+                     .arg(box->hasHeightForWidth() ? 1 : 0);
+      }
+      lines << QStringLiteral("Panel %1 result heights %2: %3").arg(m_command, row.key, chain.join(QStringLiteral("; ")));
     }
     // Its name and its value each whole.
     for (const QLabel* label : {row.name, row.text}) {

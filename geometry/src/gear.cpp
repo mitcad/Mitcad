@@ -54,7 +54,8 @@ namespace {
 // times as exact as their profile, with three times the knots: a worm's
 // face of one turn 629 poles across (223 now at a tip radius of 12 mm),
 // which the operations on it sample knot by knot, a boolean of the worm
-// with its wheel on every thread (mitcad#2892). No step is finer than
+// with its wheel on every thread (mitcad#2892; a worm's faces turn a
+// quarter turn at most since mitcad#2937). No step is finer than
 // that one (radii above about 770 mm keep it) nor coarser than
 // kTurnStepMost.
 constexpr double kScrewExact = 1.0e-7;

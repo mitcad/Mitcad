@@ -38,8 +38,10 @@ nowhere) fails.
       the walk's step: writes the list from the lookups the walk recorded
       (RECORDED, the app's lines in any order and repeated) and those of
       the list the walk did not reach whose text the catalogues still have;
-      the lookups that are not checked are not written. Exits 1 naming the
-      lookups new to the list: the list is written and the change commits it.
+      the lookups that are not checked are not written. Exits 3
+      (LIST_CHANGED) naming the lookups new to the list when the list
+      changed: the list is written and the change commits it; 1 on an error
+      (no lookup recorded, a file it cannot read), the list then unwritten.
   check-lookups.py --self-test
       the check and the refresh on planted catalogues and lists (the ctest
       repo.translation-lookups-self-test).
@@ -67,10 +69,17 @@ QT_CONTEXTS = frozenset((
     # file and image errors, a socket's.
     "CloseButton", "QIODevice", "QImageWriter", "QNativeSocketEngine",
 ))
+# A library's own contexts (the keychain's, QtKeychain, mitcad#3145): its
+# texts are not MitCad's, as in the language start test.
+LIBRARY_CONTEXT_PREFIXES = ("QKeychain::",)
 # The model's messages: matched to their templates as they are shown
 # (app/framework/ModelMessages.hpp); a text of no template stays English.
 MODEL_CONTEXT = "ModelMessage"
 FOUND = ("found", "without-context", "missing", "-")
+# The refresh's exit status when the list changed and is written (mitcad#3036):
+# the command walk tells it from an error (1), so that check-all can take the
+# written list over instead of failing the walk.
+LIST_CHANGED = 3
 HEADER = (
     "# SPDX-License-Identifier: MIT\n"
     "# The translation lookups of the command walk (mitcad#2755, docs/translations.md,\n"
@@ -126,7 +135,8 @@ def format_lookups(lookups):
 
 def checked(key):
     context, source, _ = key
-    return context not in QT_CONTEXTS and context != MODEL_CONTEXT and any(ch.isalpha() for ch in source)
+    return (context not in QT_CONTEXTS and not context.startswith(LIBRARY_CONTEXT_PREFIXES) and context != MODEL_CONTEXT
+            and any(ch.isalpha() for ch in source))
 
 
 def parse_languages(text):
@@ -255,6 +265,29 @@ def refresh(recorded, listed, catalogues):
             lookups[key] = found
     new = sorted(key for key in lookups if key not in listed)
     return lookups, new
+
+
+def refresh_outcome(recorded, listed, catalogues, path):
+    """The refresh's list, lines and exit status: 0 when the list stays as
+    listed, LIST_CHANGED when the walk looked up a text new to it or a listed
+    text is gone (the list is then written to be committed), 1 when the walk
+    recorded no lookup (nothing is written)."""
+    if not recorded:
+        return None, ["translation lookups: the walk recorded no lookup"], 1
+    written, new = refresh(recorded, listed, catalogues)
+    dropped = sorted(key for key in listed if checked(key) and key not in written)
+    lines = ["new lookup: %s: %s%s" % (context, quoted(source), " (%s)" % quoted(comment) if comment else "")
+             for context, source, comment in new]
+    if new or dropped:
+        # Also for a lookup dropped (a text taken out, or a list a walk of
+        # another tree wrote): the check reads the list as committed, so a
+        # list that changed is committed.
+        lines.append("translation lookups: the walk looked up %d texts the list did not have, and %d listed "
+                     "texts are gone from the catalogues; %s is written: commit it (docs/translations.md, "
+                     "\"The lookup check\")" % (len(new), len(dropped), path))
+        return written, lines, LIST_CHANGED
+    lines.append("translation lookups: %d checked lookups in %s, as listed" % (len(written), path))
+    return written, lines, 0
 
 
 def read(path):
@@ -403,6 +436,23 @@ def self_test():
     written, new = refresh(parse_lookups("MainWindow\tOpen\t\t-\n", "again"), written, catalogues)
     expect(new == [], "a refresh with nothing new named %r" % new)
 
+    # The refresh's exit status (mitcad#3036): a list that changed is told
+    # from an error, so that the walk under check-all hands the written list
+    # over instead of failing; a list as listed is 0.
+    _, lines, status = refresh_outcome(recorded, stale, catalogues, "lookups.tsv")
+    expect(status == LIST_CHANGED and 'new lookup: MainWindow: "New text"' in lines,
+           "a refresh with a new lookup: status %r, lines %r" % (status, lines))
+    gone_only = dict(written)
+    gone_only[("MainWindow", "Removed text", "")] = "-"
+    _, lines, status = refresh_outcome(written, gone_only, catalogues, "lookups.tsv")
+    expect(status == LIST_CHANGED and not any(line.startswith("new lookup:") for line in lines),
+           "a refresh that only dropped a listed text: status %r, lines %r" % (status, lines))
+    again, lines, status = refresh_outcome(written, written, catalogues, "lookups.tsv")
+    expect(status == 0 and again == written, "a refresh as listed: status %r, lines %r" % (status, lines))
+    again, lines, status = refresh_outcome({}, written, catalogues, "lookups.tsv")
+    expect(status == 1 and again is None and status != LIST_CHANGED,
+           "a refresh of no recorded lookup: status %r, lines %r" % (status, lines))
+
     if failures:
         for failure in failures:
             print("translation lookups self-test failed: %s" % failure)
@@ -428,26 +478,13 @@ def main():
         listed = parse_lookups(read(path), path) if os.path.exists(path) else {}
         if args.refresh:
             recorded = parse_lookups(read(args.refresh), args.refresh)
-            if not recorded:
-                print("translation lookups: the walk recorded no lookup (%s)" % args.refresh)
-                return 1
-            written, new = refresh(recorded, listed, catalogues)
-            if written != listed or not os.path.exists(path):
+            written, lines, status = refresh_outcome(recorded, listed, catalogues, path)
+            if written is not None and (written != listed or not os.path.exists(path)):
                 with open(path, "w", encoding="utf-8", newline="\n") as f:
                     f.write(format_lookups(written))
-            dropped = sorted(key for key in listed if checked(key) and key not in written)
-            for context, source, comment in new:
-                print("new lookup: %s: %s%s" % (context, quoted(source), " (%s)" % quoted(comment) if comment else ""))
-            if new or dropped:
-                # Also for a lookup dropped (a text taken out, or a list a
-                # walk of another tree wrote): the check reads the list as
-                # committed, so a list that changed is committed.
-                print("translation lookups: the walk looked up %d texts the list did not have, and %d listed "
-                      "texts are gone from the catalogues; %s is written: commit it (docs/translations.md, "
-                      "\"The lookup check\")" % (len(new), len(dropped), path))
-                return 1
-            print("translation lookups: %d checked lookups in %s, as listed" % (len(written), path))
-            return 0
+            for line in lines:
+                print(line if written is not None else "%s (%s)" % (line, args.refresh))
+            return status
     except (OSError, ValueError, ET.ParseError) as error:
         print("translation lookups: %s" % error)
         return 1

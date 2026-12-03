@@ -34,10 +34,13 @@ std::vector<CommandDef> fileDocumentCommands(const FileCommandRuns& runs) {
   };
   std::vector<CommandDef> commands;
   CommandDef open = def("file.open", Text::tr("Open…"), "open",
-                        Text::tr("Opens a MitCad design, or a file Import takes as a new design"),
+                        Text::tr("Opens a design from this computer, a project, MitCad Cloud or a git address"),
                         QKeySequence(QKeySequence::Open), runs.open);
-  open.keywords = {QStringLiteral("load"), QStringLiteral("file"), QStringLiteral("document"),
-                   QStringLiteral("design")};
+  // Its places (mitcad#2628): This computer, Projects, MitCad Cloud and a
+  // git address, with Read-only.
+  open.keywords = {QStringLiteral("load"),   QStringLiteral("file"),  QStringLiteral("document"),
+                   QStringLiteral("design"), QStringLiteral("git"),   QStringLiteral("clone"),
+                   QStringLiteral("mitcad cloud")};
   commands.push_back(open);
   CommandDef close = def("file.close", Text::tr("Close"), "close",
                          Text::tr("Closes the design and starts an untitled one"),
@@ -53,10 +56,11 @@ std::vector<CommandDef> fileDocumentCommands(const FileCommandRuns& runs) {
   commands.push_back(save);
   // QKeySequence::SaveAs has no key on Windows.
   CommandDef saveAs = def("file.save_as", Text::tr("Save As…"), "save-as",
-                          Text::tr("Writes the design to another file or project"),
+                          Text::tr("Saves the design in another file, a project or MitCad Cloud"),
                           QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_S), runs.saveAs);
-  saveAs.keywords = {QStringLiteral("copy"), QStringLiteral("write"), QStringLiteral("rename"),
-                     QStringLiteral("file")};
+  saveAs.keywords = {QStringLiteral("copy"),    QStringLiteral("write"),        QStringLiteral("rename"),
+                     QStringLiteral("file"),    QStringLiteral("project"),      QStringLiteral("mitcad cloud"),
+                     QStringLiteral("folder")};
   commands.push_back(saveAs);
   // macOS names it Quit MitCad in the application menu (QuitRole, set
   // where the File menu is made).

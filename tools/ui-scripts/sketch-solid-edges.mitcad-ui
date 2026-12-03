@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: MIT
+# Exposed sketch curves drawn solid (mitcad#3035, GitHub mitcad/Mitcad#1043)
+# on sketch-solid-edges.json: Sketch1 (F1) in Part:1, a 30 x 10 rectangle
+# and a 10 x 10 one centred on its upper edge, both fully constrained, the
+# two regions its profiles. On a dark background fully constrained curves
+# get their halo, a wider line at the curve's own depth just before it;
+# Sketches Through Bodies adds a faint dashed copy of each curve over it.
+# Every edge must stay solid in the curves' colour (no stretch where the
+# halo shows between the copy's dashes):
+#   1. In the 3D view from the isometric view, Sketch1 finished, its profiles
+#      filled.
+#   2. Edit Sketch1 (its profiles shown): the same.
+#   3. Finish Sketch: the same again.
+# In macOS's core profile a line wider than a pixel is a quad that OCCT
+# port patch 1840 draws; it took the depth of the segment's ends half the
+# line's width beyond them, so a curve and its wider halo had different
+# depths and the curve lost the depth test along half of each segment.
+# Run by tools/ui-sketch-solid-edges-test.sh (Linux) and
+# tools/ui-macos-sketch-solid-edges-test.sh (macOS: the core profile).
+expect-ever 'View area'
+wait-idle
+wait-log '^Sketches shown: F1$'
+command view.environment.dark
+wait-log '^Sketch halos: 8 dark$'
+command view.iso
+wait-log '^View iso$'
+command view.fit
+wait-idle
+
+# 1. The finished sketch in the 3D view, its curves and profiles also drawn
+# through the bodies.
+wait-log '^Sketch colours: F1( in [^ ]+)? 16 fully constrained, 0 unconstrained$'
+wait-log '^Sketches through the bodies: F1 8 curve\(s\), [0-9]+ point\(s\), 2 profile\(s\) '
+screenshot-view '${MITCAD_TEST_WORK}/solid-edges-3d.png'
+expect-view-line-solid 5,5,0 35,5,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 35,5,0 35,15,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 35,15,0 25,15,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 25,15,0 15,15,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 15,15,0 5,15,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 5,15,0 5,5,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 15,15,0 15,25,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 15,25,0 25,25,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 25,25,0 25,15,0 SketchFixed:dark SketchHalo:dark
+
+# 2. Edit Sketch1: the same.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+expect-ever '^Sketch Sketch1 opens with Show profiles on$'
+wait-log '^Sketch through the bodies: F1 8 curve\(s\), [0-9]+ point\(s\), dimmed, curves dashed$'
+wait-idle
+command view.fit
+wait-idle
+expect-ever '^Sketch halos: 8 dark$'
+screenshot-view '${MITCAD_TEST_WORK}/solid-edges-sketch.png'
+expect-view-line-solid 5,5,0 35,5,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 35,5,0 35,15,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 35,15,0 25,15,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 25,15,0 15,15,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 15,15,0 5,15,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 5,15,0 5,5,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 15,15,0 15,25,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 15,25,0 25,25,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 25,25,0 25,15,0 SketchFixed:dark SketchHalo:dark
+
+# 3. Finish Sketch: the same again.
+mark
+command sketch.finish
+wait-log '^Sketch finished' 30
+wait-log '^Sketches through the bodies: F1 8 curve\(s\), [0-9]+ point\(s\), 2 profile\(s\) '
+wait-idle
+screenshot-view '${MITCAD_TEST_WORK}/solid-edges-finished.png'
+expect-view-line-solid 5,5,0 35,5,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 35,5,0 35,15,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 35,15,0 25,15,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 25,15,0 15,15,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 15,15,0 5,15,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 5,15,0 5,5,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 15,15,0 15,25,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 15,25,0 25,25,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 25,25,0 25,15,0 SketchFixed:dark SketchHalo:dark
+expect-never 'OCCT view event failed|Recompute failed|TestDriver: FAIL'

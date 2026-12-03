@@ -367,3 +367,11 @@ Answered on 2026-10-27: the owner took every recommendation.
 7. **Lookups on two keys?** Recommended: not now. A combined key column
    with `&` covers it; a dedicated function can come if real tables need
    one.
+
+## Table patterns
+
+A `table_pattern` feature reads a table's rows themselves: one copy of
+features per row, at the row's place and with its values
+([table-patterns.md](table-patterns.md), mitcad#2691). A table it reads is
+one of its users: it is not deleted, an edit recomputes the pattern, and
+renames follow.

@@ -118,15 +118,17 @@ grep -qE '^Toolbar panel after the Start page: shown at [0-9]+,[0-9]+ [0-9]+x[0-
   ui_fail "the toolbar panel not shown in an exposed window after the Start page: $(grep '^Toolbar panel after the Start page: ' "$UI_LOG" | tail -1)"
 echo "ok   the toolbar panel shown in the exposed window after the Start page"
 ui_expect_toolbar_panel_painted
-# The project and assistant indicators in the title row: compact icon
-# buttons with a caret, their text in the tooltip (mitcad#1990).
+# The project, MitCad Cloud account and assistant indicators in the title
+# row: compact icon buttons with a caret, their text in the tooltip
+# (mitcad#1990). The account indicator is there with fresh preferences:
+# MitCad Cloud is available by default (mitcad#3094).
 cards=$(grep '^Floating cards: ' "$UI_LOG" | tail -1)
-for part in titleIndicator titleAgent; do
+for part in titleIndicator titleAccount titleAgent; do
   size=$(tr ';' '\n' <<< "${cards#*; }" | sed 's/^ *//' | awk -v name="$part" '$1 == name { print $3 }')
   [ -n "$size" ] || ui_fail "no $part in the title row: '$cards'"
   [ "${size%x*}" -le 48 ] || ui_fail "$part is ${size%x*} px wide, not a compact icon button: '$cards'"
 done
-echo "ok   the project and assistant indicators are compact icon buttons"
+echo "ok   the project, account and assistant indicators are compact icon buttons"
 # No menu bar row: the window's menu bar hidden, the title row at the
 # window's top.
 ui_expect_log 'Menu bar hidden: Floating' "the window's menu bar hidden"

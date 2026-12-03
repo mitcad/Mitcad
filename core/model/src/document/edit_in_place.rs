@@ -449,10 +449,15 @@ impl<K: Kernel> Document<K> {
         }
         let label = format!("Edit in Place {name}");
         let before = self.state.clone();
+        let mut next = self.state.clone();
+        super::link_updates::apply_link_updates(&mut next, updates)?;
+        let mut more = super::link_tree::apply_tree_updates(&mut next, trees)?;
+        next.prune_library_sources(&before);
+        // The references to the linked bodies' faces stay on their faces
+        // (mitcad#3087).
+        more.extend(self.follow_linked_faces(&before, &mut next)?);
         let more = self.apply(|state| {
-            super::link_updates::apply_link_updates(state, updates)?;
-            let more = super::link_tree::apply_tree_updates(state, trees)?;
-            state.prune_library_sources(&before);
+            *state = next;
             Ok((label, more))
         })?;
         messages.extend(more);

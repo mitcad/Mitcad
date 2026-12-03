@@ -176,7 +176,7 @@ button '^Close$'
 expect-native-dialog-gone '^Appearances$'
 focus-main
 native-action tools.search
-native-type native.commandSearch 'Preferences: Cloud'
+native-type native.commandSearch 'Preferences: Git'
 key Return
 focus-dialog '^Settings$'
 screenshot '${MITCAD_TEST_WORK}/native-cloud-settings.png'

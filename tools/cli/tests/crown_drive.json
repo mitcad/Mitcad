@@ -1,0 +1,39 @@
+[
+  {"comment": "Gear Drive's crown drive (mitcad#2932): a spur pinion of 20 teeth on a crown gear of 40, module 2, the crown gear's teeth 4 mm along its radius on the default rim of 6, both with 0.1 backlash, in a housing. Crown Drive: Crown F1, Pinion F2, Crown Joint F3, Pinion Joint F4, Crown Mesh F5, Housing F6 with its inside F7 and its bores F8 (behind the crown gear's back) and F9 (out along the pinion's axis), Housing Joint F10."},
+  {"cmd": "add_gear_drive", "drive": {"type": "crown_drive", "module": 2, "face_width": 4, "pinion_teeth": 20,
+    "crown_teeth": 40, "backlash": 0.1, "housing": true}},
+  {"expect": {"feature": "Crown", "status": "ok"}},
+  {"expect": {"feature": "Pinion", "status": "ok"}},
+  {"expect": {"feature": "Housing", "status": "ok"}},
+  {"expect": {"feature": "Housing Inside", "status": "ok"}},
+  {"expect": {"feature": "Housing Bore 1", "status": "ok"}},
+  {"expect": {"feature": "Housing Bore 2", "status": "ok"}},
+  {"expect": {"query": {"query": "gear_drive", "component": "Crown Drive"}, "tolerance": 1e-9, "result": {
+    "feature": "F1", "drive": {"type": "crown_drive", "housing": true},
+    "values": {"ratio": 2, "pinion_axis_height": 28.5, "pinion_face_width": 8,
+               "pitch_diameters": {"pinion": 40, "crown": 80}, "housing": {"wall": 4, "clearance": 2}}}}},
+  {"expect": {"query": {"query": "joints"}, "result": {"links": [{"name": "Crown Mesh", "uid": "F5", "solved": true}]}}},
+  {"expect": {"query": {"query": "interference"}, "result": {"pairs": []}}},
+
+  {"comment": "The pinion driven a quarter turn: the crown gear turns half as far, the same way."},
+  {"cmd": "drive_joint", "joint": "Pinion Joint", "values": {"rz": "90 deg"}},
+  {"expect": {"query": {"query": "joints"}, "tolerance": 1e-5, "result": {"joints": [
+    {"name": "Crown Joint", "uid": "F3", "values": {"rz": 0.7853981633974483}},
+    {"name": "Pinion Joint", "uid": "F4", "values": {"rz": 1.5707963267948966}},
+    {"name": "Housing Joint", "uid": "F10"}],
+    "links": [{"name": "Crown Mesh", "uid": "F5", "solved": true}]}}},
+
+  {"comment": "Changed in place to a crown gear of 44 teeth: the members, joints and link keep their ids, the pinion stays where it was driven (a quarter turn) and the crown gear follows by the new ratio 2.2."},
+  {"cmd": "edit_gear_drive", "component": "Crown Drive", "drive": {"type": "crown_drive", "module": 2, "face_width": 4,
+    "pinion_teeth": 20, "crown_teeth": 44, "backlash": 0.1, "housing": true}},
+  {"expect": {"feature": "Crown", "status": "ok"}},
+  {"expect": {"feature": "Pinion", "status": "ok"}},
+  {"expect": {"feature": "Housing", "status": "ok"}},
+  {"expect": {"query": {"query": "gear_drive", "component": "Pinion"}, "tolerance": 1e-9, "result": {
+    "feature": "F1", "values": {"ratio": 2.2, "pitch_diameters": {"pinion": 40, "crown": 88}}}}},
+  {"expect": {"query": {"query": "joints"}, "tolerance": 1e-5, "result": {"joints": [
+    {"name": "Crown Joint", "uid": "F3", "values": {"rz": 0.7139983303613166}},
+    {"name": "Pinion Joint", "uid": "F4", "values": {"rz": 1.5707963267948966}},
+    {"name": "Housing Joint", "uid": "F10"}],
+    "links": [{"name": "Crown Mesh", "uid": "F5", "solved": true}]}}}
+]

@@ -57,80 +57,70 @@ pub struct RepairReport {
 }
 
 impl RepairReport {
-    /// What was repaired, in words for the person who asked.
-    pub fn describe(&self) -> String {
-        let mut parts: Vec<String> = Vec::new();
-        let count = |n: usize, one: &str, many: &str| {
-            if n == 1 {
-                format!("1 {one}")
-            } else {
-                format!("{n} {many}")
-            }
+    /// What was repaired, in words for the person who asked: a line for
+    /// each kind of repair, each a whole message for one and for several,
+    /// the count a plural template's (mitcad#3077: no count in words put in
+    /// as a value). The pieces that could not be oriented are the feature's
+    /// warning, not said here.
+    pub fn describe(&self) -> Vec<String> {
+        let mut lines: Vec<String> = Vec::new();
+        let mut said = |n: usize, one: &str, many: String| match n {
+            0 => {}
+            1 => lines.push(one.to_owned()),
+            _ => lines.push(many),
         };
-        if self.welded > 0 {
-            parts.push(format!(
-                "welded {}",
-                count(self.welded, "vertex", "vertices")
-            ));
+        let plural_count = self.welded;
+        said(
+            plural_count,
+            "Welded 1 vertex to another",
+            format!("Welded {plural_count} vertices to others"),
+        );
+        let plural_count = self.degenerate;
+        said(
+            plural_count,
+            "Removed 1 triangle without area",
+            format!("Removed {plural_count} triangles without area"),
+        );
+        let plural_count = self.duplicate;
+        said(
+            plural_count,
+            "Removed 1 triangle lying on another",
+            format!("Removed {plural_count} triangles lying on another"),
+        );
+        let plural_count = self.non_manifold;
+        said(
+            plural_count,
+            "Removed 1 triangle at an edge shared by more than two",
+            format!("Removed {plural_count} triangles at edges shared by more than two"),
+        );
+        let plural_count = self.split;
+        said(
+            plural_count,
+            "Separated 1 vertex where surfaces touched",
+            format!("Separated {plural_count} vertices where surfaces touched"),
+        );
+        let plural_count = self.flipped;
+        said(
+            plural_count,
+            "Turned 1 triangle to face the same way as its neighbors",
+            format!("Turned {plural_count} triangles to face the same way as their neighbors"),
+        );
+        let plural_count = self.holes_filled;
+        said(
+            plural_count,
+            "Filled 1 hole in the mesh",
+            format!("Filled {plural_count} holes in the mesh"),
+        );
+        let plural_count = self.holes_left;
+        said(
+            plural_count,
+            "1 hole larger than the size to fill was left open",
+            format!("{plural_count} holes larger than the size to fill were left open"),
+        );
+        if lines.is_empty() {
+            lines.push("the mesh needed no repair".to_owned());
         }
-        if self.degenerate > 0 {
-            parts.push(format!(
-                "removed {} without area",
-                count(self.degenerate, "triangle", "triangles")
-            ));
-        }
-        if self.duplicate > 0 {
-            parts.push(format!(
-                "removed {} lying on another",
-                count(self.duplicate, "triangle", "triangles")
-            ));
-        }
-        if self.non_manifold > 0 {
-            parts.push(format!(
-                "removed {} at edges shared by more than two",
-                count(self.non_manifold, "triangle", "triangles")
-            ));
-        }
-        if self.split > 0 {
-            parts.push(format!(
-                "separated {} where surfaces touched",
-                count(self.split, "vertex", "vertices")
-            ));
-        }
-        if self.flipped > 0 {
-            parts.push(format!(
-                "turned {} to face the same way as their neighbors",
-                count(self.flipped, "triangle", "triangles")
-            ));
-        }
-        if self.holes_filled > 0 {
-            parts.push(format!(
-                "filled {}",
-                count(self.holes_filled, "hole", "holes")
-            ));
-        }
-        let mut text = if parts.is_empty() {
-            "the mesh needed no repair".to_owned()
-        } else {
-            let mut text = parts.join(", ");
-            if let Some(first) = text.get_mut(0..1) {
-                first.make_ascii_uppercase();
-            }
-            text
-        };
-        if self.holes_left > 0 {
-            text.push_str(&format!(
-                "; {} larger than the size to fill left open",
-                count(self.holes_left, "hole", "holes")
-            ));
-        }
-        if self.unorientable > 0 {
-            text.push_str(&format!(
-                "; {} could not be oriented (a surface with one side only)",
-                count(self.unorientable, "piece", "pieces")
-            ));
-        }
-        text
+        lines
     }
 }
 

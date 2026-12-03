@@ -5,7 +5,7 @@
 //! `apply_configuration` and `import_parameters_csv` add to their answers.
 //! See `commands.md`, "Configurations: options, rows and rules".
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -13,7 +13,8 @@ use serde_json::{Map, Value, json};
 use super::ApiError;
 use mitcad_model::Document;
 use mitcad_model::configurations::{
-    ConfigurationMove, Domain, DomainValue, OptionReport, OptionValue, RuleViolation, RulesReport,
+    ConfigurationMove, Domain, DomainValue, OptionReport, OptionValue, RuleViolation, RuleWarning,
+    RulesReport,
 };
 use mitcad_model::expr::{DEFAULT_DECIMALS, format_value};
 use mitcad_model::kernel::Kernel;
@@ -33,6 +34,11 @@ pub(crate) struct ConfigureQuery {
     /// design's parameters, or a number}).
     #[serde(default)]
     pub parameters: BTreeMap<String, mitcad_model::features::ValueInput>,
+    /// A library's component before it is inserted instead (mitcad#2691),
+    /// as `insert_component`'s `library`: its options with `values`
+    /// tried, read from the library on this computer.
+    #[serde(default)]
+    pub library: Option<super::libraries::LibraryInput>,
     /// With `component`: a row of its source to try instead of its own
     /// (mitcad#2695).
     #[serde(default)]
@@ -77,6 +83,24 @@ pub(crate) fn refused_json(refused: Option<&RuleViolation>) -> Value {
         None => Value::Null,
         Some(v) => json!({"rule": v.rule, "message": v.message, "text": v.text()}),
     }
+}
+
+/// The warnings of the rules that apply (mitcad#2691): `rule`, `message`,
+/// `text` and `parameters` (those the rule's `when` names).
+pub(crate) fn warnings_json(warnings: &[RuleWarning]) -> Value {
+    Value::Array(
+        warnings
+            .iter()
+            .map(|w| {
+                json!({
+                    "rule": w.rule,
+                    "message": w.message,
+                    "text": w.text(),
+                    "parameters": w.parameters,
+                })
+            })
+            .collect(),
+    )
 }
 
 fn value_json(value: &OptionValue) -> Value {
@@ -157,11 +181,13 @@ fn rules_report_json(report: &RulesReport) -> Value {
 /// (mitcad#777).
 pub(crate) trait ConfigurationsOps<K: Kernel> {
     /// The values of a `configure` command or query: a text option's
-    /// text, a number option's number (mm or rad) or constant expression.
+    /// text, a number option's number (mm or rad) or constant expression,
+    /// a boolean's `true` or `false` (mitcad#2691); and the names given
+    /// `null`, whose formula goes back as the expression.
     fn option_values(
         &self,
         values: &Map<String, Value>,
-    ) -> Result<BTreeMap<String, OptionValue>, ApiError>;
+    ) -> Result<(BTreeMap<String, OptionValue>, BTreeSet<String>), ApiError>;
 
     /// The `configure` command.
     fn configure_command(&mut self, values: &Map<String, Value>) -> Result<Value, ApiError>;
@@ -177,9 +203,10 @@ impl<K: Kernel> ConfigurationsOps<K> for Document<K> {
     fn option_values(
         &self,
         values: &Map<String, Value>,
-    ) -> Result<BTreeMap<String, OptionValue>, ApiError> {
+    ) -> Result<(BTreeMap<String, OptionValue>, BTreeSet<String>), ApiError> {
         let params = self.parameters();
         let mut out = BTreeMap::new();
+        let mut resets = BTreeSet::new();
         for (name, value) in values {
             let text = params
                 .find(name)
@@ -193,32 +220,53 @@ impl<K: Kernel> ConfigurationsOps<K> for Document<K> {
                 ),
                 Value::String(s) if text => OptionValue::Text(s.clone()),
                 Value::String(s) => OptionValue::Expression(s.clone()),
+                // A boolean (mitcad#2691): 1 and 0.
+                Value::Bool(on) => OptionValue::Expression(if *on { "1" } else { "0" }.to_owned()),
+                // Its formula back (mitcad#2691).
+                Value::Null => {
+                    resets.insert(name.clone());
+                    continue;
+                }
                 _ => {
                     return Err(ApiError(format!(
-                        "{name}: a value is a text, a number or an expression"
+                        "{name}: a value is a text, a number, an expression, true or false, or \
+                         null for its formula"
                     )));
                 }
             };
             out.insert(name.clone(), value);
         }
-        Ok(out)
+        Ok((out, resets))
     }
 
     fn configure_command(&mut self, values: &Map<String, Value>) -> Result<Value, ApiError> {
-        let values = self.option_values(values)?;
-        if values.is_empty() {
+        let (values, resets) = self.option_values(values)?;
+        if values.is_empty() && resets.is_empty() {
             return Err(ApiError("configure: no values".to_owned()));
         }
-        let outcome = self.configure(&values)?;
+        let outcome = self.configure_with_resets(&values, &resets)?;
         Ok(json!({
             "changed": outcome.changed,
             "moves": moves_json(&outcome.moves),
             "row": outcome.row,
             "refused": refused_json(outcome.refused.as_ref()),
+            "warnings": warnings_json(&outcome.warnings),
         }))
     }
 
     fn configure_json(&self, query: &ConfigureQuery) -> Result<Value, ApiError> {
+        if let Some(library) = &query.library {
+            if query.component.is_some() || !query.parameters.is_empty() {
+                return Err(ApiError(
+                    "configure: a library's component takes values to try; component and \
+                     parameters are for an inserted one"
+                        .to_owned(),
+                ));
+            }
+            return self
+                .library_part_configure(&library.clone().part(), &query.values)
+                .map_err(ApiError::from);
+        }
         if let Some(component) = &query.component {
             if !query.values.is_empty() {
                 return Err(ApiError(
@@ -239,15 +287,22 @@ impl<K: Kernel> ConfigurationsOps<K> for Document<K> {
                     .to_owned(),
             ));
         }
-        let values = self.option_values(&query.values)?;
+        let (values, resets) = self.option_values(&query.values)?;
+        if !resets.is_empty() {
+            return Err(ApiError(
+                "configure: the query tries values; null is for the command".to_owned(),
+            ));
+        }
         let report = self.configure_report(&values)?;
         Ok(json!({
             "options": report.options.iter().map(option_json).collect::<Vec<_>>(),
             "row": report.row,
+            "rows_by_options": self.configurations().rows_by_options(),
             "designation_values": report.designation_values,
             "moves": moves_json(&report.moves),
             "refused": refused_json(report.refused.as_ref()),
             "problems": report.problems,
+            "warnings": warnings_json(&report.warnings),
         }))
     }
 

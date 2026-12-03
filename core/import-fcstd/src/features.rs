@@ -162,6 +162,20 @@ fn per_body(defs: Vec<Value>) -> Candidate {
     )
 }
 
+/// The `construction` of a growing helix (a cone's angle or a growth) as
+/// the FreeCAD `version` that saved the file built it (mitcad#2818): 0.21
+/// (and older) sweeps it along its far spiral in pieces of a turn with an
+/// auxiliary spine, 1.0 and 1.1 in one piece by the Frenet frame. A file
+/// without a version is taken as 1.0's.
+pub(super) fn helix_construction(version: &mitcad_freecad::version::Version) -> &'static str {
+    let known = version.major > 0 || version.minor > 0;
+    if known && !version.at_least(1, 0) {
+        "freecad_0_21"
+    } else {
+        "freecad"
+    }
+}
+
 /// The copies a transformation of a MultiTransform makes, the original's
 /// included (1.1's second direction of a linear pattern too).
 fn elements_of(step: &Object) -> i64 {
@@ -2805,8 +2819,13 @@ impl<K: Kernel> Importer<'_, '_, K> {
         }
         let tools = uids(&tool_bodies);
         let combine = |body: BodyUid, with: &[String], operation: &str, keep: bool| {
-            json!({"type": "combine", "target": body.to_string(),
-            "tools": with, "operation": operation, "keep_tools": keep})
+            let mut def = json!({"type": "combine", "target": body.to_string(),
+            "tools": with, "operation": operation, "keep_tools": keep});
+            // A union's shape is one, its pieces apart in it (mitcad#2986).
+            if operation == "join" {
+                def["one_body"] = json!(true);
+            }
+            def
         };
         // FreeCAD combines the Body's whole shape with the other Bodies',
         // and the Body may be several solids, each a MitCad body
@@ -3354,6 +3373,10 @@ impl<K: Kernel> Importer<'_, '_, K> {
         .filter(|g| g.value.abs() > 1e-12);
         let left = o.bool("LeftHanded").unwrap_or(false);
         let reversed = o.bool("Reversed").unwrap_or(false);
+        // FreeCAD 0.21 builds a growth along another path and frame than
+        // 1.0 and 1.1 (mitcad#2818): the file's stored shape is that
+        // version's.
+        let construction = helix_construction(&self.sources[0].file.document.version());
         let regions: Vec<Vec<String>> = std::iter::once(profile.regions.clone())
             .chain(profile.outer.clone())
             .collect();
@@ -3376,7 +3399,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
                     "left_handed": left_handed, "flip": flip, "operation": operation});
                 if let Some(g) = &growth {
                     def["growth"] = g.json();
-                    def["construction"] = json!("freecad");
+                    def["construction"] = json!(construction);
                 }
                 if participants.as_array().is_some_and(|p| !p.is_empty()) {
                     def["participants"] = participants.clone();

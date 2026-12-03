@@ -25,12 +25,16 @@
 #include <Bnd_Box.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopLoc_Location.hxx>
+#include <gp_Ax3.hxx>
+#include <gp_Dir.hxx>
+#include <gp_Pnt.hxx>
 #include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 
 #include "framework/Json.hpp"
 #include "framework/SectionPreview.hpp"
 #include "mitcad/geometry/shape.hpp"
+#include "view/SectionHatch.hpp"
 #include "mitcad_bridge/lib.h"
 #include "bundled_test.hpp"
 
@@ -209,6 +213,22 @@ void testPreviewClips() {
   if (placed.shape) {
     CHECK(about(maxX(placed.shape), 6.0));
     CHECK(about(capArea(placed.shape, previewed, placement, 10.0), 225.0));
+    // Worked out with the clip on the section worker (mitcad#3086): the
+    // same faces and area, and the hatch both ways, in the plane at x = 10
+    // where the placement puts the caps.
+    const gp_Ax3 axes(gp_Pnt(10.0, 0.0, 0.0), gp_Dir(1.0, 0.0, 0.0));
+    const std::shared_ptr<const mitcad::SectionCaps> caps =
+        mitcad::sectionCapsOf(placed.shape->occt(), previewed->occt(), placement, axes);
+    CHECK(caps && !caps->faces.empty() && about(caps->area, 225.0));
+    CHECK(caps && !caps->hatch.IsNull() && !caps->mirroredHatch.IsNull());
+    if (caps && !caps->hatch.IsNull() && !caps->mirroredHatch.IsNull()) {
+      CHECK(mitcad::sectionHatchPlaneDistance(caps->hatch, axes) < 1e-6);
+      CHECK(mitcad::sectionHatchPlaneDistance(caps->mirroredHatch, axes) < 1e-6);
+    }
+    // Not cut at that plane: no caps.
+    const std::shared_ptr<const mitcad::SectionCaps> none = mitcad::sectionCapsOf(
+        placed.shape->occt(), previewed->occt(), placement, gp_Ax3(gp_Pnt(2.0, 0.0, 0.0), gp_Dir(1.0, 0.0, 0.0)));
+    CHECK(none && none->faces.empty() && none->area == 0.0 && none->hatch.IsNull());
   }
 
   // A plane past the body leaves it whole: drawn as it is, not cut.

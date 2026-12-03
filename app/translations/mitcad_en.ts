@@ -2,6 +2,26 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="en" sourcelanguage="en">
 <context>
+    <name>BrowserVariants</name>
+    <message numerus="yes">
+        <source>%1 · %n</source>
+        <translation>
+            <numerusform>%1 · %n</numerusform>
+            <numerusform>%1 · %n</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>ComponentForm</name>
+    <message numerus="yes">
+        <source>All %n occurrences</source>
+        <translation>
+            <numerusform>All %n occurrences</numerusform>
+            <numerusform>All %n occurrences</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>DrawingTools</name>
     <message numerus="yes">
         <source>%1 and %n More</source>
@@ -39,6 +59,16 @@
         <translation>
             <numerusform>%1 and everything below it, its subfolders too, become the project: %n design goes into its first version.</numerusform>
             <numerusform>%1 and everything below it, its subfolders too, become the project: %n designs go into its first version.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>ProjectsPanel</name>
+    <message numerus="yes">
+        <source>%n saves wait</source>
+        <translation>
+            <numerusform>%n save waits</numerusform>
+            <numerusform>%n saves wait</numerusform>
         </translation>
     </message>
 </context>
@@ -368,6 +398,27 @@
             <numerusform>Inserted %1 with %n components; %2 without a 3D model that could be read are shown as boxes (the log says why).</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>%n layer(s) could not be built and are left out: %1 (the log says why).</source>
+        <translation>
+            <numerusform>%n layer could not be built and is left out: %1 (the log says why).</numerusform>
+            <numerusform>%n layers could not be built and are left out: %1 (the log says why).</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 (%n row(s))</source>
+        <translation>
+            <numerusform>%1 (%n row)</numerusform>
+            <numerusform>%1 (%n rows)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n cut(s) of %1 at %2 centers · %3 wood between · kerfs %4 open at %5°</source>
+        <translation>
+            <numerusform>%n cut of %1 at %2 centers · %3 wood between · kerfs %4 open at %5°</numerusform>
+            <numerusform>%n cuts of %1 at %2 centers · %3 wood between · kerfs %4 open at %5°</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>RenderReadyCheck</name>
@@ -442,6 +493,40 @@
         <translation>
             <numerusform>Profiles: %n region in the sketch plane</numerusform>
             <numerusform>Profiles: %n regions in the sketch plane</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>StartAddCard</name>
+    <message numerus="yes">
+        <source>✓ Project %1: %n versions</source>
+        <translation>
+            <numerusform>✓ Project %1: %n version</numerusform>
+            <numerusform>✓ Project %1: %n versions</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>✓ %1 is a MitCad project: %n designs</source>
+        <translation>
+            <numerusform>✓ %1 is a MitCad project: %n design</numerusform>
+            <numerusform>✓ %1 is a MitCad project: %n designs</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>StartGroups</name>
+    <message numerus="yes">
+        <source>%n projects</source>
+        <translation>
+            <numerusform>%n project</numerusform>
+            <numerusform>%n projects</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete the folder %1 and its %n projects?</source>
+        <translation>
+            <numerusform>Delete the folder %1 and its %n project?</numerusform>
+            <numerusform>Delete the folder %1 and its %n projects?</numerusform>
         </translation>
     </message>
 </context>
@@ -639,6 +724,13 @@
         <translation>
             <numerusform>, %n degree of freedom</numerusform>
             <numerusform>, %n degrees of freedom</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: one component, %n occurrence(s), each with the values it keeps of its own</source>
+        <translation>
+            <numerusform>%1: one component, %n occurrence, each with the values it keeps of its own</numerusform>
+            <numerusform>%1: one component, %n occurrences, each with the values it keeps of its own</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -862,6 +954,44 @@
         <translation>
             <numerusform>%n setup uses it: replaced, its operations cut with the file&apos;s tools of the same numbers.</numerusform>
             <numerusform>%n setups use it: replaced, their operations cut with the file&apos;s tools of the same numbers.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::CloudController</name>
+    <message numerus="yes">
+        <source>Signed out: %n saves wait</source>
+        <translation>
+            <numerusform>Signed out: %n save waits</numerusform>
+            <numerusform>Signed out: %n saves wait</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Uploading %n versions… %1%</source>
+        <translation>
+            <numerusform>Uploading %n version… %1%</numerusform>
+            <numerusform>Uploading %n versions… %1%</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Uploading %n versions…</source>
+        <translation>
+            <numerusform>Uploading %n version…</numerusform>
+            <numerusform>Uploading %n versions…</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Offline copy: %n saves wait (storage full)</source>
+        <translation>
+            <numerusform>Offline copy: %n save waits (storage full)</numerusform>
+            <numerusform>Offline copy: %n saves wait (storage full)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Offline: %n saves wait</source>
+        <translation>
+            <numerusform>Offline: %n save waits</numerusform>
+            <numerusform>Offline: %n saves wait</numerusform>
         </translation>
     </message>
 </context>
@@ -1174,6 +1304,20 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         </translation>
     </message>
     <message numerus="yes">
+        <source>Only these operations, after %n earlier operation(s) of the setup left out: their toolpaths follow what the earlier operations cut. Run those first, or post the whole setup.</source>
+        <translation>
+            <numerusform>Only these operations, after %n earlier operation of the setup left out: their toolpaths follow what the earlier operation cut. Run it first, or post the whole setup.</numerusform>
+            <numerusform>Only these operations, after %n earlier operations of the setup left out: their toolpaths follow what the earlier operations cut. Run those first, or post the whole setup.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n operation(s)</source>
+        <translation>
+            <numerusform>%n operation</numerusform>
+            <numerusform>%n operations</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>%n image(s): %1</source>
         <translation>
             <numerusform>%n image: %1</numerusform>
@@ -1229,6 +1373,13 @@ What is not sent within %n seconds is sent the next time the project opens.</num
             <numerusform>%n of its files were not found.</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>%n saves were not uploaded yet: they are lost.</source>
+        <translation>
+            <numerusform>%n save was not uploaded yet: it is lost.</numerusform>
+            <numerusform>%n saves were not uploaded yet: they are lost.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>mitcad::MaterialsPanel</name>
@@ -1278,6 +1429,16 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         <translation>
             <numerusform>%n newer version on the remote%1: Sync takes it</numerusform>
             <numerusform>%n newer versions on the remote%1: Sync takes them</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::PublishLibraryDialog</name>
+    <message numerus="yes">
+        <source>%n component(s); its id is %1.</source>
+        <translation>
+            <numerusform>%n component; its id is %1.</numerusform>
+            <numerusform>%n components; its id is %1.</numerusform>
         </translation>
     </message>
 </context>
@@ -1384,6 +1545,98 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         <translation>
             <numerusform>%n more crash before it is not offered.</numerusform>
             <numerusform>%n more crashes before it are not offered.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>It joined a known issue, reported %n time(s) so far.</source>
+        <translation>
+            <numerusform>It joined a known issue, reported %n time so far.</numerusform>
+            <numerusform>It joined a known issue, reported %n times so far.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Help › My Reports shows %n new notice(s).</source>
+        <translation>
+            <numerusform>Help › My Reports shows %n new notice.</numerusform>
+            <numerusform>Help › My Reports shows %n new notices.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>This error is known: %n report(s) so far.</source>
+        <translation>
+            <numerusform>This error is known: %n report so far.</numerusform>
+            <numerusform>This error is known: %n reports so far.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n report(s) that waited sent to MitCad Cloud.</source>
+        <translation>
+            <numerusform>%n report that waited sent to MitCad Cloud.</numerusform>
+            <numerusform>%n reports that waited sent to MitCad Cloud.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>MitCad Cloud did not take %n report(s) that waited.</source>
+        <translation>
+            <numerusform>MitCad Cloud did not take %n report that waited.</numerusform>
+            <numerusform>MitCad Cloud did not take %n reports that waited.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::StartActivity</name>
+    <message numerus="yes">
+        <source>%n unread</source>
+        <translation>
+            <numerusform>%n unread</numerusform>
+            <numerusform>%n unread</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::StartCommunity</name>
+    <message numerus="yes">
+        <source>%n designs</source>
+        <translation>
+            <numerusform>%n design</numerusform>
+            <numerusform>%n designs</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::StartPage</name>
+    <message numerus="yes">
+        <source>My Reports · %n new reply(s)</source>
+        <translation>
+            <numerusform>My Reports · %n new reply</numerusform>
+            <numerusform>My Reports · %n new replies</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::StartProjectCard</name>
+    <message numerus="yes">
+        <source>%n picture(s) from the designs&apos; previews</source>
+        <translation>
+            <numerusform>%n picture from the designs&apos; previews</numerusform>
+            <numerusform>%n pictures from the designs&apos; previews</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>A 3D view of %n design(s) for the web, made as it is published</source>
+        <translation>
+            <numerusform>A 3D view of %n design for the web, made as it is published</numerusform>
+            <numerusform>A 3D view of %n designs for the web, made as it is published</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::SubmitLibraryDialog</name>
+    <message numerus="yes">
+        <source>Removed: %n component(s)</source>
+        <translation>
+            <numerusform>Removed: %n component</numerusform>
+            <numerusform>Removed: %n components</numerusform>
         </translation>
     </message>
 </context>
@@ -1609,6 +1862,47 @@ What is not sent within %n seconds is sent the next time the project opens.</num
     </message>
 </context>
 <context>
+    <name>mitcad::report::FeedbackDialog</name>
+    <message numerus="yes">
+        <source>%1 · %n vote(s)</source>
+        <translation>
+            <numerusform>%1 · %n vote</numerusform>
+            <numerusform>%1 · %n votes</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Needs %n more vote(s) before review</source>
+        <translation>
+            <numerusform>Needs %n more vote before review</numerusform>
+            <numerusform>Needs %n more votes before review</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::report::MyReportsDialog</name>
+    <message numerus="yes">
+        <source>and %n more.</source>
+        <translation>
+            <numerusform>and %n more.</numerusform>
+            <numerusform>and %n more.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n report(s) wait on this computer and are sent when MitCad Cloud is reachable.</source>
+        <translation>
+            <numerusform>%n report waits on this computer and is sent when MitCad Cloud is reachable.</numerusform>
+            <numerusform>%n reports wait on this computer and are sent when MitCad Cloud is reachable.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Reported %n time(s) in all.</source>
+        <translation>
+            <numerusform>Reported %n time in all.</numerusform>
+            <numerusform>Reported %n times in all.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>mitcad::sketch::Sketch3dController</name>
     <message numerus="yes">
         <source>Cut %n item(s)</source>
@@ -1697,6 +1991,30 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         <translation>
             <numerusform>%n degree of freedom</numerusform>
             <numerusform>%n degrees of freedom</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::spaces</name>
+    <message numerus="yes">
+        <source>Moved %n projects to %1.</source>
+        <translation>
+            <numerusform>Moved %n project to %1.</numerusform>
+            <numerusform>Moved %n projects to %1.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Moved %n items to %1.</source>
+        <translation>
+            <numerusform>Moved %n item to %1.</numerusform>
+            <numerusform>Moved %n items to %1.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Moved %n back.</source>
+        <translation>
+            <numerusform>Moved %n back.</numerusform>
+            <numerusform>Moved %n back.</numerusform>
         </translation>
     </message>
 </context>

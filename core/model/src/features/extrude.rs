@@ -1090,14 +1090,15 @@ impl<K: Kernel> Evaluate<K> for ExtrudeDef {
     /// object, through all bodies) rebuilt with the profile moved by
     /// `placement`: the copies of a pattern then end on the object as the
     /// original does, where the moved tool would end where the object lies
-    /// moved too. An extrusion by distances only has the moved tool.
+    /// moved too. An extrusion by distances only has the moved tool, except
+    /// for a table pattern's row, whose values may change it (mitcad#2691).
     fn placed_tool(
         &self,
         ctx: &mut EvalContext<'_, K>,
         feature: FeatureUid,
         placement: &Transform,
     ) -> Option<Result<K::Shape, String>> {
-        if self.surface || !self.depends_on_bodies() {
+        if self.surface || !(self.depends_on_bodies() || ctx.rebuild_tools) {
             return None;
         }
         // A body face's extrusion (mitcad#2033) has no sketch: its face is

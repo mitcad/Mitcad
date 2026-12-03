@@ -4,6 +4,7 @@
 # check-all sources: app/commands/SurfaceCommands.cpp app/commands/ConstructCommands.cpp
 # check-all sources: app/commands/JointCommands.cpp app/commands/PrimitiveCommands.cpp
 # check-all sources: app/files/MainWindowFiles.cpp app/files/MainWindowLibraries.cpp
+# check-all sources: app/cloud/MainWindowCloud.cpp app/web/MainWindowWeb.cpp
 # check-all sources: app/resources/layout/default.json app/framework/CommandLayout.cpp app/commands/InspectCommands.cpp
 # The modelling tabs' menus in their sections (mitcad#1778, mitcad#1975)
 # in the build VM (tools/ui-windows-lib.ps1 says how the input is posted),
@@ -11,7 +12,7 @@
 # does on Linux: SOLID's MODIFY, ASSEMBLE (mitcad#2859), CONSTRUCT, INSPECT
 # and INSERT, SURFACE's CREATE, MODIFY and CONSTRUCT, SHEET PARTS's CREATE,
 # MODIFY and RULES, ASSEMBLY's ASSEMBLE (mitcad#2690) and INSERT
-# (mitcad#2859) and MANAGE's MATERIALS, LIBRARIES,
+# (mitcad#2859) and MANAGE's MATERIALS, LIBRARIES, SHARE,
 # RULES and DESIGN as they open, every entry
 # in its place and a separator ("-") between two sections
 # (app/COMMANDS.md, "Sections"), so that a command registered out of its
@@ -26,6 +27,9 @@ param(
   [string]$QtBin = '')
 
 . (Join-Path $PSScriptRoot 'ui-windows-lib.ps1')
+# The whole layout: MitCad Cloud's entries too, available whatever this
+# computer's preference says (mitcad#2988).
+$env:MITCAD_CLOUD_AVAILABLE = '1'
 
 Ui-Init $App $Out $QtBin @{} -StepPause 0
 # Session 0's window is about 1028 px wide: Build and Make's 3D Print,
@@ -59,7 +63,7 @@ $menus = [ordered]@{
     ' | Mesh > [Mesh Section | Repair Mesh | Decimate Mesh | Remove Region | Segment Mesh | Fit Surface' +
     ' | Smooth Mesh | Combine Meshes | Offset Mesh | Align Mesh | Plane Cut]' +
     ' | - | Move/Copy | Align' +
-    ' | - | Joinery > [Dogbone | Mortise and Tenon]' +
+    ' | - | Kerf Cuts | Joinery > [Dogbone | Mortise and Tenon]' +
     ' | - | Material | Appearance'
   'SOLID/ASSEMBLE' = $assemble
   'SOLID/CONSTRUCT' = $construct
@@ -81,7 +85,8 @@ $menus = [ordered]@{
   'ASSEMBLY/INSERT' = ('Insert from Library | Insert Component | Place Component | - | From an Open Design...' +
     ' | Component from Web... | - | Components in This Design...').Replace('...', $e)
   'MANAGE/MATERIALS' = 'Edit Materials... | Edit Appearances...'.Replace('...', $e)
-  'MANAGE/LIBRARIES' = 'Components in This Design... | Publish to Library...'.Replace('...', $e)
+  'MANAGE/LIBRARIES' = 'Components in This Design... | Publish to Library... | Library Manager...'.Replace('...', $e)
+  'MANAGE/SHARE' = 'Publish Design to MitCad Cloud... | Web Viewer... | Update Web Viewer'.Replace('...', $e)
   'MANAGE/RULES' = $rules + ' | - | Plastic Rules'
   'MANAGE/DESIGN' = 'Recompute All | Units... | - | Design Properties...'.Replace('...', $e)
 }
@@ -104,7 +109,8 @@ $buttons = [ordered]@{
   'MANAGE/PARAMETERS' = 'solid.parameters, manage.favorite_parameters'
   'MANAGE/CONFIGURATIONS' = 'solid.configurations'
   'MANAGE/MATERIALS' = 'solid.materials, solid.appearances'
-  'MANAGE/LIBRARIES' = 'tools.library_parts, tools.publish_library'
+  'MANAGE/LIBRARIES' = 'tools.library_parts, tools.publish_library, tools.library_manager'
+  'MANAGE/SHARE' = 'cloud.publish_design'
   'MANAGE/RULES' = 'sheet.rules, manage.plastic_rules'
   'MANAGE/DESIGN' = 'manage.recompute_all, manage.units, file.design_properties'
 }

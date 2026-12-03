@@ -435,14 +435,13 @@ Ui-ExpectNew 'Added joint origin JointOrigin1: origin (0, 0, 0), normal (0, 0, 1
 Ui-Mark
 Ui-Step 'Publish to Library (F12)'         { Ui-Key 'F12' }
 Ui-FocusDialog '^Publish to Library$'
+# A library folder chosen by hand: Git library (advanced), mitcad#2907.
+Ui-Step 'Git library (Alt+D)'              { Ui-Key 'alt+d' }
 Ui-Step 'the folder'                       { Ui-Key 'alt+f'; Ui-Type $mine }
-Ui-Step "the library's id"                 { Ui-Key 'alt+i'; Ui-Type 'my-screws' }
 Ui-Step "the library's name"               { Ui-Key 'alt+n'; Ui-Type 'My screws' }
-Ui-Step 'the author'                       { Ui-Key 'alt+a'; Ui-Type 'Mount Tester' }
-Ui-Step "the component's id"               { Ui-Key 'alt+d'; Ui-Type 'screw-m8' }
-Ui-Step 'its name'                         { Ui-Key 'alt+m'; Ui-Type 'Screw M8' }
+Ui-Step 'its name'                         { Ui-Key 'alt+m'; Ui-Key 'ctrl+a'; Ui-Type 'Screw M8' }
 Ui-Step 'its category'                     { Ui-Key 'alt+g'; Ui-Type 'screws' }
-Ui-Step 'Add to Library (Alt+L)'           { Ui-Key 'alt+l' }
+Ui-Step 'Add to Folder (Alt+E)'            { Ui-Key 'alt+e' }
 Ui-ExpectNew 'Publish: Added screw-m8 to the library, recorded as version ' 'published and recorded' 30
 Ui-Step 'close (Escape)'                   { Ui-Key 'Escape' }
 Ui-FocusMain

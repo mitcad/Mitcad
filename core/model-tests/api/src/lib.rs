@@ -137,6 +137,13 @@ mod tutorial_bridge_2371_tests;
 // Preferences › Sketch › Hide a sketch when a feature uses it, off: a
 // shown sketch keeps its light bulb (mitcad#2393).
 mod used_sketch_shown_2393_tests;
+// Typed and published parameters, their form properties and the design's
+// form: types, published groups, driven defaults, the form query and
+// configure (mitcad#2691).
+mod parameter_forms_tests;
+// A configuration rule that warns without refusing: configure, the form,
+// the design file and Check Rules (mitcad#2691).
+mod rule_warnings_tests;
 // The parameters table's Expression and Value cells without the unit the
 // Unit column says (mitcad#2672).
 mod parameter_shown_units_2672_tests;

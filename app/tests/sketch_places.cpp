@@ -7,6 +7,9 @@
 // points with a circle's whole round. Texts (mitcad#1911): the objects'
 // texts for the model's `texts`, a text on a path named for the panel's
 // refusal, a text's anchor, and Edit Text's Position shown and sent back.
+// During the previews the panels compare with the text as it was before the
+// last preview, which the session takes back before it builds the next
+// (mitcad#3084, mitcad#3146).
 #include "UnitTests.hpp"
 #include "sketch/SketchModel.hpp"
 

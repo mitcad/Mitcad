@@ -179,7 +179,7 @@ whole documents; nothing is computed unless the geometry is asked for.
 |---|---|
 | `identical`, `summary` | nothing differs; one line, `d3 20 mm -> 25 mm, +1 feature, 2 features modified` |
 | `document` | field changes: `field`, `from`, `to` (null: not there), `text` |
-| `parameters` | `kind` (`added`, `deleted`, `modified`), `name`, `renamed_from`, `owner`, `owner_name`, `from` and `to` (`expression`, `unit`, `value`, `text`, `comment`, `kind`, `owner`, `favorite`, `group` when the parameter is in one), `fields` (what differs), `text` |
+| `parameters` | `kind` (`added`, `deleted`, `modified`), `name`, `renamed_from`, `owner`, `owner_name`, `from` and `to` (`expression`, `unit`, `value`, `text`, `comment`, `kind`, `owner`, `published`, `type`, `group` when the parameter is in one), `fields` (what differs; `form`: its form fields), `text` |
 | `features` | in `to`'s order, deleted ones where they were: `kind` (also `moved`), `uid`, `name`, `type`, `from_index`, `to_index`, `moved`, `fields` (field changes), `values` (`slot`, `label`, `from_parameter`, `to_parameter`, `from`, `to` in mm or rad, `from_text`, `to_text`, `text`), `sketch` (`entities`, `constraints`, `dimensions`: `from`, `to` counts and `added`, `deleted`, `modified` ids; `moved`), `text` |
 | `components`, `occurrences`, `bodies`, `groups`, `views`, `analyses`, `appearances`, `flat_patterns` | `kind`, `uid` (not for groups, views and analyses; the body's for Flat Patterns), `name`, `fields`, `text` |
 | `geometry` | with the geometry: `bodies` (those that differ: `kind`, `uid`, `name`, `volume` and `area` as `from`, `to`, `change`, `relative`, `text`), `volume`, `area` (sums), `errors` |
@@ -190,11 +190,22 @@ sketch's ids: they are the agents', the CLI's and the log's. The text for
 a person (mitcad#1741, `DesignDiff::to_plain_text`, the Version History
 window) names them only by their names (`Extrude1: distance 20 mm -> 25
 mm`, `Fillet1 (fillet): added after Extrude1`, `Body1: volume …`), counts
-a sketch's items (`Sketch1: entities 8 -> 11 (3 added)`), says a field
+a sketch's items (`Sketch1: sketch entities: 8 -> 11, sketch entities
+added: 3`, each count a whole message, mitcad#3148), says a field
 whose values name internal ids only as changed (`profiles region
 changed`), and gives the summary with the document's fields so
 (`DesignDiff::plain_summary`, also each version's `changes` in the
-version history's list); no topological names, region keys or ids.
+version history's list); no topological names, region keys or ids. Its
+counts are whole messages with the count after a colon (`features added:
+1`, `bodies changed: 2`, `sketch entities moved: 2`; mitcad#3077), each a
+template of the model's messages, which the Version History window shows
+in the interface language part by part; the agents' summary keeps `+1
+feature, 2 bodies changed`. The window shows the whole comparison so too
+(mitcad#3148, `app/files/VersionComparison.cpp`): the summary, the section
+titles, `No differences`, `Total:` and the fixed words of a line
+(`added`, `suppressed`, `added after …`, `volume …`) in its own words,
+each other part of a line (parts joined by `; `, or `, `) as a model
+message; names, numbers, values and field names stay as they are.
 Entry points:
 
 - The version history's `diff` command: `path`, `from` (a version), `to`
@@ -312,7 +323,8 @@ git configuration names programs; git was not run), `other`.
 | `push` | | `remote`, `branch` (on the remote), `pushed`, `versions` (pushed, when the remote's branch was known), `head`, `warnings`, `rejected`: the versions the remote lacks, never forced; nothing to push (the remote-tracking reference has HEAD): `pushed` false without the network; the upstream is set when it was not. A file of those versions over 100 MiB holds the push back (`too_large`, no network), one over 50 MiB is a warning |
 | `sync_plan` | `fetch` (default true) | what `sync` would do, below; nothing changes but the fetch |
 | `sync` | `resolutions` ({path: `mine` \| `theirs` \| `copy`}), `resolve_all`, `fetch` and `push` (default true), `author`, `fallback_author` | fetch, then push, fast-forward or replay, then push; below |
-| `incoming` | `path` (optional) | `upstream`, `ahead`, `behind`, `versions` (the newest 100 of the remote's versions the project lacks, as in `sync_plan`), and with `path`: `path` (relative to the project), `file_versions` (those of them that changed the file, newest first), `differs` (the remote's file is not the project's latest version of it), `changed_here` (the project's versions the remote lacks changed it too: a sync asks what to keep). From the local references as the last fetch left them, no network |
+| `background_sync` | `take` and `send` (default true) | a project following its remote by itself (mitcad#2348; [Background sync](#background-sync)): `outcome` (`up_to_date`, `took`, `sent`, `left`), `left` (`local_changes`, `conflict`, `diverged`, `unsupported`, `off`; null), `reason` (in words), `taken`, `sent`, `changed_paths`, `uncommitted`, `fetch`, `push`, `ahead`, `behind` |
+| `incoming` | `path` (optional) | `upstream`, `ahead`, `behind`, `versions` (the newest 100 of the remote's versions the project lacks, as in `sync_plan`), `changed_paths` (the paths the remote's latest version has otherwise than the project's: what taking the newer versions changes in the folder when the project has none of its own; mitcad#2348), and with `path`: `path` (relative to the project), `file_versions` (those of them that changed the file, newest first), `differs` (the remote's file is not the project's latest version of it), `changed_here` (the project's versions the remote lacks changed it too: a sync asks what to keep). From the local references as the last fetch left them, no network |
 
 Without a project: the bridge's `git_info(text)` (JSON as the command,
 or text), `git_info_at(program)` (the same for a given git program, `""`
@@ -428,6 +440,32 @@ meanwhile, a merge made with git, cancellation, files too large, backups,
 the JSON options, `incoming`, a remote's version compared by its id;
 after each `git fsck`, a clean `git status` and `git log
 --first-parent` of each file as its history) and ctest `cli.remote`.
+
+### Background sync
+
+`background_sync` (mitcad#2348, `core/vcs/src/remote/follow.rs`) is what
+the application runs for a listed git project that is not open, and for
+the open one when its designs allow: a fetch, then only what changes
+nothing of the user's:
+
+- the remote's newer versions taken when the project has none of its own
+  (`git merge --ff-only`, the folder's files following; noted as a sync in
+  `last_sync`), with `take`;
+- the project's versions sent when the remote has none newer (as `push`),
+  with `send`;
+- else nothing: `outcome` `left` and `left` says why: `local_changes`
+  (files with changes no version holds, listed in `uncommitted`; also
+  when only sending would be needed), `conflict` (versions on both sides
+  and a file changed on both, named in `reason`), `diverged` (versions on
+  both sides, other files: a sync replays), `unsupported` (as `sync_plan`'s
+  `reason`), `off` (`take` or `send` false for what was needed).
+
+A failure of the fetch or the push (the network, signing in) is the
+answer's `error`, with the counts as the local references have them;
+nothing changed. As text: `Took 2 versions`, `Sent 1 version`, `Up to
+date`, `Left as it is: local changes: notes.txt has changes no version
+holds`. Tests: `core/vcs/src/tests/sync.rs`
+(`a_project_follows_its_remote_when_nothing_local_is_in_the_way`).
 
 ### Following a remote
 
@@ -639,7 +677,7 @@ use the network):
 
 | Command | Fields | Result |
 |---|---|---|
-| `project_settings` | | `kind` (`local`, `cloud`: the repository has a remote), `shared` ({`edit_locks`: {`enabled`, `idle_minutes`, `poll_seconds`}, `live_updates`: {`broker`, `prefix`} or null, `web_viewer`: {`update_on_save`} or null (not turned on; below)}), `local` ({`live`: {`mode`: `project`, `off` or `broker`, `broker`, `prefix`}, `sync`: {`send_at_once`, `check_minutes`}, null meaning the application's default, `name`: the project's display name in the Projects panel or null, below}), `live_updates` (what this computer uses, or null), `problems` (`mitcad_model::file::settings`), `authors` (who made the versions on HEAD's history, what sharing the project publishes: [{`name` (cleaned), `email`, `versions`}], most versions first, up to 10 000 versions read) |
+| `project_settings` | | `kind` (`local`, `cloud`: the repository has a remote), `shared` ({`edit_locks`: {`enabled`, `idle_minutes`, `poll_seconds`}, `live_updates`: {`broker`, `prefix`} or null, `web_viewer`: {`update_on_save`} or null (not turned on; below)}), `local` ({`live`: {`mode`: `project`, `off` or `broker`, `broker`, `prefix`}, `sync`: {`send_at_once`, `check_minutes`, `take_newer` (Get newer versions automatically, mitcad#2348)}, null meaning the application's default, `name`: the project's display name in the Projects panel or null, below}), `live_updates` (what this computer uses, or null), `problems` (`mitcad_model::file::settings`), `authors` (who made the versions on HEAD's history, what sharing the project publishes: [{`name` (cleaned), `email`, `versions`}], most versions first, up to 10 000 versions read) |
 | `set_project_settings` | `shared` (optional), `local` (optional), `paths` (optional: files of the project recorded in the same version as a change of the shared settings), `author`, `fallback_author` | `shared`, `local`, `written_local`, `commit` (null when the shared settings did not change), `skipped` (why no version was recorded: HEAD detached, a merge in progress; else null). `shared` is merged into the settings as they are, object by object (`{"edit_locks": {"enabled": false}}` keeps the times; `live_updates` is replaced whole, null: none; `web_viewer` likewise merged, null: off); `local`'s `live` is replaced whole, its `sync` merged and its `name` replaced (null or empty: none). Values are checked strictly (an error, nothing written). A change of the shared ones is written into the marker (its other fields kept) and recorded as a version, `Change project settings: <what changed>` (`edit locks off, idle time 15 min, live updates through mqtts://broker.example.com:8883`), by `author`, else git's configured author, else `fallback_author`, which the application then sends as a saved version |
 | `set_identity` | `name`, `email` (both empty: removed) | `name`, `email` (null when removed): the repository's own `user.name` and `user.email` in `.git/config` (a name and an email address without `<`, `>` or control characters, at most 200 characters each). `identity` and the author of versions then come from them first, before git's other configuration and `GIT_AUTHOR_*` |
 | `remember_design` | `path` | `path` (relative to the project): written to `.mitcad/local/recent.json` as the design opened last (`inspect_folder`'s `last_design`) |
@@ -662,7 +700,7 @@ or sent. It never renames the folder or the repository. Trimmed, at most
 unusable one is a problem and not used, a longer one cut).
 
 **The web viewer** (mitcad#423) is `shared`'s `web_viewer`: null until
-the application's File › Project › Web Viewer turns it on
+the application's File › Share › Web Viewer turns it on
 (`{"web_viewer": {}}`, with the `web/` folder it wrote in `paths`: one
 version, `Change project settings: web viewer on`), then
 {`update_on_save`} (default true: a Save that records a version rewrites
@@ -1219,7 +1257,7 @@ projects, a flood, a password refused over plain text), `core.bridge`,
 | `project_id` (a `Project` command) | | `project`: the first commit of HEAD's first-parent chain (hex), the same in every clone; null before the first version |
 
 The application subscribes a Cloud project under it
-(`app/files/LiveController.cpp`, [app/COMMANDS.md](../../../app/COMMANDS.md#live-updates)).
+(`app/files/LiveController.cpp`, [app/COMMANDS.md](../../../app/COMMANDS-2.md#live-updates)).
 Test: `core/vcs/src/tests.rs`
 (`the_project_id_is_the_first_commit_of_the_history`).
 
@@ -1251,14 +1289,18 @@ options are text parameters made from the selectors.
 
 `insert_component` with `library` instead of `path` inserts a library's
 component: `{"id": "<library id>", "url": "<where it was fetched
-from>", "rev": "<commit or tag>", "component": "<component id>",
+from>", "rev": "<commit or tag; left out: the newest here>", "component": "<component id>",
 "config": "<row>"}` (`config` left out: the table's default), with
 `link`, `transform` and `name` as for files. The design is read at that
 version, the row applied to a copy of its parameters, and:
 
 - linked (default): its visible bodies in a base feature of a new,
   read-only component (one body is named after the designation), its link
-  `path` the design's path in the library;
+  `path` the design's path in the library; a design whose components are
+  joined by joints keeps them and its joints, read only, so that its
+  occurrence made Flexible moves them ([Joints inside a library
+  design](commands.md#joints-inside-a-library-design-mitcad2911)), also
+  when inserted with options ([mitcad#2948](commands.md#joints-of-library-parts-with-options-and-between-parts-mitcad2948));
 - a copy (`"link": false`): the design with its history in the row (the
   table is not copied), editable.
 
@@ -1296,6 +1338,7 @@ designation unless `name` is given; the undo step is `Insert <name>`.
 | Query | Result |
 |---|---|
 | `library_parts` | `parts`: `component`, `name`, `linked`, `occurrences`, `library` (as recorded), `version` (`v1.0.0 (3f9a2c1)`) |
+| `installed_libraries` | `libraries` (mitcad#2691): each library on this computer at its newest version, never fetched: `id`, `name`, `url`, `rev`, `label`, `components` (`id`, `name`, `category`, `configurable`, `options`, `published`, `rows`, `default_row`) |
 | `parts_list` | `rows`, one per component other than the root in the order they were made: `component`, `name`, `designation` (a library part's, else the name), `quantity` (how many times the design places it, through every occurrence of the components it is in), `linked`, `library`, `version`, `config`, `license`, `authors`, `url` (with `properties`, a list of keys `Key` or `Set/Key`: each row's `properties`, the text of each key's value or null; [Properties](#properties)) |
 
 ### Materials of inserted components (mitcad#1921)
@@ -1350,8 +1393,15 @@ parts list and looks are those of the source:
   or loses it when the source's face shows its body's look again; a
   face painted on the linked body by hand (`set_face_appearance`) or
   bound to an expression keeps its own. The other faces show the body's
-  appearance. A component linked with options (a derived part) does not
-  bring its faces' appearances.
+  appearance. A component linked with options (a derived part,
+  mitcad#2940) brings them by the same rules: its part names each face
+  of the source's bodies `<part>:part(<name>)` after the name the face
+  has there, so each painted face found is the part's face
+  `<part>:part(<name>)`; a square end's face of a part cut to length
+  (its library's `build` names the length's parameter) is the part's end
+  face `<part>:end_a` or `<part>:end_b`, as the part names it. The
+  link's `given` records them per body (`faces`: appearance ids by the
+  part's face name).
 - **A copy** (`"link": false`) brings the materials and appearances with
   its bodies and components as every copy of a design does: a body's own
   material stays the body's, a component's default its copy's (the
@@ -1729,6 +1779,8 @@ optional `else` (lists of actions).
     they may be given with `values` or `exclude` in one action);
   - `{"require": "<condition>", "message": "…"}` and `{"forbid":
     "<message>"}` reject the combination.
+  - `{"warn": "<message>"}` allows it with a warning: `warnings` of
+    `configure` and `form` (docs/configurations.md, mitcad#2691).
   - `{"in_table": "Made", "columns": {"Color": "Color"}}` requires
     the combination to be a row of a table: [Configurations and
     tables](#configurations-and-tables) (mitcad#806).
@@ -1822,7 +1874,7 @@ last command.
 |---|---|---|
 | `set_configurations` | `configurations` (the table, new or old form; null or an empty table removes it) | `rows` (count), `options` (names, after any migration), `added` (parameters the migration made), `warnings`; refused with the first problem; undo step `Edit Configurations` |
 | `apply_configuration` | `name` (a row) | `changed` (parameters whose values changed), `moves`; undo step `Apply M5x16` |
-| `configure` | `values` ({option: value}, any of the options) | `changed`, `moves`, `row` (the combination's row or null), `refused` (null, or `{"rule", "message", "text"}` when the cascade cannot repair the change: then nothing changed); undo step `Configure Color = Black` (`Configure Color = Black, Length = 800 mm` for more) |
+| `configure` | `values` ({option: value}, any of the options and published parameters; `null`: the formula, [Parameter forms](commands.md#typed-parameters-and-parameter-forms-mitcad2691)) | `changed`, `moves`, `row` (the combination's row or null), `refused` (null, or `{"rule", "message", "text"}` when the cascade cannot repair the change: then nothing changed); undo step `Configure Color = Black` (`Configure Color = Black, Length = 800 mm` for more) |
 
 A **value** in `configure` and in the `configure` query is a text
 option's text (`"Black"`), or for a number option a number in mm or rad
@@ -1834,7 +1886,7 @@ are refused.
 | Query | Fields | Result |
 |---|---|---|
 | `configurations` | `rules` (optional: rules to check in place of the table's; the answer is the table's with them, and nothing changes) | `configurations` (the table or null), `selector_values` ({option: the rows' values as texts in natural order: `M2.5`, `M3`, `M10`}), `current` (the row the parameters have, or null), `problems`, `rule_problems` (each rule problem with its place, below) |
-| `configure` | `values` (optional: values to try, as `configure`'s; nothing changes) | `options` (each option in order, after the cascade of `values`: `name`, `kind` (`number` or `text`), `unit`, `value` (mm or rad, or the text), `text`, `expression`, `driven`, `domain`, `allowed`, `restricted_by` (the rules that narrow it now)), `row` (the combination's row, or null), `designation_values` ({option: text} as a designation pattern takes them), `moves`, `refused` (as `configure`'s), `problems` |
+| `configure` | `values` (optional: values to try, as `configure`'s; nothing changes) | `options` (each option in order, after the cascade of `values`: `name`, `kind` (`number` or `text`), `unit`, `value` (mm or rad, or the text), `text`, `expression`, `driven`, `domain`, `allowed`, `restricted_by` (the rules that narrow it now)), `row` (the combination's row, or null), `rows_by_options` (mitcad#2691: true when the options' values choose the row, a closed table whose rows each give its options, but for open ones, a combination of their own; the Configuration bar then shows the row instead of a chooser), `designation_values` ({option: text} as a designation pattern takes them), `moves`, `refused` (as `configure`'s), `problems` |
 | `check_rules` | `limit` (optional, default 100000) | the report below |
 
 `domain` and `allowed` are `{"kind": "list", "values": [{"value",
@@ -1939,13 +1991,23 @@ the choosers' JSON) and `core/model/src/document/component_options.rs`
 | Command | Fields | Result |
 |---|---|---|
 | `insert_component` | `parameters` ({option: expression or number}) beside `path` or `library`; with `path` also `config` (a row; alone it is `parameters: {}`) | as without, plus `moves` and `refused` |
-| `set_component_parameters` | `component`, `parameters` ({option: expression or number; null removes the component's own value, so the row's holds}), `config` (another row to start from; not for a BUILD part, whose row is `build_edit`'s) | `component`, `name`, `part`, `moves`, `refused` and the component's options as `library_parts` gives them; undo step `Change Options of Shelf board` |
+| `set_component_parameters` | `component`, `parameters` ({option: expression or number, or `true`/`false` for 1/0 as in `insert_component`, mitcad#2691; null removes the component's own value, so the row's holds}), `config` (another row to start from; not for a BUILD part, whose row is `build_edit`'s) | `component`, `name`, `part`, `moves`, `refused` and the component's options as `library_parts` gives them; undo step `Change Options of Shelf board` |
 | `update_library_parts` | a part with options: its `rev` and `config` as for other parts (parts with and without options are changed apart) | `changes` |
 | `build_place` | `part.parameters` ({option: expression}) beside `part.config`; the command's own `parameters` win for a name in both, and the cut length is `length`'s | as without |
+| `insert_component` | (mitcad#2691) with options, as above | `reused` true: another occurrence of the component of the same source, version and values (bound values compared by expression; with `name`, only one of that name) |
+| `set_component_parameters` | (mitcad#2691) `occurrence` (uid, name or path; `component` may then be left out) | that occurrence moves to the component of the new values (one the design has, else a new one) and a component left without occurrences goes: also `occurrence`, `reused`, `removed`. Without it, variants change too |
+| `set_occurrence_parameters` | (mitcad#2691) `occurrence`, `parameters` (only the source's `per_occurrence` user parameters; null: the row's value) | as `set_component_parameters` with `occurrence`; the occurrence moves to the variant of those values |
+| `set_component_parameters`, `set_occurrence_parameters` | (mitcad#2691) | a name the model gave follows the values (`Cable box 60 (A)` with Width 80: `Cable box 80 (A)`); a name typed stays. In a design not saved yet a linked file is read from the folder its insert's `base` gave |
 
 | Query | Fields | Result |
 |---|---|---|
 | `configure` | `component` (an inserted component, a BUILD part or a design linked with its components and options) and optional `parameters` (values to try, by option, as `set_component_parameters` takes them) and `config` (a row to try instead of its own, mitcad#2695; an unknown row is refused with the rows) | the `configure` answer (`options`, `row`, `designation_values`, `moves`, `refused`, `problems`) for that component's source with its values, `designation`, `parameters` (its values as written) and `error` (as `library_parts` gives them); its bound options are `driven` and have `bound` true and `parameter` (the expression). The tried constants may move; nothing changes |
+| `configure` | `library` (mitcad#2691: as `insert_component`'s) and `values` (to try) | `library_configure`'s answer, read from the library on this computer; nothing changes |
+| `configure` | `component` or `library` | also `warnings` (mitcad#2691), as the design's own |
+| `form` | (mitcad#2691) `component` (or `occurrence`) | the source's form in the component's values: a bound field is `driven` with `bound` and `parameter`; `parameters`, `config`, `row`, `designation`, `error`, `variants` |
+| `form` | (mitcad#2691) `library`, `values` (as `insert_component`'s `parameters`) | the form before it is inserted, with `moves`, `refused`, `library`, `rev`, `component`; nothing changes |
+| `parts_list` | (mitcad#2691) | components with options count in one row by source, values (per-occurrence ones left out) and designation |
+| `components` | (mitcad#2691) | a component with options whose source keeps values per occurrence: `per_occurrence` ({parameter: text}); one with variants: `variants` (`name`, the Browser entry's; `components`, the family in the design's order) |
 | `library_parts`, `parts_list` | | a component with options has `options`: `part`, `source`, `config`, `parameters` (its values as written: the part's own expression, or the name of the design's parameter), `row`, `designation`, `error` (the rule a bound value breaks, or why the source cannot be made; null) and `options` (as the `configure` query's) |
 
 **A part's rows (mitcad#1812).** The `configure` query with `component`
@@ -1959,7 +2021,10 @@ It also gives `closed` (mitcad#1950): whether the source's table is
 closed, so that the edit panel offers an open table's options beside its
 rows (a part cut to length's L beside its stock rows) and a closed
 table's by its rows only, but for its `open` options (mitcad#1950), which
-the answer lists and the panel offers beside the rows.
+the answer lists and the panel offers beside the rows. `rows_by_options`
+(mitcad#2691) tells that the options' values choose the row, as the
+design's `configure` answer does: Edit Options then offers no row
+chooser beside the options.
 
 **A library source's design (mitcad#1812).** The query `library_source`
 with `source` (`S1`, a derived part's `source`) answers `source`, `name`,
@@ -4078,7 +4143,7 @@ the command UI asks follow (mitcad#210).
 ## Sheet-metal command UI and Flat Pattern DXF
 
 What the Sheet Metal commands, the browser and the export use (mitcad#210;
-the application's side in [app/COMMANDS.md](../../../app/COMMANDS.md#sheet-metal)).
+the application's side in [app/COMMANDS.md](../../../app/COMMANDS-2.md#sheet-metal)).
 
 ### A Face with rules of its own
 
@@ -4154,7 +4219,7 @@ named after the walls of its curves. A body that is no sheet at the marker
 fails, as for `sheet_reference`. The command UI asks it when it edits a
 Corner Round or Corner Chamfer, once the timeline is rolled back to the
 feature, so the view highlights the corners where the feature finds them
-([app/COMMANDS.md](../../../app/COMMANDS.md#sheet-metal)). It is an MCP
+([app/COMMANDS.md](../../../app/COMMANDS-2.md#sheet-metal)). It is an MCP
 read-only query.
 
 ### Sheet bodies for the browser
@@ -4521,7 +4586,10 @@ the MCP server names in its refusal.
 `feature_class(type)` give the class (none for a name the API lacks);
 `external_command_allowed` and `external_query_allowed` are the model
 class. A `cache` query with `disk` also reads the result store's files: the
-MCP server refuses that form. The module's tests read the command and query
+MCP server refuses that form. `insert_component` with `library` and no `path`, `base`,
+`copy_into_project` or `parts`, and `mount_preview` likewise
+(`query_class_with`), are `model`: a library not installed is refused
+(`uninstalled_library`, mitcad#2691). The module's tests read the command and query
 names from the API's own enums and fail for one without a class, and for a
 classified name the API no longer has.
 
@@ -8071,18 +8139,38 @@ solid body** of planar faces (`features/mesh_convert/faceted.rs`):
 - **Weld:** vertices within `tolerance` of a vertex kept before them are
   that vertex (the nearest; the first stays where it is). Triangles that
   welding made degenerate are left out.
+- **Duplicates** (mitcad#3085): of triangles on the same three welded
+  vertices one stays, either way round (a triangle written twice). Where
+  such a triangle that the file has both ways round makes an edge of
+  more than two triangles, it is a wall of no thickness (two bodies that
+  touch written to one file, or a thin fin that the weld pressed flat)
+  and is left out, with every such triangle joined to it across an edge
+  it left open: two touching boxes become one solid.
 - **Closed and manifold:** every edge must then be on exactly two
-  triangles. Otherwise the feature fails with the counts, e.g. `the mesh
-  has 3 open edges (edges of one triangle only) after welding within 0.01
-  mm; Faceted solid needs a closed mesh in which every edge is on two
-  triangles` (and `… non-manifold edges (edges of more than two
-  triangles)`).
+  triangles. Otherwise the feature fails saying which, with the counts:
+  `the mesh is open (it has holes) after welding within 0.01 mm: edges of
+  one triangle only: 3; Faceted solid needs a closed mesh in which every
+  edge is on two triangles`, `the mesh is not manifold after welding
+  within 0.1 mm: edges of more than two triangles: 1 (parts of the
+  surface meet at an edge, or lie closer than the weld distance; a
+  smaller weld distance keeps such parts apart); …`, or both in one.
 - **Orientation:** the triangles are turned to agree with their neighbours
   across every edge, each connected shell outwards; a mesh that cannot be
-  oriented (a one-sided surface), a shell that encloses no volume and a
-  shell inside another (a hollow part: `1 of the mesh's 2 shells lie
-  inside other shells …`) are refused. Shells apart become one solid each
-  in the one body.
+  oriented (a one-sided surface) and a shell that encloses no volume are
+  refused. Shells apart become one solid each in the one body.
+- **Cavities** (mitcad#3085): a shell inside another (a hollow part) is a
+  cavity of the innermost shell around it, turned to face into the
+  cavity whichever way the file had it; a shell inside a cavity is a
+  solid again. The boundary lists them in `cavities`, and the kernel
+  builds the outer shell and its cavities as one solid. Shells that cross
+  each other (a corner of one inside the other, the rest outside) are
+  refused: `shells of the mesh cross each other …`.
+- **Slivers** (mitcad#3085): a triangle whose corner lies within
+  `tolerance` of its longest edge (no area within the tolerance, as a
+  coarse weld or a file's filled T-junction leaves them) is left out and
+  its neighbour across that edge split at the corner, unless that would
+  make an edge of more than two triangles or turn a triangle over. The
+  surface moves by at most the sliver's width.
 - **Faces:** neighbouring triangles merge into one planar face while their
   normals lie within `angle` of the first one's (the largest triangle
   first) and their corners within `tolerance` of its plane. A face's
@@ -8096,8 +8184,13 @@ solid body** of planar faces (`features/mesh_convert/faceted.rs`):
   names `<feature>:import(<n>)` in the face order; the new body is
   `<feature>.b0` (`Body<n>`). The feature fails, converting nothing, when
   a face is left out or a shell is not closed, the kernel finds the solid
-  invalid, or its volume differs from the mesh's by more than `tolerance`
-  times the mesh's area.
+  invalid, or its volume (less its cavities') differs from the mesh's by
+  more than `tolerance` times the mesh's area. An invalid solid is refused
+  with what the kernel's checker found in words
+  (`Kernel::validity_problems`, mitcad#3085), e.g. `the faceted solid is
+  not valid (a face's boundary crosses itself); no geometry was
+  converted`; the analytic mode's `the rebuilt solid is not valid (…)`
+  likewise.
 - **The mesh body** stays as it was. `add_feature` (also at a timeline
   position) hides it in the same undo step (`document/mesh_convert.rs`),
   and refuses a faceted conversion that fails with `ConvertMesh1: <the
@@ -8117,8 +8210,15 @@ hole one solid of the expected volume, a mesh with one triangle removed
 refused with its 3 open edges, vertices 0.005 mm apart welded at 0.01 mm,
 the feature on the mock kernel with the mesh body hidden and Undo, a mesh
 body's Show When condition kept, not followed while converted and
-followed again after the delete) and `cli.mesh_convert_faceted` (`tools/cli/tests/mesh_convert_faceted.json`:
-an STL file's plate and a torus's mesh through the OCCT kernel).
+followed again after the delete; mitcad#3085: duplicate triangles, a wall
+of no thickness between two cubes, a cube inside another as a cavity and
+an island in it, crossing shells refused, a sliver at a T-junction, the
+open and the non-manifold refusal, the checker's problems in words) and
+`cli.mesh_convert_faceted` (`tools/cli/tests/mesh_convert_faceted.json`:
+an STL file's plate and a torus's mesh through the OCCT kernel; a box
+with a box inside it and two boxes in the same place written to one STL
+file each, converted at a weld of 0.1 mm into a hollow solid and a box
+that export to STEP and read back with their volumes).
 
 ## Patch, Stitch and Thicken
 
@@ -8684,7 +8784,7 @@ Molded plastic parts' features (mitcad#459, `core/model/src/features/plastic.rs`
 a Boss, a Lip, a Groove, a Snap Fit and a Rest, each on a face of one body
 which it joins (a groove cuts it), and the plastic rules they take their
 defaults from. The application's Plastic Feature panel makes them all
-([app/COMMANDS.md](../../../app/COMMANDS.md#notes-on-particular-commands)).
+([app/COMMANDS.md](../../../app/COMMANDS-2.md#notes-on-particular-commands)).
 
 A boss, a snap fit and a rest stand on `point` of `face` of `body`: put on
 the face's plane for a planar face, else the face's point nearest to it.
@@ -9086,7 +9186,14 @@ triangulation made of it, a chamfer's shorter line, between two other
 edges) is drawn as a sharp corner: it is left out with the tangent edges
 that end at it, and the edges on either side are extended to where they
 meet. A tangent edge that lies within 0.7 mm of other edges all along is
-left out, and so is any edge shorter than its pen is wide. This works on the
+left out, and so is any edge shorter than its pen is wide. A tangent edge
+is left out whole, every piece the projection made of it (the lines and
+arcs fitted to a triangulation) within 0.7 mm of an edge, or not at all, and
+only by a seen sharp edge or outline when it is seen: a hidden line never
+takes a seen tangent edge's place (mitcad#2976). A short edge stays where it
+and the short edges it joins end to end are together longer than the pen is
+wide (the outer contour drawn in short pieces where it runs onto a fillet,
+mitcad#2976). This works on the
 projected lines, so the exact and the triangulated views alike; what a
 click picks on a view is still the view's own edges.
 
@@ -9201,15 +9308,15 @@ definition and its placement, `gear_profile.rs` the teeth, the kernel's
 `gear_sweep` and `gear_cone` (`geometry/include/mitcad/geometry/gear.hpp`)
 the solids, `api/gears.rs` the query and the command) makes a gear with
 involute or cycloidal teeth from parameters. The application's Gear panel makes them
-([app/COMMANDS.md](../../../app/COMMANDS.md#notes-on-particular-commands)).
-Tests: `features::gear_profile`, `features::gear_profile::cycloid` (cycloidal teeth meshing without interference), `features::gear_profile::worm` (a worm and its wheel meshing without interference) and `features::gear_tests`,
+([app/COMMANDS.md](../../../app/COMMANDS-2.md#notes-on-particular-commands)).
+Tests: `features::gear_profile`, `features::gear_profile::cycloid` (cycloidal teeth meshing without interference), `features::gear_profile::worm` (a worm and its wheel meshing without interference), `features::gear_profile::lantern` (a lantern gear and its driver meshing without interference at zero backlash, the flank the pins' radius from their path), `features::gear::tests` (a worm's faces a quarter turn at most, mitcad#2937) and `features::gear_tests`,
 `features::seat_tests` (seated on shafts), `tools/cli/tests/gears.json`
 (spur gears) and a script per kind beside it, each in a small model
 (mitcad#2845): `gears_helical`, `gears_internal`, `gears_rack`,
 `gears_bevel`, `gears_bore` (bores, keyways, hubs, seats on shafts),
 `gears_cycloid`, `gears_cycloid_internal`, `gears_cycloid_helical`,
 `gears_worm` (a worm making its wheel), `gears_crown` and `gears_worm_mesh` (a wheel and the worm meshing
-it, apart for their memory, mitcad#2892); `tools/cli/tests/gears_link.json`, `tools/ui-gear-test.sh`, `tools/ui-windows-gear-test.ps1`.
+it, apart for their memory, mitcad#2892), `gears_lantern` (mitcad#2607); `tools/cli/tests/gears_link.json`, `tools/ui-gear-test.sh`, `tools/ui-windows-gear-test.ps1`.
 
 ```json
 {"type": "gear", "kind": "helical", "plane": "xy", "center": [0, 0], "module": 2, "teeth": 20,
@@ -9220,7 +9327,7 @@ it, apart for their memory, mitcad#2892); `tools/cli/tests/gears_link.json`, `to
 
 | Field | Value |
 |---|---|
-| `kind` | `spur`, `helical`, `herringbone`, `ring` (internal), `rack`, `bevel` (straight), `worm`, `worm_wheel`, `crown` (mitcad#2607) |
+| `kind` | `spur`, `helical`, `herringbone`, `ring` (internal), `rack`, `bevel` (straight), `worm`, `worm_wheel`, `crown`, `lantern` (mitcad#2607) |
 | `plane`, `center` | where the gear's axis meets its plane (the plane's normal), in the plane's coordinates; a rack's start. Not with `mesh_with` |
 | `angle` | turns the gear about its axis (tooth 1 centred on the plane's x axis without it; a rack about its start). Not with `mesh_with` |
 | `module`, `teeth` | the normal module (mm) and the number of teeth (a whole number, at least 5; a rack's at least 1) |
@@ -9228,21 +9335,22 @@ it, apart for their memory, mitcad#2892); `tools/cli/tests/gears_link.json`, `to
 | `face_width` | along the axis (a bevel gear's along its pitch cone, less than half its cone distance) |
 | `helix_angle`, `left_handed` | helical and herringbone gears (needed), helical rings and racks (optional): up to 45 degrees, right-handed unless `left_handed` |
 | `gap` | a herringbone gear's gap between its halves, a groove a quarter module below the roots |
-| `rim` | a ring gear's rim outside its roots, a crown gear's disc below its roots (needed) |
+| `rim` | a ring gear's rim outside its roots, a crown gear's disc below its roots (needed); a lantern gear's discs' thickness (a pin's diameter without it) |
 | `height`, `length` | a rack's height from its back to its tips (needed), its length (at least, and without it, teeth times the pitch) |
-| `shaft_angle`, `mate_teeth`, `pair` | a bevel gear's shaft angle (90 degrees), its mate's teeth (its own) and whether it makes the mate too; a worm's `pair` makes its wheel of `mate_teeth` (needed); a crown gear's `mate_teeth` are its pinion's (needed), its `pair` makes the pinion |
+| `shaft_angle`, `mate_teeth`, `pair` | a bevel gear's shaft angle (90 degrees), its mate's teeth (its own) and whether it makes the mate too; a worm's `pair` makes its wheel of `mate_teeth` (needed); a crown gear's `mate_teeth` are its pinion's (needed), its `pair` makes the pinion; a lantern gear's driver's `mate_teeth` are the lantern gear's pins (needed) |
 | `backlash` | mm at the pitch circle: a tooth is thinner (a ring's space wider) by half of it, so two gears with the same value mesh with it (at most a quarter of the pitch) |
 | `profile_shift` | x in modules, away from the axis (-1 to 0.8; a ring's teeth outwards) |
-| `bore` | `{"type": "plain", "diameter": d}` or `{"type": "thread", "thread": {"designation": "M8x1.25"}}` (the size's minor diameter, its tap drill; `standard` as a thread's): spur, helical, herringbone, bevel, worm and crown gears, through the gear and its hub |
+| `bore` | `{"type": "plain", "diameter": d}` or `{"type": "thread", "thread": {"designation": "M8x1.25"}}` (the size's minor diameter, its tap drill; `standard` as a thread's): spur, helical, herringbone, bevel, worm, crown and lantern gears, through the gear and its hub |
 | `keyway` | a DIN 6885-1 (form A) keyway in a plain bore of 6 to 230 mm: the hub's width and depth for the bore's diameter, at the gear's `angle` |
 | `hub` | `diameter` (optional, mitcad#656: without it the bore plus a 2 mm wall all round, or half the root diameter without a bore, at least 4 mm), `length`: on the end face (a bevel gear's back) |
 | `mesh_with` | `{"gear": "F3", "angle": <angle>, "position": <length>}`: in the plane of an earlier gear feature of the same component, at their mesh's centre distance in the direction `angle` from its centre (from its plane's x axis), or `position` along a rack from the middle of its teeth, turned so that the teeth engage |
 | `seat` | on a shaft instead of `plane` and `center` ([Seats on shafts](#seats-on-shafts), mitcad#578): spur, helical, herringbone and single bevel gears, not with `mesh_with`; a gear meshing with a seated one lies in its plane. Without `bore` the bore is plain, the shaft's diameter plus `bore_clearance`, and follows the shaft; a `thread` bore stays the thread's; a plain `bore` of its own is refused |
 | `bore_clearance` | mm added to the shaft's diameter for a seated gear's plain bore (0 without it; a printed fit 0.2, say); only with `seat` and without `bore` |
-| `tooth_form` | `involute` (without it) or `cycloid` (mitcad#2607): spur, helical, herringbone and ring gears and racks; not with `pressure_angle` or a `profile_shift` other than 0 |
+| `tooth_form` | `involute` (without it) or `cycloid` (mitcad#2607): spur, helical, herringbone and ring gears and racks; not with `pressure_angle` or a `profile_shift` other than 0; `lantern` (mitcad#2607): a spur gear that drives a lantern gear, with `mate_teeth`, not with `pressure_angle` or a `profile_shift` other than 0 |
 | `addendum_rolling_diameter`, `dedendum_rolling_diameter` | a cycloid gear's rolling circles (mm, in the transverse section): the circle whose cycloid makes the addendum flanks and the one that makes the dedendum flanks; 7.5 modules each without them (the pitch radius of 15 teeth). Only with `tooth_form: cycloid` |
 | `lead_angle` | a worm's and a worm wheel's lead angle (needed, 1 to 45 degrees; mitcad#2607). A worm's `module` is its axial module (its wheel's transverse module), its `teeth` its starts (1 to 8), its `face_width` its length along its axis; a wheel's helix angle is the lead angle, its hand (`left_handed`) its worm's |
 | `mate_face_width` | a worm pair's wheel's face width (half the worm's outside diameter without it); a crown gear pair's pinion's (the crown's `face_width` and two modules without it) |
+| `pin_diameter` | a lantern gear's pins' diameter and its driver's (the same; half the circular pitch, pi m / 2, without it; mitcad#2607) |
 | `operation`, `participants` | as an extrusion's |
 | `drive` | written by [Gear Drive](commands.md#gear-drive) on a drive's first gear (mitcad#2608): `def` (the drive's definition), `made` (the features it made), `roles` (each made feature's role, `Sun`, `Planet 2 Joint`, `Housing Bore 1`, …, by which `edit_gear_drive` keeps it, mitcad#2827), `contact_set` (its name or null). It changes nothing of the gear; `gear_drive` and `edit_gear_drive` read it |
 
@@ -9255,8 +9363,11 @@ it, apart for their memory, mitcad#2892); `tools/cli/tests/gears_link.json`, `to
   dedendum 1.25). Its section has involute flanks from the root to the tip
   circle and arcs between (the thread half the axial pitch thick at the
   pitch circle less half the backlash), swept along its axis by the lead,
-  a turn a step (faces `tip(k)`, `flank_a(k)`, `flank_b(k)`, `root(k)` in
-  pieces, the caps `start` and `end`). Refused in words: roots below the
+  a quarter turn a step at most (faces `tip(k)`, `flank_a(k)`, `flank_b(k)`,
+  `root(k)` in pieces, the caps `start` and `end`; mitcad#2937: a face of a
+  whole turn reached all round the worm, so that a boolean with a wheel
+  beside it, as the pair's interference check, intersected it with every
+  face of the wheel near the worm). Refused in words: roots below the
   base circle (a lead angle too large for the starts), threads that come
   to a point or close their spaces. The wheel has plain-face teeth: an
   involute helical gear of the worm's normal module and pressure angle
@@ -9298,6 +9409,38 @@ it, apart for their memory, mitcad#2892); `tools/cli/tests/gears_link.json`, `to
   the pinion over it along its plane's x axis (caps `pinion_start`,
   `pinion_end`), 2 m wider than the teeth are long unless
   `mate_face_width` is given.
+- **Lantern gears** (`kind: lantern`, `tooth_form: lantern`, mitcad#2607,
+  `gear_profile/lantern.rs`): a lantern gear has `teeth` z round pins of
+  `pin_diameter` d on its pitch circle (radius R = m z / 2, a circular
+  pitch pi m apart; the pins must not touch), `face_width` long between
+  two discs `rim` thick and a module outside the pins: one disc from
+  `-rim` to the plane, the other beyond the pins, the pins reaching into
+  each disc to its middle (faces `pin(k)`, `disc_a`, `disc_b`, `end_a`,
+  `face_a`, `face_b`, `end_b`). No pressure angle, profile shift or
+  backlash; a bore and a hub (on the second disc's end) as a spur gear's,
+  within a module of the pins' inside. Its driver is a spur gear with
+  `tooth_form: lantern` for the lantern's pins (`mate_teeth`) and
+  `pin_diameter`: as the pitch circles roll on each other, a pin's centre
+  traces relative to the driver the epicycloid of the lantern's pitch
+  circle rolling outside the driver's (radius r), and the driver's flank
+  is the parallel curve of that epicycloid at d / 2 and half the
+  backlash, the envelope of the pin's circles (a cubic B-spline within
+  1e-7 mm). Near the pitch circle the epicycloid bends more tightly than
+  the pin is round (its radius of curvature 4 R (r + R) / (r + 2 R)
+  sin(r t / 2 R) at the line of centres' angle t is less than d / 2) and
+  the parallel curve loops back: there the space is a slot of straight
+  sides (`foot_a(k)`, `foot_b(k)`) d / 2 and half the backlash from its
+  middle, down to roots (`root(k)`) a quarter module below the pin, and
+  the flank (`flank_a(k)`, `flank_b(k)`) starts where the regular part of
+  the parallel curve leaves the slot (the pin runs within micrometres of
+  the slot's side before it). The teeth reach out to where they are a
+  quarter module wide (`tip(k)`); a pin touches a tooth from the line of
+  centres to its tip, which must last a pitch at least (the
+  `contact_ratio`, refused in words below 1: more teeth, more pins or
+  thinner pins). Either gear may drive. Refused in words: pins that
+  touch, pins too thick for the driver's teeth (a tooth narrower than the
+  top land at its root), fewer than 5 pins, a lantern gear's backlash,
+  pressure angle or tooth form, lantern teeth on another kind than spur.
 - **Cycloidal teeth** (`tooth_form: cycloid`, mitcad#2607,
   `gear_profile/cycloid.rs`): the flanks are what a point of a rolling
   circle traces rolling on the pitch circle. An external gear's addendum
@@ -9376,6 +9519,14 @@ it, apart for their memory, mitcad#2892); `tools/cli/tests/gears_link.json`, `to
   middle of the pinion's face, its frame's x axis along the pinion's axis;
   each turned so that the crown's tooth lies in the pinion's space. They
   too are placed by their mesh alone, and Gear Pair does not make them. A
+  lantern gear meshes only with a spur gear with lantern teeth made for
+  its module, pins and pin diameter (mitcad#2607), on parallel axes as
+  external gears do, r + R apart; the driver is no wider than the pins
+  are long between the discs, and its tips stay outside the lantern's
+  bore (and its keyway's depth). Placed by `at` and turned by the mesh, a
+  driver not between the discs along the axes warns (`the driver does not
+  lie between the lantern gear's discs along their axes: its teeth run
+  into a disc`). Gear Pair makes lantern pairs (`tooth_form: lantern`). A
   gear's result keeps its frame as
   the mount `gear` (x, y and the axis as columns).
 - **Joints and links:** gears made as components (`new_component`) turn
@@ -9384,7 +9535,7 @@ it, apart for their memory, mitcad#2892); `tools/cli/tests/gears_link.json`, `to
 
 | Query | Fields | Result |
 |---|---|---|
-| `gear_values` | `uid` (a gear feature) or `def` (a definition as `add_feature` takes it, without `type`) | `kind`, `module`, `teeth`, `transverse_module`, `pressure_angle`, `circular_pitch`; `bore_diameter` (given, or a seated gear's from its shaft at the timeline marker, with `shaft_diameter` and the `seat` as `seat_frame` gives it); `hub_diameter` (given or worked out) and `computed` (`["hub_diameter"]` when worked out); `pitch_diameter`, `base_diameter`, `outside_diameter`, `root_diameter`, `tooth_thickness` (at the pitch circle), `undercut`, `form_diameter` (where the involute starts), `helix_angle`, `lead` (external gears); a ring's `inside_diameter`, `space_width`; a rack's `pitch_line_length`, `length`; a bevel gear's `pitch_angle`, `cone_distance`, `virtual_teeth`, `mate_teeth`, `mate_pitch_angle`, `shaft_angle`; cycloidal teeth's `tooth_form`, `addendum_rolling_diameter` and `dedendum_rolling_diameter` (listed in `computed` when worked out), without `pressure_angle`, `base_diameter`, `undercut` and `form_diameter`; a worm's `module` (axial), `normal_module`, `axial_pitch` (also `circular_pitch`), `starts`, `lead`, `lead_angle`, `diameter_factor`, `thread_thickness` (axial, at the pitch circle), with its pair `mate_teeth`, `mate_pitch_diameter`, `mate_outside_diameter`, `mate_face_width` (in `computed` when worked out), `centre_distance` and `ratio`; a worm wheel's `module` (transverse), `normal_module`, `lead_angle` and `helix_angle` (both the lead angle); a crown gear's `pitch_diameter`, `tooth_thickness`, `inside_diameter` and `outside_diameter` (the teeth's ends), `max_face_width` (the longest its pinion allows), `height` (its back to its tips), `mate_teeth`, `mate_pitch_diameter`, `mate_outside_diameter`, `mate_axis_height` (the pinion's axis above its back), `ratio`, with its pair `mate_face_width` (in `computed` when worked out), without `transverse_module`; `section_area` (the transverse section's, without bore and hub); with `mesh_with` `centre_distance` (a crown gear's mesh: `pitch_plane_distance`, the pinion's axis from the crown's pitch plane), `mate`, `ratio`, `pitch_radii`; `error` when the values make no gear |
+| `gear_values` | `uid` (a gear feature) or `def` (a definition as `add_feature` takes it, without `type`) | `kind`, `module`, `teeth`, `transverse_module`, `pressure_angle`, `circular_pitch`; `bore_diameter` (given, or a seated gear's from its shaft at the timeline marker, with `shaft_diameter` and the `seat` as `seat_frame` gives it); `hub_diameter` (given or worked out) and `computed` (`["hub_diameter"]` when worked out); `pitch_diameter`, `base_diameter`, `outside_diameter`, `root_diameter`, `tooth_thickness` (at the pitch circle), `undercut`, `form_diameter` (where the involute starts), `helix_angle`, `lead` (external gears); a ring's `inside_diameter`, `space_width`; a rack's `pitch_line_length`, `length`; a bevel gear's `pitch_angle`, `cone_distance`, `virtual_teeth`, `mate_teeth`, `mate_pitch_angle`, `shaft_angle`; cycloidal teeth's `tooth_form`, `addendum_rolling_diameter` and `dedendum_rolling_diameter` (listed in `computed` when worked out), without `pressure_angle`, `base_diameter`, `undercut` and `form_diameter`; a worm's `module` (axial), `normal_module`, `axial_pitch` (also `circular_pitch`), `starts`, `lead`, `lead_angle`, `diameter_factor`, `thread_thickness` (axial, at the pitch circle), with its pair `mate_teeth`, `mate_pitch_diameter`, `mate_outside_diameter`, `mate_face_width` (in `computed` when worked out), `centre_distance` and `ratio`; a worm wheel's `module` (transverse), `normal_module`, `lead_angle` and `helix_angle` (both the lead angle); a crown gear's `pitch_diameter`, `tooth_thickness`, `inside_diameter` and `outside_diameter` (the teeth's ends), `max_face_width` (the longest its pinion allows), `height` (its back to its tips), `mate_teeth`, `mate_pitch_diameter`, `mate_outside_diameter`, `mate_axis_height` (the pinion's axis above its back), `ratio`, with its pair `mate_face_width` (in `computed` when worked out), without `transverse_module`; a lantern gear's `pins`, `pitch_diameter` (the pins' circle), `pin_diameter`, `inside_diameter` (inside the pins), `outside_diameter` (the discs'), `rim` (the discs' thickness), `length` (its pins and discs along the axis), `pin_diameter` and `rim` in `computed` when worked out, without `transverse_module` and `pressure_angle`; a lantern gear's driver's `tooth_form`, `pitch_diameter`, `outside_diameter`, `root_diameter`, `tooth_thickness` (at the pitch circle), `mate_teeth` (the pins), `mate_pitch_diameter`, `pin_diameter` (in `computed` when worked out), `contact_ratio` (in pitches), without `transverse_module` and `pressure_angle` (mitcad#2607); `section_area` (the transverse section's, without bore and hub); with `mesh_with` `centre_distance` (a crown gear's mesh: `pitch_plane_distance`, the pinion's axis from the crown's pitch plane), `mate`, `ratio`, `pitch_radii`; `error` when the values make no gear |
 | `gear_link` | `gear` | `command`: the `add_motion_link` `link_gears` would run, or `reason` why it cannot |
 
 | Command | Fields | Result |
@@ -9401,7 +9552,7 @@ definition, its placement and the belt, `pulley_profile.rs` the grooves,
 the kernel's `gear_sweep` the solids, `api/pulleys.rs` the query) makes a
 timing belt pulley, a smooth idler or a toothed idler from parameters.
 The application's Pulley panel makes them
-([app/COMMANDS.md](../../../app/COMMANDS.md#notes-on-particular-commands)).
+([app/COMMANDS.md](../../../app/COMMANDS-2.md#notes-on-particular-commands)).
 Tests: `features::pulley_profile` and `features::pulley_tests`,
 `features::seat_tests` (seated on shafts), `tools/cli/tests/pulleys.json`,
 `tools/ui-pulley-test.sh`, `tools/ui-windows-pulley-test.ps1`.
@@ -10277,7 +10428,7 @@ the test files' assemblies c71542a1 and 1dc60c2a under
 
 Any part may say where it mounts (mitcad#525; the library's side in
 [docs/libraries.md](../../../docs/libraries.md#mount-frames), the
-app's Place Part in [app/COMMANDS.md](../../../app/COMMANDS.md#component-libraries)):
+app's Place Part in [app/COMMANDS.md](../../../app/COMMANDS-2.md#component-libraries)):
 a joint origin with a `mount` is a **mount frame** of its design.
 
 ```json
@@ -10304,6 +10455,42 @@ a joint origin with a `mount` is a **mount frame** of its design.
   `foot`, the cells it covers along its x and y, the frame in their
   middle. A check of the feature refuses anything else (`mount: a grid
   gives its cells`).
+- **Values of the parameters** (mitcad#2691): each value of `pitch`,
+  `cells` and `footprint` is a number or, as a feature's other values, a
+  parameter's name or an expression of the design's parameters, so that
+  a configurable part's grid follows its options:
+
+  ```json
+  {"type": "joint_origin", "geometry": "xy",
+   "mount": {"name": "slots", "kind": "grid", "pitch": ["Pitch", "Pitch"], "cells": ["Cols", "Rows"]}}
+  ```
+
+  A number stays a number (in the file too, `[3, 2]`, as before); an
+  expression becomes a parameter of the joint origin (`cells_x`,
+  `cells_y`, `pitch_x`, ...; unitless for the counts) as its `offset`
+  does, and the feature query and the file give its name. The values are
+  read with the parameters at each recompute: cells and a footprint are
+  whole numbers of 1 to 10000, a pitch lengths above 0. A value that is
+  not refuses the command (`mount: a grid's cells along x must be a whole
+  number, got 2.5: use floor(…) or round(…) for a whole number`) and,
+  when a parameter change brings it in, fails the joint origin with that
+  message. Everything that reads a frame takes the numbers its values
+  give now: `mount_frames`, `mount_preview` and a placement on a grid (a
+  grid that a parameter grows takes parts on its new cells, the parts on
+  it keep theirs), an inserted part's frames (the source's values with
+  its row or options, written into its joint origins as numbers when
+  they are made or read again) and the library's `mounts` and
+  `library_check` (the design's parameters as saved).
+- `height` (a length above 0, mm, along the frame's z away from what it
+  mounts on; optional, mitcad#2912): a `grid`'s free height above its
+  cells (a lid, the drawer above, `"height": 42`), so that a part that
+  reaches higher is refused; a `foot`'s part's height above it, given
+  only where the part's bounds do not give the right one. Without it a
+  grid has no ceiling, and a foot's part reaches as high as its shown
+  bodies' bounds do above the foot's frame, measured with the row or
+  options it is inserted in (a body turned other than in quarter turns
+  is measured by its box's corners). Any grid system: nothing of it is
+  tied to one.
 - A joint origin named `mount:<name>` without a `mount` (BUILD's parts,
   [BUILD](#build-profile-assemblies)) is a `face` frame of that name,
   fixed. A design's frames are its joint origins before the marker, not
@@ -10356,7 +10543,7 @@ new values). One undo step, `Insert <name>`.
 |---|---|---|
 | `face`, `grid` | a planar face, an origin or construction plane, a joint origin | the plane's frame (a face's: its middle), its `shift` the click's place in the plane |
 | `shaft`, `hole` | a cylindrical or conical face, a circular edge, an axis | a cylindrical face's frame at the end towards `toward` (the other with `flip`), z out of that end (`frame_override` z and `shift`); an edge's or an axis' frame with z towards the viewer |
-| `foot` | a grid of the picked part: its joint origin, else the grid the click is on (any geometry of the part) | the grid's joint origin, its `shift` the middle of the footprint's cells |
+| `foot` | a grid of the picked part: its joint origin, else the grid the click is over (any geometry of a part with a grid, with half a cell's margin); else a flat face or plane (a fixed plane too), by the part's first `face` frame when it has one (a Gridfinity bin's `base`: its foot is at the height it seats in a socket; the plan's `frame` names it), else by the foot as a `face` frame takes it, at the click and turned by any angle | the grid's joint origin, its `shift` the middle of the footprint's cells; on a fixed plane as for `face` |
 
 On a grid the footprint is turned by `rotate`, which must be quarter
 turns (`on a grid Bin 1x1 turns in quarter turns (0, 90, 180 or 270
@@ -10367,7 +10554,10 @@ are taken: a placement onto one is refused (`the cell (0, 1) of
 Baseplate:1's grid is taken by Bin 2x1:1`; several: `the cells (0, 0)
 and (1, 0) ... are taken by A and B`). A foot whose `pitch` is not the
 grid's (`Bin 1x1 stands on a grid of 40 × 40 mm; Baseplate:1's grid is 42
-× 42 mm`), a footprint larger than the grid, a pick the frame does not
+× 42 mm`), a footprint larger than the grid, a part that reaches above a
+grid's `height`, its `offset` (a gap) added (`Bin 2x1x9 is 63 mm tall;
+Case:1's grid has room for 42 mm`; with a gap `Bin 1x1x3 is 21 mm tall
+and lifted 25 mm; Case:1's grid has room for 42 mm`), a pick the frame does not
 take (`Lamp lies on a face: pick a flat face or a plane, not a round
 one`, `Screw goes into a hole or onto a shaft: pick its round face or its
 rim`) and a frame the part has not (`Lamp has no mount frame wall (its
@@ -10375,18 +10565,23 @@ frames: ceiling)`) are refused; the document is as it was.
 
 | Query | Fields | Result |
 |---|---|---|
-| `mount_frames` | `occurrence` (a path from the active component; empty: its own) | `component`, `frames`: the mount frames at the marker of the component the path ends in and of those placed in it, each `name`, `kind`, `joint`, `pitch`, `cells`, `footprint`, `feature`, `occurrence` (its path name), `path`, `frame` (`{origin, x_axis, y_axis, z_axis}` in the design) |
-| `mount_preview` | `insert_component`'s fields (`link`, `name`, `transform` taken, not used) | the part's `name` and `frames` (each `frame` in the part's coordinates); with `mount` what the placement would do: `frame`, `kind`, `joint`, `target` (`occurrence`, `path`, `geometry`, `frame_override` and `name`: side `b`), `at` (where the frame goes, in the design), `placement` (rows, in the active component), `world` (4x4, in the design), `grid` (a foot's: `feature`, `occurrence`, `path`, `pitch`, `cells`, `cell`, `footprint`, `turns`, `covers`: its cells), or `problems` with the refusal; nothing changes |
+| `mount_frames` | `occurrence` (a path from the active component; empty: its own) | `component`, `frames`: the mount frames at the marker of the component the path ends in and of those placed in it, each `name`, `kind`, `joint`, `pitch`, `cells`, `footprint`, `height` (when given), `feature`, `occurrence` (its path name), `path`, `frame` (`{origin, x_axis, y_axis, z_axis}` in the design) |
+| `mount_preview` | `insert_component`'s fields (`link`, `name`, `transform` taken, not used; `parameters` and `config` configure the part as the insert does, so that its frames, their cells and its shape follow the options) | the part's `name` and `frames` (each `frame` in the part's coordinates, in those options); with `mount` what the placement would do: `frame`, `kind`, `joint`, `target` (`occurrence`, `path`, `geometry`, `frame_override` and `name`: side `b`), `at` (where the frame goes, in the design), `placement` (rows, in the active component), `world` (4x4, in the design), `grid` (a foot's: `feature`, `occurrence`, `path`, `pitch`, `cells`, `cell`, `footprint`, `turns`, `covers`: its cells, `height`: the grid's free height or null, `part_height`: how high the part reaches above its foot, its foot's `height` or measured, or null), or `problems` with the refusal (a part too tall for the grid's `height` too); nothing changes |
 
 `analysis_shape` with `{"shape": "mount_preview", ...}` and the same
 fields gives the part's bodies where the placement puts them, in the
-design's coordinates. `mount_frames` is class `model`, `mount_preview`
-`file IO` (it reads the part as `insert_component` does).
+design's coordinates; without `mount` where `insert_component` without
+`mount` and `transform` drops the part in, at the active component's
+origin (mitcad#2868: Place Component's preview before a pick). `mount_frames` is class `model`, `mount_preview`
+`file IO` (it reads the part as `insert_component` does); with `library` both are `model`, as `insert_component`'s (mitcad#2691).
 
 Code: `features/joint.rs` (`MountSpec`), `document/mounts.rs` (the frames,
 inserts, the plan, grids), `api/mounts.rs`; the library side
 `core/vcs/src/library/mounts.rs`. Tests: `core/model-tests/joints/src/mount_tests.rs`
-(mock kernel), `core/vcs/src/tests/library_mounts.rs`,
+(mock kernel), `mount_expression_tests.rs` beside it (values of the
+parameters, mitcad#2691) and, of a grid's `height`,
+`grid_height_2912_tests.rs` beside it (mock kernel),
+`core/vcs/src/tests/library_mounts.rs`,
 `tools/ui-mount-test.sh` and `tools/ui-windows-mount-test.ps1` (ctest
 `app.ui-windows-mount`).
 
@@ -10599,7 +10794,7 @@ with clearances between them so that nothing touches; or a variant that
 takes bought 6 mm airsoft balls in a snap-in cage. It is a bearing to
 print, not a bought one (bought bearings are library parts). The
 application's Bearing panel makes them
-([app/COMMANDS.md](../../../app/COMMANDS.md#notes-on-particular-commands)).
+([app/COMMANDS.md](../../../app/COMMANDS-2.md#notes-on-particular-commands)).
 Tests: `features::printable_bearing_tests`, `tools/cli/tests/bearings.json`
 (`cli.bearings`, and `cli.bearings_3mf`: the 608's bodies as the parts of
 one 3MF object).
@@ -10806,8 +11001,8 @@ kernel), `tools/cli/tests/pulleys.json`, `tools/cli/tests/gears_bore.json`,
 
 ## Printed fit parameters
 
-The Thread, Gear, Pulley, Bearing and Hole panels offer ordinary user parameters
-for different printed fits. Their names, defaults, fields and comments
+The Thread, Gear, Pulley, Bearing, Hole and Split for Print Bed panels
+offer ordinary user parameters for different printed fits. Their names, defaults, fields and comments
 come from one table in `core/model/src/print_fits.rs`:
 
 | Parameter | Panel field | Default |
@@ -10823,6 +11018,7 @@ come from one table in `core/model/src/print_fits.rs`:
 | `press_fit_interference` | press-fit hole `press_fit.interference` (mitcad#1517) | 0.1 mm |
 | `print_in_place_gap` | none: Print Analysis' narrow gap reads it ([Narrow gaps between bodies printed in place](commands.md#narrow-gaps-between-bodies-printed-in-place), mitcad#1519) | 0.3 mm |
 | `hole_roof_sag` | flat-roofed hole `roof_sag` (mitcad#1515) | 0.4 mm |
+| `connector_clearance` | split for the print bed `clearance` (mitcad#2691, [Split for the print bed](commands.md#split-for-the-print-bed-mitcad2691)) | 0.15 mm |
 
 An explicit feature-field expression referencing one of these names
 creates the missing user parameter with its default, unit and a comment
@@ -12127,7 +12323,7 @@ then the smaller deviation. The modules start at 0.5 mm by default
 
 | Query | Fields | Result |
 |---|---|---|
-| `gear_pair` | `first`, `second` (`at` placements of the two gears, or `{"seat": …}`, below), `ratio` (z2 / z1, the first gear's speed over the second's; more than 0); optional `kind` (`spur` or `helical`; both without it), `pressure_angle` (radians, 20 degrees), `modules` (`[min, max]` mm; from 0.5 mm without it), `second_series` (false), `min_teeth` (12, at least 5), `max_teeth` (200), `ratio_tolerance` (relative, 0.02), `max_profile_shift` (0.5), `max_helix_angle` (radians, 30 degrees, at most 45), `limit` (20), `tooth_form` (`cycloid`, mitcad#2607: exact and helix fits only, no profile shifts, the counts the default rolling circles make; not with `pressure_angle` or `max_profile_shift`) | `center_distance` (`a`), `axial_offset` (the second placement's origin from the first's along the first's axis: the gears' planes should overlap), `warning` (when the second axis points the opposite way from the first, mitcad#749: `the second axis points the opposite way from the first: the gears would be built from their placements in opposite directions; flip one, or pick its shaft nearer its other end, so that both point the same way`, and then no other, since `axial_offset` is measured from the wrong end; else when `axial_offset` is 0.0005 mm or more: `the second placement lies 5 mm along the axis from the first: put the gears in one plane so that they mesh across their face width`), `candidates`: `module`, `teeth` (`[z1, z2]`), `ratio` (z2 / z1), `ratio_deviation` (relative: ratio / asked - 1), `fit`, `undercut` (`[bool, bool]`), `corrected` (shifts against undercut added to the fit's own: an `exact` pair so is "exact, corrected"), `profile_shift` (`[x1, x2]`, when either is not 0), `helix_angle` (with `helix`), `first` and `second` (the gear fields to merge into each gear's definition: `kind`, `module`, `teeth`, `pressure_angle` (`tooth_form` instead for cycloidal teeth), `profile_shift`, `helix_angle`, `left_handed` as they apply); an error when the axes are not parallel or meet |
+| `gear_pair` | `first`, `second` (`at` placements of the two gears, or `{"seat": …}`, below), `ratio` (z2 / z1, the first gear's speed over the second's; more than 0); optional `kind` (`spur` or `helical`; both without it), `pressure_angle` (radians, 20 degrees), `modules` (`[min, max]` mm; from 0.5 mm without it), `second_series` (false), `min_teeth` (12, at least 5), `max_teeth` (200), `ratio_tolerance` (relative, 0.02), `max_profile_shift` (0.5), `max_helix_angle` (radians, 30 degrees, at most 45), `limit` (20), `tooth_form` (`cycloid`, mitcad#2607: exact and helix fits only, no profile shifts, the counts the default rolling circles make; not with `pressure_angle` or `max_profile_shift`; `lantern`, mitcad#2607: exact fits only, the fewer teeth a `lantern` gear's pins of the default diameter and the other its driver, `kind: spur` with `tooth_form: lantern` and `mate_teeth`, kept where the driver's teeth can be made and its contact ratio is 1 at least; `min_teeth` 6 without it; not with `kind: helical`, `pressure_angle` or `max_profile_shift`) | `center_distance` (`a`), `axial_offset` (the second placement's origin from the first's along the first's axis: the gears' planes should overlap), `warning` (when the second axis points the opposite way from the first, mitcad#749: `the second axis points the opposite way from the first: the gears would be built from their placements in opposite directions; flip one, or pick its shaft nearer its other end, so that both point the same way`, and then no other, since `axial_offset` is measured from the wrong end; else when `axial_offset` is 0.0005 mm or more: `the second placement lies 5 mm along the axis from the first: put the gears in one plane so that they mesh across their face width`), `candidates`: `module`, `teeth` (`[z1, z2]`), `ratio` (z2 / z1), `ratio_deviation` (relative: ratio / asked - 1), `fit`, `undercut` (`[bool, bool]`), `corrected` (shifts against undercut added to the fit's own: an `exact` pair so is "exact, corrected"), `profile_shift` (`[x1, x2]`, when either is not 0), `helix_angle` (with `helix`), `first` and `second` (the gear fields to merge into each gear's definition: `kind`, `module`, `teeth`, `pressure_angle` (`tooth_form` instead for cycloidal teeth), `profile_shift`, `helix_angle`, `left_handed` as they apply); an error when the axes are not parallel or meet |
 
 The placements are resolved at the timeline marker in the coordinates of
 their references (the active component's for its own geometry), as
@@ -13821,7 +14017,7 @@ drawn, so it follows the design.
 | `type` | Picks | What it is |
 |---|---|---|
 | `hole_table` | none, or one point: its origin | the round holes of the bodies the view shows that the view sees end on (`Kernel::round_holes`, with the threads of the `threads` query, as File › Export Drawing finds them), where it shows them (in a detail's circle, beside breaks, behind a section's plane), tagged in the view beside each hole and listed |
-| `parts_list` | none | the components the view shows, each once with how many of its occurrences the view shows; numbered |
+| `parts_list` | none | the components the view shows, each once with how many of its occurrences the view shows, and the parts to buy of what it shows (purchased items of designs, a printable bearing's balls, mitcad#2941: [Purchased items of a design](commands.md#purchased-items-of-a-design-mitcad2913)); numbered |
 | `balloon` | one: an edge or a face of a component's body | that component's number in a parts list, in a circle on a leader to the pick |
 
 `add_drawing_annotation` takes a table's place, `at` (its upper left
@@ -15536,7 +15732,7 @@ are MitCad's own choices.
 
 | Query | Fields | Result |
 |---|---|---|
-| `hole_sizes` | `size` (`M6`, case and spaces ignored; every size when left out), `major` (a thread's major diameter, mm), `thread` (a tapped hole's thread as `thread_sizes` names it, mitcad#980: `standard`, `iso_metric` when left out, `size` (`6`) and `designation` (`M6x1`, optional)) | `sizes` (smallest first): `size`, `diameter` (the thread's nominal d), `clearance` (`fine`, `normal`, `coarse`), `counterbore` (`diameter`, `depth`), `counterdrill` (`diameter`, `depth`, `angle` 90), `countersink` (`diameter`, `angle` 90; left out for M24), `iso_10642_head` and `iso_15065` (the two diameters the countersink is the larger of, where the standard has the size); `fits` (`fit`, `title`: `fine` Fine, `normal` Normal, `coarse` Coarse), `default_fit` (`normal`), `default_size` (`M6`), `standards` (the sections' titles: `clearance`, `counterbore`, `countersink_head`, `countersink`); with `major` also `tapped_countersink` (`diameter`, `angle` 90); with `thread` also `tapped_countersink` (from the size's major diameter unless `major` is given), `thread_size` (the screw size of an ISO metric size's nominal diameter, `6` is `M6`, as an entry of `sizes`: a tapped hole's counterbore and counterdrill; left out for a size the table lacks, `5.5`, and for the other standards) and `thread_bore` (the designation's basic minor diameter D1, the tapped hole's bore; left out without a designation the standard has). For printed parts (mitcad#1518) each size also has `nut` (`across_flats`, `height`: ISO 4032's), `nut_pocket` (`across_flats`, `depth`: the nut with the clearance) and, in the insert series, `insert` (`diameter`, `depth`, `length`: the hole and the insert); the answer has `nut_clearance` (the clearance used: the field `nut_clearance`, mm, 0 or more, else 0.3) and `standards` also `nut` and `insert` (naming the insert's source). A size the table lacks is refused (`no clearance hole for the screw size M7: the sizes are M1.6, …`), and so are a `major` not greater than zero and a negative `nut_clearance` |
+| `hole_sizes` | `size` (`M6`, case and spaces ignored; every size when left out), `major` (a thread's major diameter, mm), `thread` (a tapped hole's thread as `thread_sizes` names it, mitcad#980: `standard`, `iso_metric` when left out, `size` (`6`) and `designation` (`M6x1`, optional)) | `sizes` (smallest first): `size`, `diameter` (the thread's nominal d), `clearance` (`fine`, `normal`, `coarse`), `counterbore` (`diameter`, `depth`), `counterdrill` (`diameter`, `depth`, `angle` 90), `countersink` (`diameter`, `angle` 90; left out for M24), `iso_10642_head` and `iso_15065` (the two diameters the countersink is the larger of, where the standard has the size); `fits` (`fit`, `title`: `fine` Fine, `normal` Normal, `coarse` Coarse), `default_fit` (`normal`), `default_size` (`M6`), `standards` (the sections' titles: `clearance`, `counterbore`, `countersink_head`, `countersink`); with `major` also `tapped_countersink` (`diameter`, `angle` 90); with `thread` also `tapped_countersink` (from the size's major diameter unless `major` is given), `thread_size` (the screw size of an ISO metric size's nominal diameter, `6` is `M6`, as an entry of `sizes`: a tapped hole's counterbore and counterdrill; left out for a size the table lacks, `5.5`, and for the other standards; a Unified size's inch screw since mitcad#3034, see [Inch clearance holes](commands.md#inch-clearance-holes-mitcad3034)) and `thread_bore` (the designation's basic minor diameter D1, the tapped hole's bore; left out without a designation the standard has). For printed parts (mitcad#1518) each size also has `nut` (`across_flats`, `height`: ISO 4032's), `nut_pocket` (`across_flats`, `depth`: the nut with the clearance) and, in the insert series, `insert` (`diameter`, `depth`, `length`: the hole and the insert); the answer has `nut_clearance` (the clearance used: the field `nut_clearance`, mm, 0 or more, else 0.3) and `standards` also `nut` and `insert` (naming the insert's source). A size the table lacks is refused (`no clearance hole for the screw size M7: the metric sizes are M1.6, …; the inch sizes are #0, …`; the inch sizes and `family`: [Inch clearance holes](commands.md#inch-clearance-holes-mitcad3034)), and so are a `major` not greater than zero and a negative `nut_clearance` |
 
 Lengths are millimetres, angles degrees. A hole stores the values the
 panel filled in as plain values, and names its size and fit in

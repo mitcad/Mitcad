@@ -54,9 +54,12 @@ const char* const kLibraryUsage = R"(  mitcad-cli library fetch <url> [--git] [-
       Mitcad project with a git repository).
   mitcad-cli library add <folder> <design.mitcad> --id ID [--name N] [--category C] [--standard S]
                          [--keyword K]... [--license SPDX] [--designation PATTERN] [--preview <png>]
+                         [--part <id>[:<name>]=<body>[,<body>...]]...
       Adds a design to it as a component (its manifest entry, the design as
       a single file, the preview image); record and push the folder as a
-      project (version save, remote add).
+      project (version save, remote add). --part makes a design of several
+      parts: each part a group of its bodies by name, inserted as a
+      component of its own with the same options.
   mitcad-cli library check <folder> [--json]
       What is wrong with a library folder; exit status 1 on errors.
   mitcad-cli library index-entry <folder> --url URL [--rev R]
@@ -114,6 +117,44 @@ std::string json_list(const std::vector<std::string>& items) {
 int problem(const std::string& text) {
   std::cerr << "mitcad-cli: " << text << "\nusage:\n" << kLibraryUsage;
   return 2;
+}
+
+// The parts of a design of several parts (mitcad#2909) as `library add`'s
+// `parts`: each --part is `<id>[:<name>]=<body>[,<body>...]`, the name the
+// id when left out. Empty with `bad` set when one cannot be read.
+std::string parts_json(const std::vector<std::string>& parts, std::string& bad) {
+  std::string out = "[";
+  for (const std::string& part : parts) {
+    const std::size_t equals = part.find('=');
+    if (equals == std::string::npos || equals == 0) {
+      bad = part;
+      return {};
+    }
+    const std::string head = part.substr(0, equals);
+    const std::size_t colon = head.find(':');
+    const std::string id = head.substr(0, colon);
+    const std::string name = colon == std::string::npos ? id : head.substr(colon + 1);
+    std::vector<std::string> bodies;
+    std::size_t start = equals + 1;
+    for (;;) {
+      const std::size_t comma = part.find(',', start);
+      const std::size_t end = comma == std::string::npos ? part.size() : comma;
+      if (end > start) {
+        bodies.push_back(part.substr(start, end - start));
+      }
+      if (comma == std::string::npos) {
+        break;
+      }
+      start = comma + 1;
+    }
+    if (id.empty() || bodies.empty()) {
+      bad = part;
+      return {};
+    }
+    out += std::string(out.size() > 1 ? ", " : "") + R"({"id": )" + json_text(id) + R"(, "name": )" +
+           json_text(name) + R"(, "bodies": )" + json_list(bodies) + "}";
+  }
+  return out + "]";
 }
 
 // Positional arguments and options (repeatable ones collect).
@@ -341,6 +382,15 @@ int library(const std::vector<std::string>& args) {
                           optional("--standard", "standard") + optional("--license", "license") +
                           optional("--designation", "designation") + R"(, "keywords": )" +
                           json_list(a.all("--keyword"));
+    // A design of several parts (mitcad#2909): its parts by their bodies.
+    if (const std::vector<std::string> parts = a.all("--part"); !parts.empty()) {
+      std::string bad;
+      const std::string list = parts_json(parts, bad);
+      if (!bad.empty()) {
+        return problem("library add --part is <id>[:<name>]=<body>[,<body>...], not " + bad);
+      }
+      command += R"(, "parts": )" + list;
+    }
     if (const std::string* preview = a.one("--preview")) {
       std::string png;
       if (!read_text(*preview, png)) {

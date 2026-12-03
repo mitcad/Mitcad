@@ -331,4 +331,9 @@ wait-log '^Browser CAM: Setup 1 \[.*Turn Facing 3 not_generated \(It is on the m
 mark
 command make.cam_generate
 wait-log '^CAM generate Setup 1: .*Turn Facing 3 failed: It is on the main spindle after the sub-spindle.s operations: move it before them[.]' 90
+# After Generate the Browser's line has it failed, and its row stays in the
+# error's color with the problem in its tooltip, as it was since it was
+# added (mitcad#2841, mitcad#2891).
+wait-log '^Browser CAM: Setup 1 \[.*Turn Facing 3 failed \(It is on the main spindle after the sub-spindle.s operations: move it before them[.]\)\]$' 30
+expect-ever '^Browser CAM error rows: .*Root/CAM/Setup 1/Turn Facing 3 \(Turn Facing 3: It is on the main spindle after the sub-spindle.s operations: move it before them[.]\)'
 expect-never 'TestDriver: FAIL|CAM operation refused|CAM setup refused|CAM post refused|CAM machines: .* refused'

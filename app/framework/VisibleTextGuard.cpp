@@ -84,6 +84,25 @@ bool functionKey(const QString& text, qsizetype start, qsizetype end) {
       keyAfter.match(text.mid(end)).hasMatch()) {
     return true;
   }
+  // A key given as the other way to do a mouse or key action: "double-click
+  // or F2 renames it", "Enter or F2", "Ctrl+R or F5" (mitcad#3139). Only
+  // after such an action, so "Sketch1 or F2" still finds F2.
+  static const QRegularExpression actionOr(
+      QStringLiteral("(?<![A-Za-z0-9_])(?:click(?:ing)?|drag(?:ging)?|Enter|Return|Esc|Escape|Tab|Space|Delete|"
+                     "Backspace|(?:Ctrl|Shift|Alt|Meta|Cmd|Option|Command)\\+\\S+)\\s*(?:,|/|\\bor\\b)\\s*$"),
+      QRegularExpression::CaseInsensitiveOption);
+  // What the key does, said right after it: "F2 renames it", "F1 opens the
+  // user guide". Verbs a key's action has, not a feature's message's.
+  static const QRegularExpression keyVerb(QStringLiteral("^\\s+(?:renames|opens|toggles|repeats|cycles)\\b"),
+                                          QRegularExpression::CaseInsensitiveOption);
+  // The key stands alone: a space, the end, or a punctuation mark that ends
+  // the word after it ("F2:side0", "F2.b0" are ids).
+  const bool alone =
+      end == text.size() || after.isSpace() ||
+      (QStringLiteral(",;)!?.:").contains(after) && (end + 1 == text.size() || !text.at(end + 1).isLetterOrNumber()));
+  if (alone && (actionOr.match(text.left(start)).hasMatch() || keyVerb.match(text.mid(end)).hasMatch())) {
+    return true;
+  }
   return keysOnlyPattern().match(text).hasMatch();
 }
 

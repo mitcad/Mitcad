@@ -34,7 +34,7 @@ use crate::expr::Unit;
 use crate::features::geom_ref::{GeomRef, Resolver};
 use crate::features::joint::{
     FrameOverride, JointDef, JointOrigin, JointOriginDef, MOUNT_PREFIX, MountKind, MountSpec,
-    OccurrencePath, mount_of,
+    OccurrencePath, evaluated_mount_of,
 };
 use crate::features::{FeatureDef, ValueInput};
 use crate::ids::{ComponentUid, FeatureUid, OccurrenceUid};
@@ -42,7 +42,7 @@ use crate::joints::{
     JointKind, SlideAxis, alignment, apply_override, find_path_from, frame, frame_parts,
     origin_frame, path_component,
 };
-use crate::kernel::{Cylinder, Kernel};
+use crate::kernel::{BoundingBox, Cylinder, Kernel};
 use crate::recompute::{Cache, Recomputed, recompute};
 use crate::transform::Transform;
 use mitcad_vec3::dot;
@@ -55,6 +55,18 @@ pub(crate) struct SourceMount {
     pub spec: MountSpec,
     pub feature: FeatureUid,
     pub frame: Transform,
+    /// A foot's: how high the design's shown bodies reach above the frame
+    /// (along its -z, mm), measured from their bounds (mitcad#2912); None
+    /// when not measured or the design has no bodies.
+    pub part_height: Option<f64>,
+}
+
+impl SourceMount {
+    /// How high the part reaches above this frame: the frame's own
+    /// `height` when it gives one, else the measured one.
+    fn reach(&self) -> Option<f64> {
+        self.spec.height.or(self.part_height)
+    }
 }
 
 /// A mount frame of a placed part: the joint origin and the occurrences
@@ -79,6 +91,14 @@ pub struct Inserted {
     /// moved, and the rule a bound value breaks (the part fails with it).
     pub moves: Vec<crate::part_options::OptionMove>,
     pub broken: Option<crate::part_options::BrokenRule>,
+    /// Another occurrence of a component of the design already made from
+    /// the same source in the same option values (mitcad#2691,
+    /// `component_reuse.rs`), not a new component.
+    pub reused: bool,
+    /// The other parts of a library design of several parts inserted with
+    /// this one (mitcad#2909), each a component of its own; empty for any
+    /// other insert.
+    pub others: Vec<Inserted>,
 }
 
 /// Where `insert_component`'s `mount` places the part: by its frame
@@ -128,6 +148,10 @@ pub struct GridPlace {
     pub cell: [u32; 2],
     pub footprint: [u32; 2],
     pub turns: u32,
+    /// The grid's free height above its cells, and how high the part
+    /// reaches above its foot (mitcad#2912), mm, when known.
+    pub height: Option<f64>,
+    pub part_height: Option<f64>,
 }
 
 /// What a mount placement does: the part's frame, the joint it makes and
@@ -180,16 +204,33 @@ pub enum MountSource<'a> {
     },
 }
 
+/// The options a preview's part is inserted with (`insert_component`'s
+/// `parameters` and `config`): its user parameters' values, expressions of
+/// this design's parameters, and a design file's row (None: its default
+/// row; a library part's row is its own `config`). Its frames, their cells
+/// and its shape then follow them, as the component inserted would.
+#[derive(Debug, Clone, Copy)]
+pub struct MountOptions<'a> {
+    pub parameters: &'a BTreeMap<String, ValueInput>,
+    pub config: Option<&'a str>,
+}
+
 /// The mount frames of a design before its marker, each name once (the
-/// first): its joint origin and its mount, without evaluating anything.
+/// first): its joint origin and its mount, its values read with the
+/// design's parameters (mitcad#2691; a frame whose values are wrong is
+/// left out, its joint origin fails), without evaluating any feature.
 pub(crate) fn listed_mounts(state: &DocState) -> Vec<(FeatureUid, MountSpec)> {
     let mut seen = BTreeSet::new();
     let end = state.marker.min(state.features.len());
+    let params = &state.parameters;
     state.features[..end]
         .iter()
         .filter(|entry| !entry.suppressed)
         .filter_map(|entry| match &entry.def {
-            FeatureDef::JointOrigin(def) => mount_of(&entry.name, def).map(|s| (entry.uid, s)),
+            FeatureDef::JointOrigin(def) => {
+                let spec = evaluated_mount_of(&entry.name, def, params)?.ok()?;
+                Some((entry.uid, spec))
+            }
             _ => None,
         })
         .filter(|(_, spec)| seen.insert(spec.name.clone()))
@@ -230,9 +271,92 @@ pub(crate) fn evaluated_mounts<S>(state: &DocState, result: &Recomputed<S>) -> V
             spec,
             feature: uid,
             frame: at,
+            part_height: None,
         });
     }
     out
+}
+
+/// Whether a part's height above a frame is to be measured: a foot's that
+/// gives none of its own (mitcad#2912).
+fn wants_height(mount: &SourceMount) -> bool {
+    mount.spec.kind == MountKind::Foot && mount.spec.height.is_none()
+}
+
+/// How high boxes reach above a frame (in the coordinates the boxes'
+/// transforms carry them into): the most of -z of their corners there,
+/// none below 0. A box turned other than by quarter turns is measured as
+/// its corners, a little more than its shape.
+fn height_above(frame: &Transform, boxes: &[(Transform, BoundingBox)]) -> Option<f64> {
+    let back = inverse(frame);
+    boxes
+        .iter()
+        .flat_map(|(placed, b)| {
+            let to_frame = back.after(placed);
+            b.corners().map(move |c| -to_frame.apply_point(c)[2])
+        })
+        .reduce(f64::max)
+        .map(|h| h.max(0.0))
+}
+
+/// The bounds of the shown bodies of an evaluated design, each with its
+/// placement in the design's root coordinates.
+fn shown_boxes<K: Kernel>(
+    kernel: &K,
+    state: &DocState,
+    result: &Recomputed<K::Shape>,
+) -> Vec<(Transform, BoundingBox)> {
+    let placement = |o: OccurrenceUid| {
+        result
+            .placements
+            .get(&o)
+            .copied()
+            .unwrap_or(Transform::IDENTITY)
+    };
+    let owned = |c: ComponentUid| {
+        result
+            .owners
+            .iter()
+            .filter(|(_, owner)| **owner == c)
+            .map(|(b, _)| *b)
+            .collect::<Vec<_>>()
+    };
+    let a = state.assembly.at_placements(&result.placements);
+    let mut out = Vec::new();
+    for instance in a.instances(&placement, &owned) {
+        let shown = state
+            .body_attributes
+            .get(&instance.body)
+            .is_none_or(|b| b.visible);
+        if !(instance.visible && shown) {
+            continue;
+        }
+        let Some(shape) = result.bodies.get(&instance.body) else {
+            continue;
+        };
+        if let Ok(Some(b)) = kernel.bounding_box(&shape.value) {
+            out.push((instance.transform, b));
+        }
+    }
+    out
+}
+
+/// Measures how high an evaluated design reaches above each of its foot
+/// frames that gives no height of its own (mitcad#2912): its shown bodies'
+/// bounds, with the options or the row it was evaluated in.
+pub(crate) fn measure_feet<K: Kernel>(
+    kernel: &K,
+    state: &DocState,
+    result: &Recomputed<K::Shape>,
+    mounts: &mut [SourceMount],
+) {
+    if !mounts.iter().any(wants_height) {
+        return;
+    }
+    let boxes = shown_boxes(kernel, state, result);
+    for mount in mounts.iter_mut().filter(|m| wants_height(m)) {
+        mount.part_height = height_above(&mount.frame, &boxes);
+    }
 }
 
 /// The occurrences from component `from` down to `to` (the first way);
@@ -272,6 +396,16 @@ fn path_down(
     }
     let mut path = Vec::new();
     walk(assembly, from, to, &mut path).then_some(path)
+}
+
+/// Whether `point` (in the target component's coordinates) is over a
+/// grid's cells, with half a cell's margin around them.
+fn over_grid(g: &FrameAt, point: Vec3) -> bool {
+    let q = inverse(&g.at).apply_point(point);
+    let [px, py] = g.frame.spec.pitch_mm().unwrap_or([1.0, 1.0]);
+    let [nx, ny] = g.frame.spec.cell_counts().unwrap_or([1, 1]);
+    (-px / 2.0..=f64::from(nx) * px + px / 2.0).contains(&q[0])
+        && (-py / 2.0..=f64::from(ny) * py + py / 2.0).contains(&q[1])
 }
 
 /// A fixed plane with a frame's origin, z and x.
@@ -348,7 +482,7 @@ pub(crate) fn update_linked_mounts(
                 let mut entry = (*state.features[position]).clone();
                 if let FeatureDef::JointOrigin(def) = &mut entry.def {
                     def.geometry = fixed_plane(&mount.frame);
-                    def.mount = Some(mount.spec.clone());
+                    def.mount = Some(mount.spec.numbers());
                 }
                 state.features[position] = Arc::new(entry);
             }
@@ -384,7 +518,7 @@ pub(crate) fn copied_mounts(
             continue;
         };
         if def.mount.is_none() {
-            def.mount = Some(spec.clone());
+            def.mount = Some(spec.numbers());
         }
         taken.remove(&entry.name);
         entry.name = frame_feature_name(&mut taken, spec);
@@ -520,6 +654,7 @@ struct Aim<'a> {
     point: Option<Vec3>,
     toward: Option<Vec3>,
     rotate: f64,
+    offset: f64,
     flip: bool,
 }
 
@@ -532,7 +667,48 @@ impl<K: Kernel> Document<K> {
             &mut Cache::default(),
             self.monitor.as_ref(),
         )?;
-        Ok(evaluated_mounts(source, &result))
+        let mut mounts = evaluated_mounts(source, &result);
+        measure_feet(&self.kernel, source, &result, &mut mounts);
+        Ok(mounts)
+    }
+
+    /// [`measure_feet`] for a component of this design (another
+    /// occurrence of a linked one, mitcad#2912): its shown bodies where its
+    /// first occurrence has them, carried into its own coordinates, in
+    /// which `mounts` give their frames.
+    pub(super) fn measure_component_feet(
+        &self,
+        component: ComponentUid,
+        mounts: &mut [SourceMount],
+    ) {
+        if !mounts.iter().any(wants_height) {
+            return;
+        }
+        let a = &self.state.assembly;
+        let instances = self.instances();
+        let first = instances.iter().find_map(|i| {
+            let k = i.path.iter().position(|o| {
+                a.occurrence(*o)
+                    .is_some_and(|occurrence| occurrence.component == component)
+            })?;
+            Some(i.path[..=k].to_vec())
+        });
+        let Some(prefix) = first else {
+            return;
+        };
+        let back = inverse(&self.path_transform(&prefix));
+        let boxes: Vec<(Transform, BoundingBox)> = instances
+            .iter()
+            .filter(|i| i.visible && i.path.starts_with(&prefix))
+            .filter_map(|i| {
+                let shape = self.result.bodies.get(&i.body)?;
+                let b = self.kernel.bounding_box(&shape.value).ok()??;
+                Some((back.after(&i.transform), b))
+            })
+            .collect();
+        for mount in mounts.iter_mut().filter(|m| wants_height(m)) {
+            mount.part_height = height_above(&mount.frame, &boxes);
+        }
     }
 
     /// The mount frames at the marker in `component` and the components
@@ -548,7 +724,9 @@ impl<K: Kernel> Document<K> {
             let FeatureDef::JointOrigin(def) = &entry.def else {
                 continue;
             };
-            let Some(spec) = mount_of(&entry.name, def) else {
+            // Its values as the parameters give them now (mitcad#2691).
+            let Some(Ok(spec)) = evaluated_mount_of(&entry.name, def, &self.state.parameters)
+            else {
                 continue;
             };
             let Some(path) = path_down(a, component, entry.component) else {
@@ -721,8 +899,21 @@ impl<K: Kernel> Document<K> {
             path,
             target,
             rotate,
+            offset,
             flip: input.flip,
         };
+        // A foot away from a baseplate grid stands by the part's face frame
+        // when it has one (a bin's base: its foot frame is at the height it
+        // seats in a socket, so on a flat face the bin would sink by that).
+        let own =
+            if own.spec.kind == MountKind::Foot && !self.foot_on_grid(&aim, &input.at.geometry) {
+                mounts
+                    .iter()
+                    .find(|m| m.spec.kind == MountKind::Face)
+                    .unwrap_or(own)
+            } else {
+                own
+            };
         let (b, at_local, grid) = match own.spec.kind {
             MountKind::Face | MountKind::Grid => {
                 let (b, at) = self.face_target(&aim, &input.at.geometry)?;
@@ -732,8 +923,16 @@ impl<K: Kernel> Document<K> {
                 let (b, at) = self.axis_target(&aim, &input.at.geometry)?;
                 (b, at, None)
             }
+            // On the ground (a fixed plane, mitcad#2868: Place Component's
+            // click on no geometry) or on a flat face with no baseplate grid
+            // under the click, a foot stands as a face frame does, at the
+            // click, turned by any angle: there are no cells.
+            MountKind::Foot if !self.foot_on_grid(&aim, &input.at.geometry) => {
+                let (b, at) = self.face_target(&aim, &input.at.geometry)?;
+                (b, at, None)
+            }
             MountKind::Foot => {
-                let (b, at, grid) = self.grid_target(&aim, &input.at.geometry, &own.spec)?;
+                let (b, at, grid) = self.grid_target(&aim, &input.at.geometry, own)?;
                 (b, at, Some(grid))
             }
         };
@@ -865,17 +1064,45 @@ impl<K: Kernel> Document<K> {
         }
     }
 
+    /// Whether a foot picked at `geometry` stands on a grid: the grid's
+    /// joint origin itself, or a pick in a component with grids whose click
+    /// is over one of them (or that has no click). The ground never is.
+    fn foot_on_grid(&self, aim: &Aim<'_>, geometry: &GeomRef) -> bool {
+        if matches!(geometry, GeomRef::FixedPlane { .. }) {
+            return false;
+        }
+        let grids: Vec<FrameAt> = self
+            .frames_under(aim.target)
+            .into_iter()
+            .filter(|f| f.frame.spec.kind == MountKind::Grid)
+            .collect();
+        if let GeomRef::Datum(uid) = geometry
+            && grids.iter().any(|g| g.frame.feature == *uid)
+        {
+            return true;
+        }
+        if grids.is_empty() {
+            return false;
+        }
+        let Some(point) = aim.point else {
+            return true;
+        };
+        grids.iter().any(|g| over_grid(g, point))
+    }
+
     /// A foot's target: a grid of the picked part (its joint origin when
     /// that was picked, else the one the click is on), the cells under the
     /// click for the footprint as `rotate` turns it (quarter turns only),
-    /// refused when one of them is taken. Returns side b, the frame in the
-    /// target component's coordinates and the grid's place.
+    /// refused when one of them is taken or the part reaches above the
+    /// grid's free height. Returns side b, the frame in the target
+    /// component's coordinates and the grid's place.
     fn grid_target(
         &self,
         aim: &Aim<'_>,
         geometry: &GeomRef,
-        foot: &MountSpec,
+        own: &SourceMount,
     ) -> Result<(JointOrigin, Transform, GridPlace), ModelError> {
+        let foot = &own.spec;
         let grids: Vec<FrameAt> = self
             .frames_under(aim.target)
             .into_iter()
@@ -890,11 +1117,7 @@ impl<K: Kernel> Document<K> {
                 return (0, 0.0);
             };
             let q = inverse(&g.at).apply_point(point);
-            let [px, py] = g.frame.spec.pitch.unwrap_or([1.0, 1.0]);
-            let [nx, ny] = g.frame.spec.cells.unwrap_or([1, 1]);
-            let inside = (-px / 2.0..=f64::from(nx) * px + px / 2.0).contains(&q[0])
-                && (-py / 2.0..=f64::from(ny) * py + py / 2.0).contains(&q[1]);
-            (u8::from(!inside), q[2].abs())
+            (u8::from(!over_grid(g, point)), q[2].abs())
         };
         let grid = picked
             .or_else(|| {
@@ -904,12 +1127,12 @@ impl<K: Kernel> Document<K> {
             })
             .ok_or_else(|| {
                 invalid(format!(
-                    "{} has no grid for {} to stand on (a joint origin with a grid mount)",
+                    "{} has no baseplate grid for {} to stand on",
                     aim.target_name, aim.label
                 ))
             })?;
-        let pitch = grid.frame.spec.pitch.unwrap_or([1.0, 1.0]);
-        let cells = grid.frame.spec.cells.unwrap_or([1, 1]);
+        let pitch = grid.frame.spec.pitch_mm().unwrap_or([1.0, 1.0]);
+        let cells = grid.frame.spec.cell_counts().unwrap_or([1, 1]);
         let turns = quarter_turns(aim.rotate).ok_or_else(|| {
             invalid(format!(
                 "on a grid {} turns in quarter turns (0, 90, 180 or 270 deg)",
@@ -918,8 +1141,8 @@ impl<K: Kernel> Document<K> {
         })?;
         let odd = turns % 2 == 1;
         let swap = |v: [u32; 2]| if odd { [v[1], v[0]] } else { v };
-        let footprint = swap(foot.footprint.unwrap_or([1, 1]));
-        if let Some(own) = foot.pitch {
+        let footprint = swap(foot.footprint_counts().unwrap_or([1, 1]));
+        if let Some(own) = foot.pitch_mm() {
             let own = if odd { [own[1], own[0]] } else { own };
             if (own[0] - pitch[0]).abs() > 1e-6 || (own[1] - pitch[1]).abs() > 1e-6 {
                 return Err(invalid(format!(
@@ -938,6 +1161,31 @@ impl<K: Kernel> Document<K> {
                 "{} takes {} × {} cells, more than {}'s grid of {} × {} cells",
                 aim.label, footprint[0], footprint[1], aim.target_name, cells[0], cells[1]
             )));
+        }
+        // The grid's ceiling (mitcad#2912): the part with its gap.
+        let room = grid.frame.spec.height;
+        let tall = own.reach();
+        if let (Some(room), Some(tall)) = (room, tall)
+            && tall + aim.offset > room + 1e-6
+        {
+            return Err(invalid(if aim.offset > 1e-9 {
+                format!(
+                    "{} is {} mm tall and lifted {} mm; {}'s grid has room for {} mm",
+                    aim.label,
+                    number(tall),
+                    number(aim.offset),
+                    aim.target_name,
+                    number(room)
+                )
+            } else {
+                format!(
+                    "{} is {} mm tall; {}'s grid has room for {} mm",
+                    aim.label,
+                    number(tall),
+                    aim.target_name,
+                    number(room)
+                )
+            }));
         }
         let cell = match aim.point {
             Some(point) => {
@@ -966,14 +1214,13 @@ impl<K: Kernel> Document<K> {
         if !taken.is_empty() {
             taken.sort_unstable();
             by.sort();
-            return Err(invalid(format!(
-                "the {} {} of {}'s grid {} taken by {}",
-                if taken.len() == 1 { "cell" } else { "cells" },
-                cells_text(&taken),
-                aim.target_name,
-                if taken.len() == 1 { "is" } else { "are" },
-                and_list(&by)
-            )));
+            // One whole message for one cell and for several (mitcad#3005).
+            let (cells, grid, occupants) = (cells_text(&taken), &aim.target_name, and_list(&by));
+            return Err(invalid(if taken.len() == 1 {
+                format!("the cell {cells} of {grid}'s grid is taken by {occupants}")
+            } else {
+                format!("the cells {cells} of {grid}'s grid are taken by {occupants}")
+            }));
         }
         let shift = [
             (f64::from(cell[0]) + f64::from(footprint[0]) / 2.0) * pitch[0],
@@ -1001,6 +1248,8 @@ impl<K: Kernel> Document<K> {
             cell,
             footprint,
             turns,
+            height: room,
+            part_height: tall,
         };
         Ok((b, at, place))
     }
@@ -1032,15 +1281,22 @@ impl<K: Kernel> Document<K> {
             let GeomRef::Datum(foot) = &joint.a.geometry else {
                 continue;
             };
-            let Some(FeatureDef::JointOrigin(def)) = self.state.entry(*foot).map(|e| &e.def) else {
+            let Some(foot) = self.state.entry(*foot) else {
                 continue;
             };
-            let Some(spec) = def.mount.as_ref().filter(|s| s.kind == MountKind::Foot) else {
+            let FeatureDef::JointOrigin(def) = &foot.def else {
+                continue;
+            };
+            if def.mount.as_ref().is_none_or(|s| s.kind != MountKind::Foot) {
+                continue;
+            }
+            // Its footprint as the parameters give it now (mitcad#2691).
+            let Some(Ok(spec)) = evaluated_mount_of(&foot.name, def, &self.state.parameters) else {
                 continue;
             };
             let angle = joint.angle.and_then(|id| params.value(id)).unwrap_or(0.0);
             let turns = quarter_turns(angle).unwrap_or(0);
-            let own = spec.footprint.unwrap_or([1, 1]);
+            let own = spec.footprint_counts().unwrap_or([1, 1]);
             let size = if turns % 2 == 1 {
                 [own[1], own[0]]
             } else {
@@ -1075,9 +1331,10 @@ impl<K: Kernel> Document<K> {
     pub fn mount_preview(
         &self,
         source: MountSource<'_>,
+        options: Option<MountOptions<'_>>,
         input: Option<&MountInput>,
     ) -> Result<MountPreview, ModelError> {
-        let (state, name) = self.mount_source(source)?;
+        let (state, name) = self.mount_source(source, options)?;
         let mounts = self.design_mounts(&state)?;
         let plan = input.map(|input| {
             self.plan_mount(&mounts, input, &name)
@@ -1092,16 +1349,25 @@ impl<K: Kernel> Document<K> {
     }
 
     /// The shapes of a part placed as a mount placement would place it, in
-    /// the design's coordinates (`analysis_shape` `mount_preview`).
+    /// the design's coordinates (`analysis_shape` `mount_preview`); without
+    /// `input` where `insert_component` without `mount` and `transform`
+    /// drops it in, at the active component's origin (mitcad#2868: Place
+    /// Component's preview before a pick).
     pub fn mount_preview_shapes(
         &self,
         source: MountSource<'_>,
-        input: &MountInput,
+        options: Option<MountOptions<'_>>,
+        input: Option<&MountInput>,
     ) -> Result<Vec<K::Shape>, ModelError> {
-        let (state, name) = self.mount_source(source)?;
+        let (state, name) = self.mount_source(source, options)?;
         let (bodies, mounts) = self.design_shapes(&state, &name)?;
-        let plan = self.plan_mount(&mounts, input, &name)?;
-        let world = self.host_world().after(&plan.placement);
+        let world = match input {
+            Some(input) => {
+                let plan = self.plan_mount(&mounts, input, &name)?;
+                self.host_world().after(&plan.placement)
+            }
+            None => self.host_world(),
+        };
         bodies
             .iter()
             .map(|body| {
@@ -1112,11 +1378,36 @@ impl<K: Kernel> Document<K> {
             .collect()
     }
 
-    fn mount_source(&self, source: MountSource<'_>) -> Result<(DocState, String), ModelError> {
-        match source {
-            MountSource::Library(part) => self.library_design(part),
-            MountSource::File { path, base } => self.file_design(path, base),
-        }
+    /// The part's design, in `options` when it is inserted with options: in
+    /// its row, with the values set and its rules' cascade run, as
+    /// `insert_component` configures it.
+    fn mount_source(
+        &self,
+        source: MountSource<'_>,
+        options: Option<MountOptions<'_>>,
+    ) -> Result<(DocState, String), ModelError> {
+        let (state, name) = match source {
+            MountSource::Library(part) => self.library_design(part)?,
+            MountSource::File { path, base } => self.file_design(path, base)?,
+        };
+        let Some(options) = options else {
+            return Ok((state, name));
+        };
+        // The row as the insert takes it: a library part's own, a file's
+        // `config`.
+        let row = match source {
+            MountSource::Library(part) => part.config.as_deref(),
+            MountSource::File { .. } => options.config,
+        };
+        let (values, pinned) = super::component_options::trial_values_in(
+            &self.state.parameters,
+            &state,
+            &name,
+            options.parameters,
+        )?;
+        let configured = crate::part_options::configure_state(&state, &name, row, &values, &pinned)
+            .map_err(invalid)?;
+        Ok((configured.state, name))
     }
 
     /// Where the active component is in the design: its first placement.

@@ -1,0 +1,97 @@
+# SPDX-License-Identifier: MIT
+# Suggest with AI in MitCad Cloud's publish form (mitcad#2609), the shared
+# steps against the stand-in service (mitcad-cli cloud test-server
+# --scenario groups, whose gallery has its categories; MITCAD_CLOUD_SERVICE,
+# MITCAD_TEST_CLOUD_BROWSER and MITCAD_TEST_KEYCHAIN=off set by the
+# wrapper). The wrapper makes the project ${MITCAD_TEST_WORK}/Garden with
+# mitcad-cli (the design parts/Bench.mitcad) and starts MitCad with Bench
+# open, with a home of the test's own: no chat agent is signed in.
+#   1. Sign In to MitCad Cloud.
+#   2. Publish Design to MitCad Cloud…: the Start page's add card in its
+#      publish form; no chat agent takes a message, so there is no Suggest
+#      with AI beside Description and no note.
+#   3. live MCP's cloud_publish_suggest while the form is open, as the
+#      chat's agent calls it after the user's answer (the step mcp-tool runs
+#      the window's handler): the title, the description with the line
+#      "Extra categories: Furniture, Garden" (an empty one left out), the
+#      tags as typed ones are kept and the category; the note "Filled in by
+#      the AI: check it before you publish." under the form; nothing
+#      published.
+#   4. An unknown category is refused, naming the gallery's categories;
+#      nothing changes.
+#   5. An edit of the description takes the note away; Publish publishes
+#      the filled fields.
+# The wrapper then checks the stand-in's publication of Garden Bench: the
+# title, the description with its Extra categories line, the tags and the
+# category the AI filled.
+# Run by tools/ui-cloud-publish-suggest-test.sh (Linux),
+# tools/ui-windows-cloud-publish-suggest-test.ps1 (Windows) and
+# tools/ui-macos-cloud-publish-suggest-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+
+# 1. Sign in.
+mark
+command cloud.sign_in
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as ' 60
+focus-main
+wait-log '^Cloud: signed in as '
+
+# 2. The add card's publish form; no chat agent, no Suggest with AI.
+mark
+command cloud.publish_design
+wait-log '^Cloud: publish design Bench[.]mitcad$' 30
+wait-log '^Start page add card: Publish Bench[.]mitcad to My public projects$' 60
+wait-log '^Start page add card categories: Mechanical [|] Household [|] Tools [|] Enclosures$' 60
+wait-log '^Start page add card create at ' 30
+wait-idle
+expect-widget-property startAddDescription visible true
+expect-widget-property startAddSuggest visible false
+expect-widget-property startAddSuggestNote visible false
+expect-no-log '^Start page add card: Suggest with AI shown$'
+
+# 3. The agent's suggestion fills the form: only it, nothing published.
+mark
+mcp-tool cloud_publish_suggest '{"title": "Garden Bench", "description": "A slatted bench for the garden.", "tags": ["Outdoor", "slatted seat", "garden"], "category": "Household", "extra_categories": ["Furniture", " Garden ", ""]}'
+wait-log '^Start page add card: AI filled title, description, tags, category [(]2 extra categories[)]$' 10
+wait-log '^MCP tool run by the test: cloud_publish_suggest: .*"description":"A slatted bench for the garden[.].{2,4}Extra categories: Furniture, Garden"' 10
+wait-log '^MCP tool run by the test: cloud_publish_suggest: .*"form":"add_card".*"published":false' 10
+wait-idle
+expect-widget-property startAddName text 'Garden Bench'
+expect-widget-property startAddTags text 'outdoor, slatted-seat, garden'
+expect-widget-property startAddCategory currentData 'Household'
+expect-widget-property startAddSuggestNote visible true
+expect-widget-property startAddSuggestNote text 'Filled in by the AI: check it before you publish.'
+expect-no-log '^Start page add card: publishing '
+screenshot ${MITCAD_CLOUD_SHOTS}/publish-suggested.png
+
+# 4. An unknown category: refused with the gallery's, nothing changed.
+mark
+mcp-tool cloud_publish_suggest '{"title": "Other Bench", "category": "Furniture"}' refused '^Unknown category "Furniture": the gallery.s categories are Mechanical, Household, Tools, Enclosures[.]'
+wait-log '^Start page add card: AI suggestion refused: Unknown category ' 10
+wait-idle
+expect-widget-property startAddName text 'Garden Bench'
+expect-widget-property startAddCategory currentData 'Household'
+expect-widget-property startAddSuggestNote visible true
+
+# 5. The user's edit takes the note away (a character typed and taken
+#    back: the words stay the AI's); Publish publishes the filled fields.
+mark
+focus-widget startAddDescription
+type 'x'
+key Backspace
+wait-log '^Start page add card: AI note gone after an edit$' 10
+wait-idle
+expect-widget-property startAddSuggestNote visible false
+mark
+button '^Publish$' startAddCreate
+wait-log '^Start page add card: publishing Bench[.]mitcad as Garden Bench$' 10
+wait-log '^Cloud spaces: published a copy of Bench[.]mitcad as Garden Bench in My public projects$' 120
+wait-log '^Start page add card: Garden Bench in the gallery as p[0-9]+$' 240
+wait-log '^Start page add card: published Garden Bench$' 30
+wait-log '^Cloud: Garden Bench in the gallery as p[0-9]+$' 30
+expect-no-log '^Start page add card: Garden Bench not in the gallery: '
+expect-never 'TestDriver: FAIL'

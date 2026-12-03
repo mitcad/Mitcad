@@ -34,6 +34,15 @@ void setFlatCardButton(QToolButton* button);
 class CapsuleButton : public QToolButton {
 public:
   explicit CapsuleButton(const QString& text, bool prominent = false, QWidget* parent = nullptr);
+  // The accent's fill (the primary button) or the plain one, as a choice
+  // changes which button is primary.
+  void setProminent(bool prominent) {
+    if (prominent != m_prominent) {
+      m_prominent = prominent;
+      update();
+    }
+  }
+  bool prominent() const { return m_prominent; }
 
 protected:
   void paintEvent(QPaintEvent* event) override;

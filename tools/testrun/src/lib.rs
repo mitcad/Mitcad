@@ -13,6 +13,7 @@ pub mod corpus;
 pub mod crates;
 pub mod ctest;
 pub mod fingerprint;
+pub mod gate;
 pub mod macos_policy;
 pub mod options;
 pub mod profile;

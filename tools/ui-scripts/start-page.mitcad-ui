@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
-# The Start tab (mitcad#1258, GitHub mitcad/Mitcad#125) with Show start page
-# at launch on (its default), the fixture's three saved designs
+# The Start tab (mitcad#1258, GitHub mitcad/Mitcad#125), shown at launch,
+# the fixture's three saved designs
 # (start-page-fixture.mitcad-ui) in the recent list and its two projects
 # (mitcad#1301, made by the test: Shop, Local, with plate at its top,
 # parts/gear and parts/sub/pin; Team, Cloud where git can make one, with
@@ -8,15 +8,20 @@
 #   1. MitCad starts on the Start tab: the page shows the three designs,
 #      newest first, each with its preview, and New Design in the default
 #      units for new designs (inches, set by the fixture).
+#   1b. A right click on a card shows the card's menu alone (Open, Pin,
+#      Remove from List), never the 3D view's behind the page; one on the
+#      page's background shows no menu (mitcad#2991).
 #   2. The star pins start-b; Pinned shows it alone, Recent the three again.
 #   3. The search finds start-a alone; cleared, the three again.
-#   4. Show start page at launch is turned off (for start-page-off).
+#   4. No Show start page at launch on the page (mitcad#2344); a kept
+#      "off" written for start-page-off.
 #   5. The projects: Shop, its folder parts and its sub-folder, back up by
 #      the breadcrumb; the search finds Team's hex-bolt with its project
 #      and folder, cleared it returns to Shop; gear's card opens it, and
 #      on the Start tab again Shop/parts is shown and gear is first in
 #      Recent.
-#   6. start-c's card opens it: the Solid tab, the page gone.
+#   6. start-c's card opens it: the Solid tab, the page gone; a right
+#      click in the 3D view opens the view's own menu again.
 #   7. The Start tab again: New Design gives an empty design in inches.
 # Run with MITCAD_START_PAGE=1 by tools/ui-start-page-test.sh (Linux) and
 # tools/ui-windows-start-page-test.ps1 (Windows).
@@ -35,6 +40,29 @@ expect-ever '^Start page recent designs \(all\): start-c\.mitcad \(preview\) \| 
 expect-ever '^Start page new design units: in$'
 expect-ever '^Start page action New Design at ' 10
 expect-ever '^Ribbon tab START at ' 10
+
+# 1b. Right clicks on the page (mitcad#2991, GitHub mitcad/Mitcad#994): the
+# 3D view under it opens no menu of its own. A card's right press and
+# release, then the menu request (on release on Windows), show the card's
+# menu alone, closed again; the page's background shows none.
+wait-idle
+sleep 300
+mark
+click-logged '^Start page card start-a\.mitcad at ' right
+wait-idle
+sleep 300
+expect-no-log '^Context menu: '
+context-menu-logged '^Start page card start-a\.mitcad at ' cancel
+wait-log '^Context menu: Open \| Pin \| Remove from List$'
+wait-idle
+expect-no-qt-popup
+expect-no-log '^Context menu: (?!Open \| Pin \| Remove from List$)'
+mark
+click-logged '^Start page background at ' right
+wait-idle
+sleep 300
+expect-no-log '^Context menu: '
+expect-no-qt-popup
 
 # 2. Pinned.
 mark
@@ -67,11 +95,13 @@ key Backspace
 expect-log '^Start page recent designs \(all\): start-c\.mitcad \(preview\) \| start-b\.mitcad \(preview\) \| start-a\.mitcad \(preview\)$'
 wait-idle
 
-# 4. Show start page at launch off.
+# 4. The page has no Show start page at launch (mitcad#2344: shown at
+# every launch); an "off" an earlier version kept is written here, and
+# start-page-off shows that it is not read.
 sleep 300
 mark
-click-logged '^Start page show at launch at '
-expect-log '^Start page at launch: off$'
+expect-never '^Start page show at launch at '
+set-setting start/showAtLaunch false
 expect-setting start/showAtLaunch false
 
 # 5. The projects.
@@ -157,6 +187,15 @@ wait-log '^Opened .*start-c\.mitcad$' 60
 wait-log '^Ribbon tab shown: SOLID$' 10
 expect-log '^Start page hidden$'
 wait-idle
+# With the design shown, a right click in the 3D view opens the view's own
+# menu (mitcad#2991), closed again.
+sleep 300
+mark
+click 50 50 right
+wait-log '^Context menu: '
+key Escape
+wait-idle
+expect-no-qt-popup
 
 # 7. New Design from the page: an empty design in inches.
 mark

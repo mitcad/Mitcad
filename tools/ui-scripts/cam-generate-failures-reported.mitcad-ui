@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: MIT
+# Failed CAM operations in the Browser and the message band (mitcad#2891,
+# after mitcad#2841), the input script of
+# tools/ui-cam-generate-failures-reported-test.sh on the reported design of
+# GitHub mitcad/Mitcad#893: a 60 x 40 x 10 block with a pocket, a mill
+# (machine m1) whose tool library is empty, setup B2 (id 2) with the pocket
+# "P1" (id 3) and setup A (id 1) with the contour "P1 leave" (id 4), both
+# on tool 1, which the library does not have.
+#
+#   1. Generate: both operations in the error's color, the missing tool in
+#      their tooltips; the message band says two operations failed;
+#   2. an edit of each setup clears its operation's failure;
+#   3. A's row's Generate computes A only: P1 leave failed again, B2's P1
+#      left as it was;
+#   4. the undo of A's edit clears P1 leave's failure (its inputs are no
+#      longer those it failed with); the undo of B2's edit brings P1's
+#      back (its inputs are again those it failed with at step 1);
+#   5. tool 1 put in the library and Generate: both up to date, no row
+#      in the error's color;
+#   6. A without a machine: its row in the error's color with the reason,
+#      before Generate as after it; Generate says the setup could not be
+#      computed and marks none of its operations; the undo clears it.
+wait-idle 30
+wait-log '^Browser CAM: B2 \[P1 (out_of_date|not_generated)\]; A \[P1 leave (out_of_date|not_generated)\]$' 30
+expect-log '^Browser CAM error rows: none$'
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. Generate every setup: both fail for the missing tool.
+mark
+command make.cam_generate
+wait-log '^CAM generate B2: P1 failed: The operation.s tool is not in the machine.s tool library[.]$' 90
+wait-log '^CAM generate A: P1 leave failed: The operation.s tool is not in the machine.s tool library[.]$' 90
+wait-log '^CAM generate failures: 2 operation\(s\), 0 setup\(s\)$' 30
+wait-log '^Message band: warning Could not generate every toolpath[.] 2 operation(s|\(s\)) failed: the Browser marks each with its reason[.] P1: The operation.s tool is not in the machine.s tool library[.]' 30
+wait-log '^Browser CAM: B2 \[P1 failed \(The operation.s tool is not in the machine.s tool library[.]\)\]; A \[P1 leave failed \(The operation.s tool is not in the machine.s tool library[.]\)\]$' 30
+wait-log '^Browser CAM error rows: Root/CAM/B2/P1 \(P1: Generate could not compute it: The operation.s tool is not in the machine.s tool library[.]\); Root/CAM/A/P1 leave \(P1 leave: Generate could not compute it: The operation.s tool is not in the machine.s tool library[.]\)$' 30
+wait-idle
+expect-no-log '^CAM generate [^:]* failed: '
+
+# 2. An edit of each setup (its safe height) leaves its operation's
+# failure behind.
+mark
+model-command '{"cmd":"cam_setup_edit","setup":2,"changes":{"safe_height":21}}'
+wait-log '^Browser CAM: B2 \[P1 out_of_date\]; A \[P1 leave failed \(The operation.s tool is not in the machine.s tool library[.]\)\]$' 30
+wait-log '^Browser CAM error rows: Root/CAM/A/P1 leave \(P1 leave: Generate could not compute it: The operation.s tool is not in the machine.s tool library[.]\)$' 30
+mark
+model-command '{"cmd":"cam_setup_edit","setup":1,"changes":{"safe_height":16}}'
+wait-log '^Browser CAM: B2 \[P1 out_of_date\]; A \[P1 leave out_of_date\]$' 30
+wait-log '^Browser CAM error rows: none$' 30
+
+# 3. A's row's Generate: A only.
+mark
+context-menu-logged '^Browser Root/CAM/A at ' 'Generate'
+wait-log '^CAM generate A: P1 leave failed: The operation.s tool is not in the machine.s tool library[.]$' 90
+wait-log '^CAM generate failures: 1 operation\(s\), 0 setup\(s\)$' 30
+wait-log '^Message band: warning Could not generate every toolpath[.] 1 operation(\(s\))? failed: the Browser marks (it|each) with its reason[.] P1 leave: The operation.s tool is not in the machine.s tool library[.]' 30
+wait-log '^Browser CAM: B2 \[P1 out_of_date\]; A \[P1 leave failed \(The operation.s tool is not in the machine.s tool library[.]\)\]$' 30
+wait-log '^Browser CAM error rows: Root/CAM/A/P1 leave \(P1 leave: Generate could not compute it: The operation.s tool is not in the machine.s tool library[.]\)$' 30
+wait-idle
+expect-no-log '^CAM generate B2'
+
+# 4. The undo of A's edit (the failed Generate made no undo step): P1
+# leave's failure is behind it; the undo of B2's edit brings P1's back.
+mark
+command edit.undo
+wait-log '^Browser CAM: B2 \[P1 out_of_date\]; A \[P1 leave out_of_date\]$' 30
+wait-log '^Browser CAM error rows: none$' 30
+mark
+command edit.undo
+wait-log '^Browser CAM: B2 \[P1 failed \(The operation.s tool is not in the machine.s tool library[.]\)\]; A \[P1 leave out_of_date\]$' 30
+wait-log '^Browser CAM error rows: Root/CAM/B2/P1 \(P1: Generate could not compute it: The operation.s tool is not in the machine.s tool library[.]\)$' 30
+
+# 5. Tool 1 in the machine's library: the failure is behind P1; Generate
+# computes both.
+mark
+model-command '{"cmd":"cam_tool_put","machine":"m1","tool":{"number":1,"name":"6 mm flat end mill","shape":{"kind":"flat"},"diameter":6,"flute_length":18,"length":25,"cutting":{"spindle_rpm":18000,"feed":1200,"plunge_feed":300}}}'
+wait-log '^Browser CAM: B2 \[P1 out_of_date\]; A \[P1 leave out_of_date\]$' 30
+wait-log '^Browser CAM error rows: none$' 30
+mark
+command make.cam_generate
+wait-log '^CAM generate B2: P1 up_to_date, ' 90
+wait-log '^CAM generate A: P1 leave up_to_date, ' 90
+wait-log '^Browser CAM: B2 \[P1 up_to_date\]; A \[P1 leave up_to_date\]$' 30
+wait-idle
+expect-no-log '^CAM generate failures: |^Browser CAM error rows: '
+
+# 6. A without a machine: its row in the error's color at once, with the
+# reason in its tooltip; Generate says the setup could not be computed and
+# marks none of its operations; the undo gives the machine back.
+mark
+model-command '{"cmd":"cam_setup_edit","setup":1,"changes":{"machine":null}}'
+wait-log '^Browser CAM: B2 \[P1 up_to_date\]; A \[P1 leave (out_of_date|not_generated)\]$' 30
+wait-log '^Browser CAM error rows: Root/CAM/A \(A: Choose a machine for the setup: the tools are in its tool library[.]\)$' 30
+mark
+command make.cam_generate
+wait-log '^CAM generate A failed: Choose a machine for the setup: the tools are in its tool library[.]$' 90
+wait-log '^CAM generate failures: 0 operation\(s\), 1 setup\(s\)$' 30
+wait-log '^Message band: warning Could not generate every toolpath[.] 1 setup(\(s\))? could not be computed[.] A: Choose a machine for the setup: the tools are in its tool library[.]' 30
+wait-idle
+expect-no-log '^Browser CAM error rows: |operation(s|\(s\))? failed: the Browser'
+mark
+command edit.undo
+wait-log '^Browser CAM error rows: none$' 30
+wait-idle
+expect-never 'TestDriver: FAIL|CAM operation refused|CAM setup refused|CAM generate refused'

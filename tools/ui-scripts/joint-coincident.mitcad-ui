@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: MIT
+# Joint's origin B beside origin A's occurrence (mitcad#3033, GitHub
+# mitcad/Mitcad#1039), on joint-coincident.json: Bar:1 (O1) and Bar:2 (O2),
+# two occurrences of one component at the same place, so that every edge
+# and corner of one lies on the other's; Frame:1 (O3), a sub-assembly
+# holding Plate:1 (O3/O4) and Plate:2 (O3/O5), two occurrences of one
+# component side by side.
+#   1. Joint (Rigid): origin A on an edge of one bar (whichever the click
+#      takes); origin B on the same place takes the other bar's edge. The
+#      preview is good: A's bar moves.
+#   2. Origin B picked again after that good preview, when A is no ghost:
+#      the view offers B nothing of A's bar (its pick places name only the
+#      other one), and a corner picked takes the other bar's; the preview
+#      is good again.
+#   3. Origin A activated again: its own bar is offered to it again, B's
+#      bar not (mitcad#3082), and a corner picked takes A's bar's; the
+#      preview is good. OK adds the joint.
+#   4. The sub-assembly's two plates (the joint goes into the component
+#      that holds both picks): origin A on one plate, origin B on the other
+#      one beside it in the same sub-assembly; OK adds the joint.
+# Run by tools/ui-joint-coincident-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+window-resize 1400 990
+set-setting assembly/jointComponent holder
+command view.fit
+wait-idle
+# The two bars coincide.
+expect-shown-body F1.b0 O1 3000 0 0 0 30 10 10
+expect-shown-body F1.b0 O2 3000 0 0 0 30 10 10
+
+# 1. Origin A on an edge of one bar, origin B on the other's edge there.
+mark
+command assemble.joint
+wait-log '^Command Joint started' 30
+wait-idle 30
+click-pick 'occurrence edge F1[.]b0/.* in O[12] at '
+wait-log '^Joint Origin A: 1 edge \[edge .* of F1[.]b0 in O[12]\]$' 30
+capture aocc '^Joint Origin A: 1 edge \[edge .* of F1[.]b0 in (O[12])\]$'
+wait-idle 30
+mark
+click-pick 'occurrence edge F1[.]b0/.* in O[12] at '
+wait-log '^Joint Origin B: 1 edge \[edge .* of F1[.]b0 in O[12]\]$' 30
+expect-no-log '^Joint Origin B: .* in ${aocc:re}\]$'
+wait-log '^Preview Joint: ok' 60
+wait-idle 30
+expect-no-log 'Both picks are on'
+
+# 2. Origin B picked again after the good preview: nothing of A's bar is
+# offered to it, and a corner there is the other bar's.
+mark
+click-logged '^Panel Joint input b at '
+wait-idle 30
+click-pick 'occurrence vertex F1[.]b0/.* in O[12] at '
+wait-log '^Joint Origin B: 1 vertex \[vertex .* of F1[.]b0 in O[12]\]$' 30
+capture bocc '^Joint Origin B: 1 vertex \[vertex .* of F1[.]b0 in (O[12])\]$'
+expect-no-log '^Pick occurrence [a-z]+ F1[.]b0/.* in ${aocc:re} at '
+expect-no-log '^Joint Origin B: .* in ${aocc:re}\]$'
+wait-log '^Preview Joint: ok' 60
+wait-idle 30
+expect-no-log 'Both picks are on'
+
+# 3. Origin A activated again: its own bar is offered to it again, B's
+# bar not (mitcad#3082), and a corner picked takes A's bar's, not B's
+# under it; the preview is good. OK adds the joint.
+mark
+click-logged '^Panel Joint input a at '
+wait-log '^Pick occurrence [a-z]+ F1[.]b0/.* in ${aocc:re} at ' 30
+wait-idle 30
+expect-no-log '^Pick occurrence [a-z]+ F1[.]b0/.* in ${bocc:re} at '
+mark
+click-pick 'occurrence vertex F1[.]b0/.* in O[12] at '
+wait-log '^Joint Origin A: 1 vertex \[vertex .* of F1[.]b0 in ${aocc:re}\]$' 30
+expect-no-log '^Joint Origin A: .* in ${bocc:re}\]$'
+wait-log '^Preview Joint: ok' 60
+wait-idle 30
+expect-no-log 'Both picks are on'
+mark
+button '^OK$'
+wait-log '^Added joint Joint[0-9]+ \(rigid\)' 60
+wait-idle 30
+
+# 4. Two plates beside each other in one sub-assembly: each stays
+# pickable, the joint goes into the sub-assembly.
+mark
+command assemble.joint
+wait-log '^Command Joint started' 30
+wait-idle 30
+click-pick 'occurrence edge F2[.]b0/.* in O3/O4 at '
+wait-log '^Joint Origin A: 1 edge \[edge .* of F2[.]b0 in O3/O4\]$' 30
+wait-idle 30
+mark
+click-pick 'occurrence edge F2[.]b0/.* in O3/O5 at '
+wait-log '^Joint Origin B: 1 edge \[edge .* of F2[.]b0 in O3/O5\]$' 30
+wait-log '^Preview Joint: ok' 60
+wait-idle 30
+expect-no-log 'Both picks are on'
+mark
+button '^OK$'
+wait-log '^Added joint( |$)' 60
+wait-idle 30
+expect-never 'TestDriver: FAIL'

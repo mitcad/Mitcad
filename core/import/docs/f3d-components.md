@@ -139,6 +139,22 @@ placements say, the copy does not follow it and the item falls back.
 Joints come in only where they hold where the file places the
 occurrences (*Joints*); occurrence moves are not replayed ([*Limits*](f3d.md#limits)).
 
+Captured positions of joints' values (mitcad#2966, read since
+mitcad#3003): a captured position made while joints were driven (often
+joints of components of other documents) lists, before its placements,
+`u32 m` joints' values, each `u32 k | k × value |` a reference to the
+joint's state (a context reference where it is in another document) `|
+ref placement | u32` (class version 4: the two references and the `u32`
+first), a value `u32 | f64 | ref parameter or 00 | u32 | u32 code | f64
+value | u8`; the placements follow as in any captured position (141-byte
+entries with a matrix). Before, the count of joints' values was read as
+padding, so the decoder gave no positions and the item came in as `its
+positions were not decoded`. The import's trace (`MITCAD_IMPORT_TRACE`)
+prints, per captured position that does not read, its bytes there and the
+references after them (`decode: captured position …`), and per path a
+position names that is not in the occurrence tree its object ids and
+GUIDs (`import: captured position at …`).
+
 The placements are given per path, in the root component. An occurrence
 inside a component placed several times is one occurrence in MitCad (in
 that component) but has a path per placement of its parent: each of its
@@ -719,6 +735,20 @@ bearings are where the STEP export has them. What was left, by group:
   face only (`mitcad-f3d-inspect bodies -v` lists such free edges now); the
   driver board's import puts it in as a sheet. Whether the four are two
   coincident pairs the file never joined is the next reading.)*
+  *(mitcad#2848: neither coincident pairs nor a gap. On each side of the
+  connector the free edges are a 3.45 mm line along the top of a 0.1 mm
+  fillet and a 0.87 µm line at its end, and they belong to two faces the
+  file stores double-sided with material on both sides (containment
+  `in`): a strip 0.5 µm wide on the fillet's own cylinder, reversed, and
+  a triangle on the neighbouring cylinder of radius 0.2 mm. They hang on six edges of
+  the solid, each then used by three faces. Without the four faces every
+  edge of the other 470 is used once each way: the shell is closed. The
+  decoder reads the containment now and leaves such embedded faces out of
+  a shell that closes without them (`Body::drop_embedded_faces`,
+  `core/f3d/ASM_FORMAT.md`), so the body is a solid; no sewing and no
+  tolerance are involved. Tests: `mitcad-asm`
+  (`an_embedded_double_sided_face_is_left_out_of_a_solid`,
+  `a_double_sided_face_of_a_sheet_stays`).)*
 
 **Measured after mitcad#2556, and the paths through the copies read to
 the end (mitcad#2597).** Recounted from the saved report and bodies of
@@ -740,7 +770,7 @@ export's placement of the same part.
 | the wheels' hub | 2 / 2 | the STEP's placement 6.000 mm up | grounded in the wheel: left out, 17 to 19 mm off |
 | the wheel shafts, second bearings, older wheel systems, second cage shafts | 8 / 8 | the STEP's placement 6.000 mm up | at the path's placement |
 | the input gears | 2 / 2 | on the motor axis where the STEP has it | no position: the path through three documents (motor, planetary assembly, gear) is not placed; cause not established without the import's trace |
-| the motor drivers' connectors | 2 / 2 | | the body has every face but no volume (above) |
+| the motor drivers' connectors | 2 / 2 | | the body has every face but no volume (above; read as a solid since mitcad#2848: four embedded double-sided faces left out) |
 
 Three readings are fixed (the first tried twice before, mitcad#2597 and
 mitcad#2731's first round; the third mitcad#2731):
@@ -835,6 +865,93 @@ transforms) has the axle at 24.5 mm in world z where the STEP export has
 18.5 mm, and no stored step anywhere has 18.5 mm; the export was made in
 another state of the adjustable axle than the file stores. The import
 follows the file.
+
+**Measured after mitcad#2731 (mitcad#2848).** The package imported in the
+import lab (four threads, traced) and counted by the package's script from
+that run (`--from-run`, the STEP solids from an earlier run's
+`--reference-bodies`). On dev 199398ccd7 (mitcad#2731 in): 3510 of 3534
+solids placed, the sun gears and input gears among them, but 18 of the top
+design's joints not joints and 80 of the package's (95 expected), and the
+front motor part (129.9 mm) and the blade's three parts (2.7 to 11.6 mm)
+off. With the three changes below: **3518 of 3534** placed, every joint
+of the top design a joint, 98 joints of the package, 4 fallbacks. The 16
+solids left are the axle groups of the two wheel assemblies, each exactly
+6.000 mm above the STEP export: the file's own placement (above).
+
+- **The paths that end where the occurrence stores itself place it.**
+  The first deviation was the first wheel assembly's own placement: the
+  paths through it "place it 3 ways". Five paths go into the wheel (its
+  rim, tyre, bearings, older wheel system) and go on after the joint that
+  places the wheel assembly (item 9), with steps at items 10 to 63 that
+  only turn the wheel on its axle (the design's later joints). Taken off
+  as the wheel's stored placement in the other document, those steps
+  turned the whole wheel assembly about the axle: it came in at
+  (93.0, 24.29, 29.44) mm where the file's own steps for the occurrence
+  (7, 8, 9) end at (93.0, 8.55, 8.0) mm, 16.5 mm from the axle either
+  way, turned. The two paths to the wheel shaft and the second side
+  assembly's cage shaft end at item 9, exactly where the occurrence's own
+  placements do, and were outvoted. Before Position4 the wheel assembly
+  stood where step 8 put it, Assemble5 was kept as an as-built joint
+  there, and each later joint of the top design moved the wheel assembly
+  105.8 mm back to it, so 16 were left out (and Assemble8 kept as an
+  as-built joint); the front motor part and the blade followed joints
+  left out. Where the paths part ways, the group that leaves the
+  occurrence at its own last stored placement now wins over a larger one
+  (`outer_placements`; the trace says "the paths of group N end where
+  its own placements do"). Test: `core.import`
+  (`the_paths_that_end_where_the_occurrence_stores_itself_place_it`).
+- **A path that ends at the occurrence's own stored transform.** The top
+  design's path to the second side assembly of each wheel assembly ends at
+  the copy's stored transform, the identity (and a 70 mm move along z in
+  the second copy), while the side assembly is not at the identity in the
+  wheel assembly's document and the design places the copy elsewhere: the
+  insert's transform kept as the path's placement, not a placement of the
+  level. Taken as one, it put the side assembly at the design's origin and
+  Assemble5's side one 136.6 mm from side two. Such a path now makes no
+  position and is not counted among the paths that place the outer
+  occurrence (`insert_transform_only`); the trace says "(the path ends at
+  the occurrence's own stored transform)". The side assembly stays where
+  the wheel assembly's document has it, which is where the STEP export
+  has it (its side part at x = 45.948 mm in both), and Assemble5's two
+  sides meet exactly at (46.0, 8.55, 8.0) mm. Test: `core.import`
+  (`a_path_ending_at_the_occurrences_stored_transform_does_not_place_its_level`).
+- **The connectors' body** reads as a solid (the four embedded faces left
+  out, above), and both connectors are placed.
+
+**The single-document corpora with these rules (mitcad#3023).** Measured
+in the import lab on dev 47fe710849 against the same tree with the three
+rules taken out (the containment read and the two path rules reverted),
+so that only they differ; the debug build, `--time-limit 600 --hang-limit
+600`, every file once in each state:
+
+| corpus | files | same report | differ | no report in a state |
+|---|---|---|---|---|
+| `.f3d` (`MITCAD_F3D_CORPUS`, `MITCAD_F3D_MODELS`, `MITCAD_F3D_BACKUP`) | 1053 | 1050 | 1 | 2 |
+| `.ipt` (`MITCAD_IPT_CORPUS`) | 16 | 16 | 0 | 0 |
+| `.dwg` (`MITCAD_DWG_CORPUS`) | 34 | 34 | 0 | 0 |
+
+"Same report" compares every item's outcome, every final body against the
+file's (present, faces, volume, box and centre within 0.01 mm), the
+history states matched, the joints and the components; beyond the reports,
+the traced bodies of every history state (volume, area, faces, centre) are
+the same in both states of every file with a report in both. An `.ipt`'s
+note differs only in a time (30.0 s against 30.6 s). The path rules apply
+in one design (a group of paths ending where its occurrence stores itself
+is taken), and its report is the same as without them; the embedded-face
+rule changes none of the stored bodies the imports compare.
+
+- The one difference is a fillet of a backup design that comes in
+  parametric or falls back from run to run in both states (the baseline fell
+  back in two of three runs, the rules' state in three of three): its
+  edges, found against the next history state, give the state only within
+  0.1 mm at corner faces, so it looks on for a closer definition; when the
+  first round of its definitions ends with more of the item's 60 s left than
+  the slow definition ran (20 s, cut at its share), that one is tried again,
+  runs to the end of the item's time, and the close definition, built again
+  after it, is cut at once ("the item's time was over"). Not the rules: the
+  replay's second round (`Turns`, `core/import-replay`), timing only.
+- The two designs without a report run out of the lab's 8 GB per import in
+  both states (one of them came in once with the rules, in 44 s).
 
 ### Ground and unground items (mitcad#2706)
 
@@ -969,7 +1086,8 @@ uses them (`linked.rs`):
   those of every other component's bodies through each of their
   occurrences (bodies whose box does not come near the sketch left out),
   moved into the sketch's component. A linked line, circle, arc or
-  ellipse that exactly one edge projects onto (within the snap's 2e-3 mm;
+  ellipse that exactly one edge projects onto (within the snap's 2e-3 mm,
+  else within the import's geometric tolerance, mitcad#2921;
   the edges in the sketch's plane first, as the file projects the face a
   sketch lies on) becomes a linked projection of that edge: with a `link`
   when the edge is another component's, without in its own. The edge's
@@ -1347,7 +1465,12 @@ back and the next one tried.
   ("include children" lists the members' children too) and inside
   components of other documents move with the occurrence they are in. A
   group with the component's own geometry (an empty path) joins its
-  occurrences to it by rigid as-built joints.
+  occurrences to it by rigid as-built joints. A member that is an
+  occurrence the design no longer has (its GUID is held by no occurrence
+  object of the file, the decoder's `unknown_levels`, mitcad#3003) holds
+  nothing in the file either: the note counts it, and a group of only such
+  members is left out as the file has it ("no geometry: its members are
+  occurrences no longer in the design").
 - **Joint origins.** A `joint_origin` of the owning component with the
   file's angle and z offset parameters on geometry that gives its frame
   before them (the component's origin point for the designs read, a face
@@ -1365,16 +1488,56 @@ back and the next one tried.
   its parent: the file gives the placement of each path in the item's
   component, made relative to the parent path's placement (the same
   item's, else the last captured or stored one). A captured position of
-  joints' values stores parameters instead; its positions are those the
-  occurrences' placements name at its index (so are those of positions
-  with an empty path). A path level the decoder
+  joints' values lists the joints' values before its placements and is
+  read like any other (mitcad#3003); positions with an empty path are
+  those the occurrences' placements name at its index. A path level the decoder
   does not find (some designs name a sub-assembly's occurrence by an id no
   occurrence has) is the one occurrence placing the component the next
   level sits in; its id then stands for that occurrence in the item's
   other paths. Positions inside components of other documents and of
   grounded occurrences (MitCad does not move those) are left out with a
-  note (`partial`). The features are not checked against the end
-  placements: they are the file's placements at their points.
+  note (`partial`). A position of an occurrence the design no longer has
+  (a level of the design whose GUID no occurrence object of the file
+  holds and that no other path names) places nothing in the file either:
+  the note counts it without making the item `partial`, and an item of
+  only such positions is left out as the file has it (mitcad#3003: the
+  reported assembly package's top design names occurrences of deleted
+  inserts so). The positions inside components of other documents come in
+  after the timeline (`references::plan_inside`), each occurrence at the
+  last position that places it, the earlier ones honoured for the items
+  between: a position a later captured position (or the design's own
+  path through the copy) replaces is told in the note without making the
+  item `partial`, and an item of only such positions is left out as the
+  file has it ("no geometry: a position of an occurrence placed again
+  later …"; mitcad#3003: in the reported assembly package's top design an
+  early captured position, once its joints' values were read, had every
+  position replaced so and was skipped with no note at all). The features
+  are not checked against the end placements: they are the file's
+  placements at their points. Where an occurrence's own placements (the
+  steps after each item) put it elsewhere after the item than the captured
+  position recorded, they win, as they do at the end and for the joints
+  between (`captures::follow_own_steps`, mitcad#3057: a geared motor's
+  captured position of joints' values records its motor group 58.52 mm
+  along the motor's axis and turned 22.1° about it, with the stator its own
+  document grounds; the occurrences' placements keep the group on the
+  stator, the bearing and gear at their earlier places and no step at all
+  for the gearbox's shell and lid; read as recorded, the lid, shell and
+  bearing ended 58.52 mm off and the top design's two joints on the lids
+  were kept as as-built joints). A level inside a copy is placed relative
+  to its occurrence as the same captured position lists that occurrence,
+  where it does, not relative to where the occurrence ends (a wheel
+  assembly listed 90 mm from where it ends made the side parts inside it,
+  where their side assembly has them, read as 94 to 109 mm off). A
+  captured position of the timeline still does not move a grounded level;
+  one that puts it where the copy leaves it, or where the design's paths
+  place it at the end (moved there after the timeline), places nothing
+  more than MitCad does and is told without making the item `partial`
+  ("a position of a grounded occurrence where it is (it moves nothing)",
+  "… where the design's paths place it (it is moved there after the
+  timeline)"; mitcad#3057: 10 captured positions of the reported assembly
+  package's top design put a wheel's hub, grounded in its own document,
+  where the paths through the wheel place it and were skipped as
+  failures); one that puts it elsewhere is left out.
 
 The report counts them (`joints`: as joints, their sides on fixed frames
 and on components of other documents, kept as as-built joints, as-built
@@ -1521,11 +1684,33 @@ their class (`core/f3d-decode/src/classes.rs`, `ITEM_TYPES` and
   names (mitcad#1376, [*Mesh bodies*](f3d-appearances.md#mesh-bodies-mitcad1376));
   the import of the stored bodies alone (`import_f3d` without the
   timeline) brings the mesh bodies in too, a base feature each.
+  Later steps on a mesh body whose type is not decoded (mitcad#2899): a
+  conversion into a solid (`Convert Mesh`) is tried as Convert Mesh on
+  the mesh body brought in, rebuilt as planes and cylinders and else as
+  a solid of planar faces, within 0.01 mm, each taken only where the
+  file's history after the step confirms it (the step's own settings are
+  not decoded); where the stored bodies stand in, the mesh body is
+  hidden at the end of the import, as Convert Mesh hides the mesh it
+  makes a solid of. A grouping of the triangles into faces says so in its
+  report line (a mesh body brought in keeps no face groups); the body's
+  container before it, which no record names, is that body before the
+  step and is neither brought in nor reported as unplaced. A step that
+  moved the mesh body (the decoder's `moves`: a step on that one body
+  that stores a move's transform, such as a `Modify` row after an
+  inserted mesh) is a Move of the body by the motion the file stores,
+  read and parametric: the file places the body where it stands after
+  its moves, so the mesh body item brings it in where it stood before
+  them (the motions of the moves the replay makes taken back; a move
+  suppressed in the file or after the timeline marker is not in the
+  placement and is not taken back), and each move step then moves it.
 - **Changes bodies, not translated**: the history states stand in for
   them (fallback), with the reason in the report. Sheet metal flanges
   (`FlangeFeature`) the decoder does not read ([*Sheet metal*](f3d-sheet-metal.md#sheet-metal) below),
   electronics boards
-  (`PCBFeature`), whose inputs are not decoded; components mirrored into new ones (`MirrorComponent`).
+  (`PCBFeature`) whose record names no extrusion of the board (a board
+  that does comes in as that extrusion, and a component mirror as a
+  derive, a mirror and the copies taken out: *The package's last four
+  fallbacks* below, mitcad#3002).
   A board's holes (`PCBHole<n>`, class `3E2187AA`) are holes: their
   class derives from the hole's and keeps its record (mitcad#2493,
   *Older layouts in an assembly package's documents* below).
@@ -1551,6 +1736,20 @@ their class (`core/f3d-decode/src/classes.rs`, `ITEM_TYPES` and
   cylinder 6 mm across and 1.5 mm long drafted -45 degrees about its end
   face, whose stored state (24.74 mm³) is the frustum that MitCad's
   flipped draft of -45 degrees makes.
+  The import passes the stored angle unchanged, and MitCad measures it
+  from the pull direction (a drafted cone gets a half-angle of exactly
+  the angle). Whether the file's angle on a face that is already tapered
+  (a cone, a sloped or earlier drafted plane) is measured the same way or
+  added to the face's own taper is not settled by any stored file
+  (mitcad#2987): the five `.f3d` corpora hold two drafts, both on faces
+  parallel to the pull direction (the cylinder above and the reference
+  model's block side), where both readings give the same body. A
+  reference model that settles it: a frustum 40 mm across at its bottom
+  face and 50 mm high whose cone narrows 10 degrees toward the top
+  (39 204.31 mm³), its conical face drafted 3 degrees about the bottom
+  face, narrowing toward the top; the stored state is 54 959.18 mm³
+  (top 34.76 mm across) when the angle is measured from the pull
+  direction and 33 544.13 mm³ (top 16.91 mm across) when it is added.
   Moved faces (`MoveFaceFeature`, mitcad#343) come in as MitCad's
   `move_face`: the decoder reads their faces (named faces, found in the
   history at the item's place) and their motion (the rigid matrix of their
@@ -2239,7 +2438,8 @@ as the path pattern does (`inner_element_order`,
 (the inner pattern's originals once at each copy, mitcad#2529), then
 each other element the inner pattern holds and does not suppress, at
 most eight, inferred. A rectangular pattern has no point along a path to
-order them by, so they come in their order, and the history picks the
+order them by, so they came in their order (since mitcad#2846 by the
+item's change in the history, below), and the history picks the
 one the file made: here element 1, whose copy at the outer step is the
 file's first set exactly (above). That the pattern comes in parametric
 on the reported package is the bundle check's to measure (not run
@@ -2279,3 +2479,130 @@ file's areas and extents (`geometry.delete_faces_gap_case`, the OCCT
 lab's case 2715-delete-two-face-gap). The import reads the delete
 parametric instead of falling back; `FALLBACKS_AT_MOST` is 7 (the
 package's run in the bundle check confirms it).
+
+### The rectangular pattern of one inner element in the package (mitcad#2846)
+
+mitcad#2722's inner-element candidate did not bring the base's
+rectangular pattern in on the reported package (four threads): "no copy
+of Extrude11 reaches a body". Its trace (the package's run of
+mitcad#2832) gives the cause:
+
+- the replay's bodies before the item were the file's state before its
+  first operation (state 18; the inner pattern before it read within
+  8.8e-11 of its state), so nothing upstream deviates;
+- the pattern is twelve operations in the history (states 19 to 30, each
+  copy one). Tried from state 18, the item's own start, the six
+  definitions came in the order read objects (two axes), the inner
+  pattern's originals (two axes), element 1 (two axes); under the
+  package's load each took 10 to 14 s, so the first two gave way at
+  their share of 10 s, the third ran out the 30 s the own start is
+  given, and element 1's definitions were never evaluated there;
+- the item was then tried as one whose state comes right after the one
+  before it: the replay brought in state 29 (the file's body with every
+  copy but the last operation's) as a base feature, and on it every copy
+  of the cuts lies in material already removed. That is the "no copy
+  reaches a body" of definitions 5 and 6: on that state no definition of
+  a pattern of several operations can give the item's state. The
+  diagnosis of mitcad#2722 had located the copies on the file's states
+  geometrically, not by evaluating the candidate.
+
+**The fix: the inner element the history shows first.** For a
+rectangular pattern of a pattern, the import now takes the centre of
+the material the item's own operations changed in the history (from
+the state before the first of them to the item's state,
+`Importer::item_change_centre`) and measures how far each inner
+element's place lies from it across the pattern's directions (the
+stored vectors, else the axes as the replay resolves them; `CopiesAt`
+in `core/import-replay/src/ops.rs`). The place of the inner pattern's
+originals is the centre of the inner pattern's own change in the
+history less its elements' mean offset, where those only move their
+copies (else its first original's change, as for the path pattern).
+The elements are tried nearest first; when one element other than the
+originals lies clearly nearer (twice as near, `CLEARLY_NEARER`) than
+every other element and than the middle of all of them (where the
+copies of every element would lie), its definitions come before the
+read objects, which copy the originals with it and which the history
+can then reject at once. On the reported base element 1's copies lie
+on the line of its place along x and the originals' copies 54 mm away,
+so element 1's definition is the first one tried from the item's own
+start. A design that copies every inner element keeps the read objects
+first; with three or more elements all copied the middle one is not
+told from all of them, and the order stays as before.
+
+Tests: `mitcad-import-replay`'s `ops::inner_element_tests` (the choice
+from the history's centre, with the cases that keep the read objects
+first) and `mitcad-import`'s
+`a_rectangular_pattern_of_one_inner_element_tries_it_first_from_its_own_start`
+(the item's two operations in the history, one attempt allowed: the
+inner element's definition gives the item's state from its own start).
+Whether R-Pattern2 now comes in parametric on the package, and Mirror4
+after it, is for the package's run to measure (not run here);
+`FALLBACKS_AT_MOST` is lowered only when it does.
+
+**Before the history's guesses too (mitcad#3029).** The test above
+failed from the commit that added it: the checks that showed it passing
+ran crate tests built from other trees. Its pattern stores no symmetry,
+distance type, compute option or suppressed elements, so its inputs are
+not all read and the history's guesses come with its definitions (the
+copies of the last extrusions, `Importer::guessed_copies`). Those carry
+the volume they would add, and the ranking (`Importer::rank`) puts every
+definition whose volume comes within half of a coming state's change
+before the definitions without one. From the item's own start the
+change is the copies of one inner element, which add what copies of
+the extrusion that made the element add, so a guess (Extrude1 along an
+origin axis) took the one attempt and the inner element's definition
+was tried only from the state before the last operation, where the
+first copy is in the bodies already. The element the history shows the
+file copies alone is now marked to come before the ranked definitions
+(`Candidate::first`), as a mirror's held object is (mitcad#2711). In a
+file whose pattern settings are all read no guesses are made, and the
+order there is as before.
+
+### The package's last four fallbacks (mitcad#3002)
+
+After mitcad#2846 four items of the package's documents fell back to the
+file's bodies. Each now comes in parametric, measured in the import lab
+(dev2, each document imported alone with `--design`, traced, 1.12.2026):
+
+| item | cause | now |
+|---|---|---|
+| the base's mirror (Mirror4) | its object, a cut that changed nothing in the file, is held by an earlier cut's tool (mitcad#2711); the file keeps the mirror's join flag set, and the held-tool candidates passed it on, which MitCad's mirror of features refuses ("combine applies to bodies and patterns of bodies only") | the held-tool candidates join no body (their objects are features): Identical reproduces the file's state after it (6.6e-9) |
+| a circular pattern of faces (C-Pattern3) | the three walls of a notch in the side of a ring: their opening runs over the ring's top, its bottom and its round side, and the pattern of faces capped openings with planes only | an opening on one curved face of the body is capped with that face's surface; one over several faces takes the body with the faces removed (its neighbours extended over the gap, as Delete Face does) less the body (`commands.md`, *Patterns of faces whose openings lie on a curved face*): verified |
+| an electronics board (Item1) | the board item has no item tail and was not translated | its record names the board's own extrusion first (an extrusion record no timeline item lists, with the tail the history numbers the board by, named `Board`: the outline sketch's profile by the board's 1.20 mm); the decoder gives the item as that extrusion at its place, its outline sketch as a sketch item before it (`build/boards.rs`): verified. The packages on the board, which no item makes, come from the stored design as before |
+| a component mirror (MirrorComponent1) | not translated | below |
+
+**Component mirrors.** The item mirrors occurrences of one component into
+a new component; the occurrence tree places the new component once for
+each (the derived-instance item after it places nothing of its own). Its
+record names the mirror plane as a frame input (its third column the
+normal, its fourth the origin), the mirrored occurrences and the
+component creation, which names the new component through one object
+(`core/f3d-design`, `build/mirror_component.rs`: `mirrorPlane`,
+`mirroredOccurrences`, `createdComponent`). The replay
+(`core/import-replay/src/mirror_component.rs`) puts three features into
+the new component: a `derive` of the mirrored component's bodies (linked,
+so they follow it), a `mirror` of the copies about the plane as the new
+component sees it, and a `remove_body` of the copies. The copies are seen
+through one mirrored occurrence and the new component through the
+occurrence of it whose origin lies where the plane reflects that one's
+(in the reported design four parts 13 mm apart, the plane 5.9 mm below
+them: each new occurrence 11.8 mm below its part). The file keeps no
+state of its own for the item; the new component's three bodies match the
+file's at the end (volumes within 1e-8 mm³, centres within 1e-7 mm). One
+of them has 15 faces against the file's 13, as the mirrored part's own
+body has in its own document's import (the same volume): a difference of
+that document's replay, not of the mirror.
+
+Tests: `geometry.transform` (`test_tools_of_faces_on_a_round_body`: a
+slot capped by the bar's cylinder, a notch along the bar's length by its
+faces extended), `mitcad-f3d-design`'s
+`a_board_item_comes_as_its_boards_extrusion` and
+`a_component_mirror_reads_its_plane_occurrences_and_new_component`,
+`mitcad-import`'s
+`a_mirror_of_an_extrusion_that_changed_nothing_mirrors_the_tool_that_holds_it`
+(the join flag set), `mitcad-import-replay`'s `mirror_component::tests`,
+and the narrow tests on the package's documents
+`cli.f3d_reported_package_mirror_held_tool`, `_face_pattern_notch`,
+`_board` and `_component_mirror`
+(`tools/cli/f3d-reported-package-items-test.py`). `FALLBACKS_AT_MOST` is
+0, for the package's run to confirm.

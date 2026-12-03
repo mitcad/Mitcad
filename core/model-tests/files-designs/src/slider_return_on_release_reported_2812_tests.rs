@@ -43,6 +43,14 @@ fn report_zip() -> Option<PathBuf> {
 
 /// The reporter's design unpacked into `dir`, loaded with the mock kernel,
 /// and the design file as it is stored.
+///
+/// The report was made with the joint's edit open (its log's last model
+/// action before the report is the edit's `set_marker`): the edit had rolled
+/// the timeline back to just before the joint, and the zip of a report made
+/// before mitcad#2853 kept that marker, so the joint is rolled back in the
+/// file. The marker goes to where the edit restores it, the end of the
+/// timeline, as the reporter had the design outside the edit (a report made
+/// now keeps that marker itself, `design_package`'s `marker`).
 fn reported(dir: &Path, zip: &Path) -> (Document<MockKernel>, Value) {
     let archive = mitcad_zip::Archive::open(zip).unwrap();
     let entry = archive
@@ -57,6 +65,12 @@ fn reported(dir: &Path, zip: &Path) -> (Document<MockKernel>, Value) {
     let mut doc = Document::load_design(&design, MockKernel::default())
         .unwrap_or_else(|e| panic!("{}: {e}", design.display()));
     doc.recompute();
+    let features = stored["features"].as_array().map_or(0, Vec::len);
+    if doc.marker() < features {
+        doc.set_marker(features)
+            .unwrap_or_else(|e| panic!("the marker to the end: {e}"));
+    }
+    assert_eq!(doc.marker(), features, "every feature computed");
     (doc, stored)
 }
 

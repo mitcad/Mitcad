@@ -14,8 +14,8 @@ use super::ApiError;
 use mitcad_model::Document;
 use mitcad_model::configurations::{column_reference, list_column};
 use mitcad_model::expr::{
-    Bounds, DEFAULT_DECIMALS, Limited, ParamId, ParamLimits, Parameter, Unit, format_number,
-    format_number_exact, format_value,
+    Bounds, DEFAULT_DECIMALS, Limited, ParamId, ParamLimits, ParamType, Parameter, Unit,
+    format_number, format_number_exact, format_value,
 };
 use mitcad_model::kernel::Kernel;
 use mitcad_model::parameters::{Parameters, slot_limits};
@@ -35,6 +35,9 @@ pub(super) struct LimitInput {
     /// The allowed values (mitcad#798): a list of expression texts or
     /// numbers, `null` or `[]` to remove it.
     pub values: Option<Value>,
+    /// The type (mitcad#2691): `number`, `integer`, `boolean`, `choice` or
+    /// `text`; `null` or `""` for the derived one.
+    pub value_type: Option<Value>,
 }
 
 impl LimitInput {
@@ -45,6 +48,7 @@ impl LimitInput {
             || self.step.is_some()
             || self.strict.is_some()
             || self.values.is_some()
+            || self.value_type.is_some()
     }
 
     /// `base` with the given fields replaced: an expression text, a number
@@ -82,6 +86,22 @@ impl LimitInput {
         }
         if let Some(strict) = self.strict {
             base.strict = strict;
+        }
+        if let Some(given) = &self.value_type {
+            base.value_type = match given {
+                Value::Null => None,
+                Value::String(text) if text.trim().is_empty() => None,
+                Value::String(text) => Some(ParamType::parse(text).ok_or_else(|| {
+                    ApiError(format!(
+                        "\"type\" is number, integer, boolean, choice or text, not {text}"
+                    ))
+                })?),
+                _ => {
+                    return Err(ApiError(
+                        "\"type\" is number, integer, boolean, choice, text or null".to_owned(),
+                    ));
+                }
+            };
         }
         if let Some(given) = &self.values {
             base.values = match given {

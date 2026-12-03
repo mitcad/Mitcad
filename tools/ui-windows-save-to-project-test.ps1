@@ -13,9 +13,10 @@
 #      saves the loose design in the project's top, as Save As does: the
 #      window shows the new file, the file it came from is still there, git
 #      (where installed) has the design as a version.
-#   2. Save with Description of another loose design asks about the missing
-#      version history; its Save to Project button opens the same picker,
-#      and the design is saved in the project under its own name.
+#   2. Save to Project of another loose design from the command search
+#      (Save with Description is off outside a project, mitcad#2634) opens
+#      the same picker, and the design is saved in the project under its
+#      own name.
 # Popups such as the File menu close at once in session 0, but the menu's
 # entries are logged as it opens.
 #
@@ -103,11 +104,14 @@ Ui-Mark
 Ui-Step 'the File menu (Alt+F)'          { Ui-Key 'alt+f' }
 Ui-ExpectNew 'File menu: ' 'the File menu opened'
 $menu = Ui-LastMatch 'File menu: (.*)$'
-if ($null -eq $menu -or -not $menu.Contains('Save As | Save to Project | Save with Description')) {
-  Ui-Fail "Save to Project is not right after Save As: $menu"
+# Save to Project left the File menu (mitcad#2628: Save As... chooses the
+# place); its command and the old id's F12 stay.
+if ($null -eq $menu -or -not $menu.Contains('Save As | Save with Description')) {
+  Ui-Fail "Save with Description is not right after Save As: $menu"
 }
+if ($menu.Contains('Save to Project')) { Ui-Fail "the File menu still has Save to Project: $menu" }
 if ($menu.Contains('Move to a Project')) { Ui-Fail "the File menu still has Move to a Project: $menu" }
-Write-Host 'ok   Save to Project after Save As, no Move to a Project'
+Write-Host 'ok   Save with Description after Save As, no Save to Project or Move to a Project'
 Ui-Step 'close the menu (Escape)'        { Ui-Key 'Escape' }
 Ui-FocusMain
 Ui-Mark
@@ -134,14 +138,17 @@ if ($git) {
 }
 Ui-StopApp
 
-Write-Host "--- 2. Save with Description's question opens the picker"
-Ui-StartApp 'save-description' @('--open', $nut)
+Write-Host '--- 2. Save to Project from the command search'
+# Save with Description is for a project's designs only (mitcad#2634): off
+# for a loose design, so the search reaches Save to Project.
+Ui-StartApp 'save-from-search' @('--open', $nut)
 Ui-ExpectLog "Opened $looseLogged/nut.mitcad" 'the other loose design opened'
 Ui-Mark
-Ui-Step 'save with description (Ctrl+Alt+S)' { Ui-Key 'ctrl+alt+s' }
-Ui-ExpectNew 'Save with Description: no version history for nut.mitcad' 'a loose design has no versions'
-Ui-Step 'save to project (Enter)'        { Ui-FocusDialog '^Save with Description$'; Ui-Key 'Return' }
-Ui-ExpectNew 'Project picker Save to Project: a place, reading the projects' "the question's button opens the picker"
+Ui-Step 'the command search (S)'         { Ui-Key 's' }
+Ui-ExpectNew 'Command search opened' 'the command search opened'
+Ui-Step 'save to project (typed, Enter)' { Ui-Type 'Save to Project'; Ui-Key 'Return' }
+Ui-ExpectNew 'Command search chose file.save_to_project' 'the search chose Save to Project'
+Ui-ExpectNew 'Project picker Save to Project: a place, reading the projects' 'the command opens the picker'
 Ui-FocusDialog '^Save to Project$'
 Ui-ExpectNew 'Project picker target showroom/nut.mitcad: free' "its own name offered"
 Ui-Step 'save (Enter)'                   { Ui-Key 'Return' }

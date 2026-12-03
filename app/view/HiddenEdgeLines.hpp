@@ -7,10 +7,19 @@
 #include <AIS_Shape.hxx>
 #include <Prs3d_Presentation.hxx>
 #include <PrsMgr_PresentationManager.hxx>
+#include <TopoDS_Edge.hxx>
 #include <TopoDS_Shape.hxx>
 #include <gp_Pnt.hxx>
 
 namespace mitcad {
+
+// An edge's polyline where it is located: its own 3D polygon (a copy of
+// ViewEdges carries the view's one, a sketch entity's edge the one
+// giveViewEdgePolygons gave it), else the view's polyline of its curve (an
+// edge drawn as it is), else its polygon on a mesh (a mesh body's). In the
+// direction of the edge's curve, whatever its orientation. Nothing for a
+// degenerated edge or one without any of them.
+std::vector<gp_Pnt> edgePolyline(const TopoDS_Edge& edge);
 
 // A body's edges behind its faces in the hidden-edge styles (Shaded with
 // Hidden Edges, Wireframe with Hidden Edges; mitcad#2661): the edges of

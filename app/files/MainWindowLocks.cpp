@@ -17,6 +17,7 @@
 #include <QSet>
 #include <QtLogging>
 
+#include "../cloud/CloudController.hpp"
 #include "../framework/AppSettings.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Dialogs.hpp"
@@ -66,9 +67,25 @@ void MainWindow::createLocks() {
   connect(m_viewer, &OcctViewer::cameraRested, m_locks, &LockController::activity);
 }
 
-bool MainWindow::windowReadOnly() const { return m_locks != nullptr && m_locks->isReadOnly(); }
+bool MainWindow::windowReadOnly() const {
+  // A MitCad Cloud design held by someone else, or with the Reader right
+  // only (mitcad#1957), is read-only as a git project's locked one; a
+  // Community publication opened from the Start page is (mitcad#2978).
+  return (m_locks != nullptr && m_locks->isReadOnly()) || (m_cloud != nullptr && m_cloud->isReadOnly()) ||
+         communityReadOnly();
+}
 
-QString MainWindow::readOnlyReason() const { return windowReadOnly() ? m_locks->readOnlyReason() : QString(); }
+QString MainWindow::readOnlyReason() const {
+  // A Community publication (mitcad#2978): what makes it editable.
+  if (communityReadOnly()) {
+    return tr("%1 is a Community publication, open read-only: Copy to My Projects makes a copy you can change.")
+        .arg(m_communityOpen.title);
+  }
+  if (m_locks != nullptr && m_locks->isReadOnly()) {
+    return m_locks->readOnlyReason();
+  }
+  return m_cloud != nullptr ? m_cloud->readOnlyReason() : QString();
+}
 
 bool MainWindow::readOnlyCommand(const CommandDef& def) {
   // The view's commands (also during commands) and inspections change no
@@ -102,8 +119,14 @@ bool MainWindow::readOnlyCommand(const CommandDef& def) {
       // what this window sends (mitcad#2245); Run Script changes the design.
       QStringLiteral("file.export_script"), QStringLiteral("tools.macro_record"),
       QStringLiteral("tools.macro_save"),
+      // Close Project closes designs, as Close (mitcad#2628).
+      QStringLiteral("file.close_project"),
+      // The Library Manager and Submit to Community Library change the
+      // user's libraries, never the design (mitcad#2776).
+      QStringLiteral("tools.library_manager"), QStringLiteral("tools.submit_community_library"),
   };
   return allowed.contains(def.id) || def.id.startsWith(QLatin1String("view.")) ||
+         def.id.startsWith(QLatin1String("cloud.")) ||
          def.id.startsWith(QLatin1String("inspect.")) || def.id.startsWith(QLatin1String("help."));
 }
 
@@ -148,7 +171,7 @@ bool MainWindow::refuseReadOnly(const QString& what) {
     return false;
   }
   qInfo().noquote() << QStringLiteral("Read-only: refused %1").arg(what);
-  showError(m_locks->readOnlyReason());
+  showError(readOnlyReason());
   return true;
 }
 
@@ -169,7 +192,7 @@ void MainWindow::readOnlyChanged() {
   const bool on = windowReadOnly();
   qInfo().noquote() << QStringLiteral("Read-only: %1%2")
                            .arg(on ? QStringLiteral("on") : QStringLiteral("off"),
-                                on ? QStringLiteral(" (%1)").arg(m_locks->readOnlyReason()) : QString());
+                                on ? QStringLiteral(" (%1)").arg(readOnlyReason()) : QString());
   if (on) {
     // Editing ends: a command panel open now is cancelled, a sketch
     // finished (its own model commands still pass: they put back what the

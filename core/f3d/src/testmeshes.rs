@@ -471,4 +471,298 @@ mod tests {
                 .is_some()
         );
     }
+
+    /// A presentation envelope as the mesh body record keeps it.
+    fn envelope(guid: &str, preset: &str) -> Vec<u8> {
+        [s16(guid), s16(LIBRARY), u32b(0), s16(preset)].concat()
+    }
+
+    /// A design of one mesh body record with this body.
+    fn one_record(body: Vec<u8>) -> Vec<crate::design::mesh::MeshBodyEntry> {
+        let mut d = DesignWriter::default();
+        for (g, v) in [(ROOT, 0), (MESH_BODY, 7)] {
+            d.class(g, if g == ROOT { "" } else { ROOT }, v);
+        }
+        d.obj(20, MESH_BODY, body);
+        crate::design::mesh::mesh_bodies(&d.segment())
+    }
+
+    /// The newer records' prologue (mitcad#2899): 26 bytes after the
+    /// header, four more than the format description's before the
+    /// reference it ends with. Read at the older offset its two placements
+    /// were four bytes early, two different runs of bytes refused as
+    /// placements that differ; read after the reference they are the two
+    /// equal placements, and the body's name follows them.
+    #[test]
+    fn a_newer_record_s_placements_follow_its_longer_prologue() {
+        let prologue = [&[0u8, 1, 0, 0, 0, 0, 1][..], &[0u8; 8], &r(0x100)].concat();
+        assert_eq!(prologue.len(), 26);
+        let bodies = one_record(
+            [
+                &prologue[..],
+                &placement(&MESH_PLACEMENT),
+                &placement(&MESH_PLACEMENT),
+                &envelope(MATERIAL_ASSET, MATERIAL_PRESET),
+                &s16(MESH_NAME),
+                &envelope(APPEARANCE_TOKEN, APPEARANCE_PRESET),
+            ]
+            .concat(),
+        );
+        assert_eq!(bodies[0].error, None);
+        assert_eq!(bodies[0].transform, Some(MESH_PLACEMENT));
+        assert_eq!(bodies[0].name.as_deref(), Some(MESH_NAME));
+        // A rotated placement with a translation, as one of the reported
+        // designs' meshes has: Z of the container along -X of the design,
+        // X along Y, Y along -Z, moved by (0.9, -45.3, 12.7) cm.
+        let turned: [[f64; 4]; 4] = [
+            [0.0, 0.0, -0.1, 0.9],
+            [0.1, 0.0, 0.0, -45.3],
+            [0.0, -0.1, 0.0, 12.7],
+            [0.0, 0.0, 0.0, 1.0],
+        ];
+        let bodies = one_record([&prologue[..], &placement(&turned), &placement(&turned)].concat());
+        assert_eq!(
+            (bodies[0].transform, bodies[0].error.as_deref()),
+            (Some(turned), None)
+        );
+        // Two placements that differ are still refused in this layout.
+        let mut moved = MESH_PLACEMENT;
+        moved[0][3] = 3.0;
+        let bodies = one_record(
+            [
+                &prologue[..],
+                &placement(&MESH_PLACEMENT),
+                &placement(&moved),
+            ]
+            .concat(),
+        );
+        assert!(bodies[0].transform.is_none());
+        assert!(
+            bodies[0]
+                .error
+                .as_deref()
+                .is_some_and(|e| e.contains("differ")),
+            "{:?}",
+            bodies[0].error
+        );
+    }
+
+    /// An older record whose 22-byte prologue ends in a reference (to an
+    /// object the stream does not hold, as an older file's does) keeps its
+    /// placements at the format description's offset, with or without the
+    /// matrices.
+    #[test]
+    fn an_older_record_ending_in_a_reference_keeps_the_described_offset() {
+        let prologue = [&[0u8, 0, 1][..], &[0u8; 8], &r(0x101)].concat();
+        assert_eq!(prologue.len(), 22);
+        let bodies = one_record([&prologue[..], &[1, 1]].concat());
+        assert_eq!(
+            (bodies[0].transform, bodies[0].error.as_deref()),
+            (None, None)
+        );
+        let bodies = one_record(
+            [
+                &prologue[..],
+                &placement(&MESH_PLACEMENT),
+                &placement(&MESH_PLACEMENT),
+            ]
+            .concat(),
+        );
+        assert_eq!(
+            (bodies[0].transform, bodies[0].error.as_deref()),
+            (Some(MESH_PLACEMENT), None)
+        );
+    }
+
+    /// The steps on a mesh body (mitcad#2899): an item that groups its
+    /// triangles into faces names the body's GUID record, the GUID record of
+    /// the body's earlier container (which no record names) and a selection
+    /// record of the body; a conversion names a selection record of the
+    /// body alone. The item that made the body is not a step on it, nor is
+    /// an item whose selection is something else.
+    #[test]
+    fn the_steps_on_a_mesh_body_and_its_earlier_container() {
+        const STEP: &str = "6A1F0C2E-0000-4000-8000-0000000000B1";
+        const SELECTION: &str = "6A1F0C2E-0000-4000-8000-0000000000B2";
+        const EARLIER_KEY: &str = "6a1f0c2e-0000-4000-8000-0000000000e1";
+        let mut d = DesignWriter::default();
+        for (g, v) in [
+            (ROOT, 0),
+            (MESH_FEATURE, 0),
+            (MESH_BODY, 7),
+            (MESH_GUID, 1),
+            (MESH_ENTRY, 0),
+            (STEP, 0),
+            (SELECTION, 0),
+        ] {
+            d.class(g, if g == ROOT { "" } else { ROOT }, v);
+        }
+        d.obj(
+            MESH_ITEM,
+            MESH_FEATURE,
+            [&[0u8, 0][..], &u32b(1), &r(MESH_BODY_RECORD)].concat(),
+        );
+        d.obj(
+            MESH_BODY_RECORD,
+            MESH_BODY,
+            [&[0u8; 22][..], &[1, 1], &r(MESH_ITEM), &r(30)].concat(),
+        );
+        // The body's container, and its earlier one.
+        d.obj(
+            30,
+            MESH_GUID,
+            [&[0u8; 13][..], &u32b(36), KEY.as_bytes(), &r(31)].concat(),
+        );
+        d.obj(
+            31,
+            MESH_ENTRY,
+            [&[0u8, 0][..], &r(30), &s16(MESH_FILE)].concat(),
+        );
+        d.obj(
+            32,
+            MESH_GUID,
+            [&[0u8; 13][..], &u32b(36), EARLIER_KEY.as_bytes(), &r(33)].concat(),
+        );
+        d.obj(
+            33,
+            MESH_ENTRY,
+            [&[0u8, 0][..], &r(32), &s16(STRAY_FILE)].concat(),
+        );
+        // The grouping, the conversion and an item on something else.
+        d.obj(40, STEP, [&[0u8, 0][..], &r(30), &r(32), &r(41)].concat());
+        d.obj(
+            41,
+            SELECTION,
+            [&[0u8, 0][..], &r(MESH_BODY_RECORD)].concat(),
+        );
+        d.obj(42, STEP, [&[0u8, 0][..], &r(43)].concat());
+        d.obj(
+            43,
+            SELECTION,
+            [&[0u8, 0][..], &r(MESH_BODY_RECORD)].concat(),
+        );
+        d.obj(44, STEP, [&[0u8, 0][..], &r(45)].concat());
+        d.obj(45, SELECTION, [&[0u8, 0][..], &r(MESH_ITEM)].concat());
+        let seg = d.segment();
+        let mut bodies = crate::design::mesh::mesh_bodies(&seg);
+        crate::design::mesh::mesh_steps(&seg, &mut bodies, &[MESH_ITEM, 40, 42, 44]);
+        assert_eq!(bodies.len(), 1);
+        let body = &bodies[0];
+        assert_eq!(body.file.as_deref(), Some(MESH_FILE));
+        assert_eq!(body.guid_record, Some(30));
+        assert_eq!(body.steps, vec![40, 42]);
+        assert_eq!(
+            body.versions,
+            vec![crate::design::mesh::MeshVersion {
+                item: 40,
+                file: Some(STRAY_FILE.to_owned()),
+                key: Some(EARLIER_KEY.to_owned()),
+            }]
+        );
+        assert!(body.moves.is_empty());
+    }
+
+    /// The moves of a mesh body (mitcad#2899): a step on the body that
+    /// refers to a move's transform object moved the body by its rigid
+    /// motion (after the root part and zeros `u32 5`, the flag `0` and the
+    /// matrix, as in the reported design's `Modify` row; the flag `1`
+    /// without a matrix the identity). A matrix that is no rotation and
+    /// translation (a scale) is no move, and a step on two bodies records
+    /// none.
+    #[test]
+    fn a_step_with_a_move_s_transform_moved_its_mesh_body() {
+        use crate::design::classes::MOVE_DATA;
+        const STEP: &str = "6A1F0C2E-0000-4000-8000-0000000000B1";
+        const SELECTION: &str = "6A1F0C2E-0000-4000-8000-0000000000B2";
+        // A quarter turn about Z and 2 cm along X.
+        let turned: [[f64; 4]; 4] = [
+            [0.0, -1.0, 0.0, 2.0],
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ];
+        let mut d = DesignWriter::default();
+        for (g, v) in [
+            (ROOT, 0),
+            (MESH_FEATURE, 0),
+            (MESH_BODY, 7),
+            (MOVE_DATA, 2),
+            (STEP, 0),
+            (SELECTION, 0),
+        ] {
+            d.class(g, if g == ROOT { "" } else { ROOT }, v);
+        }
+        d.obj(
+            MESH_ITEM,
+            MESH_FEATURE,
+            [&[0u8, 0][..], &u32b(1), &r(MESH_BODY_RECORD)].concat(),
+        );
+        d.obj(
+            MESH_BODY_RECORD,
+            MESH_BODY,
+            [&[0u8; 22][..], &[1, 1], &r(MESH_ITEM)].concat(),
+        );
+        d.obj(
+            21,
+            MESH_BODY,
+            [&[0u8; 22][..], &[1, 1], &r(MESH_ITEM)].concat(),
+        );
+        // A move's transform object: with this matrix, or none.
+        let motion = |m: Option<&[[f64; 4]; 4]>| {
+            let stored = match m {
+                Some(m) => [placement(m), vec![0, 0, 1, 0, 0, 0, 0]].concat(),
+                None => vec![1, 0, 0, 1, 0, 0, 0, 0],
+            };
+            [&[0u8, 0][..], &[0u8; 26], &u32b(5), &stored, &r(1)].concat()
+        };
+        let mut scale = [[0.0; 4]; 4];
+        for (i, row) in scale.iter_mut().enumerate() {
+            row[i] = if i == 3 { 1.0 } else { 2.0 };
+        }
+        // Each step: its transform object and a selection of the body.
+        for (step, m) in [(40, Some(&turned)), (42, None), (44, Some(&scale))] {
+            d.obj(
+                step,
+                STEP,
+                [&[0u8, 0][..], &r(step + 1), &r(step + 100)].concat(),
+            );
+            d.obj(step + 1, MOVE_DATA, motion(m));
+            d.obj(
+                step + 100,
+                SELECTION,
+                [&[0u8, 0][..], &r(MESH_BODY_RECORD)].concat(),
+            );
+        }
+        // A step on both bodies.
+        d.obj(
+            46,
+            STEP,
+            [&[0u8, 0][..], &r(41), &r(140), &r(MESH_BODY_RECORD), &r(21)].concat(),
+        );
+        let seg = d.segment();
+        let mut bodies = crate::design::mesh::mesh_bodies(&seg);
+        crate::design::mesh::mesh_steps(&seg, &mut bodies, &[MESH_ITEM, 40, 42, 44, 46]);
+        assert_eq!(bodies.len(), 2);
+        let body = &bodies[0];
+        assert_eq!(body.id, MESH_BODY_RECORD);
+        assert_eq!(body.steps, vec![40, 42, 44, 46]);
+        let mut identity = [[0.0; 4]; 4];
+        for (i, row) in identity.iter_mut().enumerate() {
+            row[i] = 1.0;
+        }
+        assert_eq!(
+            body.moves,
+            vec![
+                crate::design::mesh::MeshMove {
+                    item: 40,
+                    transform: turned,
+                },
+                crate::design::mesh::MeshMove {
+                    item: 42,
+                    transform: identity,
+                },
+            ]
+        );
+        assert!(bodies[1].moves.is_empty());
+    }
 }

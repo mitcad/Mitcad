@@ -103,16 +103,18 @@ Write-Host "ok   one bottom bar in Design and Render: $timeline"
 Ui-ExpectLog 'Workspace DESIGN: the drawing closed' 'Drawing -> Design: the drawing closed'
 Ui-ExpectLog 'Ribbon more MAKE_CNC: none' 'the more menu gone in a wide window again'
 Ui-ExpectLog 'TestDriver: done' 'the workspace selector'
-# The project and assistant indicators in the title row: compact icon
-# buttons with a caret, their text in the tooltip (mitcad#1990).
+# The project, MitCad Cloud account and assistant indicators in the title
+# row: compact icon buttons with a caret, their text in the tooltip
+# (mitcad#1990). The account indicator is there with fresh preferences:
+# MitCad Cloud is available by default (mitcad#3094).
 $cards = Ui-LastMatch '^(Floating cards: .*)$'
-foreach ($part in @('titleIndicator', 'titleAgent')) {
+foreach ($part in @('titleIndicator', 'titleAccount', 'titleAgent')) {
   $entry = @(($cards -split '; ') | Where-Object { $_ -match "^$part " })
   if ($entry.Count -eq 0) { Ui-Fail "no $part in the title row: '$cards'" }
   $width = [int]((($entry[0] -split ' ')[2] -split 'x')[0])
   if ($width -gt 48) { Ui-Fail "$part is $width px wide, not a compact icon button: '$cards'" }
 }
-Write-Host 'ok   the project and assistant indicators are compact icon buttons'
+Write-Host 'ok   the project, account and assistant indicators are compact icon buttons'
 # No menu bar row: the window's menu bar hidden, the title row at the
 # window's top.
 Ui-ExpectLog 'Menu bar hidden: Floating' "the window's menu bar hidden"

@@ -29,7 +29,7 @@ SyncWords syncWords(const SyncState& state, const QDate& today) {
     } else if (state.busy == QLatin1String("push")) {
       words.text = Text::tr("Sending to the project's server…");
       words.logged = QStringLiteral("sending");
-    } else if (state.busy == QLatin1String("sync")) {
+    } else if (state.busy == QLatin1String("sync") || state.busy == QLatin1String("background_sync")) {
       words.text = Text::tr("Syncing with the project's server…");
       words.logged = QStringLiteral("syncing");
     } else if (state.busy == QLatin1String("connect")) {

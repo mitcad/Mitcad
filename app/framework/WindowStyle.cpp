@@ -223,6 +223,12 @@ QStyleOptionViewItem paintTableRowBand(QPainter* painter, const QTreeView* tree,
   return row;
 }
 
+QStyleOptionViewItem tableCellOption(const QStyleOptionViewItem& option) {
+  QStyleOptionViewItem cell = option;
+  cell.state &= ~QStyle::State_Selected;
+  return cell;
+}
+
 QSize dockedTreeMinimumSize(const QTreeView* tree, const QSize& fallback) {
   if (chromeStyle() != ChromeStyle::Docked) {
     return fallback;

@@ -3,23 +3,31 @@
 // from Library (the Assemble group), and Tools > Libraries (mitcad#1250),
 // grouped: Browse Components... (mitcad#1283: Installed, Community and
 // Favorites in one window; Insert from Library and Community Library stay
-// as commands that open it on Installed and on Community); Components in
+// as commands that open it on Installed and on Community; its MitCad Cloud
+// tab, Insert from Community's, while MitCad Cloud is on, mitcad#2360); Components in
 // This Design... (versions, sizes, updates, the parts list) and Publish to
 // Library...; Material, Printer and Process Library... (the print managers
 // on My library, also without a design); Library Sources... (which
 // component libraries to use).
 #include "../MainWindow.hpp"
 
+#include <exception>
+
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QMenu>
 #include <QStringList>
 #include <QtLogging>
 
 #include "../browser/BrowserController.hpp"
+#include "../cloud/CloudConsent.hpp"
+#include "../cloud/CloudController.hpp"
+#include "../commands/EditOptionsCommand.hpp"
 #include "../commands/MountCommands.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/AppSettings.hpp"
+#include "../framework/ModelMessages.hpp"
 #include "../library/MountFrames.hpp"
 #include "../library/UsedParts.hpp"
 #include "Libraries.hpp"
@@ -33,6 +41,9 @@ void MainWindow::registerLibraryCommands() {
   // Place Part (mitcad#525): a part with mount frames placed by one.
   m_mountPart = std::make_shared<MountPart>();
   registerMountCommands(*m_registry, *this, m_mountPart);
+  // Edit Options as a tool card (mitcad#2778): opened from the Browser.
+  m_optionsCard = std::make_shared<EditOptionsCard>();
+  registerEditOptionsCommand(*m_registry, *this, m_optionsCard);
   const auto def = [](const char* id, const QString& name, const char* icon, const QString& tooltip,
                       std::function<void()> run) {
     CommandDef d;
@@ -127,6 +138,9 @@ void MainWindow::registerLibraryCommands() {
           tr("Your own print processes: create, edit, import and delete them"), QStringLiteral("process"),
           {QStringLiteral("process"), QStringLiteral("print"), QStringLiteral("slicer"), QStringLiteral("profile"),
            QStringLiteral("layer height"), QStringLiteral("infill")});
+  // The Library Manager and Submit to Community Library (mitcad#2776,
+  // files/MainWindowLibraryManager.cpp).
+  registerLibraryManagerCommands();
 }
 
 void MainWindow::updateLibrariesAtStart() {
@@ -154,6 +168,8 @@ void MainWindow::prepareLibraryMenuActions() {
       {"tools.browse_components", tr("&Browse Components…")},
       {"tools.library_parts", tr("Components in This &Design…")},
       {"tools.publish_library", tr("P&ublish to Library…")},
+      {"tools.library_manager", tr("Library Ma&nager…")},
+      {"tools.submit_community_library", tr("Submit to &Community Library…")},
       {"tools.material_library", tr("&Material Library…")},
       {"tools.printer_library", tr("P&rinter Library…")},
       {"tools.process_library", tr("Pr&ocess Library…")},
@@ -172,13 +188,18 @@ void MainWindow::logLibraryMenu(QMenu* menu) {
   connect(menu, &QMenu::aboutToShow, this, [menu] {
     QStringList shown;
     for (const QAction* entry : menu->actions()) {
+      // A hidden entry is not in the menu (MitCad Cloud's while it is not
+      // available, mitcad#2988).
+      if (!entry->isSeparator() && !entry->isVisible()) {
+        continue;
+      }
       shown << (entry->isSeparator() ? QStringLiteral("-") : entry->text().remove(QLatin1Char('&')));
     }
     qDebug().noquote() << QStringLiteral("Libraries menu: %1").arg(shown.join(QStringLiteral(" | ")));
   });
 }
 
-void MainWindow::browseComponents(bool community) {
+void MainWindow::browseComponents(bool community, bool cloud) {
   if (!canChangeModel()) {
     return;
   }
@@ -186,11 +207,38 @@ void MainWindow::browseComponents(bool community) {
   // Place On where it takes it (a hole's rim or round face, an axis, a
   // flat face or a plane).
   const Selection before = m_selection;
-  LibraryBrowser browser(community ? LibraryBrowser::View::Community : LibraryBrowser::View::Installed, this);
+  const LibraryBrowser::View view = cloud       ? LibraryBrowser::View::Cloud
+                                    : community ? LibraryBrowser::View::Community
+                                                : LibraryBrowser::View::Installed;
+  // The MitCad Cloud tab (mitcad#2360) only while MitCad Cloud is on.
+  CloudCommunity* cloudCommunity = m_cloud != nullptr && m_cloud->enabled() ? m_cloud->community() : nullptr;
+  // A library design's form (mitcad#2691): asked of this design's model,
+  // which reads the library design in the values tried; given before the
+  // browser selects its first component.
+  LibraryBrowser browser(view, this, cloudCommunity, [this](const QJsonObject& query) {
+    try {
+      return model().queryObject(query);
+    } catch (const std::exception& error) {
+      return QJsonObject{
+          {QStringLiteral("error"), QJsonObject{{QStringLiteral("message"), modelMessage(error.what())}}}};
+    }
+  });
   // The picker's In this design (mitcad#418).
   browser.setUsedParts(usedLibraryParts(model()));
   prepareModal(&browser);
-  if (execDialog(&browser) != QDialog::Accepted || !browser.choice()) {
+  if (execDialog(&browser) != QDialog::Accepted) {
+    return;
+  }
+  if (const std::optional<LibraryBrowser::CloudChoice> part = browser.cloudChoice()) {
+    insertCommunityPart(part->publication, part->meta, part->licence, part->design);
+    return;
+  }
+  // A Community library's component of the merged tree (mitcad#2776).
+  if (const std::optional<CommunityLibraryChoice> part = browser.communityChoice()) {
+    insertCommunityLibraryComponent(*part);
+    return;
+  }
+  if (!browser.choice()) {
     return;
   }
   const LibraryChoice choice = *browser.choice();
@@ -205,14 +253,34 @@ void MainWindow::browseComponents(bool community) {
   if (!choice.standard.isEmpty()) {
     library.insert(QStringLiteral("standard"), choice.standard);
   }
+  // One part of a design of several parts alone (mitcad#2947); without,
+  // every part (`together` in the answer). Place Part offers its frames only.
+  if (!choice.part.isEmpty()) {
+    library.insert(QStringLiteral("part"), choice.part);
+    qInfo().noquote() << QStringLiteral("Insert from Library: %1/%2, the part %3 (%4) alone")
+                             .arg(choice.library, choice.component, choice.part, choice.partName);
+  }
   // A part with mount frames (mitcad#525): Place Part, where a click snaps a
   // frame to a face, a hole or a grid and Enter drops it in as below. The
   // selection made before is its Place On when it takes it, the part shown
   // there at once (mitcad#1197).
   const QVector<MountFrameInfo> frames = mountFramesOf(choice.mounts);
   if (!frames.isEmpty()) {
-    *m_mountPart =
-        MountPart{library, choice.name, choice.version, choice.license, choice.link, choice.mounts, choice.parameters};
+    MountPart chosen;
+    chosen.library = library;
+    // A part alone is named as its component will be: the whole, then the
+    // part.
+    chosen.name = choice.partName.isEmpty() ? choice.name : QStringLiteral("%1 %2").arg(choice.name, choice.partName);
+    chosen.version = choice.version;
+    chosen.license = choice.license;
+    chosen.link = choice.link;
+    chosen.frames = choice.mounts;
+    chosen.parameters = choice.parameters;
+    // Where the card's options start (mitcad#2778): the picker's choice.
+    chosen.table = choice.table;
+    chosen.formConfig = choice.formConfig;
+    chosen.formValues = choice.formValues;
+    *m_mountPart = chosen;
     QStringList names;
     for (const MountFrameInfo& frame : frames) {
       names << mountFrameLabel(frame);
@@ -250,9 +318,19 @@ void MainWindow::browseComponents(bool community) {
     // so and how to place it.
     qInfo().noquote() << QStringLiteral("Insert from Library: %1/%2 has no mount frame: dropped in at the origin")
                              .arg(choice.library, choice.component);
-    showStatus(tr("Inserted %1 at the origin: no mount frame; join it with Joint.")
-                   .arg(result.value(QStringLiteral("name")).toString()),
-               NoticeLevel::Information);
+    const QString name = result.value(QStringLiteral("name")).toString();
+    if (result.value(QStringLiteral("reused")).toBool()) {
+      // A component of the same source and values was there (mitcad#2691):
+      // another occurrence of it, said as no new component shows.
+      qInfo().noquote() << QStringLiteral("Inserted component %1: reused").arg(name);
+      showStatus(tr("Inserted another occurrence of %1, which has these options already, at the origin; join it "
+                    "with Joint.")
+                     .arg(name),
+                 NoticeLevel::Information);
+    } else {
+      showStatus(tr("Inserted %1 at the origin: no mount frame; join it with Joint.").arg(name),
+                 NoticeLevel::Information);
+    }
     m_viewer->fitAll();
   }
 }
@@ -308,6 +386,27 @@ void MainWindow::publishToLibrary() {
         return QString::fromUtf8(json.data(), static_cast<qsizetype>(json.size()));
       },
       [this] { return m_viewer->grabFramebuffer(); }, author.complete() ? author.author() : QString(), this);
+  // MitCad Cloud first (mitcad#2907): Publish sends the library to the
+  // Community library, turning MitCad Cloud on and signing in first as
+  // Publish Design does; the group picker's Community tree (mitcad#2776).
+  dialog.setCommunity(m_cloud != nullptr ? m_cloud->community() : nullptr);
+  // A new library's author: the account's name while signed in, else the
+  // version settings' name (never the e-mail address).
+  const QString settingsName = author.name.trimmed();
+  dialog.setAuthorName([this, settingsName] {
+    return m_cloud != nullptr && m_cloud->signedIn() && !m_cloud->accountName().isEmpty() ? m_cloud->accountName()
+                                                                                         : settingsName;
+  });
+  // The component's name at first: the design's.
+  dialog.setDesignName(m_filePath.isEmpty() ? documentName() : QFileInfo(m_filePath).completeBaseName());
+  // The design remembered with the library (mitcad#2776): the dialog opens
+  // on the library it was published to last.
+  dialog.setDesignPath(documentFilePath());
+  dialog.setOpenManager([this, &dialog](const QString& dir) { showLibraryManager(false, dir, &dialog); });
+  // Not available (mitcad#2988): the library on this computer only.
+  if (!cloudAvailable()) {
+    dialog.hideCloud();
+  }
   prepareModal(&dialog);
   execDialog(&dialog);
 }

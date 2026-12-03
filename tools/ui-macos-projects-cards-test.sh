@@ -86,13 +86,31 @@ for count in $project_counts; do
       "$cli" project new-design "$folder" parts/bracket.mitcad >> "$UI_OUT/setup.log" 2>&1 || exit 1
     done
   fi
+  # The panel lists the open projects only (mitcad#2469): the first
+  # project's bracket opens at the start (its base holds the command line's
+  # lock), each other project's in a tab of its own, and the steps go on in
+  # the last one's tab.
+  open_first=()
+  opens=$UI_OUT/open-$count.mitcad-ui
+  : > "$opens"
+  if [ "$count" != 0 ]; then
+    open_first=(--open "$MITCAD_PROJECTS_DIR/Project-01/parts/bracket.mitcad")
+    for ((i=2; i<=count; i++)); do
+      design=$(printf '%s/Project-%02d/parts/bracket.mitcad' "$MITCAD_PROJECTS_DIR" "$i")
+      printf "open-file '%s'\nwait-log '^Opened .*/Project-%02d/parts/bracket[.]mitcad$' 60\n" "$design" "$i" >> "$opens"
+    done
+    if [ "$count" -gt 1 ]; then
+      printf "focus-document-path '%s'\nwait-idle\n" "$design" >> "$opens"
+    fi
+  fi
   export MITCAD_TEST_PROJECT_COUNT=$count
   for chrome in $chrome_styles; do
     if [ "$chrome" = docked ]; then
-      export MITCAD_TEST_INPUT=$UI_OUT/docked.mitcad-ui
+      cat "$opens" "$UI_OUT/docked.mitcad-ui" > "$UI_OUT/run-$count-$chrome.mitcad-ui"
     else
-      export MITCAD_TEST_INPUT=$here/ui-scripts/macos-projects-cards.mitcad-ui
+      cat "$opens" "$here/ui-scripts/macos-projects-cards.mitcad-ui" > "$UI_OUT/run-$count-$chrome.mitcad-ui"
     fi
+    export MITCAD_TEST_INPUT=$UI_OUT/run-$count-$chrome.mitcad-ui
     for scale in $scale_factors; do
       schemes=light
       [ "$count" = 1 ] && schemes='light dark'
@@ -113,7 +131,8 @@ for count in $project_counts; do
         export MITCAD_TEST_SHOTS=$UI_OUT/$count-$chrome-${scale}x-$scheme
         mkdir -p "$MITCAD_TEST_SHOTS"
         QT_SCALE_FACTOR=$scale MITCAD_TEST_COLOR_SCHEME=$scheme \
-          ui_run_app "$count-$chrome-${scale}x-$scheme" --ui=qt --chrome="$chrome" --no-recovery --no-mcp
+          ui_run_app "$count-$chrome-${scale}x-$scheme" --ui=qt --chrome="$chrome" --no-recovery --no-mcp \
+          ${open_first[@]+"${open_first[@]}"}
         ui_expect_log 'TestDriver: done' "$count projects, $chrome, ${scale}x, $scheme: layout completed"
         ui_expect_no_log 'TestDriver: FAIL' "$count projects, $chrome, ${scale}x, $scheme: no overlap or clipping"
       done

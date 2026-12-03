@@ -6,6 +6,7 @@
 #include <memory>
 
 #include <QByteArray>
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QLocale>
@@ -247,7 +248,14 @@ QString mask(const QString& text, const MaskContext& context) {
   return result;
 }
 
-DesignZipLogMasker::DesignZipLogMasker(const QStringList& files) {
+QString loggedProjectName(const QString& message) {
+  static const QRegularExpression line(
+      QStringLiteral(R"(\AProject: (?:local|cloud|no versions|MitCad Cloud) (.+?) at (?=\S))"));
+  const QRegularExpressionMatch match = line.match(message);
+  return match.hasMatch() ? match.captured(1).trimmed() : QString();
+}
+
+DesignZipLogMasker::DesignZipLogMasker(const QStringList& files, const QStringList& projects) {
   QStringList filePatterns;
   QStringList tabPatterns;
   for (const QString& path : files) {
@@ -272,13 +280,30 @@ DesignZipLogMasker::DesignZipLogMasker(const QStringList& files) {
   };
   m_files = names(filePatterns);
   m_tabNames = names(tabPatterns);
+  // A project's name as a whole (also with spaces in it), the longest
+  // first; never inside a placeholder such as <path> or <file>.
+  QStringList projectPatterns;
+  for (const QString& project : projects) {
+    const QString name = project.trimmed();
+    if (name.size() >= 2) {
+      projectPatterns << QRegularExpression::escape(name);
+    }
+  }
+  projectPatterns.removeDuplicates();
+  std::sort(projectPatterns.begin(), projectPatterns.end(),
+            [](const QString& a, const QString& b) { return a.size() > b.size(); });
+  if (!projectPatterns.isEmpty()) {
+    m_projects = QRegularExpression(
+        QStringLiteral(R"((?<![\w.<-])(?:%1)(?![\w>-]))").arg(projectPatterns.join(QLatin1Char('|'))),
+        QRegularExpression::UseUnicodePropertiesOption | QRegularExpression::CaseInsensitiveOption);
+  }
 }
 
 QString DesignZipLogMasker::maskMessage(const QString& message) const {
   // These labels and entries can name designs without their folders.
   static const QRegularExpression names(
       QStringLiteral(R"(\A(?:Recent files:|Report design zip (?:missing|left_out):|)"
-                     R"(Project indicator:|Project: (?:local|cloud|no versions)(?= )))"));
+                     R"(Project indicator:|Project: (?:local|cloud|no versions|MitCad Cloud)(?= )))"));
   const QRegularExpressionMatch named = names.match(message);
   if (named.hasMatch()) {
     return named.captured() + QStringLiteral(" <redacted>");
@@ -341,6 +366,13 @@ QString DesignZipLogMasker::maskMessage(const QString& message) const {
     }
   } else if (!m_files.pattern().isEmpty()) {
     text.replace(m_files, QStringLiteral("<file>"));
+  }
+  // The projects' names after the line's label (the label stays readable
+  // when a project shares a word with it).
+  if (!m_projects.pattern().isEmpty()) {
+    const qsizetype label = text.indexOf(QLatin1String(": "));
+    const qsizetype payload = label < 0 ? 0 : label + 2;
+    text = text.left(payload) + text.mid(payload).replace(m_projects, QStringLiteral("<project>"));
   }
   return text + replacement;
 }
@@ -498,8 +530,18 @@ QString errorKey(const QString& context, const QString& message) {
   MaskContext none;
   QString normalized = mask(message, none);
   static const QRegularExpression hex(QStringLiteral(R"(0x[0-9a-fA-F]+)"));
+  // OCCT's signal handler prints the fault address in hex without "0x"
+  // ("SIGSEGV 'segmentation violation' detected. Address 3ea000dc3da."),
+  // and a raised signal's "address" is its sender's ids: never part of the
+  // key. Other hex words with digits and letters (ids, hashes) neither.
+  static const QRegularExpression address(QStringLiteral(R"(\baddress\s+(0x)?[0-9a-fA-F]+\b)"),
+                                          QRegularExpression::CaseInsensitiveOption);
+  static const QRegularExpression mixedHex(
+      QStringLiteral(R"(\b(?=[0-9a-fA-F]*\d)(?=[0-9a-fA-F]*[a-fA-F])[0-9a-fA-F]{6,}\b)"));
   static const QRegularExpression numbers(QStringLiteral(R"(\d+(\.\d+)?)"));
+  normalized.replace(address, QStringLiteral("address #"));
   normalized.replace(hex, QStringLiteral("0x#"));
+  normalized.replace(mixedHex, QStringLiteral("#"));
   normalized.replace(numbers, QStringLiteral("#"));
   return shortKey((QStringLiteral("error\n") + context + QLatin1Char('\n') + normalized.simplified()).toUtf8());
 }
@@ -645,6 +687,132 @@ IssueLink issueLink(const QString& tracker, const QString& title, const QString&
   return link;
 }
 
+// ---------------------------------------------------------------------------
+// MitCad Cloud (mitcad#1961)
+
+QString visibilityGroup(const QString& sectionId) {
+  if (sectionId == QLatin1String("diagnostics")) {
+    return QStringLiteral("diagnostics");
+  }
+  if (sectionId == QLatin1String("log")) {
+    return QStringLiteral("logs");
+  }
+  if (sectionId == QLatin1String("contact")) {
+    return QStringLiteral("contact");
+  }
+  return QStringLiteral("text");
+}
+
+QString reportKind(const Report& report) {
+  // Send Feedback's Tweak and Feature (mitcad#2563) are the service's wish.
+  const QString kind = cloudKind(report.kind);
+  if (kind == QLatin1String("bug") || kind == QLatin1String("wish") || kind == QLatin1String("other") ||
+      kind == QLatin1String("question")) {
+    return kind;
+  }
+  return report.key.isEmpty() ? QStringLiteral("other") : QStringLiteral("bug");
+}
+
+CloudParts cloudParts(const Report& report) {
+  CloudParts parts;
+  QStringList text;
+  for (const Section& section : report.sections) {
+    const QString body = section.text.trimmed();
+    if (!section.included || body.isEmpty()) {
+      continue;
+    }
+    const QString group = visibilityGroup(section.id);
+    if (group == QLatin1String("diagnostics")) {
+      parts.diagnostics = body;
+    } else if (group == QLatin1String("logs")) {
+      parts.log = body;
+    } else if (group == QLatin1String("contact")) {
+      parts.contact = body;
+    } else {
+      QString part = QStringLiteral("### ") + section.title + QStringLiteral("\n\n");
+      if (section.code) {
+        const QString fence = body.contains(QStringLiteral("```")) ? QStringLiteral("~~~~") : QStringLiteral("```");
+        part += fence + QLatin1Char('\n') + body + QLatin1Char('\n') + fence;
+      } else {
+        part += body;
+      }
+      text << part;
+    }
+  }
+  parts.text = text.join(QStringLiteral("\n\n"));
+  return parts;
+}
+
+QString cloudPlatform() {
+  const QString product = QSysInfo::productType();
+  if (product == QLatin1String("windows") || product == QLatin1String("macos")) {
+    return product;
+  }
+  if (product == QLatin1String("osx")) {
+    return QStringLiteral("macos");
+  }
+  return QSysInfo::kernelType() == QLatin1String("linux") ? QStringLiteral("linux") : product;
+}
+
+QString cloudStatusText(const QString& status, const QString& fixedIn) {
+  if (status == QLatin1String("new")) {
+    return QCoreApplication::translate("MyReports", "New");
+  }
+  if (status == QLatin1String("needs_info")) {
+    return QCoreApplication::translate("MyReports", "Needs info");
+  }
+  if (status == QLatin1String("confirmed")) {
+    return QCoreApplication::translate("MyReports", "Confirmed");
+  }
+  if (status == QLatin1String("planned")) {
+    return QCoreApplication::translate("MyReports", "Planned");
+  }
+  if (status == QLatin1String("in_progress")) {
+    return QCoreApplication::translate("MyReports", "In progress");
+  }
+  if (status == QLatin1String("fixed")) {
+    return fixedIn.isEmpty() ? QCoreApplication::translate("MyReports", "Fixed") : QCoreApplication::translate("MyReports", "Fixed in %1").arg(fixedIn);
+  }
+  if (status == QLatin1String("wont_do")) {
+    return QCoreApplication::translate("MyReports", "Won't do");
+  }
+  if (status == QLatin1String("duplicate")) {
+    return QCoreApplication::translate("MyReports", "Duplicate");
+  }
+  // A question closed with its answer (mitcad-cloud#86), like Fixed.
+  if (status == QLatin1String("answered")) {
+    return QCoreApplication::translate("MyReports", "Answered");
+  }
+  return status;
+}
+
+QString cloudVisibilityText(const QString& visibility, const QString& organisation) {
+  if (visibility == QLatin1String("public")) {
+    return QCoreApplication::translate("MyReports", "Public");
+  }
+  return organisation.isEmpty() ? QCoreApplication::translate("MyReports", "Private")
+                                : QCoreApplication::translate("MyReports", "Private to %1").arg(organisation);
+}
+
+QString cloudNoticeText(const QString& kind, const QString& title, const QString& detail) {
+  if (kind == QLatin1String("feedback.reply")) {
+    QString start = detail.simplified();
+    if (start.size() > 120) {
+      start = start.left(119) + QStringLiteral("…");
+    }
+    return start.isEmpty() ? QCoreApplication::translate("MyReports", "MitCad's team replied to “%1”.").arg(title)
+                           : QCoreApplication::translate("MyReports", "MitCad's team replied to “%1”: %2")
+                                 .arg(title, start);
+  }
+  if (kind == QLatin1String("feedback.status")) {
+    return QCoreApplication::translate("MyReports", "“%1” is now %2.").arg(title, cloudStatusText(detail, QString()));
+  }
+  if (kind == QLatin1String("feedback.merged")) {
+    return QCoreApplication::translate("MyReports", "“%1” was joined to another issue.").arg(title);
+  }
+  return title;
+}
+
 QString feedbackTitle(const QString& kind, const QString& summary) {
   if (kind == QLatin1String("bug")) {
     return QStringLiteral("Bug: ") + summary;
@@ -655,7 +823,17 @@ QString feedbackTitle(const QString& kind, const QString& summary) {
   if (kind == QLatin1String("feature")) {
     return QStringLiteral("Feature: ") + summary;
   }
+  if (kind == QLatin1String("question")) {
+    return QStringLiteral("Question: ") + summary;
+  }
   return summary;
+}
+
+QString cloudKind(const QString& kind) {
+  if (kind == QLatin1String("tweak") || kind == QLatin1String("feature")) {
+    return QStringLiteral("wish");
+  }
+  return kind;
 }
 
 QString windowDiagnosticsLine(const QString& layout, int width, int height, double devicePixelRatio) {

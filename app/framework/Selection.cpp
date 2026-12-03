@@ -12,9 +12,39 @@
 #include <QStringList>
 
 #include "../browser/DocumentSnapshot.hpp"
+#include "LengthUnits.hpp"
 #include "ModelMessages.hpp"
 
 namespace mitcad {
+
+namespace {
+
+// A measured value of `power` (1 a length in mm, 2 an area in mm², 3 a
+// volume in mm³) in the design's length unit (mitcad#2787) with its unit,
+// "1 in", "6.28319 in", "2 in²": the conversion Measure uses
+// (lengthUnitSize), six significant digits as the card always showed, so
+// that a tiny value stays told from zero. An empty or unknown unit is mm.
+// The number alone ("6.28319") and the unit alone ("in", "in²").
+QString measuredNumber(double value, int power, const QString& unit) {
+  const double size = lengthUnitSize(unit); // 1: mm, an empty or unknown unit
+  return QString::number(size == 1.0 ? value : value / std::pow(size, power), 'g', 6);
+}
+
+QString measuredUnit(int power, const QString& unit) {
+  QString text = lengthUnitSize(unit) == 1.0 ? QStringLiteral("mm") : unit;
+  if (power == 2) {
+    text += QChar(0x00B2);
+  } else if (power == 3) {
+    text += QChar(0x00B3);
+  }
+  return text;
+}
+
+QString measuredInUnit(double value, int power, const QString& unit) {
+  return measuredNumber(value, power, unit) + QLatin1Char(' ') + measuredUnit(power, unit);
+}
+
+} // namespace
 
 QString selectionOwnerText(const SelectionItem& item, const DocumentSnapshot& snapshot) {
   if (item.kind != SelectKind::Face && item.kind != SelectKind::Edge &&
@@ -155,30 +185,34 @@ QString pickListText(const SelectionItem& item, const DocumentSnapshot& snapshot
   return parts.join(QStringLiteral(": "));
 }
 
-QString selectionMeasurementText(const QJsonObject& measured) {
+QString selectionMeasurementText(const QJsonObject& measured, const QString& unit) {
   QStringList lines;
-  const auto add = [&](const QString& label, const QJsonValue& value, const QString& unit) {
+  // `power`: 1 a length, 2 an area, 3 a volume, in the design's unit
+  // (mitcad#2787).
+  const auto add = [&](const QString& label, const QJsonValue& value, int power) {
     if (!value.isDouble() || !std::isfinite(value.toDouble())) {
       return;
     }
-    lines << QStringLiteral("%1: <b>%2 %3</b>")
-                 .arg(label.toHtmlEscaped(), QString::number(value.toDouble(), 'g', 6), unit);
+    lines << QStringLiteral("%1: <b>%2</b>").arg(label.toHtmlEscaped(), measuredInUnit(value.toDouble(), power, unit));
   };
-  add(QCoreApplication::translate("Selection", "Length"), measured.value(QStringLiteral("length")),
-      QStringLiteral("mm"));
-  add(QCoreApplication::translate("Selection", "Area"), measured.value(QStringLiteral("area")),
-      QStringLiteral("mm²"));
+  add(QCoreApplication::translate("Selection", "Length"), measured.value(QStringLiteral("length")), 1);
+  add(QCoreApplication::translate("Selection", "Area"), measured.value(QStringLiteral("area")), 2);
   // A profile's (mitcad#1741).
-  add(QCoreApplication::translate("Selection", "Perimeter"), measured.value(QStringLiteral("perimeter")),
-      QStringLiteral("mm"));
-  add(QCoreApplication::translate("Selection", "Volume"), measured.value(QStringLiteral("volume")),
-      QStringLiteral("mm³"));
+  add(QCoreApplication::translate("Selection", "Perimeter"), measured.value(QStringLiteral("perimeter")), 1);
+  add(QCoreApplication::translate("Selection", "Volume"), measured.value(QStringLiteral("volume")), 3);
   const QJsonObject circle = measured.value(QStringLiteral("circle")).toObject();
   const QJsonValue radius = circle.value(QStringLiteral("radius"));
   if (radius.isDouble()) {
-    add(QCoreApplication::translate("Selection", "Radius"), radius, QStringLiteral("mm"));
-    add(QCoreApplication::translate("Selection", "Diameter"), radius.toDouble() * 2.0, QStringLiteral("mm"));
+    add(QCoreApplication::translate("Selection", "Radius"), radius, 1);
+    add(QCoreApplication::translate("Selection", "Diameter"), radius.toDouble() * 2.0, 1);
   }
+  // A toroidal face's supporting ring (mitcad#3101), as Measure shows it:
+  // its inner diameter where it has an opening, its outer one and its
+  // tube's radius.
+  const QJsonObject torus = measured.value(QStringLiteral("torus")).toObject();
+  add(QCoreApplication::translate("Selection", "Inner diameter"), torus.value(QStringLiteral("inner_diameter")), 1);
+  add(QCoreApplication::translate("Selection", "Outer diameter"), torus.value(QStringLiteral("outer_diameter")), 1);
+  add(QCoreApplication::translate("Selection", "Tube radius"), torus.value(QStringLiteral("tube_radius")), 1);
   return lines.join(QStringLiteral("<br>"));
 }
 
@@ -647,7 +681,8 @@ QString curveWord(const QString& type) {
 } // namespace
 
 SketchItemCard sketchItemCard(const SelectionItem& item, const QJsonObject& sketch, const QString& sketchName,
-                              const std::function<QString(const QString&)>& constraintName) {
+                              const std::function<QString(const QString&)>& constraintName,
+                              const QString& unit) {
   SketchItemCard card;
   // "<kind> of Sketch3"; without the sketch's name the kind alone.
   const auto where = [&sketchName](const QString& kind) {
@@ -719,9 +754,11 @@ SketchItemCard sketchItemCard(const SelectionItem& item, const QJsonObject& sket
     const QJsonValue value = dimension.value(QStringLiteral("measured"));
     if (value.isDouble() && std::isfinite(value.toDouble())) {
       const bool angle = dimension.value(QStringLiteral("type")).toString() == QStringLiteral("angle");
-      const double shown = angle ? value.toDouble() * 180.0 / std::acos(-1.0) : value.toDouble();
+      // A length in the design's unit (mitcad#2787).
       card.measurements = selectionText("Value: <b>%1 %2</b>")
-                              .arg(QString::number(shown, 'g', 6), angle ? QStringLiteral("°") : QStringLiteral("mm"));
+                              .arg(angle ? QString::number(value.toDouble() * 180.0 / std::acos(-1.0), 'g', 6)
+                                         : measuredNumber(value.toDouble(), 1, unit),
+                                   angle ? QStringLiteral("°") : measuredUnit(1, unit));
     }
     break;
   }
@@ -730,7 +767,7 @@ SketchItemCard sketchItemCard(const SelectionItem& item, const QJsonObject& sket
     break;
   }
   if (card.measurements.isEmpty()) {
-    card.measurements = selectionMeasurementText(measured);
+    card.measurements = selectionMeasurementText(measured, unit);
   }
   return card;
 }

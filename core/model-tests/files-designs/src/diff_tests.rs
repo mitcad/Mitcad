@@ -103,7 +103,8 @@ fn a_parameter_change_shows_in_the_parameter_and_its_feature() {
     assert_eq!(
         json["parameters"][0]["to"],
         json!({"expression": "25 mm", "unit": "mm", "value": 25.0, "text": "25 mm",
-               "comment": "Extrude1 distance", "kind": "model", "owner": "F2", "favorite": false})
+               "comment": "Extrude1 distance", "kind": "model", "owner": "F2", "published": false,
+               "type": "number"})
     );
     assert_eq!(
         diff.to_text(),
@@ -681,12 +682,19 @@ fn the_plain_text_names_no_ids() {
         "{plain}"
     );
     assert!(plain.contains("(extrude): added after Extrude1"), "{plain}");
-    assert!(plain.contains("  Sketch1: entities "), "{plain}");
-    assert!(plain.contains(" added)"), "{plain}");
+    // A sketch's counts, each a whole message after a colon (mitcad#3148).
+    assert!(plain.contains("  Sketch1: sketch entities: "), "{plain}");
+    assert!(plain.contains("sketch entities added: 3"), "{plain}");
     assert!(
         plain.starts_with(&format!("Summary: {}\n", diff.plain_summary())),
         "{plain}"
     );
+    // A person's counts are whole messages, the count after a colon
+    // (mitcad#3077); the agents' summary keeps its short form.
+    let summary = diff.plain_summary();
+    assert!(summary.contains("features added: 1"), "{summary}");
+    assert!(!summary.contains("+1 feature"), "{summary}");
+    assert!(diff.summary.contains("+1 feature"), "{}", diff.summary);
     for line in plain.lines() {
         assert_eq!(
             mitcad_model::notice::user_text_leaks(line),

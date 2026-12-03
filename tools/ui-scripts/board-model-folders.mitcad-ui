@@ -1,0 +1,117 @@
+# SPDX-License-Identifier: MIT
+# Preferences › Assembly's table Circuit boards' 3D model folders
+# (mitcad#3110, mitcad#3151), the shared input script of
+# tools/ui-board-model-folders-test.sh (Linux) and
+# tools/ui-macos-board-model-folders-test.sh (macOS), on fresh settings and
+# a synthetic board written for the test
+# (tools/ui-scripts/board-model-folders/sensor.kicad_pcb, copied into
+# ${MITCAD_TEST_WORK}) whose one footprint, U1, takes its 3D model from
+# ${ACME_3DMODELS}/Sensor.3dshapes/sensor.step: a variable of the user's
+# own that is not in the environment, so only the table gives it a folder
+# (${MITCAD_TEST_WORK}/acme-models, where the runner put the synthetic
+# STEP file):
+#   1. Add… chooses that folder in Qt's folder dialog (the runner starts
+#      MitCad with --no-native-dialogs) and starts the row's Variable
+#      cell; ACME_3DMODELS typed there, Preferences closed (OK, or ctrl+w
+#      for the macOS Settings window: MITCAD_TEST_PREFERENCES_DONE): saved
+#      and handed to the model;
+#   2. File › Import of the board: Insert Board finds U1's model through
+#      the folder, no box stands for it; undo takes the board back;
+#   3. Preferences again: the row is kept; Remove takes it off, closed:
+#      none saved, none handed to the model; reopened: no row;
+#   4. the same import again: the variable has no folder now, so a box of
+#      U1's courtyard stands for its model.
+expect-ever 'View area' 30
+wait-idle
+
+# 1. A row added: its folder from Add…, its variable typed.
+mark
+command tools.preferences.assembly
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property boardModelFolders rowCount 0
+button '^Add' boardModelFolderAdd
+focus-dialog '^3D Model Folder$' 20
+key ctrl+a
+type "${MITCAD_TEST_WORK}/acme-models"
+sleep 300
+key Return
+wait-log '^Preferences: circuit board model folder row added: .*/acme-models$' 20
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property boardModelFolders rowCount 1
+# Add… made the new row's Variable cell current and started editing it;
+# with the focus on the table, the first key typed starts that cell's
+# editing anew if the focus left it. The name is taken as the focus
+# leaves the cell (the Settings window saves it then).
+focus-widget boardModelFolders
+type ACME_3DMODELS
+sleep 300
+focus-widget boardModelFolderAdd
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Settings|Preferences)$'
+focus-main
+wait-log '^Preferences: circuit board model folders ACME_3DMODELS=.*/acme-models$' 20
+wait-log '^Circuit board model folders: ACME_3DMODELS=.*/acme-models$'
+wait-idle
+
+# 2. The model has the folder: U1's model is found through it.
+mark
+command file.import
+focus-dialog '^Import$'
+key ctrl+a
+type "${MITCAD_TEST_WORK}/sensor.kicad_pcb"
+sleep 300
+key Return
+wait-log '^Insert Board dialog opened: sensor\.kicad_pcb$'
+focus-dialog '^Insert Board$'
+key Return
+focus-main
+wait-log '^Inserted board sensor\.kicad_pcb as sensor: 1 component\(s\), 0 hole\(s\), 0 box\(es\)$' 60
+expect-no-log '^Board: U1: '
+wait-idle
+mark
+key ctrl+z
+wait-log 'Undo: Insert sensor\.kicad_pcb'
+wait-idle
+
+# 3. Reopened: the row is kept; Remove takes it off.
+mark
+command tools.preferences.assembly
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property boardModelFolders rowCount 1
+invoke-widget boardModelFolders selectAll
+button '^Remove$' boardModelFolderRemove
+wait-log '^Preferences: circuit board model folder rows removed: 1$'
+expect-widget-property boardModelFolders rowCount 0
+focus-widget boardModelFolderAdd
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Settings|Preferences)$'
+focus-main
+wait-log '^Preferences: circuit board model folders none$' 20
+wait-log '^Circuit board model folders: none$'
+wait-idle
+mark
+command tools.preferences.assembly
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property boardModelFolders rowCount 0
+focus-widget boardModelFolderAdd
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Settings|Preferences)$'
+focus-main
+wait-idle
+
+# 4. Without the folder the variable has no value: a box stands for U1.
+mark
+command file.import
+focus-dialog '^Import$'
+key ctrl+a
+type "${MITCAD_TEST_WORK}/sensor.kicad_pcb"
+sleep 300
+key Return
+wait-log '^Insert Board dialog opened: sensor\.kicad_pcb$'
+focus-dialog '^Insert Board$'
+key Return
+focus-main
+wait-log '^Inserted board sensor\.kicad_pcb as sensor: 1 component\(s\), 0 hole\(s\), 1 box\(es\)$' 60
+wait-log '^Board: U1: its 3D model.s path uses a variable that is not set on this computer, so a box of its courtyard stands for it$'
+wait-idle
+expect-never 'TestDriver: FAIL|Could not import|Could not insert|Circuit board model folders not set'

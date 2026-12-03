@@ -10,6 +10,7 @@
 #include <QJsonArray>
 #include <QJsonValue>
 
+#include "../cloud/CloudClient.hpp"
 #include "../files/CloudAddress.hpp"
 #include "../files/Projects.hpp"
 #include "../framework/Json.hpp"
@@ -40,8 +41,19 @@ QJsonObject readOne(const QString& root, bool known, const QByteArray& treeJson)
   } catch (const std::exception& e) {
     // No versions (inside another repository, or an older project), or no
     // project any more: what the folder is.
+    const QJsonObject inspection = inspectFolder(root);
+    // A MitCad Cloud working copy (mitcad#1957): no git, its tree from
+    // the core's cloud commands.
+    if (inspection.value(QStringLiteral("mitcad_cloud")).isObject()) {
+      const QJsonObject tree = cloudCommandNow(
+          {{QStringLiteral("cmd"), QStringLiteral("project_tree")}, {QStringLiteral("root"), root}});
+      if (cloudErrorClass(tree).isEmpty()) {
+        entry.insert(QStringLiteral("tree"), tree);
+        return entry;
+      }
+    }
     entry.insert(QStringLiteral("problem"), errorText(e));
-    entry.insert(QStringLiteral("inspection"), inspectFolder(root));
+    entry.insert(QStringLiteral("inspection"), inspection);
   }
   return entry;
 }
@@ -241,7 +253,15 @@ QVector<ProjectRow> projectRows(const QJsonObject& answer) {
       continue;
     }
     const QJsonValue remote = tree.value(QStringLiteral("remote"));
-    if (remote.isObject()) {
+    if (tree.value(QStringLiteral("kind")).toString() == QLatin1String("mitcad_cloud")) {
+      row.kind = ProjectRow::Kind::MitCadCloud;
+      const QJsonObject cloud = tree.value(QStringLiteral("mitcad_cloud")).toObject();
+      row.cloudSpace = cloud.value(QStringLiteral("space")).toString();
+      row.cloudWaiting = cloud.value(QStringLiteral("waiting_files")).toInt();
+      row.cloudNeedsChoice = cloud.value(QStringLiteral("needs_choice")).toInt();
+      row.cloudSpaceId = cloud.value(QStringLiteral("space_id")).toString();
+      row.cloudProjectId = cloud.value(QStringLiteral("project_id")).toString();
+    } else if (remote.isObject()) {
       row.kind = ProjectRow::Kind::Cloud;
       row.remoteUrl = remote.toObject().value(QStringLiteral("url")).toString();
     } else {

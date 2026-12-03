@@ -16,6 +16,13 @@ pulling them apart. If no orientation suits every load, use `split_body`
 and design the joining geometry. Prefer load-bearing walls and generous
 sections over solving a thin section by increasing infill alone.
 
+A body larger than the printer's bed (a long shelf, a sign, a tray) is
+split with the `split_for_bed` feature: it cuts the body into pieces that
+fit the printer's bed, each joined to its neighbour by `pins` (separate
+printed pins in holes) or a `dovetail`, their fit the printed fit
+`connector_clearance`. Pieces that are alike print as copies of the first
+on a plate (`print_plates` lists it with its `count`).
+
 In MitCad, assign the chosen planar face with `set_print_bed_face`.
 This records an export orientation; it does not rotate the design.
 `set_print_orientation` sets the same orientation as a face, or as a

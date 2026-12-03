@@ -308,7 +308,10 @@ QRect starRect(const QRect& tile, int size) {
 
 class TileDelegate : public QStyledItemDelegate {
 public:
-  TileDelegate(const int* tile, QObject* parent) : QStyledItemDelegate(parent), m_tile(tile) {}
+  // `current`: the grid's chosen item's key, shown selected also when a
+  // refill of the model has taken the view's selection.
+  TileDelegate(const int* tile, const QString* current, QObject* parent)
+      : QStyledItemDelegate(parent), m_tile(tile), m_current(current) {}
 
   QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex&) const override {
     return tileBox(*m_tile, option.fontMetrics.height());
@@ -321,7 +324,11 @@ public:
     panel.icon = QIcon();
     const QWidget* widget = option.widget;
     QStyle* style = widget != nullptr ? widget->style() : QApplication::style();
-    const bool selected = option.state.testFlag(QStyle::State_Selected);
+    // The grid's chosen item shows selected also after a refill took the
+    // view's selection.
+    const bool selected =
+        option.state.testFlag(QStyle::State_Selected) ||
+        (m_current != nullptr && !m_current->isEmpty() && index.data(PartGridModel::kKeyRole).toString() == *m_current);
 #ifndef MITCAD_MAC_UI
     // Selected: the accent's inset band (mitcad#2727), the style drawing
     // only its hover; the texts in their usual colours on it.
@@ -423,6 +430,7 @@ public:
 
 private:
   const int* m_tile;
+  const QString* m_current;
 };
 
 } // namespace
@@ -900,7 +908,7 @@ PartGrid::PartGrid(QWidget* parent) : QWidget(parent), m_group(kAll) {
   m_view = new QListView;
   m_view->setObjectName(QStringLiteral("partPickerGrid"));
   m_view->setModel(m_model);
-  m_view->setItemDelegate(new TileDelegate(&m_tile, m_view));
+  m_view->setItemDelegate(new TileDelegate(&m_tile, &m_current, m_view));
   m_view->setViewMode(QListView::IconMode);
   m_view->setFlow(QListView::LeftToRight);
   m_view->setWrapping(true);

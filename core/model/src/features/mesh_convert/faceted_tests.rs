@@ -182,21 +182,117 @@ fn a_block_with_a_through_hole_is_one_solid() {
     }
 }
 
-/// A mesh with one triangle removed is refused with its open edges
-/// counted; one with a triangle doubled with its non-manifold edges.
+/// The meshes joined into one (their vertices apart, as an STL file of
+/// several bodies has them).
+fn joined(meshes: &[TriangleMesh]) -> TriangleMesh {
+    let mut all = TriangleMesh::default();
+    for mesh in meshes {
+        let offset = all.vertices.len() as u32;
+        all.vertices.extend(mesh.vertices.iter().copied());
+        all.triangles
+            .extend(mesh.triangles.iter().map(|t| t.map(|v| v + offset)));
+    }
+    all
+}
+
+/// A mesh with one triangle removed is refused as open, its open edges
+/// counted (mitcad#3085: the message says the mesh is open); two cubes
+/// that touch along an edge as not manifold, with that edge counted.
 #[test]
 fn open_and_non_manifold_meshes_are_refused_with_the_count() {
     let mut cube = cuboid([0.0; 3], [10.0; 3]);
     cube.triangles.remove(5);
     let error = faceted_solid(&cube, 0.01, DEFAULT_ANGLE).unwrap_err();
-    assert!(error.contains("3 open edges"), "{error}");
-    assert!(!error.contains("non-manifold"), "{error}");
+    assert!(error.contains("the mesh is open (it has holes)"), "{error}");
+    assert!(error.contains("edges of one triangle only: 3"), "{error}");
+    assert!(!error.contains("manifold"), "{error}");
 
+    let touching = joined(&[
+        cuboid([0.0; 3], [10.0; 3]),
+        cuboid([10.0, 10.0, 0.0], [20.0, 20.0, 10.0]),
+    ]);
+    let error = faceted_solid(&touching, 0.01, DEFAULT_ANGLE).unwrap_err();
+    assert!(error.contains("the mesh is not manifold"), "{error}");
+    assert!(
+        error.contains("edges of more than two triangles: 1"),
+        "{error}"
+    );
+    assert!(!error.contains("open"), "{error}");
+}
+
+/// A triangle written twice, the same way round or the other, is one
+/// triangle (mitcad#3085): the cube converts as it is, the copies counted.
+/// So does a whole cube written twice over a coarse weld.
+#[test]
+fn duplicate_triangles_are_left_out() {
     let mut cube = cuboid([0.0; 3], [10.0; 3]);
-    let extra = cube.triangles[0];
-    cube.triangles.push(extra);
-    let error = faceted_solid(&cube, 0.01, DEFAULT_ANGLE).unwrap_err();
-    assert!(error.contains("3 non-manifold edges"), "{error}");
+    let same = cube.triangles[0];
+    let turned = [
+        cube.triangles[7][0],
+        cube.triangles[7][2],
+        cube.triangles[7][1],
+    ];
+    cube.triangles.push(same);
+    cube.triangles.push(turned);
+    let faceted = faceted_solid(&cube, 0.01, DEFAULT_ANGLE).unwrap();
+    assert_eq!(faceted.duplicates, 2);
+    assert_eq!(faceted.walls, 0);
+    assert_eq!(faceted.boundary.faces.len(), 6);
+    assert_eq!(faceted.shells, 1);
+    assert!((faceted.volume - 1000.0).abs() < 1e-9, "{}", faceted.volume);
+    faceted.boundary.check().unwrap();
+
+    let twice = joined(&[cuboid([0.0; 3], [10.0; 3]), cuboid([0.0; 3], [10.0; 3])]);
+    let faceted = faceted_solid(&soup(&twice, [0.0; 3]), 0.1, DEFAULT_ANGLE).unwrap();
+    assert_eq!(faceted.duplicates, 12);
+    assert_eq!(faceted.boundary.faces.len(), 6);
+    assert!((faceted.volume - 1000.0).abs() < 1e-9, "{}", faceted.volume);
+}
+
+/// Two cubes side by side whose shared side is in the mesh twice, once
+/// each way round (two bodies touching, written to one file): the doubled
+/// side is a wall of no thickness and leaves, and the two are one solid of
+/// both volumes (mitcad#3085).
+#[test]
+fn a_wall_of_no_thickness_between_two_parts_is_left_out() {
+    let pair = joined(&[
+        cuboid([0.0; 3], [10.0; 3]),
+        cuboid([10.0, 0.0, 0.0], [20.0, 10.0, 10.0]),
+    ]);
+    let faceted = faceted_solid(&pair, 0.01, DEFAULT_ANGLE).unwrap();
+    assert_eq!(faceted.duplicates, 2, "the shared side's two triangles");
+    assert_eq!(faceted.walls, 2);
+    assert_eq!(faceted.shells, 1);
+    assert!((faceted.volume - 2000.0).abs() < 1e-9, "{}", faceted.volume);
+    // The two cubes' bottoms, tops, fronts and backs merge: a box.
+    assert_eq!(faceted.boundary.faces.len(), 6);
+    faceted.boundary.check().unwrap();
+}
+
+/// A corner on its triangle's opposite edge (a sliver of no area that
+/// closes a T-junction): the sliver leaves and its neighbour across that
+/// edge is split at the corner; the cube keeps its 6 faces, 12 edges and 8
+/// corners (mitcad#3085).
+#[test]
+fn slivers_leave_and_their_neighbours_are_split() {
+    let mut cube = cuboid([0.0; 3], [10.0; 3]);
+    // The top's edge from corner 4 to corner 5 split at its middle on the
+    // top only; the side below keeps the whole edge.
+    let middle = cube.vertices.len() as u32;
+    cube.vertices.push([5.0, 0.0, 10.0]);
+    assert_eq!(cube.triangles[2], [4, 5, 7]);
+    cube.triangles[2] = [4, middle, 7];
+    cube.triangles.push([middle, 5, 7]);
+    cube.triangles.push([middle, 4, 5]);
+    let faceted = faceted_solid(&cube, 0.01, DEFAULT_ANGLE).unwrap();
+    assert_eq!(faceted.slivers, 1);
+    assert!((faceted.volume - 1000.0).abs() < 1e-9, "{}", faceted.volume);
+    let b = &faceted.boundary;
+    b.check().unwrap();
+    assert_eq!(b.faces.len(), 6);
+    assert_eq!(b.edges.len(), 12);
+    assert_eq!(b.vertices.len(), 8);
+    assert!((faceted.area - 600.0).abs() < 1e-9, "{}", faceted.area);
 }
 
 /// Vertices 0.005 mm apart are welded at 0.01 mm: a triangle soup of the
@@ -213,7 +309,7 @@ fn vertices_within_the_tolerance_are_welded() {
     assert!((faceted.volume - 1000.0).abs() < 1.0, "{}", faceted.volume);
 
     let error = faceted_solid(&cube, 0.001, DEFAULT_ANGLE).unwrap_err();
-    assert!(error.contains("open edges"), "{error}");
+    assert!(error.contains("the mesh is open"), "{error}");
 }
 
 /// Neighbouring triangles merge within the angle and stay apart beyond it;
@@ -236,31 +332,94 @@ fn neighbours_merge_within_the_angle_and_the_tolerance() {
     tight.boundary.check().unwrap();
 }
 
-/// Two cubes apart are two shells (two solids); a cube inside another (a
-/// hollow part) is refused.
+/// The signed volume of a boundary's shell: its planar faces' outer loops
+/// (each a convex polygon here) as fans.
+fn shell_volume(b: &crate::boundary::BoundaryBody, shell: usize) -> f64 {
+    let mut volume = 0.0;
+    for &f in &b.shells[shell] {
+        let corners: Vec<[f64; 3]> = b.faces[f].loops[0]
+            .iter()
+            .map(|&(e, forward)| {
+                let edge = &b.edges[e];
+                b.vertices[edge.vertices[usize::from(!forward)]]
+            })
+            .collect();
+        for k in 1..corners.len() - 1 {
+            let [a, p, q] = [corners[0], corners[k], corners[k + 1]];
+            volume += (a[0] * (p[1] * q[2] - p[2] * q[1]) - a[1] * (p[0] * q[2] - p[2] * q[0])
+                + a[2] * (p[0] * q[1] - p[1] * q[0]))
+                / 6.0;
+        }
+    }
+    volume
+}
+
+/// Two cubes apart are two shells (two solids). A cube inside another is
+/// a cavity of it (mitcad#3085), whichever way its triangles faced: one
+/// solid of the outer cube less the inner one, the inner shell's faces
+/// facing into the cavity; a cube inside that cavity is a solid again.
 #[test]
-fn shells_apart_convert_and_nested_shells_are_refused() {
-    let mut two = cuboid([0.0; 3], [10.0; 3]);
-    let other = cuboid([20.0, 0.0, 0.0], [30.0, 10.0, 10.0]);
-    let offset = two.vertices.len() as u32;
-    two.vertices.extend(other.vertices);
-    two.triangles
-        .extend(other.triangles.iter().map(|t| t.map(|v| v + offset)));
+fn shells_apart_convert_and_nested_shells_are_cavities() {
+    let two = joined(&[
+        cuboid([0.0; 3], [10.0; 3]),
+        cuboid([20.0, 0.0, 0.0], [30.0, 10.0, 10.0]),
+    ]);
     let faceted = faceted_solid(&two, 0.01, DEFAULT_ANGLE).unwrap();
     assert_eq!(faceted.shells, 2);
+    assert_eq!(faceted.cavities, 0);
     assert_eq!(faceted.boundary.shells.len(), 2);
+    assert!(faceted.boundary.cavities.is_empty());
     assert!((faceted.volume - 2000.0).abs() < 1e-9);
 
-    let mut nested = cuboid([0.0; 3], [10.0; 3]);
-    let inner = cuboid([2.0; 3], [8.0; 3]);
-    let offset = nested.vertices.len() as u32;
-    nested.vertices.extend(inner.vertices);
-    nested
-        .triangles
-        .extend(inner.triangles.iter().map(|t| t.map(|v| v + offset)));
-    let error = faceted_solid(&nested, 0.01, DEFAULT_ANGLE).unwrap_err();
+    let mut inward = cuboid([2.0; 3], [8.0; 3]);
+    for tri in &mut inward.triangles {
+        tri.swap(1, 2);
+    }
+    for inner in [cuboid([2.0; 3], [8.0; 3]), inward] {
+        let nested = joined(&[cuboid([0.0; 3], [10.0; 3]), inner]);
+        let faceted = faceted_solid(&nested, 0.01, DEFAULT_ANGLE).unwrap();
+        assert_eq!(faceted.shells, 2);
+        assert_eq!(faceted.cavities, 1);
+        let b = &faceted.boundary;
+        b.check().unwrap();
+        assert_eq!(b.cavities, vec![[1, 0]]);
+        assert_eq!(b.faces.len(), 12);
+        assert!((faceted.volume - 784.0).abs() < 1e-9, "{}", faceted.volume);
+        assert!((shell_volume(b, 0) - 1000.0).abs() < 1e-9);
+        assert!(
+            (shell_volume(b, 1) + 216.0).abs() < 1e-9,
+            "faces into the cavity"
+        );
+    }
+
+    // An island in the cavity: a solid of its own.
+    let island = joined(&[
+        cuboid([0.0; 3], [10.0; 3]),
+        cuboid([2.0; 3], [8.0; 3]),
+        cuboid([4.0; 3], [6.0; 3]),
+    ]);
+    let faceted = faceted_solid(&island, 0.01, DEFAULT_ANGLE).unwrap();
+    assert_eq!(faceted.shells, 3);
+    assert_eq!(faceted.boundary.cavities, vec![[1, 0]]);
+    assert!((faceted.volume - 792.0).abs() < 1e-9, "{}", faceted.volume);
+    assert!((shell_volume(&faceted.boundary, 2) - 8.0).abs() < 1e-9);
+
+    // A cavity list the boundary cannot have is refused by its check.
+    let mut wrong = faceted.boundary.clone();
+    wrong.cavities = vec![[1, 1]];
+    assert!(wrong.check().is_err());
+    wrong.cavities = vec![[1, 0], [0, 2]];
+    assert!(wrong.check().is_err());
+}
+
+/// Shells that cross each other (a corner of one inside the other, the
+/// rest outside) are refused in words.
+#[test]
+fn crossing_shells_are_refused() {
+    let crossing = joined(&[cuboid([0.0; 3], [10.0; 3]), cuboid([5.0; 3], [15.0; 3])]);
+    let error = faceted_solid(&crossing, 0.01, DEFAULT_ANGLE).unwrap_err();
     assert!(
-        error.contains("1 of the mesh's 2 shells lie inside"),
+        error.contains("shells of the mesh cross each other"),
         "{error}"
     );
 }
@@ -511,4 +670,85 @@ fn a_failing_faceted_solid_is_refused_and_changes_nothing() {
         .unwrap_err()
         .to_string();
     assert!(error.contains("Faceted solid"), "{error}");
+}
+
+/// A faceted solid the geometry kernel's checker finds invalid is refused
+/// with what it found in words, the most telling first, no names or ids
+/// (mitcad#3085); one it finds valid is added.
+#[test]
+fn an_invalid_faceted_solid_is_refused_saying_why() {
+    let (mut doc, _) = block_and_mesh();
+    doc.kernel().validity_problems.replace(Some(vec![
+        "face self_intersecting_wire".to_owned(),
+        "edge free_edge".to_owned(),
+        "shell not_closed".to_owned(),
+    ]));
+    let features = doc.features().count();
+    let error = doc
+        .add_feature(
+            &def(
+                json!({"type": "mesh_convert", "body": "F3.b0", "tolerance": 0.1,
+                        "mode": "faceted"}),
+            ),
+            None,
+        )
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains(
+            "the faceted solid is not valid (it is open: an edge is on one face only, a \
+             face's boundary crosses itself); no geometry was converted"
+        ),
+        "{error}"
+    );
+    assert_eq!(doc.features().count(), features);
+
+    // A new design: the document evaluates on kernels forked from its own,
+    // which take the problems as they were when forked.
+    let (mut doc, _) = block_and_mesh();
+    doc.kernel().validity_problems.replace(Some(Vec::new()));
+    let uid = doc
+        .add_feature(
+            &def(
+                json!({"type": "mesh_convert", "body": "F3.b0", "tolerance": 0.1,
+                        "mode": "faceted"}),
+            ),
+            None,
+        )
+        .unwrap()
+        .uid;
+    assert!(doc.status(uid).unwrap().is_ok(), "{:?}", doc.status(uid));
+}
+
+/// The checker's problems in words: each phrase once, in its order; a
+/// wire that is not closed is a broken loop, not an open solid; a problem
+/// no phrase says is said as a fault the checker does not name.
+#[test]
+fn validity_problems_are_said_in_words() {
+    use super::validity::problems_in_words;
+    let words = |keys: &[&str]| {
+        problems_in_words(&keys.iter().map(|k| (*k).to_owned()).collect::<Vec<_>>())
+    };
+    assert_eq!(
+        words(&["wire not_closed"]),
+        "a face's boundary loop is broken"
+    );
+    assert_eq!(
+        words(&[
+            "edge invalid_curve_on_surface",
+            "edge invalid_same_parameter_flag"
+        ]),
+        "an edge does not lie on its faces within the geometry kernel's tolerance"
+    );
+    assert_eq!(
+        words(&["solid invalid_imbrication_of_shells", "face something_new"]),
+        "a cavity does not lie inside its solid, the geometry kernel's checker found a fault \
+         it does not name"
+    );
+    for text in [
+        words(&["shape check_fail"]),
+        words(&["vertex invalid_point_on_curve", "face bad_orientation"]),
+    ] {
+        assert!(!text.contains('_'), "{text}");
+    }
 }

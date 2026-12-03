@@ -459,9 +459,26 @@ pub fn options_json(state: &DocState, parameters: &BTreeMap<String, String>) -> 
     Value::Array(options)
 }
 
+/// The warnings of a configured source's rules that apply to its values
+/// (mitcad#2691), as the `configure` answers give them: `rule`,
+/// `message`, `text` and `parameters` (those the rule's `when` names).
+pub fn warnings_json(state: &DocState) -> Value {
+    let warnings: Vec<Value> = state
+        .configurations
+        .warnings(&state.parameters)
+        .iter()
+        .map(|w| {
+            json!({"rule": w.rule, "message": w.message, "text": w.text(),
+                   "parameters": w.parameters})
+        })
+        .collect();
+    Value::Array(warnings)
+}
+
 /// What the choosers of a library part or an inserted component show: the
 /// `configure` query's answer (mitcad#799: `options`, `row`,
-/// `designation_values`, `moves`, `refused`, `problems`) for a source's
+/// `designation_values`, `moves`, `refused`, `problems`, and the rules'
+/// `warnings`, mitcad#2691, as the design's own `configure` gives them) for a source's
 /// design in the row `config` with `values` tried as [`configure_state`]
 /// sets them (the `pinned` ones are not moved; one that breaks a rule is
 /// `refused`). `parameters` are a component's expressions by option (its
@@ -496,6 +513,7 @@ pub fn configure_json(
         "moves": configured.moves.iter().map(OptionMove::json).collect::<Vec<_>>(),
         "refused": configured.broken.as_ref().map_or(Value::Null, BrokenRule::json),
         "problems": problems,
+        "warnings": warnings_json(state),
     });
     if let Some(naming) = naming {
         answer["designation"] =

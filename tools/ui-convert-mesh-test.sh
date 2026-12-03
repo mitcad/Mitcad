@@ -16,8 +16,8 @@
 #      (F2.b0) of 8000 mm3 that the browser lists; the mesh body is hidden.
 #      Shell, which takes no mesh bodies, offers Body1's faces.
 #   3. Insert Mesh of the cube with one triangle taken out, Convert to
-#      solid on: refused with its 3 open edges, the mesh body kept and
-#      shown.
+#      solid on: refused as open, with its 3 edges of one triangle only
+#      counted, the mesh body kept and shown.
 #   4. Insert Mesh of the cube again with Convert to solid (remembered on):
 #      a solid at once, one undo step with the import.
 # The Windows counterpart is tools/ui-windows-convert-mesh-test.ps1 (ctest
@@ -136,7 +136,8 @@ ui_focus_main
 ui_expect_new "Insert Mesh: unit mm, convert to solid on, weld tolerance 0.01 mm, merge angle 0.5 deg" \
   "the dialog's choice"
 ui_expect_new "Insert Mesh did not convert open (F3.b0)" "the open mesh (named after its file) not converted"
-ui_expect_new "3 open edges" "the reason names its open edges"
+ui_expect_new "the mesh is open" "the reason says the mesh is open (mitcad#3085)"
+ui_expect_new "edges of one triangle only: 3" "the reason counts its open edges"
 ui_expect_log "Bodies shown: F2.b0, F3.b0" "the open mesh body kept and shown"
 
 echo "--- 4. Insert Mesh with Convert to solid: the cube at once"

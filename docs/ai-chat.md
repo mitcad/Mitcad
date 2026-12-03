@@ -304,6 +304,12 @@ new line). The answer streams in as the agent writes it, formatted
 did (`model_command · add_feature box`); a click opens it to the call's
 input and result. A failed call is marked.
 
+While the end of the conversation is in view, it stays in view as the
+answer arrives: the start of a new reply and its text as it streams in
+(mitcad#2961). Scrolling back during a reply keeps the place you read,
+however the reply grows below it; scrolling back down to the end follows
+it again. Sending a message goes to the end.
+
 Calls that follow each other, with nothing else between them, are one
 group row, so that twenty calls between two sentences of the agent take
 one line: the number of calls (and of failed ones) and the latest call

@@ -473,7 +473,8 @@ QJsonValue SketchOp::pointInput(const Snap& snap) {
   return xy(snap.at);
 }
 
-void SketchOp::constrain(const QString& point, const Snap& snap) {
+void SketchOp::constrain(QString point, const Snap& snap) {
+  // `point` is a copy of its own: projectBody below reloads the sketch.
   const auto coincident = [&](const QString& entity) {
     if (entity.isEmpty() || entity == point) {
       return;
@@ -1081,6 +1082,7 @@ void SketchController::enter(const QString& uid) {
 }
 
 void SketchController::leave() {
+  closePickList(QStringLiteral("sketch finished")); // mitcad#2957
   stopTool();
   closeEditor();
   // The sketch finished: its errors go with it (mitcad#1621).
@@ -1171,6 +1173,12 @@ void SketchController::reload() {
     m_unitScale = unitScale(m_unit);
   } catch (const std::exception&) {
     // The sketch was just taken back; the main window leaves sketch mode.
+  }
+  // A curve the pick list offers gone (an undo meanwhile): its rows would
+  // pick nothing (mitcad#2957).
+  if (std::any_of(m_pickListCurves.cbegin(), m_pickListCurves.cend(),
+                  [this](const QString& id) { return m_model.curve(id) == nullptr; })) {
+    closePickList(QStringLiteral("curves changed"));
   }
   ++m_modelRevision;
   const QString status = describeStatus();
@@ -1397,6 +1405,7 @@ void SketchController::logGlyphs() {
 // Tools
 
 void SketchController::startTool(std::unique_ptr<SketchTool> tool) {
+  closePickList(QStringLiteral("tool started")); // the tool takes the presses (mitcad#2957)
   stopTool();
   m_tool = std::move(tool);
   m_viewer.setSketchInput(true, m_toolIcons.value(m_tool->name()));
@@ -3614,6 +3623,10 @@ void SketchController::conflictChanged() {
 }
 
 void SketchController::setPaused(bool paused) {
+  if (paused) {
+    // A command's panel picks with the view's own list (mitcad#2957).
+    closePickList(QStringLiteral("command started"));
+  }
   m_paused = paused;
   m_axisPress.clear();
   // A command's snaps and handle (mitcad#1563) are not the next one's.
@@ -3958,6 +3971,11 @@ bool SketchController::viewerEvent(QEvent* event) {
     }
     return hit;
   };
+  // The pick list of sketch editing (mitcad#2957, SketchPickListView.cpp):
+  // the moves and the release of the press that opened it are its own.
+  if (pickListEvent(event)) {
+    return true;
+  }
   switch (event->type()) {
   case QEvent::Leave:
     m_cursorValid = false;
@@ -4149,6 +4167,11 @@ bool SketchController::viewerEvent(QEvent* event) {
       m_dragSelection = selectionDraggedWith(entity);
       m_pressPosition = e->position();
       m_pressModifiers = e->modifiers();
+      // Held still on a curve, the press lists the curves under it when
+      // several lie there (mitcad#2957, GitHub mitcad/Mitcad#966).
+      if (m_model.curve(entity) != nullptr) {
+        armPickList(e->position());
+      }
       return true;
     }
     return false;
@@ -4336,15 +4359,7 @@ void SketchController::forwardClick(const QMouseEvent* release) {
   // Where the click was on the sketch plane, for a command that reads the
   // pointer's place on a curve (Blend Curve's ends): the view's pick place
   // is off by up to its pick tolerance.
-  if (m_model.curve(m_dragEntity) != nullptr) {
-    if (const auto at = sketchAtF(m_pressPosition)) {
-      constexpr int kClickPlaces = 8;
-      if (m_clickPlaces.size() >= kClickPlaces) {
-        m_clickPlaces.removeFirst();
-      }
-      m_clickPlaces.append({m_dragEntity, *at, pixel()});
-    }
-  }
+  noteClickPlace(m_dragEntity, m_pressPosition);
   QMouseEvent press(QEvent::MouseButtonPress, m_pressPosition, m_viewer.mapToGlobal(m_pressPosition),
                     Qt::LeftButton, Qt::LeftButton, m_pressModifiers);
   QMouseEvent up(QEvent::MouseButtonRelease, release->position(), release->globalPosition(),
@@ -4353,6 +4368,19 @@ void SketchController::forwardClick(const QMouseEvent* release) {
   QCoreApplication::sendEvent(&m_viewer, &press);
   QCoreApplication::sendEvent(&m_viewer, &up);
   m_forwarding = false;
+}
+
+void SketchController::noteClickPlace(const QString& curve, const QPointF& position) {
+  if (m_model.curve(curve) == nullptr) {
+    return;
+  }
+  if (const auto at = sketchAtF(position)) {
+    constexpr int kClickPlaces = 8;
+    if (m_clickPlaces.size() >= kClickPlaces) {
+      m_clickPlaces.removeFirst();
+    }
+    m_clickPlaces.append({curve, *at, pixel()});
+  }
 }
 
 void SketchController::selectAnnotation(const QString& kind, const QString& id,

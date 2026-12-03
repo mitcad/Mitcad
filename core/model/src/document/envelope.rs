@@ -37,7 +37,7 @@ use std::sync::Arc;
 
 use super::components::{digest, file_label, resolve_path};
 use super::mounts::SourceMount;
-use super::{DocState, Document, ModelError, invalid};
+use super::{DocState, Document, ModelError, PurchasedRow, invalid};
 use crate::assembly::{EnvelopeFrame, ExternalLink, LinkPart, LinkTop, LinkTree, TreeEnvelope};
 use crate::exchange::ImportBody;
 use crate::features::envelope::{Sources, build, check_detail};
@@ -85,12 +85,10 @@ impl<K: Kernel> Document<K> {
         };
         // The source's own bodies first, each group in its order.
         sources.sort_by_key(|(nested, _)| *nested);
-        sources.iter().find_map(|(_, uid)| {
-            self.state
-                .body_attributes
-                .get(uid)
-                .and_then(|a| a.appearance.clone())
-        })
+        // A copy's appearance is its source's too (mitcad#3103).
+        sources
+            .iter()
+            .find_map(|(_, uid)| self.body_appearance(*uid).map(str::to_owned))
     }
 
     /// The envelope of another design's visible bodies, placed in its
@@ -305,7 +303,8 @@ impl<K: Kernel> Document<K> {
                     let (bodies, mounts) = self.design_full(&source, &link)?;
                     (bodies, mounts, None)
                 };
-                (Some((parts, digest(&text))), None)
+                let rows = file_rows(&link, &source);
+                (Some((parts, digest(&text), rows)), None)
             }
             Plan::Twin => {
                 let (text, source) = self.read_link(&link, base)?;
@@ -315,7 +314,11 @@ impl<K: Kernel> Document<K> {
                     wanted,
                     link.parts.as_deref(),
                 )?;
-                (None, Some(((bodies, mounts, Some(used)), digest(&text))))
+                let rows = file_rows(&link, &source);
+                (
+                    None,
+                    Some(((bodies, mounts, Some(used)), digest(&text), rows)),
+                )
             }
             Plan::Split { to } => {
                 let (text, source) = self.read_link(&link, base)?;
@@ -329,10 +332,12 @@ impl<K: Kernel> Document<K> {
                             link.envelope,
                             link.parts.as_deref(),
                         )?;
-                        Some(((bodies, mounts, Some(used)), digest(&text)))
+                        let rows = file_rows(&link, &source);
+                        Some(((bodies, mounts, Some(used)), digest(&text), rows))
                     }
                 };
-                (Some(((bodies, mounts, None), digest(&text))), made)
+                let rows = file_rows(&link, &source);
+                (Some(((bodies, mounts, None), digest(&text), rows)), made)
             }
         };
         self.apply(|state| {
@@ -566,8 +571,14 @@ impl<K: Kernel> Document<K> {
         parts: Option<&[LinkPart]>,
         top: Option<&LinkTop>,
     ) -> Result<(Vec<BaseBody>, f64), ModelError> {
-        // At rest, as the tree is read (mitcad#2695).
-        let posed = super::link_tree::at_rest(source);
+        // At rest, as the tree is read (mitcad#2695, mitcad#2902).
+        let (posed, _, _) = super::link_tree::rest_pose(
+            &self.kernel,
+            source,
+            &mut crate::recompute::Cache::default(),
+            self.monitor.as_ref(),
+            path,
+        )?;
         let source = &posed;
         let Some(top) = top.filter(|t| !t.placement.is_identity()) else {
             let (bodies, _, used) = self.design_envelope_chosen(source, path, detail, parts)?;
@@ -646,9 +657,12 @@ impl<K: Kernel> Document<K> {
         link: &ExternalLink,
         base: Option<&Path>,
     ) -> Result<(String, DocState), ModelError> {
+        // A design not saved yet: the folder its insert read it from
+        // (mitcad#2691).
         let base = base
             .map(Path::to_path_buf)
-            .or_else(|| self.source_directory());
+            .or_else(|| self.source_directory())
+            .or_else(|| self.link_folder(&link.path));
         let resolved = std::path::absolute(resolve_path(&link.path, base.as_deref()))
             .map_err(|e| invalid(format!("cannot resolve {}: {e}", link.path)))?;
         let text = std::fs::read_to_string(&resolved)
@@ -684,8 +698,24 @@ enum Plan {
 }
 
 /// What the file gives a component: its bodies, mount frames and detail
-/// size (None: in full), with the file's digest.
-type LinkParts = ((Vec<BaseBody>, Vec<SourceMount>, Option<f64>), String);
+/// size (None: in full), with the file's digest and the purchased items
+/// the component lists (mitcad#2950).
+type LinkParts = (
+    (Vec<BaseBody>, Vec<SourceMount>, Option<f64>),
+    String,
+    Vec<PurchasedRow>,
+);
+
+/// The purchased items a design linked as one base feature lists, as its
+/// file gives them (mitcad#2941): every one of the design's, chosen parts
+/// none. An envelope stands for the same design, so a component shown by
+/// it, or made for occurrences shown by it, lists them too (mitcad#2950).
+fn file_rows(link: &ExternalLink, source: &DocState) -> Vec<PurchasedRow> {
+    match link.parts {
+        Some(_) => Vec::new(),
+        None => source.all_purchased_rows(),
+    }
+}
 
 /// The end of the name of a component made for occurrences shown by their
 /// envelope (`Machine Envelope`).
@@ -740,7 +770,7 @@ impl DocState {
         parts: LinkParts,
         frames: Vec<EnvelopeFrame>,
     ) -> Result<(), ModelError> {
-        let ((bodies, mounts, envelope), digest) = parts;
+        let ((bodies, mounts, envelope), digest, rows) = parts;
         super::mounts::update_linked_mounts(self, component, &mounts)?;
         let position = self.require(link.feature)?;
         let mut entry = (*self.features[position]).clone();
@@ -748,6 +778,10 @@ impl DocState {
             base.bodies = bodies;
         }
         self.features[position] = Arc::new(entry);
+        // The file read again: its purchased items now (mitcad#2950).
+        if let Some(c) = self.assembly.component_mut(component) {
+            c.purchased = rows;
+        }
         if let Some(l) = self
             .assembly
             .component_mut(component)
@@ -771,7 +805,7 @@ impl DocState {
         link: &ExternalLink,
         parts: LinkParts,
     ) -> Result<ComponentUid, ModelError> {
-        let ((bodies, mounts, envelope), digest) = parts;
+        let ((bodies, mounts, envelope), digest, rows) = parts;
         let name = self.free_component_name(&format!(
             "{} {TWIN_SUFFIX}",
             plain_name(&self.assembly.name(of))
@@ -807,6 +841,8 @@ impl DocState {
             tree: None,
             board: None,
         });
+        // The design's purchased items, as `of` lists them (mitcad#2950).
+        self.assembly.component_mut(made).expect("made").purchased = rows;
         Ok(made)
     }
 

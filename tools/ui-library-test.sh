@@ -3,9 +3,10 @@
 # check-all sources: app/files app/library app/view
 # Component libraries (mitcad#64) and the community library (mitcad#63)
 # through the real UI, with local git repositories only (no network):
-#   1. Publish to Library: the demo block added to a new library of one's
-#      own (made, recorded as a version), pushed to a bare repository, and
-#      its entry for a community index.
+#   1. Publish to Library's Git library (advanced) section (mitcad#2907):
+#      the demo block added to a new library of one's own in a folder
+#      chosen by hand (made, recorded as a version), pushed to a bare
+#      repository, and its entry for a community index.
 #   2. Library Sources: the default sources removed (they are not fetched), a
 #      parts library's fasteners made by the generator (v1.0.0, then v1.1.0 with
 #      wider M5 heads) and a community index added by URL, not fetched;
@@ -152,19 +153,20 @@ echo "--- 1. Publish to Library"
 ui_mark
 ui_step "Publish to Library (command search)" ui_command "Publish to Library"
 ui_focus_dialog '^Publish to Library$'
+# A git library (mitcad#2907): behind Git library (advanced), the new
+# library named under New library, the ids made from the names.
+ui_step "Git library (Alt+D)"              ui_key alt+d
+ui_expect_new "Publish to Library: git section opened" "the git section opened"
 ui_step "the folder"                       eval 'ui_key alt+f; ui_type_text "$MINE"'
-ui_step "the library's id"                 eval 'ui_key alt+i; ui_type_text "my-parts"'
 ui_step "the library's name"               eval 'ui_key alt+n; ui_type_text "My parts"'
-ui_step "the author"                       eval 'ui_key alt+a; ui_type_text "Library Tester"'
-ui_step "the component's id"               eval 'ui_key alt+d; ui_type_text "demo-block"'
-ui_step "its name"                         eval 'ui_key alt+m; ui_type_text "Demo block"'
+ui_step "its name"                         eval 'ui_key alt+m; ui_key ctrl+a; ui_type_text "Demo block"'
 ui_step "its category"                     eval 'ui_key alt+g; ui_type_text "blocks"'
 ui_step "its tags"                         eval 'ui_key alt+t; ui_type_text "block, demo"'
-ui_step "Add to Library (Alt+L)"           ui_key alt+l
+ui_step "Add to Folder (Alt+E)"            ui_key alt+e
 ui_expect_new "Publish: Made the library my-parts in $MINE" "the library made"
 ui_expect_new "Publish: Added demo-block to the library, recorded as version " "added and recorded"
 ui_step "the remote"                       eval 'ui_key alt+r; ui_type_text "$BARE"'
-ui_step "Push (Alt+P)"                     ui_key alt+p
+ui_step "Push (Alt+U)"                     ui_key alt+u
 ui_expect_new "Publish: Pushed the library." "pushed" 30
 ui_step "Index Entry (Alt+X)"              ui_key alt+x
 ui_expect_new "Publish: The index entry libraries/my-parts.json" "the index entry"

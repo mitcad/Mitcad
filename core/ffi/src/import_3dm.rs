@@ -199,41 +199,36 @@ struct Builder<'a> {
     block_of: HashMap<mitcad_3dm::Uuid, String>,
 }
 
-/// "a" or "an" before a kind.
-fn article(kind: &str) -> &'static str {
-    if kind.starts_with(['a', 'e', 'i', 'o', 'u', 'A', 'E', 'I', 'O', 'U']) {
-        "an"
-    } else {
-        "a"
-    }
-}
-
 impl Builder<'_> {
-    /// An object in words for a person: its kind, its name, its block and
-    /// its layer where it has them ("the B-rep "Bracket" in the block Bolt
-    /// on the layer Parts"); never its index in the file, which goes to
-    /// the detail for agents.
-    fn describe(&self, kind: &str, attributes: Option<&mitcad_3dm::model::Attributes>) -> String {
+    /// An object in words for a person: its name, its block and its layer
+    /// where it has them ("the object "Bracket" in the block Bolt on the
+    /// layer Parts"); never its index in the file, which goes to the detail
+    /// for agents. Whole messages, each a template the interface
+    /// translates (mitcad#3077): no kind or article put in as a word; the
+    /// message it goes into says the kind where it matters.
+    fn describe(&self, attributes: Option<&mitcad_3dm::model::Attributes>) -> String {
         let name = attributes.map(|a| a.name.trim()).filter(|n| !n.is_empty());
-        let mut text = match name {
-            Some(name) => format!("the {kind} \"{name}\""),
-            None => format!("{} {kind}", article(kind)),
+        let what = match name {
+            Some(name) => format!("the object \"{name}\""),
+            None => "an object".to_owned(),
         };
-        if let Some(a) = attributes {
-            if let Some(block) = self.block_of.get(&a.id) {
-                text.push_str(&format!(" in the block {block}"));
+        let block = attributes.and_then(|a| self.block_of.get(&a.id));
+        let layer = attributes
+            .filter(|a| self.file.layer(a.layer).is_some())
+            .map(|a| self.file.layer_path(a.layer));
+        match (block, layer) {
+            (Some(block), Some(layer)) => {
+                format!("{what} in the block {block} on the layer {layer}")
             }
-            if self.file.layer(a.layer).is_some() {
-                text.push_str(&format!(" on the layer {}", self.file.layer_path(a.layer)));
-            }
+            (Some(block), None) => format!("{what} in the block {block}"),
+            (None, Some(layer)) => format!("{what} on the layer {layer}"),
+            (None, None) => what,
         }
-        text
     }
 
     /// The object `i` in words ([`Self::describe`]).
     fn source(&self, i: usize) -> String {
-        let o = &self.file.objects[i];
-        self.describe(&mitcad_3dm::kind_name(&o.geometry), Some(&o.attributes))
+        self.describe(Some(&self.file.objects[i].attributes))
     }
 
     /// A neutral body built with OCCT; None (and why) when it is not.
@@ -321,7 +316,10 @@ impl Builder<'_> {
             Ok(made) => {
                 account.take("SubD");
                 for note in made.notes {
-                    account.warn(format!("{place}: {note}"), format!("object {i}: {note}"));
+                    account.warn(
+                        format!("the Form of {place}: {note}"),
+                        format!("object {i}: {note}"),
+                    );
                 }
                 Some(made.cage)
             }
@@ -825,10 +823,10 @@ impl Document {
         for f in &file.failed {
             let kind = f.kind.as_deref().unwrap_or("object");
             walk.account.leave(kind, "it could not be read", false);
-            let what = walk.builder.describe(kind, f.attributes.as_ref());
+            let what = walk.builder.describe(f.attributes.as_ref());
             walk.account.warn(
                 format!("{what} cannot be read: {}", f.error.0),
-                format!("object {}: {}", f.index, f.error.detail()),
+                format!("object {} ({kind}): {}", f.index, f.error.detail()),
             );
         }
 

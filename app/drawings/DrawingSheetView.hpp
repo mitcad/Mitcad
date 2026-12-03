@@ -6,7 +6,8 @@
 // of lines, arcs, polylines, fills, shading and texts in millimetres of
 // paper drawn with the widths of its `pens`, the views' boxes, the
 // annotations' boxes) on a sheet of paper,
-// zoomed and panned with the wheel and the middle button, and turns the
+// zoomed and panned with the wheel and the middle button (and a 3D mouse,
+// mitcad#3132: setSpaceMouseRates), and turns the
 // user's clicks into what the active tool waits for (DrawingTools.hpp).
 // Nothing of the model is computed here: points go to the model in sheet
 // millimetres, and the model says what a click on a view picks.
@@ -50,9 +51,11 @@
 // and a tool's line or box to the pointer. Logs "Title block <what>"
 // ("Title block line added: 0,30 50,30", "Title block field 3 selected").
 
+#include <cstdint>
 #include <functional>
 #include <optional>
 
+#include <QElapsedTimer>
 #include <QHash>
 #include <QImage>
 #include <QJsonArray>
@@ -71,7 +74,12 @@
 #include <QVector>
 #include <QWidget>
 
+#include "../view/SpaceMouseSheet.hpp"
+#include "../view/SpaceMouseTiming.hpp"
+#include "../view/SpaceMouseWheelGuard.hpp"
 #include "DrawingTools.hpp"
+
+class QTimer;
 
 namespace mitcad::drawings {
 
@@ -314,6 +322,24 @@ public:
   // tests.
   int sheetPaints() const { return m_sheetPaints; }
 
+  // A 3D mouse on the sheet (mitcad#3132, view/SpaceMouseSheet.hpp): the
+  // sheet pans and zooms by `rates` (their rotation ignored: the sheet
+  // stays planar) in `mode`'s direction at each frame of its own timer,
+  // about the middle of what it shows, until zero rates stop it; a hidden
+  // sheet keeps still, and one hidden during a motion stops. Logs "Drawing
+  // sheet 3D mouse motion: <n> frame(s), panned <p> view heights, zoom
+  // <z>x, <mode> mode" as the motion ends, and the sheet's places then.
+  void setSpaceMouseRates(const SpaceMouseRates& rates, SpaceMouseMode mode);
+  bool spaceMouseMoving() const { return m_spaceMouse.moving(); }
+  // One frame of the motion, `seconds` long (its timer's paced step; a
+  // unit test's own time).
+  void stepSpaceMouse(double seconds);
+  // Whether the cap is deflected (mitcad#1981): the wheel, which the
+  // vendor driver may emulate from the cap, does not zoom the sheet during
+  // a motion nor shortly after it ("3D mouse: wheel ignored on the sheet
+  // during a motion").
+  void spaceMouseInput(bool deflected);
+
 signals:
   void viewSelected(int id);
   // A view dragged with the selection, by this on the sheet.
@@ -553,6 +579,23 @@ private:
   // Esc, and its context menu (on Windows after the release) is none.
   bool m_rightPressTool = false;
   QPointF m_rightPressAt;
+
+  // A 3D mouse's motion (mitcad#3132): its rates (pan and zoom only) and
+  // mode, the frames' timer, clock and pacing (view/SpaceMouseTiming.hpp),
+  // what the motion did so far for its log line, and the wheel ignored
+  // during it (mitcad#1981).
+  void endSpaceMouse();
+  std::int64_t spaceMouseNow();
+  SpaceMouseRates m_spaceMouse;
+  SpaceMouseMode m_spaceMouseMode = SpaceMouseMode::Object;
+  QTimer* m_spaceMouseTimer = nullptr;
+  QElapsedTimer m_spaceMouseClock;
+  SpaceMouseFramePacer m_spaceMousePacer;
+  int m_spaceMouseFrames = 0;
+  double m_spaceMousePanned = 0.0; // view heights
+  double m_spaceMouseStartZoom = 1.0;
+  SpaceMouseWheelGuard m_spaceMouseWheel;
+  QElapsedTimer m_spaceMouseWheelClock;
 };
 
 } // namespace mitcad::drawings

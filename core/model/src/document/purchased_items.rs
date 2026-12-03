@@ -16,7 +16,8 @@
 //!   inserted with options (a library part or a linked design with
 //!   options, a BUILD part) of its component, as its options give them, as
 //!   many times as the component is placed. A row whose quantity is 0 is
-//!   left out.
+//!   left out. A source taken whole by one derived part adds the items of
+//!   the designs inside it (mitcad#2950).
 //! - The quantity is a count: a number without a unit, not below 0; a
 //!   fraction is rounded up to whole items. The length is a length (a bare
 //!   number is in the design's length unit), more than 0; it is evaluated
@@ -44,6 +45,10 @@ pub const MAX_PURCHASED_QUANTITY: f64 = 1_000_000.0;
 /// (a quantity computed from lengths).
 const COUNT_TOLERANCE: f64 = 1e-6;
 
+/// The purchased rows a component lists, for a link's component to take
+/// (mitcad#2950).
+pub(super) type StaleRows = (ComponentUid, Vec<PurchasedRow>);
+
 /// A purchased item of a design as it keeps it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -66,17 +71,95 @@ pub struct PurchasedItem {
     pub supplier_url: String,
 }
 
-/// A purchased item as its design's parameters give it.
-#[derive(Debug, Clone, PartialEq)]
+/// A purchased item as its design's parameters give it. A component
+/// inserted from a design without options keeps those of the design as
+/// rows (mitcad#2941, [`crate::assembly::ComponentDef::purchased`]; the
+/// file's `purchased` of a component).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct PurchasedRow {
     pub designation: String,
     /// Per placement of the design.
     pub quantity: usize,
     /// In millimetres.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub length: Option<f64>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub supplier: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub part_number: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub supplier_url: String,
+}
+
+impl PurchasedRow {
+    /// Whether two rows are the same article: the designation, the length,
+    /// the supplier, the part number and the product page.
+    pub fn same_article(&self, other: &Self) -> bool {
+        self.designation == other.designation
+            && self.length.map(f64::to_bits) == other.length.map(f64::to_bits)
+            && self.supplier == other.supplier
+            && self.part_number == other.part_number
+            && self.supplier_url == other.supplier_url
+    }
+
+    /// The row as an item written with its values (`3`, `98 mm`): what a
+    /// component keeping rows lists in the `purchased_items` query.
+    fn as_item(&self) -> PurchasedItem {
+        PurchasedItem {
+            designation: self.designation.clone(),
+            quantity: self.quantity.to_string(),
+            length: self
+                .length
+                .map(|mm| format!("{} mm", crate::expr::format_number_exact(mm))),
+            supplier: self.supplier.clone(),
+            part_number: self.part_number.clone(),
+            supplier_url: self.supplier_url.clone(),
+        }
+    }
+}
+
+/// Rows merged into one per article, their quantities added.
+fn merged(rows: impl IntoIterator<Item = PurchasedRow>) -> Vec<PurchasedRow> {
+    let mut out: Vec<PurchasedRow> = Vec::new();
+    for row in rows {
+        match out.iter_mut().find(|r| r.same_article(&row)) {
+            Some(r) => r.quantity = r.quantity.saturating_add(row.quantity),
+            None => out.push(row),
+        }
+    }
+    out
+}
+
+/// How many times a design places a component, through every occurrence
+/// of the components it is in (the root once), as the parts list counts
+/// them.
+fn placements(
+    assembly: &crate::assembly::Assembly,
+    component: ComponentUid,
+    memo: &mut std::collections::BTreeMap<ComponentUid, usize>,
+    depth: usize,
+) -> usize {
+    if component.is_root() {
+        return 1;
+    }
+    if let Some(n) = memo.get(&component) {
+        return *n;
+    }
+    let parents: Vec<ComponentUid> = assembly
+        .occurrences_of(component)
+        .map(|o| o.parent)
+        .collect();
+    let n = if depth > 64 {
+        0
+    } else {
+        parents
+            .into_iter()
+            .map(|p| placements(assembly, p, memo, depth + 1))
+            .fold(0usize, usize::saturating_add)
+    };
+    memo.insert(component, n);
+    n
 }
 
 /// A change of a purchased item (`edit_purchased_item`): what is None
@@ -264,24 +347,11 @@ impl DocState {
         }
         Some(c.link.as_ref()?.tree.as_ref()?.options.as_ref()?.source)
     }
-}
 
-/// An item with what its parameters give, or why they give nothing.
-pub type EvaluatedItem = (PurchasedItem, Result<PurchasedRow, String>);
-
-impl<K: Kernel> Document<K> {
-    /// The design's own purchased items, as kept.
-    pub fn purchased_items(&self) -> &[PurchasedItem] {
-        &self.state.purchased_items
-    }
-
-    /// The purchased items of the root (the design's own, with its
-    /// parameters) or of a component made from a source design with
-    /// options (the source's, with the values the component's options give
-    /// its parameters), each with what it gives. None for another
-    /// component; a component whose options cannot be worked out gives its
-    /// items with why.
-    pub fn purchased_items_of(&self, component: ComponentUid) -> Option<Vec<EvaluatedItem>> {
+    /// [`Document::purchased_items_of`] of a design's state: a design read
+    /// to be linked or copied gives its components' items with it
+    /// (mitcad#2941).
+    pub(crate) fn purchased_items_of(&self, component: ComponentUid) -> Option<Vec<EvaluatedItem>> {
         fn evaluated(items: &[PurchasedItem], parameters: &Parameters) -> Vec<EvaluatedItem> {
             items
                 .iter()
@@ -289,30 +359,55 @@ impl<K: Kernel> Document<K> {
                 .collect()
         }
         if component.is_root() {
-            return Some(evaluated(
-                &self.state.purchased_items,
-                &self.state.parameters,
-            ));
+            return Some(evaluated(&self.purchased_items, &self.parameters));
         }
-        let source = self.state.options_source_of(component)?;
+        let Some(source) = self.options_source_of(component) else {
+            // A design inserted without options, or a component of one
+            // (mitcad#2941): the rows its design gave it.
+            let c = self.assembly.component(component)?;
+            if c.purchased.is_empty() {
+                return None;
+            }
+            return Some(
+                c.purchased
+                    .iter()
+                    .map(|row| (row.as_item(), Ok(row.clone())))
+                    .collect(),
+            );
+        };
         let design = self
-            .state
             .library_sources
             .get(source)
             .and_then(|s| s.design.state().ok());
+        // A source taken whole as one derived part holds the bodies of the
+        // designs inside it too: their items come along (mitcad#2950). A
+        // design linked with its components and options makes components
+        // of its own for them, which list theirs.
+        let whole = self.whole_derived_part(component);
         // A source without items needs no options worked out.
-        if design
-            .as_ref()
-            .is_none_or(|design| design.purchased_items.is_empty())
-        {
+        if design.as_ref().is_none_or(|design| {
+            design.purchased_items.is_empty() && !(whole && design.may_nest_purchased())
+        }) {
             return Some(Vec::new());
         }
         let options = self.component_options(component)?;
         Some(match &options.configured {
-            Some(configured) => evaluated(
-                &configured.state.purchased_items,
-                &configured.state.parameters,
-            ),
+            Some(configured) => {
+                let mut items = evaluated(
+                    &configured.state.purchased_items,
+                    &configured.state.parameters,
+                );
+                if whole {
+                    items.extend(
+                        configured
+                            .state
+                            .nested_purchased_rows()
+                            .into_iter()
+                            .map(|row| (row.as_item(), Ok(row))),
+                    );
+                }
+                items
+            }
             None => {
                 let why = options
                     .error
@@ -331,25 +426,229 @@ impl<K: Kernel> Document<K> {
         })
     }
 
-    /// The purchased items the bill of materials lists, by the component
-    /// they belong to, per placement of it: the root's own first, then
-    /// those of each component made from a source design with options, in
-    /// the components' order. Items whose quantity is 0, and those that
-    /// cannot be worked out, are left out.
-    pub fn purchased_item_rows(&self) -> Vec<(ComponentUid, PurchasedRow)> {
-        let components = std::iter::once(ComponentUid::ROOT)
-            .chain(self.state.assembly.components.iter().map(|c| c.uid));
+    /// The rows a component lists per placement of it: its items that
+    /// are worked out, those whose quantity is 0 left out.
+    pub(crate) fn purchased_rows_of(&self, component: ComponentUid) -> Vec<PurchasedRow> {
+        self.purchased_items_of(component)
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|(_, row)| row.ok())
+            .filter(|row| row.quantity > 0)
+            .collect()
+    }
+
+    /// [`Document::purchased_item_rows`] of a design's state.
+    pub(crate) fn purchased_item_rows(&self) -> Vec<(ComponentUid, PurchasedRow)> {
+        std::iter::once(ComponentUid::ROOT)
+            .chain(self.assembly.components.iter().map(|c| c.uid))
+            .flat_map(|component| {
+                self.purchased_rows_of(component)
+                    .into_iter()
+                    .map(move |row| (component, row))
+            })
+            .collect()
+    }
+
+    /// The rows an insert of this design without options gives the
+    /// component standing for `from` (mitcad#2941): the root's own items
+    /// with the design's parameters, and those of `from` when the insert
+    /// stands for the design's one component (mitcad#2429).
+    pub(crate) fn inserted_purchased_rows(&self, from: ComponentUid) -> Vec<PurchasedRow> {
+        let mut rows = self.purchased_rows_of(ComponentUid::ROOT);
+        if !from.is_root() {
+            rows.extend(self.purchased_rows_of(from));
+        }
+        merged(rows)
+    }
+
+    /// Every row of this design, each times its component's placements in
+    /// it, one per article (mitcad#2941): what a design linked as one base
+    /// feature lists per placement of it, as it holds the bodies of all
+    /// its components.
+    pub(crate) fn all_purchased_rows(&self) -> Vec<PurchasedRow> {
+        let mut rows = self.purchased_rows_of(ComponentUid::ROOT);
+        rows.extend(self.nested_purchased_rows());
+        merged(rows)
+    }
+
+    /// The rows of this design's components (not its root's), each times
+    /// the component's placements in it, one per article (mitcad#2950):
+    /// what the designs inside it add when it is taken whole, as one base
+    /// feature or one derived part.
+    pub(crate) fn nested_purchased_rows(&self) -> Vec<PurchasedRow> {
+        let mut memo = std::collections::BTreeMap::new();
         let mut rows = Vec::new();
-        for component in components {
-            for (_, row) in self.purchased_items_of(component).unwrap_or_default() {
-                if let Ok(row) = row
-                    && row.quantity > 0
-                {
-                    rows.push((component, row));
+        for component in self.assembly.components.iter().map(|c| c.uid) {
+            if component.is_root() {
+                continue;
+            }
+            let own = self.purchased_rows_of(component);
+            if own.is_empty() {
+                continue;
+            }
+            let placed = placements(&self.assembly, component, &mut memo, 0);
+            for mut row in own {
+                row.quantity = row.quantity.saturating_mul(placed);
+                if row.quantity > 0 {
+                    rows.push(row);
                 }
             }
         }
-        rows
+        merged(rows)
+    }
+
+    /// Whether a component of this design may list purchased items: one
+    /// that keeps rows, or one made from a design with options
+    /// (mitcad#2950). Tells cheaply that a source taken whole needs its
+    /// options worked out for the designs inside it.
+    fn may_nest_purchased(&self) -> bool {
+        self.assembly
+            .components
+            .iter()
+            .any(|c| !c.purchased.is_empty() || self.options_source_of(c.uid).is_some())
+    }
+
+    /// Whether a component is made by a derived part (inserted with
+    /// options, a BUILD part) that takes every body of its source: the
+    /// bodies of the designs inside the source with them (mitcad#2950).
+    /// False for one part of a library design of several parts
+    /// (mitcad#2909) and for a design linked with its components.
+    fn whole_derived_part(&self, component: ComponentUid) -> bool {
+        self.options_part(component)
+            .and_then(|part| self.entry(part))
+            .is_some_and(|e| matches!(&e.def, FeatureDef::DerivedPart(d) if d.bodies.is_empty()))
+    }
+
+    /// The rows the link of `component` gives its components as `source`
+    /// (the linked design as read for it: its file's, in its row and
+    /// options) lists them (mitcad#2950), as reading the link again gives
+    /// them: linked as one base feature, every row of the design; linked
+    /// with its components, the root's (with its one component's when it
+    /// stands for that) of the linked component and each component's of
+    /// the component made for it; chosen parts, the root none.
+    pub(super) fn link_purchased_rows(
+        component: ComponentUid,
+        link: &crate::assembly::ExternalLink,
+        source: &DocState,
+    ) -> Vec<StaleRows> {
+        let Some(tree) = &link.tree else {
+            let rows = match link.parts {
+                Some(_) => Vec::new(),
+                None => source.all_purchased_rows(),
+            };
+            return vec![(component, rows)];
+        };
+        let root = match link.parts {
+            Some(_) => Vec::new(),
+            None => {
+                source.inserted_purchased_rows(tree.top.map_or(ComponentUid::ROOT, |t| t.component))
+            }
+        };
+        std::iter::once((component, root))
+            .chain(
+                tree.components
+                    .iter()
+                    .filter(|record| !record.gone)
+                    .map(|record| (record.component, source.purchased_rows_of(record.source))),
+            )
+            .collect()
+    }
+
+    /// [`DocState::link_purchased_rows`] where they differ from the rows
+    /// the components keep (mitcad#2950): a link saved before its
+    /// components kept rows (mitcad#2941) takes them when its unchanged
+    /// file is read on opening. Empty when every one keeps its rows.
+    pub(super) fn stale_purchased_rows(
+        &self,
+        component: ComponentUid,
+        link: &crate::assembly::ExternalLink,
+        source: &DocState,
+    ) -> Vec<StaleRows> {
+        Self::link_purchased_rows(component, link, source)
+            .into_iter()
+            .filter(|(c, rows)| {
+                self.assembly
+                    .component(*c)
+                    .is_some_and(|def| def.purchased != *rows)
+            })
+            .collect()
+    }
+
+    /// Whether a link's components keep any purchased rows now.
+    pub(super) fn link_keeps_purchased(
+        &self,
+        component: ComponentUid,
+        link: &crate::assembly::ExternalLink,
+    ) -> bool {
+        let tree = link
+            .tree
+            .iter()
+            .flat_map(|t| t.components.iter().map(|r| r.component));
+        std::iter::once(component).chain(tree).any(|c| {
+            self.assembly
+                .component(c)
+                .is_some_and(|def| !def.purchased.is_empty())
+        })
+    }
+
+    /// Gives components the rows [`DocState::stale_purchased_rows`] found.
+    pub(super) fn take_purchased_rows(&mut self, rows: Vec<StaleRows>) {
+        for (component, rows) in rows {
+            if let Some(def) = self.assembly.component_mut(component) {
+                def.purchased = rows;
+            }
+        }
+    }
+}
+
+/// Rows as purchased items written with their values (`8`, `98 mm`), one
+/// item per designation (mitcad#2950): what a component's rows become in a
+/// design of their own (Save Component as Design). A designation that
+/// comes twice (two lengths of one article) is told apart by a number
+/// (`Hinge pin (2)`).
+pub(crate) fn rows_as_items(rows: &[PurchasedRow]) -> Vec<PurchasedItem> {
+    let mut items: Vec<PurchasedItem> = Vec::with_capacity(rows.len());
+    for row in rows {
+        let mut item = row.as_item();
+        let mut n = 2;
+        while items.iter().any(|i| i.designation == item.designation) {
+            item.designation = format!("{} ({n})", row.designation);
+            n += 1;
+        }
+        items.push(item);
+    }
+    items
+}
+
+/// An item with what its parameters give, or why they give nothing.
+pub type EvaluatedItem = (PurchasedItem, Result<PurchasedRow, String>);
+
+impl<K: Kernel> Document<K> {
+    /// The design's own purchased items, as kept.
+    pub fn purchased_items(&self) -> &[PurchasedItem] {
+        &self.state.purchased_items
+    }
+
+    /// The purchased items of the root (the design's own, with its
+    /// parameters), of a component made from a source design with options
+    /// (the source's, with the values the component's options give its
+    /// parameters), or of a component inserted from a design without
+    /// options or placed in one (mitcad#2941: the rows its design gave it,
+    /// written with their values), each with what it gives. None for
+    /// another component; a component whose options cannot be worked out
+    /// gives its items with why.
+    pub fn purchased_items_of(&self, component: ComponentUid) -> Option<Vec<EvaluatedItem>> {
+        self.state.purchased_items_of(component)
+    }
+
+    /// The purchased items the bill of materials lists, by the component
+    /// they belong to, per placement of it: the root's own first, then
+    /// those of each component made from a source design with options or
+    /// inserted from a design without them (mitcad#2941), in the
+    /// components' order. Items whose quantity is 0, and those that cannot
+    /// be worked out, are left out.
+    pub fn purchased_item_rows(&self) -> Vec<(ComponentUid, PurchasedRow)> {
+        self.state.purchased_item_rows()
     }
 
     /// Adds a purchased item to the design: one undo step that recomputes

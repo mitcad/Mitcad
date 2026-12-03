@@ -26,9 +26,11 @@ class ValueLine;
 // each pick under a header that folds it ("Selection 1: cylindrical
 // face"). Each row is one line, its name in its group's column and its
 // value beside it, never wrapped or cut; where the panel is too narrow for
-// both (coordinates far from the origin) the value goes on a line of its
-// own under its name. A right click on a row offers Copy, which puts its
-// value (number and unit) on the clipboard.
+// both (coordinates far from the origin, or a large font) the value goes on
+// a line of its own under its name, and the row asks for both lines'
+// height in its size hints as well as in heightForWidth (mitcad#2956). A
+// right click on a row offers Copy, which puts its value (number and unit)
+// on the clipboard.
 //
 // Logged for the UI tests: the rows as they are set ("Panel <command>
 // result values: Distance = 40 mm, Angle = 0°", "Panel <command> result
@@ -38,7 +40,8 @@ class ValueLine;
 // header "Panel <command> result group <n> at x,y"), and whether every row
 // fits its line: "Panel <command> result: <n> rows, one line each", or
 // "…, under their names: <name>, …" and "…, cut: <name> (<needed> of
-// <width>)". A click on a header logs "Panel <command> result group <n>
+// <width>)" (a row lower than its lines: "<name> height (<needed> of
+// <height>)"). A click on a header logs "Panel <command> result group <n>
 // folded|unfolded", Copy "Panel <command> result copied <name>: <value>".
 // A row with places (Inspection::Value::places, mitcad#1979) calls
 // setRowHovered's function with its key while the pointer comes over it

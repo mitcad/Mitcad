@@ -56,7 +56,8 @@ QString BrowserEntry::key() const {
 QVector<ProjectRow> browsableProjects(const QVector<ProjectRow>& rows) {
   QVector<ProjectRow> offered;
   for (const ProjectRow& row : rows) {
-    if (row.kind == ProjectRow::Kind::Local || row.kind == ProjectRow::Kind::Cloud) {
+    if (row.kind == ProjectRow::Kind::Local || row.kind == ProjectRow::Kind::Cloud ||
+        row.kind == ProjectRow::Kind::MitCadCloud) {
       offered << row;
     }
   }

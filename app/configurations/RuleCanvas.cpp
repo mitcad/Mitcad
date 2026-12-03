@@ -360,6 +360,7 @@ private:
       field(row, path, QStringLiteral("message"), block.message, inner);
       break;
     case BlockKind::Forbid:
+    case BlockKind::Warn:
       word(row, at, kindLabel(block.kind));
       field(row, path, QStringLiteral("message"), block.message, inner);
       break;
@@ -490,7 +491,10 @@ public:
     }
     case Piece::Role::Socket:
     case Piece::Role::Add: {
-      painter->setPen(QPen(m_palette.color(QPalette::Mid), 1.0, Qt::DashLine));
+      // The dashed outline in the secondary text's colour, at least 3:1 on
+      // both themes (the palette's Mid all but vanished on the dark one,
+      // mitcad#2691).
+      painter->setPen(QPen(themeColor(ColorRole::TextSecondary, m_palette), 1.0, Qt::DashLine));
       painter->setBrush(m_palette.color(QPalette::Base));
       painter->drawRoundedRect(r, 4.0, 4.0);
       if (!m_piece.text.isEmpty()) {
@@ -501,7 +505,7 @@ public:
     }
     case Piece::Role::Slot:
       if (!m_piece.text.isEmpty()) {
-        painter->setPen(QPen(m_palette.color(QPalette::Mid), 1.0, Qt::DashLine));
+        painter->setPen(QPen(themeColor(ColorRole::TextSecondary, m_palette), 1.0, Qt::DashLine));
         painter->setBrush(m_palette.color(QPalette::Base));
         painter->drawRoundedRect(r, 3.0, 3.0);
         painter->setPen(m_palette.color(QPalette::Text));
@@ -1343,7 +1347,7 @@ void RuleCanvas::apply(Rule changed, const QString& what, const std::optional<Bl
   rebuild();
   qDebug().noquote() << QStringLiteral("Rule edited %1: %2").arg(m_rule.name, what);
   // A new block that needs its value opens its editor at once (a name, a
-  // number, a text, a column, a formula; a forbid's message, a table): the
+  // number, a text, a column, a formula; a forbid's or warn's message, a table): the
   // block and its value are one edit, saved when the editor closes (with
   // the block as it came when the edit is cancelled or changes nothing).
   // Saved at once, an empty text would be a step of its own (`Color ==
@@ -1356,8 +1360,9 @@ void RuleCanvas::apply(Rule changed, const QString& what, const std::optional<Bl
         (block->kind == BlockKind::Text || block->kind == BlockKind::Formula || block->text.isEmpty() ||
          block->kind == BlockKind::Name)) {
       editBlock = true;
-    } else if (block != nullptr && (block->kind == BlockKind::Forbid || block->kind == BlockKind::InTable)) {
-      editField = block->kind == BlockKind::Forbid ? QStringLiteral("message") : QStringLiteral("table");
+    } else if (block != nullptr && (block->kind == BlockKind::Forbid || block->kind == BlockKind::Warn ||
+                                    block->kind == BlockKind::InTable)) {
+      editField = block->kind == BlockKind::InTable ? QStringLiteral("table") : QStringLiteral("message");
     }
   }
   if (editBlock || !editField.isEmpty()) {

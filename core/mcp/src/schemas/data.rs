@@ -140,7 +140,7 @@ fn configurations() -> Value {
                     "enabled": {"type": "boolean", "default": true},
                     "comment": {"type": "string"},
                     "when": {"type": "string", "description": "A condition (Color = 'Black'); true when left out"},
-                    "then": {"type": "array", "items": {"type": "object"}, "description": "Actions: an option's restriction (option with values, exclude, min, max, step), require (with message), forbid, or in_table with columns"},
+                    "then": {"type": "array", "items": {"type": "object"}, "description": "Actions: an option's restriction (option with values, exclude, min, max, step), require (with message), forbid, in_table with columns, or warn (a message: the combination is allowed, and configure and the form report the warning)"},
                     "else": {"type": "array", "items": {"type": "object"}, "description": "Actions when the condition does not hold"}
                 },
                 "required": ["name"],

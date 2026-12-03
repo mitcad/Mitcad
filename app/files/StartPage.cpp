@@ -27,6 +27,7 @@
 #include <QMenu>
 #include <QMimeData>
 #include <QMouseEvent>
+#include <QWheelEvent>
 #include <QPair>
 #include <QPainter>
 #include <QPainterPath>
@@ -38,6 +39,8 @@
 #include <QScrollBar>
 #include <QSettings>
 #include <QSignalBlocker>
+#include <QProgressBar>
+#include <QSplitter>
 #include <QTimer>
 #include <QToolButton>
 #include <QTreeWidget>
@@ -46,9 +49,14 @@
 #include <QUrl>
 #include <QVBoxLayout>
 #include <QVersionNumber>
+#include <QWheelEvent>
 #include <QtLogging>
 
 #include "../OcctViewer.hpp"
+#include "../cloud/CloudConsent.hpp"
+#include "../cloud/CloudSpaces.hpp"
+#include "../cloud/PublishSuggest.hpp"
+#include "../cloud/SpaceData.hpp"
 #include "../framework/AppSettings.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/FloatingLayout.hpp"
@@ -62,7 +70,12 @@
 #include "../projects/ProjectBrowserData.hpp"
 #include "../projects/ProjectsTree.hpp"
 #include "RemoteTask.hpp"
+#include "StartActivity.hpp"
+#include "StartAddCard.hpp"
+#include "StartProjectCard.hpp"
 #include "StartBackdrop.hpp"
+#include "StartCommunity.hpp"
+#include "StartGroups.hpp"
 #include "StartCardLayout.hpp"
 #include "../framework/UiSizes.hpp"
 
@@ -85,18 +98,26 @@ constexpr int kCompactPreviewHeight = 36;
 constexpr int kStarSize = start::kCardStarSize;
 // The left column's width, a card's and a folder button's least width in
 // the right side's grids.
-constexpr int kRowsWidth = 210;
+// The groups' rows with a usage at a header's right (mitcad#2336).
+constexpr int kRowsWidth = 244;
 constexpr int kCardWidth = start::kCardMinWidth;
 constexpr int kFolderWidth = 170;
 // The project's tree in Tree (mitcad#2093): its width and least height.
 constexpr int kTreeWidth = 230;
 constexpr int kTreeHeight = 220;
+// The folder tree's width, dragged at its edge and kept (local settings).
+const QString kTreeWidthKey = QStringLiteral("start/treeWidth");
+constexpr int kTreeMinWidth = 160;
+constexpr int kTreeMaxWidth = 520;
+// The right column (mitcad#2322): the room between Resources and the MitCad
+// Cloud card (as between the browser and the column), the body's margin
+// under it.
+constexpr int kSideGap = 16;
+constexpr int kBodyMargin = 8;
 // A row of the tree: its folder (relative, "" the project's top) and its
 // place key.
 constexpr int kTreeFolderRole = Qt::UserRole + 1;
 constexpr int kTreeKeyRole = Qt::UserRole + 2;
-// A dynamic property of a project's row: the project's folder.
-const char* const kRootProperty = "startPageRoot";
 
 QColor roleColor(ColorRole role, const QWidget* widget) { return themeColor(role, widget->palette()); }
 
@@ -198,10 +219,10 @@ public:
   }
 
   QSize sizeHint() const override {
-    return m_kind == Kind::Action ? QSize(240, 88) : QSize(260, 48);
+    return m_kind == Kind::Action ? QSize(240, 64) : QSize(260, 48);
   }
   QSize minimumSizeHint() const override {
-    return m_kind == Kind::Action ? QSize(170, 88) : QSize(200, 48);
+    return m_kind == Kind::Action ? QSize(170, 64) : QSize(200, 48);
   }
 
 protected:
@@ -233,8 +254,8 @@ protected:
       painter.setBrush(Qt::NoBrush);
       painter.drawRoundedRect(box, kRadius, kRadius);
     }
-    const int glyph = action ? 36 : 26;
-    const int pad = action ? 16 : 8;
+    const int glyph = action ? 30 : 26;
+    const int pad = action ? 14 : 8;
     const QRect iconBox(pad, (height() - glyph) / 2, glyph, glyph);
     themeIcon(m_icon).paint(&painter, iconBox, Qt::AlignCenter, isEnabled() ? QIcon::Normal : QIcon::Disabled);
     const int left = iconBox.right() + (action ? 16 : 12);
@@ -243,7 +264,16 @@ protected:
     const QFont lineFont = scaledFont(this, action ? 1.0 : 0.92, false);
     const QFontMetrics titleMetrics(titleFont);
     const QFontMetrics lineMetrics(lineFont);
-    const int lines = (m_line.isEmpty() ? 0 : 1) + (m_key.isEmpty() ? 0 : 1);
+    // An action's line and its key share one line ("Browse your files ·
+    // Ctrl+O"), so that the tile stays low.
+    QStringList under;
+    for (const QString& part : {m_line, m_key}) {
+      if (!part.isEmpty()) {
+        under << part;
+      }
+    }
+    const QStringList shown = action ? QStringList{under.join(QStringLiteral("  ·  "))} : under;
+    const int lines = static_cast<int>(std::count_if(shown.begin(), shown.end(), [](const QString& l) { return !l.isEmpty(); }));
     const int total = titleMetrics.height() + lines * (lineMetrics.height() + 2);
     int top = (height() - total) / 2;
     painter.setFont(titleFont);
@@ -253,7 +283,7 @@ protected:
     top += titleMetrics.height() + 2;
     painter.setFont(lineFont);
     painter.setPen(roleColor(ColorRole::TextSecondary, this));
-    for (const QString& line : {m_line, m_key}) {
+    for (const QString& line : shown) {
       if (line.isEmpty()) {
         continue;
       }
@@ -301,12 +331,61 @@ protected:
   }
 };
 
+// An icon of app/icons at a size, drawn for the palette when it is painted
+// (the cloud card's header and rows).
+class StartGlyph : public QWidget {
+public:
+  StartGlyph(const QString& iconName, int size, QWidget* parent = nullptr) : QWidget(parent), m_icon(iconName) {
+    setFixedSize(uiIconSize(size, size));
+  }
+
+protected:
+  void paintEvent(QPaintEvent*) override {
+    QPainter painter(this);
+    themeIcon(m_icon).paint(&painter, rect(), Qt::AlignCenter);
+  }
+
+private:
+  QString m_icon;
+};
+
+// A state in a card's header: the success dot and its word ("On"), never
+// the color alone (UI conventions, Colors).
+class StartStateMark : public QWidget {
+public:
+  explicit StartStateMark(const QString& word, QWidget* parent = nullptr) : QWidget(parent), m_word(word) {
+    setFont(scaledFont(this, 0.85, false));
+    setAccessibleName(word);
+    setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+  }
+
+  QSize sizeHint() const override {
+    const QFontMetrics metrics(font());
+    return QSize(kDot + 4 + metrics.horizontalAdvance(m_word), metrics.height());
+  }
+
+protected:
+  void paintEvent(QPaintEvent*) override {
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(roleColor(ColorRole::SuccessBadge, this));
+    painter.drawEllipse(QRectF(0, (height() - kDot) / 2.0, kDot, kDot));
+    painter.setPen(roleColor(ColorRole::SuccessText, this));
+    painter.drawText(QRect(kDot + 4, 0, width() - kDot - 4, height()), Qt::AlignLeft | Qt::AlignVCenter, m_word);
+  }
+
+private:
+  static constexpr int kDot = 8;
+  QString m_word;
+};
+
 // The drop area under the recent designs: a dashed outline, the accent's
 // while a file that MitCad opens is dragged over the page.
 class StartDropArea : public QWidget {
 public:
   explicit StartDropArea(QWidget* parent = nullptr) : QWidget(parent) {
-    setMinimumHeight(56);
+    setMinimumHeight(40);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
   }
 
@@ -317,7 +396,7 @@ public:
     }
   }
 
-  QSize sizeHint() const override { return QSize(400, 56); }
+  QSize sizeHint() const override { return QSize(400, 40); }
 
 protected:
   void paintEvent(QPaintEvent*) override {
@@ -330,7 +409,7 @@ protected:
     painter.drawRoundedRect(QRectF(rect()).adjusted(1, 1, -1, -1), kRadius, kRadius);
     const QString label = QCoreApplication::translate("StartPage", "Drop a CAD file here to open it");
     const QFontMetrics metrics(font());
-    const int glyph = 22;
+    const int glyph = 18;
     const int labelWidth = metrics.horizontalAdvance(label);
     const int left = (width() - glyph - 10 - labelWidth) / 2;
     themeIcon(QStringLiteral("import")).paint(&painter, QRect(left, (height() - glyph) / 2, glyph, glyph));
@@ -342,6 +421,36 @@ private:
   bool m_active = false;
 };
 
+// A design card's tags field (mitcad#2387): Enter keeps, Escape gives up,
+// never the window's shortcuts.
+class TagsLine : public QLineEdit {
+public:
+  std::function<void()> enter;
+  std::function<void()> escape;
+
+protected:
+  bool event(QEvent* event) override {
+    if (event->type() == QEvent::ShortcutOverride) {
+      event->accept();
+      return true;
+    }
+    return QLineEdit::event(event);
+  }
+  void keyPressEvent(QKeyEvent* event) override {
+    if ((event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) && enter) {
+      event->accept();
+      enter();
+      return;
+    }
+    if (event->key() == Qt::Key_Escape && escape) {
+      event->accept();
+      escape();
+      return;
+    }
+    QLineEdit::keyPressEvent(event);
+  }
+};
+
 // The missing file's warning on its card.
 QString missingText() { return QCoreApplication::translate("StartPage", "Missing: the file is not there"); }
 
@@ -350,7 +459,9 @@ QString missingText() { return QCoreApplication::translate("StartPage", "Missing
 // them its preview, type, folder (a project's design: its project and
 // folders) and when it was opened or changed (files/StartCardLayout,
 // mitcad#2862); in the compact list a row of the same. A missing file says
-// so and has Remove, each in a place of its own.
+// so and has Remove, each in a place of its own. A MitCad Cloud design's
+// tags (mitcad#2387) follow its type as small chips (in the compact row
+// after the type), and Tags… edits them in place on the card.
 class RecentCard : public QAbstractButton {
 public:
   RecentCard(const start::Card& design, bool compact, std::function<void()> star,
@@ -384,6 +495,57 @@ public:
 
   const start::Card& design() const { return m_design; }
   QWidget* removeButton() const { return m_design.missing ? m_remove : nullptr; }
+  // The design's tags in MitCad Cloud (none for other designs).
+  const QStringList& tags() const { return m_tags; }
+  void setTags(const QStringList& tags) {
+    m_tags = tags;
+    setAccessibleDescription(tags.isEmpty() ? m_design.location
+                                            : QStringLiteral("%1, %2").arg(m_design.location, tags.join(QStringLiteral(", "))));
+    update();
+  }
+  // The tags field while the tags are edited in place, else nullptr.
+  QWidget* tagsField() const { return m_tagsField != nullptr && m_tagsField->isVisible() ? m_tagsField : nullptr; }
+  // Tags… : the field over the tags' row, the tags as one line; `save` gets
+  // the line on Enter, `closed` is told when Escape gives up.
+  void editTags(std::function<void(const QString&)> save, std::function<void()> closed) {
+    if (m_tagsField == nullptr) {
+      m_tagsField = new TagsLine;
+      m_tagsField->setParent(this);
+      m_tagsField->setObjectName(QStringLiteral("startPageCardTagsField"));
+      m_tagsField->setAccessibleName(QCoreApplication::translate("StartPage", "Tags"));
+      m_tagsField->setPlaceholderText(QCoreApplication::translate("StartPage", "Tags, separated by commas"));
+    }
+    m_tagsField->enter = [this, save = std::move(save)] {
+      m_tagsField->setEnabled(false);
+      save(m_tagsField->text());
+    };
+    m_tagsField->escape = [this, closed = std::move(closed)] {
+      closeTags();
+      closed();
+    };
+    m_tagsField->setText(spaces::tagsText(m_tags));
+    m_tagsField->setToolTip(QCoreApplication::translate(
+        "StartPage", "Words others find the design by, separated by commas: lower case, spaces become hyphens, at most 12"));
+    m_tagsField->setEnabled(true);
+    placeTagsField();
+    m_tagsField->show();
+    m_tagsField->setFocus(Qt::OtherFocusReason);
+    m_tagsField->end(false);
+  }
+  void closeTags() {
+    if (m_tagsField != nullptr) {
+      m_tagsField->hide();
+    }
+    setFocus(Qt::OtherFocusReason);
+  }
+  // A refusal: the field again, the reason on it.
+  void tagsRefused(const QString& error) {
+    if (m_tagsField != nullptr) {
+      m_tagsField->setEnabled(true);
+      m_tagsField->setToolTip(error);
+      m_tagsField->setFocus(Qt::OtherFocusReason);
+    }
+  }
   // The preview and the time found on this computer later (findLocally).
   void setFound(const start::Card& found) {
     if (found.preview != m_design.preview && !found.preview.isEmpty()) {
@@ -436,6 +598,7 @@ protected:
 
   void resizeEvent(QResizeEvent* event) override {
     QAbstractButton::resizeEvent(event);
+    placeTagsField();
     if (!m_design.missing) {
       return;
     }
@@ -547,9 +710,12 @@ protected:
       painter.drawText(QRect(left, 0, nameWidth, height()), Qt::AlignLeft | Qt::AlignVCenter,
                        nameMetrics.elidedText(m_design.name, Qt::ElideRight, nameWidth));
       painter.setFont(smallFont);
+      const QString kind =
+          m_tags.isEmpty() ? m_design.type
+                           : QStringLiteral("%1  ·  %2").arg(m_design.type, m_tags.join(QStringLiteral(", ")));
       const QString rest = m_design.missing
                                ? missing
-                               : QStringLiteral("%1  ·  %2  ·  %3").arg(m_design.type, m_design.location, opened);
+                               : QStringLiteral("%1  ·  %2  ·  %3").arg(kind, m_design.location, opened);
       painter.setPen(roleColor(m_design.missing ? ColorRole::WarningText : ColorRole::TextSecondary, this));
       const int restLeft = left + nameWidth + 14;
       painter.drawText(QRect(restLeft, 0, std::max(10, right - restLeft), height()), Qt::AlignLeft | Qt::AlignVCenter,
@@ -573,6 +739,21 @@ protected:
     painter.drawRoundedRect(pill, pill.height() / 2, pill.height() / 2);
     painter.setPen(roleColor(ColorRole::Text, this));
     painter.drawText(pill, Qt::AlignCenter, smallMetrics.elidedText(m_design.type, Qt::ElideRight, pillWidth - 8));
+    // The tags as quiet chips after it in the type's row, as many as fit.
+    qreal chipLeft = pill.right() + 6;
+    for (const QString& tag : std::as_const(m_tags)) {
+      const qreal chipWidth = smallMetrics.horizontalAdvance(tag) + 14;
+      if (chipLeft + chipWidth > parts.type.right() + 1) {
+        break;
+      }
+      const QRectF chip(chipLeft, pill.top(), chipWidth, pill.height());
+      painter.setPen(Qt::NoPen);
+      painter.setBrush(roleColor(ColorRole::HoverFill, this));
+      painter.drawRoundedRect(chip, chip.height() / 2, chip.height() / 2);
+      painter.setPen(roleColor(ColorRole::TextSecondary, this));
+      painter.drawText(chip, Qt::AlignCenter, tag);
+      chipLeft += chipWidth + 4;
+    }
     if (m_design.missing) {
       // Every line of the warning, in its own rectangle.
       painter.setPen(roleColor(ColorRole::WarningText, this));
@@ -591,6 +772,24 @@ protected:
   }
 
 private:
+  // The tags field over the type's row (in the compact row, over its text).
+  void placeTagsField() {
+    if (m_tagsField == nullptr) {
+      return;
+    }
+    const int high = m_tagsField->sizeHint().height();
+    if (!m_compact) {
+      // Over the type's row of the Cards view (files/StartCardLayout).
+      const QRect row = cardParts().type;
+      m_tagsField->setGeometry(
+          QRect(row.left(), row.center().y() - high / 2, std::max(60, row.width()), high));
+      return;
+    }
+    const int left = 10 + kCompactPreviewWidth + 14;
+    const int right = starRect().left() - 8;
+    m_tagsField->setGeometry(QRect(left, (height() - high) / 2, std::max(60, right - left), high));
+  }
+
   start::Card m_design;
   bool m_compact;
   QPixmap m_preview;
@@ -598,6 +797,8 @@ private:
   std::function<void(const QPoint&)> m_menu;
   QToolButton* m_remove = nullptr;
   bool m_starPressed = false;
+  QStringList m_tags;
+  TagsLine* m_tagsField = nullptr;
 };
 
 // A row of the browser's left column (mitcad#1301): Recent, Pinned, a
@@ -775,12 +976,14 @@ StartPage::StartPage(OcctViewer* viewer, Host host) : QWidget(viewer), m_viewer(
   auto* centred = new QHBoxLayout(content);
   centred->setContentsMargins(0, 0, 0, 0);
   auto* body = new QWidget;
-  body->setMaximumWidth(1280);
+  // Wide screens are used: the content grows to 1720 px before it is
+  // centred, so that the cards' grid gets more columns.
+  body->setMaximumWidth(1720);
   centred->addStretch(1);
   centred->addWidget(body, 100);
   centred->addStretch(1);
   auto* column = new QVBoxLayout(body);
-  column->setContentsMargins(8, 8, 8, 8);
+  column->setContentsMargins(kBodyMargin, kBodyMargin, kBodyMargin, kBodyMargin);
   column->setSpacing(18);
 
   // The welcome and What's New in X.Y.
@@ -843,9 +1046,9 @@ StartPage::StartPage(OcctViewer* viewer, Host host) : QWidget(viewer), m_viewer(
   recentHeader->setSpacing(6);
   m_search = new QLineEdit;
   m_search->setObjectName(QStringLiteral("startPageSearch"));
-  m_search->setPlaceholderText(tr("Search designs in all projects"));
-  m_search->setAccessibleName(tr("Search designs in all projects"));
-  m_search->setToolTip(tr("Finds the designs whose name holds the text, in every project and in the recent designs"));
+  m_search->setPlaceholderText(tr("Search designs, projects and folders"));
+  m_search->setAccessibleName(tr("Search designs, projects and folders"));
+  m_search->setToolTip(tr("Finds the designs, projects and cloud folders whose name holds the text"));
   m_search->setClearButtonEnabled(true);
   m_search->addAction(themeIcon(QStringLiteral("search")), QLineEdit::LeadingPosition);
   m_search->setMinimumWidth(240);
@@ -897,33 +1100,6 @@ StartPage::StartPage(OcctViewer* viewer, Host host) : QWidget(viewer), m_viewer(
   rowColumn->addWidget(m_recentRow);
   rowColumn->addWidget(m_pinnedRow);
   rowColumn->addSpacing(12);
-  auto* projectsHeading = new QLabel(tr("Projects"));
-  projectsHeading->setObjectName(QStringLiteral("startPageProjectsTitle"));
-  // A section heading in sentence case, its own text (UI conventions,
-  // Text style): small, DemiBold, dim; never forced into capitals.
-  projectsHeading->setFont(scaledFont(projectsHeading, 0.85, true));
-  projectsHeading->setContentsMargins(10, 0, 0, 4);
-  setRoleStyleSheet(projectsHeading, ColorRole::TextSecondary);
-  rowColumn->addWidget(projectsHeading);
-  auto* projectRows = new QWidget;
-  m_projectRowsLayout = new QVBoxLayout(projectRows);
-  m_projectRowsLayout->setContentsMargins(0, 0, 0, 0);
-  m_projectRowsLayout->setSpacing(2);
-  rowColumn->addWidget(projectRows);
-  m_projectsNote = new QLabel(tr("Reading the projects…"));
-  m_projectsNote->setObjectName(QStringLiteral("startPageProjectsNote"));
-  m_projectsNote->setWordWrap(true);
-  m_projectsNote->setContentsMargins(10, 2, 4, 2);
-  setRoleStyleSheet(m_projectsNote, ColorRole::TextSecondary);
-  rowColumn->addWidget(m_projectsNote);
-  auto* addProject = new StartNavRow(QStringLiteral("add"), tr("Add project"));
-  addProject->setObjectName(QStringLiteral("startPageAddProject"));
-  addProject->setToolTip(tr("New Project: create a Local or Cloud project"));
-  m_addProject = addProject;
-  connect(m_addProject, &QAbstractButton::clicked, this, [this] {
-    choose(QStringLiteral("Add Project"), [this] { m_host.trigger(QStringLiteral("file.new_project")); });
-  });
-  rowColumn->addWidget(m_addProject);
   rowColumn->addStretch(1);
   browser->addWidget(rows, 0);
 
@@ -933,6 +1109,9 @@ StartPage::StartPage(OcctViewer* viewer, Host host) : QWidget(viewer), m_viewer(
   auto* rightColumn = new QVBoxLayout(m_right);
   rightColumn->setContentsMargins(0, 0, 0, 0);
   rightColumn->setSpacing(10);
+  // The project groups after Pinned (mitcad#2336), each with its add row;
+  // their notice, add card and cloud project view in the right column.
+  buildGroups(rowColumn, rightColumn);
   m_title = heading(tr("Recent designs"), 1.3, QStringLiteral("startPageRecentTitle"));
   rightColumn->addWidget(m_title);
   // A project's breadcrumb, and at its right end the Tree / Cards toggle
@@ -963,11 +1142,28 @@ StartPage::StartPage(OcctViewer* viewer, Host host) : QWidget(viewer), m_viewer(
   placeViewRow->addWidget(m_folderView);
   placeRow->addWidget(placeViews, 0, Qt::AlignVCenter);
   rightColumn->addWidget(m_placeRow);
+  // A cloud project's management card under its breadcrumb (mitcad#2363):
+  // its tags, its publication and Publish….
+  StartProjectCard::Host cardHost;
+  cardHost.spaces = [this]() -> CloudSpaces* { return m_host.spaces ? m_host.spaces() : nullptr; };
+  cardHost.community = [this]() -> CloudCommunity* { return m_host.community ? m_host.community() : nullptr; };
+  cardHost.service = [this] { return m_host.cloudService ? m_host.cloudService() : QString(); };
+  cardHost.openUrl = [this](const QString& url) {
+    if (m_host.openUrl) {
+      m_host.openUrl(url);
+    }
+  };
+  cardHost.placesChanged = [this] { logPlaces(); };
+  cardHost.designsChanged = [this] { showDesignTags(); };
+  // Publish…'s Suggest with AI (mitcad#2609).
+  cardHost.aiReady = m_host.aiReady;
+  cardHost.aiCheck = m_host.aiCheck;
+  cardHost.aiSuggest = m_host.aiSuggest;
+  cardHost.aiDone = m_host.aiDone;
+  m_projectCard = new StartProjectCard(std::move(cardHost));
+  rightColumn->addWidget(m_projectCard);
   // Below it the tree (Tree only) beside the folder buttons (Cards only)
   // and the cards.
-  auto* placeBody = new QHBoxLayout;
-  placeBody->setContentsMargins(0, 0, 0, 0);
-  placeBody->setSpacing(14);
   auto* tree = new StartTree;
   m_tree = tree;
   m_tree->setObjectName(QStringLiteral("startPageTree"));
@@ -985,9 +1181,10 @@ StartPage::StartPage(OcctViewer* viewer, Host host) : QWidget(viewer), m_viewer(
   m_tree->setFrameShape(QFrame::NoFrame);
   m_tree->setAutoFillBackground(false);
   m_tree->viewport()->setAutoFillBackground(false);
-  m_tree->setFixedWidth(kTreeWidth);
+  m_tree->setMinimumWidth(kTreeMinWidth);
+  m_tree->setMaximumWidth(kTreeMaxWidth);
   m_tree->setMinimumHeight(kTreeHeight);
-  m_tree->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
+  m_tree->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
   // Choosing a folder is walking to it with the breadcrumb.
   connect(m_tree, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* item) {
     if (m_treeBuilding || item == nullptr || m_row.kind != start::Row::Kind::Project) {
@@ -1036,14 +1233,39 @@ StartPage::StartPage(OcctViewer* viewer, Host host) : QWidget(viewer), m_viewer(
     return true;
   };
   m_tree->viewport()->installEventFilter(this); // a press gives it the keyboard (eventFilter)
-  placeBody->addWidget(m_tree, 0);
+  // The tree and the designs beside it in a splitter: the tree's width is
+  // dragged at its edge and kept for the next start.
+  auto* placeSplit = new QSplitter(Qt::Horizontal);
+  placeSplit->setObjectName(QStringLiteral("startPagePlaceSplit"));
+  placeSplit->setChildrenCollapsible(false);
+  placeSplit->setHandleWidth(14);
+  placeSplit->addWidget(m_tree);
+  m_placeSplit = placeSplit;
   m_listSide = new QWidget;
   m_listSide->setObjectName(QStringLiteral("startPageListSide"));
   auto* listColumn = new QVBoxLayout(m_listSide);
   listColumn->setContentsMargins(0, 0, 0, 0);
   listColumn->setSpacing(10);
-  placeBody->addWidget(m_listSide, 1);
-  rightColumn->addLayout(placeBody, 1);
+  placeSplit->addWidget(m_listSide);
+  placeSplit->setStretchFactor(0, 0);
+  placeSplit->setStretchFactor(1, 1);
+  const int treeWidth =
+      std::clamp(QSettings().value(kTreeWidthKey, kTreeWidth).toInt(), kTreeMinWidth, kTreeMaxWidth);
+  placeSplit->setSizes({treeWidth, 1000});
+  connect(placeSplit, &QSplitter::splitterMoved, this, [this, placeSplit] {
+    const int width = placeSplit->sizes().value(0);
+    if (width > 0) {
+      QSettings().setValue(kTreeWidthKey, width);
+    }
+    logPlaces();
+  });
+  // The splitter itself in the column, not inside a layout of its own: a
+  // hidden widget takes no room, whereas an empty nested layout keeps its
+  // share of the stretch and pushed the add card, the Community view and a
+  // cloud project's view down (mitcad#2344).
+  rightColumn->addWidget(placeSplit, 1);
+  // The search's projects and folders above its designs (mitcad#2336).
+  listColumn->addWidget(m_found);
   m_folders = new QWidget;
   m_folders->setObjectName(QStringLiteral("startPageFolders"));
   m_folderGrid = new QGridLayout(m_folders);
@@ -1067,8 +1289,19 @@ StartPage::StartPage(OcctViewer* viewer, Host host) : QWidget(viewer), m_viewer(
   listColumn->addWidget(m_empty);
   listColumn->addStretch(1);
   m_listSide->installEventFilter(this); // its width sets the grids' columns
+  // The splitter shows only while the tree or the designs do: empty, it
+  // would take the column's height from the add card, the Community view
+  // and a cloud project's view (eventFilter).
+  m_tree->installEventFilter(this);
+  // The Community row and its view (mitcad#2335), after the groups.
+  buildCommunity(rowColumn, rightColumn);
+  // A group's add card and a cloud project that is not on this computer
+  // (mitcad#2336), in the cards' place.
+  rightColumn->addWidget(m_addCard, 1);
+  rightColumn->addWidget(m_cloudOnly, 1);
   browser->addWidget(m_right, 1);
-  recentColumn->addLayout(browser);
+  // The browser takes the panel's height: the panel reaches the footer.
+  recentColumn->addLayout(browser, 1);
   m_placeRow->hide();
   m_tree->hide();
   m_folders->hide();
@@ -1109,42 +1342,26 @@ StartPage::StartPage(OcctViewer* viewer, Host host) : QWidget(viewer), m_viewer(
   resourceTile(QStringLiteral("assistant-chat"), tr("Connect AI Assistant"), tr("Set up your preferred agent"),
               QStringLiteral("help.connect_assistant"));
   resourceColumn->addStretch(1);
-  middle->addWidget(resources, 1, Qt::AlignTop);
-  column->addLayout(middle);
-  column->addStretch(1);
+  m_resources = resources;
+  // The right column: Resources and, where the window has a cloud, the
+  // MitCad Cloud card under it (mitcad#2322), both at the top.
+  auto* side = new QVBoxLayout;
+  side->setContentsMargins(0, 0, 0, 0);
+  side->setSpacing(kSideGap);
+  side->addWidget(resources);
+  if (m_host.cloudService) {
+    buildCloudCard(side);
+  }
+  side->addStretch(1);
+  middle->addLayout(side, 1);
+  // The browser's panel fills the page's height down to the footer; a
+  // window lower than its content scrolls as before.
+  column->addLayout(middle, 1);
   m_column->addWidget(m_scroll, 1);
 
-  // The footer: Show start page at launch, Preferences…, Report an Issue.
-  auto* footer = new StartPanel;
-  footer->setObjectName(QStringLiteral("startPageFooter"));
-  auto* footerRow = new QHBoxLayout(footer);
-  footerRow->setContentsMargins(16, 8, 16, 8);
-  footerRow->setSpacing(10);
-  m_atLaunch = new QCheckBox(tr("Show start page at launch"));
-  m_atLaunch->setObjectName(QStringLiteral("startPageAtLaunch"));
-  m_atLaunch->setChecked(recent::showAtLaunch());
-  connect(m_atLaunch, &QCheckBox::toggled, this, [](bool on) {
-    recent::setShowAtLaunch(on);
-    qInfo().noquote() << QStringLiteral("Start page at launch: %1").arg(on ? QStringLiteral("on") : QStringLiteral("off"));
-  });
-  footerRow->addWidget(m_atLaunch);
-  footerRow->addStretch(1);
-  auto* preferences = new StartLink(tr("Preferences…"));
-  preferences->setObjectName(QStringLiteral("startPagePreferences"));
-  connect(preferences, &QAbstractButton::clicked, this, [this] {
-    choose(QStringLiteral("Preferences"), [this] { m_host.trigger(QStringLiteral("tools.preferences")); });
-  });
-  footerRow->addWidget(preferences);
-  auto* bar = new QLabel(QStringLiteral("|"));
-  setRoleStyleSheet(bar, ColorRole::TextSecondary);
-  footerRow->addWidget(bar);
-  auto* report = new StartLink(tr("Report an Issue"));
-  report->setObjectName(QStringLiteral("startPageReport"));
-  report->setToolTip(tr("Opens MitCad's issue list in the web browser"));
-  connect(report, &QAbstractButton::clicked, this,
-          [this] { choose(QStringLiteral("Report an Issue"), [this] { m_host.openUrl(m_host.issuesUrl); }); });
-  footerRow->addWidget(report);
-  m_column->addWidget(footer);
+  // No footer (owner 23.11.2026): the Start page is shown at every launch,
+  // Preferences is the window's own, and reports go through Send Feedback
+  // and the MitCad Cloud card.
 
   hide();
   viewer->installEventFilter(this);
@@ -1169,11 +1386,6 @@ StartPage::StartPage(OcctViewer* viewer, Host host) : QWidget(viewer), m_viewer(
 }
 
 void StartPage::showPage() {
-  {
-    // As the setting is (another window may have changed it), not a change.
-    const QSignalBlocker blocker(m_atLaunch);
-    m_atLaunch->setChecked(recent::showAtLaunch());
-  }
   // Each show logs the page's lists again.
   m_loggedList.clear();
   m_loggedPlaces.clear();
@@ -1183,10 +1395,32 @@ void StartPage::showPage() {
   m_loggedCards.clear();
   m_loggedView.clear();
   m_loggedTree.clear();
+  m_loggedCloud.clear();
+  m_loggedCommunity.clear();
+  m_loggedFound.clear();
+  m_loggedNotice.clear();
+  m_groups->forgetLogged();
+  // The git projects synced in the background once read (mitcad#2348).
+  m_readForShow = true;
   refresh();
   place();
   show();
   raise();
+  fillCloud();
+  // The cloud card's activity at each show and every few minutes while the
+  // page shows (mitcad#2347); nothing while off or without an account.
+  if (m_activity != nullptr) {
+    m_activity->forgetLogged();
+    m_activity->pageShown();
+  }
+  fillCommunity();
+  // The cloud groups' listings once per show (mitcad#2336); nothing while
+  // MitCad Cloud is off or without an account.
+  watchSpaces();
+  if (CloudSpaces* cloud = m_host.spaces ? m_host.spaces() : nullptr) {
+    cloud->load();
+  }
+  m_groups->rebuild();
   // The view's own controls (the home button, the cube's arrows, the
   // version) raise themselves when the view changes: the page goes back
   // above them, as a drawing does.
@@ -1215,6 +1449,12 @@ void StartPage::hidePage() {
   }
   hide();
   setDropActive(false);
+  if (m_activity != nullptr) {
+    m_activity->pageHidden();
+  }
+  // An add card left open goes with the page: the column as it was next
+  // time (mitcad#2336).
+  m_adding = false;
   qInfo().noquote() << QStringLiteral("Start page hidden");
 }
 
@@ -1284,15 +1524,26 @@ void StartPage::placeSoon() {
 
 void StartPage::rebuildList() {
   markRows();
+  if (showAdding()) {
+    return;
+  }
+  if (showCommunity()) {
+    return;
+  }
+  if (showCloudProject()) {
+    return;
+  }
   const QString search = m_search->text().trimmed();
   const QStringList pinned = recent::pinnedPaths();
+  showFound(search);
   if (!search.isEmpty()) {
-    // One search over every project and the recent list.
+    // One search over every project and the recent list, and the projects
+    // and cloud folders by name (mitcad#2336, from what was fetched).
     m_title->setText(tr("Search results"));
     m_title->show();
     rebuildPlace(nullptr, {});
     const QVector<start::Card> found = start::searchCards(m_projects, m_keys, m_designs, search, pinned);
-    m_empty->setText(tr("No designs match."));
+    m_empty->setText(m_foundButtons.isEmpty() ? tr("No designs match.") : tr("No designs match; the projects and folders above do."));
     showCards(found);
     const QString line = start::searchLine(found);
     if (line != m_loggedSearch) {
@@ -1407,6 +1658,83 @@ void StartPage::showCards(const QVector<start::Card>& cards) {
   m_empty->setVisible(cards.isEmpty());
   m_cardColumns = 0; // placed again
   layoutGrids();
+  showDesignTags();
+  logPlaces();
+}
+
+void StartPage::showDesignTags() {
+  for (const QPointer<QWidget>& widget : std::as_const(m_cardWidgets)) {
+    auto* card = static_cast<RecentCard*>(widget.data());
+    if (card == nullptr) {
+      continue;
+    }
+    const spaces::Design* design = m_projectCard != nullptr && m_projectCard->isVisible()
+                                       ? m_projectCard->design(card->design().path)
+                                       : nullptr;
+    const QStringList tags = design != nullptr ? design->tags : QStringList();
+    if (tags == card->tags()) {
+      continue;
+    }
+    card->setTags(tags);
+    qInfo().noquote() << QStringLiteral("Start page card tags %1: %2")
+                             .arg(card->design().key,
+                                  tags.isEmpty() ? QStringLiteral("none") : tags.join(QStringLiteral(" | ")));
+  }
+}
+
+void StartPage::editDesignTags(const start::Card& card) {
+  const auto widgetOf = [this](const QString& path) -> RecentCard* {
+    for (const QPointer<QWidget>& widget : std::as_const(m_cardWidgets)) {
+      auto* found = static_cast<RecentCard*>(widget.data());
+      if (found != nullptr && found->design().path == path) {
+        return found;
+      }
+    }
+    return nullptr;
+  };
+  RecentCard* widget = widgetOf(card.path);
+  const spaces::Design* design = m_projectCard != nullptr ? m_projectCard->design(card.path) : nullptr;
+  if (widget == nullptr || design == nullptr) {
+    return;
+  }
+  const QString fileId = design->fileId;
+  qInfo().noquote() << QStringLiteral("Start page card tags field: %1").arg(card.name);
+  widget->editTags(
+      [this, widgetOf, fileId, name = card.name, path = card.path](const QString& text) {
+        CloudSpaces* cloud = m_host.spaces ? m_host.spaces() : nullptr;
+        if (cloud == nullptr) {
+          return;
+        }
+        const QStringList tags = spaces::tagsFromText(text);
+        cloud->setTags(
+            fileId, tags,
+            [this, widgetOf, fileId, name, path, tags](const QString& error, bool) {
+              RecentCard* shown = widgetOf(path);
+              if (!error.isEmpty()) {
+                if (shown != nullptr) {
+                  shown->tagsRefused(error);
+                }
+                qInfo().noquote() << QStringLiteral("Start page card tags refused: %1").arg(error);
+                return;
+              }
+              if (m_projectCard != nullptr) {
+                m_projectCard->setDesignTags(fileId, tags);
+              }
+              if (shown != nullptr) {
+                shown->closeTags();
+                shown->setTags(tags);
+              }
+              qInfo().noquote() << QStringLiteral("Start page card tags: %1: %2")
+                                       .arg(name, tags.isEmpty() ? QStringLiteral("none")
+                                                                 : tags.join(QStringLiteral(" | ")));
+              logPlaces();
+            },
+            name);
+      },
+      [this, name = card.name] {
+        qInfo().noquote() << QStringLiteral("Start page card tags field closed: %1").arg(name);
+        logPlaces();
+      });
   logPlaces();
 }
 
@@ -1423,6 +1751,12 @@ void StartPage::rebuildPlace(const ProjectRow* project, const QVector<BrowserEnt
   m_folderButtons.clear();
   const bool tree = project != nullptr && m_view == start::View::Tree;
   m_placeRow->setVisible(project != nullptr);
+  // A MitCad Cloud working copy's card; none for other projects.
+  if (project != nullptr && project->kind == ProjectRow::Kind::MitCadCloud && !project->cloudProjectId.isEmpty()) {
+    m_projectCard->showProject(project->cloudProjectId, project->root);
+  } else {
+    m_projectCard->hide();
+  }
   m_tree->setVisible(tree);
   // In Tree the tree has the folders: no buttons of them.
   m_folders->setVisible(project != nullptr && !tree && !folders.isEmpty());
@@ -1434,6 +1768,24 @@ void StartPage::rebuildPlace(const ProjectRow* project, const QVector<BrowserEnt
   }
   const QString root = project->root;
   const QString key = m_keys.value(root);
+  // A working copy's cloud place first (mitcad#2336): its group and
+  // folders, as words ("My public projects › Workshop ›").
+  if (CloudSpaces* cloud = m_host.spaces ? m_host.spaces() : nullptr;
+      cloud != nullptr && project->kind == ProjectRow::Kind::MitCadCloud && cloud->item(project->cloudProjectId) != nullptr) {
+    QStringList place = cloud->pathText(project->cloudProjectId).split(QStringLiteral(" › "));
+    place.removeLast();
+    for (const QString& part : std::as_const(place)) {
+      auto* label = new QLabel(part);
+      label->setObjectName(QStringLiteral("startPageCloudCrumb"));
+      label->setFont(scaledFont(label, 1.2, false));
+      setRoleStyleSheet(label, ColorRole::TextSecondary);
+      m_crumbLayout->addWidget(label);
+      auto* separator = new QLabel(QString(QChar(0x203A)));
+      separator->setFont(scaledFont(separator, 1.2, false));
+      setRoleStyleSheet(separator, ColorRole::TextSecondary);
+      m_crumbLayout->addWidget(separator);
+    }
+  }
   // The breadcrumb: the project, then each folder down to the place; each
   // part goes there.
   const QVector<BrowserPathPart> parts = pathParts(*project, m_row.folder);
@@ -1453,8 +1805,8 @@ void StartPage::rebuildPlace(const ProjectRow* project, const QVector<BrowserEnt
     crumb->setFont(scaledFont(crumb, 1.2, i == parts.size() - 1));
     crumb->setToolTip(QDir::toNativeSeparators(QDir(root).filePath(parts[i].place.folder)));
     if (i == 0) {
-      crumb->setIcon(themeIcon(project->kind == ProjectRow::Kind::Cloud ? QStringLiteral("remote-open")
-                                                                        : QStringLiteral("folder")));
+      // The project's one icon (mitcad#2336).
+      crumb->setIcon(themeIcon(spaces::projectIcon(*project, RowMarks())));
       crumb->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     }
     const QString folder = parts[i].place.folder;
@@ -1577,6 +1929,8 @@ void StartPage::findPreviews() {
 void StartPage::selectRow(const start::Row& row) {
   m_row = row;
   start::saveRow(row);
+  // A row chosen closes the add card (mitcad#2336).
+  m_adding = false;
   if (!m_search->text().isEmpty()) {
     // A row chosen ends the search.
     const QSignalBlocker blocker(m_search);
@@ -1587,22 +1941,24 @@ void StartPage::selectRow(const start::Row& row) {
     m_loggedPlace.clear();
   } else {
     qInfo().noquote() << QStringLiteral("Start page filter: %1")
-                             .arg(row.kind == start::Row::Kind::Pinned ? QStringLiteral("pinned")
-                                                                       : QStringLiteral("all"));
+                             .arg(row.kind == start::Row::Kind::Pinned      ? QStringLiteral("pinned")
+                                  : row.kind == start::Row::Kind::Community ? QStringLiteral("community")
+                                                                            : QStringLiteral("all"));
     m_loggedList.clear();
   }
   rebuildList();
 }
 
 void StartPage::markRows() {
-  const bool project = m_row.kind == start::Row::Kind::Project;
-  m_recentRow->setChecked(m_row.kind == start::Row::Kind::Recent);
-  m_pinnedRow->setChecked(m_row.kind == start::Row::Kind::Pinned);
-  for (const QPointer<QAbstractButton>& row : std::as_const(m_projectRows)) {
-    if (row) {
-      row->setChecked(project && start::samePath(row->property(kRootProperty).toString(), m_row.root));
-    }
+  // While the add card shows, its group's add row is what was chosen.
+  const bool adding = m_adding;
+  m_recentRow->setChecked(!adding && m_row.kind == start::Row::Kind::Recent);
+  m_pinnedRow->setChecked(!adding && m_row.kind == start::Row::Kind::Pinned);
+  if (m_communityRow != nullptr) {
+    m_communityRow->setChecked(!adding && m_row.kind == start::Row::Kind::Community);
   }
+  m_groups->setShown(!adding && m_row.kind == start::Row::Kind::Project ? m_row.root : QString(),
+                     !adding && m_row.kind == start::Row::Kind::Cloud ? m_row.root : QString());
 }
 
 void StartPage::loadProjects() {
@@ -1643,7 +1999,14 @@ void StartPage::projectsRead(const QJsonObject& answer) {
     m_loggedProjects = line;
     qInfo().noquote() << line;
   }
-  rebuildRows();
+  // The groups' rows (mitcad#2336): the projects on this computer, the
+  // working copies on their cloud projects' rows.
+  m_groups->setProjects(m_projects, true);
+  // The listed git projects' background sync (mitcad#2348): all of them at
+  // the page's show, else those that are due.
+  if (m_host.projectsListed) {
+    m_host.projectsListed(m_projects, std::exchange(m_readForShow, false));
+  }
   // A remembered project or folder that is gone: its top, or Recent.
   const start::Row shown = start::shownRow(m_row, m_projects);
   if (shown != m_row) {
@@ -1652,50 +2015,6 @@ void StartPage::projectsRead(const QJsonObject& answer) {
   }
   // The place's contents as read now (logged again only when they changed).
   rebuildList();
-}
-
-void StartPage::rebuildRows() {
-  for (const QPointer<QAbstractButton>& row : std::as_const(m_projectRows)) {
-    if (row) {
-      row->hide();
-      m_projectRowsLayout->removeWidget(row);
-      row->deleteLater();
-    }
-  }
-  m_projectRows.clear();
-  for (const ProjectRow& project : std::as_const(m_projects)) {
-    const bool cloud = project.kind == ProjectRow::Kind::Cloud;
-    // The Projects panel's marks: a Cloud project's sync state, a warning.
-    const RowMarks marks = m_host.projectMarks ? m_host.projectMarks(project) : RowMarks();
-    const QString icon = !marks.icon.isEmpty() ? marks.icon
-                         : cloud               ? QStringLiteral("remote-open")
-                                               : QStringLiteral("folder");
-    auto* row = new StartNavRow(icon, project.name);
-    row->setObjectName(QStringLiteral("startPageProject"));
-    row->setCheckable(true);
-    row->setProperty(kRootProperty, project.root);
-    QStringList tip{project.name, cloud ? tr("Cloud project") : tr("Local project")};
-    if (!marks.full.isEmpty()) {
-      tip << marks.full;
-    }
-    tip << QDir::toNativeSeparators(project.root);
-    row->setToolTip(tip.join(QLatin1Char('\n')));
-    const QString root = project.root;
-    connect(row, &QAbstractButton::clicked, this, [this, root] {
-      start::Row chosen;
-      chosen.kind = start::Row::Kind::Project;
-      chosen.root = root;
-      selectRow(chosen);
-    });
-    m_projectRowsLayout->addWidget(row);
-    m_projectRows.append(row);
-    new PlaceWatcher(row, [this] { logPlaces(); });
-  }
-  m_projectsNote->setText(!m_projectsRead ? tr("Reading the projects…")
-                                          : tr("No projects yet. Add project makes one."));
-  m_projectsNote->setVisible(!m_projectsRead || m_projects.isEmpty());
-  markRows();
-  logPlaces();
 }
 
 void StartPage::setView(start::View view) {
@@ -1715,14 +2034,11 @@ void StartPage::setView(start::View view) {
 void StartPage::rebuildTree(const ProjectRow& project) {
   const QString key = m_keys.value(project.root);
   const RowMarks marks = m_host.projectMarks ? m_host.projectMarks(project) : RowMarks();
-  const bool cloud = project.kind == ProjectRow::Kind::Cloud;
-  // The project's row as the left column has it: its state icon, its
-  // words in the tooltip.
-  const QString icon = !marks.icon.isEmpty() ? marks.icon
-                       : cloud               ? QStringLiteral("remote-open")
-                                             : QStringLiteral("folder");
-  QStringList tip{project.name, cloud ? tr("Cloud project") : tr("Local project")};
-  if (!marks.full.isEmpty()) {
+  // The project's row as the left column has it: its one icon, its words
+  // in the tooltip (mitcad#2336).
+  const QString icon = spaces::projectIcon(project, marks);
+  QStringList tip{project.name, spaces::kindText(project)};
+  if (!marks.full.isEmpty() && project.kind != ProjectRow::Kind::Local) {
     tip << marks.full;
   }
   tip << QDir::toNativeSeparators(project.root);
@@ -1820,6 +2136,17 @@ void StartPage::showCardMenu(const start::Card& card, const QPoint& global) {
   QAction* pin = menu.addAction(card.pinned ? tr("Unpin") : tr("Pin"));
   // A project's design is not on the list to remove it from.
   QAction* remove = card.inProject ? nullptr : menu.addAction(tr("Remove from List"));
+  // A MitCad Cloud design's tags (mitcad#2387), edited in place on its card
+  // by an Editor of the project.
+  QAction* tags = nullptr;
+  if (card.inProject && m_projectCard != nullptr && m_projectCard->isVisible() &&
+      m_projectCard->design(card.path) != nullptr) {
+    CloudSpaces* cloud = m_host.spaces ? m_host.spaces() : nullptr;
+    const spaces::Item* project = cloud != nullptr ? cloud->item(m_projectCard->projectId()) : nullptr;
+    if (project != nullptr && project->editable()) {
+      tags = menu.addAction(tr("Tags…"));
+    }
+  }
   QStringList entries;
   for (const QAction* entry : menu.actions()) {
     entries << entry->text();
@@ -1835,6 +2162,8 @@ void StartPage::showCardMenu(const start::Card& card, const QPoint& global) {
     togglePin(card);
   } else if (chosen == remove) {
     removeDesign(card);
+  } else if (chosen == tags) {
+    editDesignTags(card);
   }
 }
 
@@ -1884,6 +2213,1091 @@ void StartPage::choose(const QString& what, const std::function<void()>& run) {
   QTimer::singleShot(0, this, [run] { run(); });
 }
 
+void StartPage::buildCloudCard(QVBoxLayout* side) {
+  // The Resources card's material, header and rows (mitcad#2322); no
+  // decoration (UI conventions, Principles).
+  auto* card = new StartPanel;
+  card->setObjectName(QStringLiteral("startCloudCard"));
+  card->setMinimumWidth(260);
+  card->setMaximumWidth(360);
+  auto* cardColumn = new QVBoxLayout(card);
+  cardColumn->setContentsMargins(16, 16, 16, 16);
+  cardColumn->setSpacing(8);
+  auto* header = new QHBoxLayout;
+  header->setContentsMargins(4, 0, 0, 0);
+  header->setSpacing(8);
+  // The icon and the title: while on, a click opens MitCad Cloud in the
+  // browser, signed in (eventFilter).
+  m_cloudHeader = new QWidget;
+  m_cloudHeader->setObjectName(QStringLiteral("startCloudHeader"));
+  auto* headerLink = new QHBoxLayout(m_cloudHeader);
+  headerLink->setContentsMargins(0, 0, 0, 0);
+  headerLink->setSpacing(8);
+  headerLink->addWidget(new StartGlyph(QStringLiteral("cloud"), 24), 0, Qt::AlignVCenter);
+  headerLink->addWidget(heading(tr("MitCad Cloud"), 1.3, QStringLiteral("startCloudTitle")), 0, Qt::AlignVCenter);
+  m_cloudHeader->installEventFilter(this);
+  header->addWidget(m_cloudHeader, 0, Qt::AlignVCenter);
+  header->addStretch(1);
+  m_cloudState = new StartStateMark(tr("On"));
+  m_cloudState->setObjectName(QStringLiteral("startCloudState"));
+  header->addWidget(m_cloudState, 0, Qt::AlignVCenter);
+  cardColumn->addLayout(header);
+
+  const auto dimLabel = [](const QString& text, const QString& name, double scale) {
+    auto* label = new QLabel(text);
+    label->setObjectName(name);
+    label->setWordWrap(true);
+    label->setFont(scaledFont(label, scale, false));
+    setRoleStyleSheet(label, ColorRole::TextSecondary);
+    return label;
+  };
+
+  // Off: what it brings, that nothing is contacted until it is turned on
+  // and where it is turned off, Turn on MitCad Cloud and the terms.
+  m_cloudOff = new QWidget;
+  m_cloudOff->setObjectName(QStringLiteral("startCloudOff"));
+  auto* offColumn = new QVBoxLayout(m_cloudOff);
+  offColumn->setContentsMargins(0, 0, 0, 0);
+  offColumn->setSpacing(8);
+  m_cloudRows = new QWidget;
+  m_cloudRows->setObjectName(QStringLiteral("startCloudRows"));
+  auto* rowColumn = new QVBoxLayout(m_cloudRows);
+  rowColumn->setContentsMargins(4, 0, 0, 0);
+  rowColumn->setSpacing(4);
+  const auto broughtRow = [rowColumn](const QString& iconName, const QString& text) {
+    auto* row = new QHBoxLayout;
+    row->setSpacing(8);
+    row->addWidget(new StartGlyph(iconName, 16), 0, Qt::AlignVCenter);
+    auto* label = new QLabel(text);
+    label->setWordWrap(true);
+    row->addWidget(label, 1, Qt::AlignVCenter);
+    rowColumn->addLayout(row);
+  };
+  broughtRow(QStringLiteral("feedback"), tr("Feedback with files, no browser"));
+  broughtRow(QStringLiteral("remote-open"), tr("Shared projects and libraries"));
+  broughtRow(QStringLiteral("cloud-synced"), tr("Settings on every computer"));
+  offColumn->addWidget(m_cloudRows);
+  offColumn->addWidget(dimLabel(
+      tr("MitCad does not connect to MitCad Cloud until you turn it on. You can turn it off again in Preferences."),
+      QStringLiteral("startCloudNote"), 0.92));
+  auto* turnOn = new CapsuleButton(tr("Turn on MitCad Cloud"), true);
+  turnOn->setObjectName(QStringLiteral("startCloudTurnOn"));
+  turnOn->setToolTip(tr("Connects MitCad to MitCad Cloud: you sign in once in your browser"));
+  turnOn->setFocusPolicy(Qt::StrongFocus);
+  turnOn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+  // Turning it on is the one connection, the sign-in, and the acceptance of
+  // the terms: no tick box and no second confirmation (owner 23.11.2026).
+  // The command turns the preference on and starts the sign-in.
+  connect(turnOn, &QAbstractButton::clicked, this, [this] {
+    choose(QStringLiteral("Turn on MitCad Cloud"), [this] { m_host.trigger(QStringLiteral("cloud.turn_on")); });
+  });
+  m_cloudTurnOn = turnOn;
+  offColumn->addWidget(m_cloudTurnOn);
+  m_cloudTerms = dimLabel(QString(), QStringLiteral("startCloudTerms"), 0.85);
+  m_cloudTerms->setTextFormat(Qt::RichText);
+  m_cloudTerms->setTextInteractionFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
+  m_cloudTerms->setOpenExternalLinks(false);
+  connect(m_cloudTerms, &QLabel::linkActivated, this, [this](const QString& link) {
+    const bool terms = link == QLatin1String("terms");
+    const QString service = m_host.cloudService ? m_host.cloudService() : QString();
+    const QString url = terms ? cloudTermsUrl(service) : cloudPrivacyUrl(service);
+    choose(terms ? QStringLiteral("Terms of Service") : QStringLiteral("Privacy Notice"), [this, url] {
+      if (m_host.openUrl) {
+        m_host.openUrl(url);
+      }
+    });
+  });
+  offColumn->addWidget(m_cloudTerms);
+  cardColumn->addWidget(m_cloudOff);
+
+  // On: the account, the storage as a bar, My Reports with its new replies
+  // and Sign In… while connected without an account. The projects are the
+  // page's groups (mitcad#2336): no Open from Cloud… here.
+  m_cloudOn = new QWidget;
+  m_cloudOn->setObjectName(QStringLiteral("startCloudOn"));
+  auto* onColumn = new QVBoxLayout(m_cloudOn);
+  onColumn->setContentsMargins(0, 0, 0, 0);
+  onColumn->setSpacing(8);
+  m_cloudAccount = dimLabel(QString(), QStringLiteral("startCloudAccount"), 0.92);
+  m_cloudAccount->setTextFormat(Qt::PlainText); // an account's name as it is
+  // One line beside Browse Community: a long name is cut, not wrapped, so the
+  // card keeps its height (its activity rows stay in sight in a low window).
+  m_cloudAccount->setWordWrap(false);
+  m_cloudAccount->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+  // Browse Community on the account's line (mitcad#2978): the Community row
+  // chosen, its gallery shown; on that line so the card grows no taller.
+  auto* browse = new StartLink(tr("Browse Community"));
+  browse->setObjectName(QStringLiteral("startCloudBrowseCommunity"));
+  browse->setToolTip(tr("Publications shared in the MitCad Cloud community"));
+  connect(browse, &QAbstractButton::clicked, this, [this] { browseCommunity(QStringLiteral("the cloud card")); });
+  m_cloudBrowse = browse;
+  // No taller than the account's line, so the card keeps its height.
+  browse->setFixedHeight(std::max(m_cloudAccount->fontMetrics().height(), browse->fontMetrics().height()) + 2);
+  auto* browseRow = new QHBoxLayout;
+  browseRow->setContentsMargins(0, 0, 0, 0);
+  browseRow->setSpacing(12);
+  browseRow->addWidget(m_cloudAccount, 1, Qt::AlignLeft | Qt::AlignVCenter);
+  browseRow->addWidget(browse, 0, Qt::AlignRight | Qt::AlignVCenter);
+  onColumn->addLayout(browseRow);
+  // The storage the account's projects use, as a bar with its words.
+  m_cloudUsage = new QWidget;
+  m_cloudUsage->setObjectName(QStringLiteral("startCloudUsage"));
+  auto* usageColumn = new QVBoxLayout(m_cloudUsage);
+  usageColumn->setContentsMargins(0, 2, 0, 2);
+  usageColumn->setSpacing(4);
+  auto* usageBar = new QProgressBar;
+  usageBar->setObjectName(QStringLiteral("startCloudUsageBar"));
+  usageBar->setTextVisible(false);
+  usageBar->setFixedHeight(6);
+  usageBar->setRange(0, 1000);
+  usageBar->setAccessibleName(tr("MitCad Cloud storage"));
+  usageColumn->addWidget(usageBar);
+  m_cloudUsageText = dimLabel(QString(), QStringLiteral("startCloudUsageText"), 0.85);
+  usageColumn->addWidget(m_cloudUsageText);
+  m_cloudUsage->hide();
+  onColumn->addWidget(m_cloudUsage);
+  // The account's activity on its own things (mitcad#2347,
+  // StartActivity.hpp): shown only while signed in with an account.
+  StartActivity::Host activityHost;
+  activityHost.activity = m_host.activity;
+  activityHost.choose = [this](const QString& what, const std::function<void()>& run) { choose(what, run); };
+  activityHost.openInCloud = m_host.openInCloud;
+  activityHost.changed = [this] {
+    fitCloudSoon();
+    logPlaces();
+  };
+  m_activity = new StartActivity(std::move(activityHost));
+  onColumn->addWidget(m_activity);
+  // Its entries' places again when it moves (Browse Community shown above
+  // it once the cloud is on, mitcad#2978).
+  new PlaceWatcher(m_activity, [this] { logPlaces(); });
+  // My Reports, with the number of new replies.
+  auto* reports = new StartLink(tr("My Reports"));
+  reports->setObjectName(QStringLiteral("startCloudReports"));
+  reports->setToolTip(tr("The reports you sent to MitCad Cloud, their status and the replies"));
+  connect(reports, &QAbstractButton::clicked, this,
+          [this] { choose(QStringLiteral("My Reports"), [this] { m_host.trigger(QStringLiteral("help.my_reports")); }); });
+  m_cloudOpen = reports;
+  auto* reportsRow = new QHBoxLayout;
+  reportsRow->setContentsMargins(0, 0, 0, 0);
+  reportsRow->setSpacing(4);
+  reportsRow->addWidget(reports, 0, Qt::AlignLeft | Qt::AlignVCenter);
+  reportsRow->addStretch(1);
+  onColumn->addLayout(reportsRow);
+  auto* buttons = new QHBoxLayout;
+  buttons->setSpacing(8);
+  const auto cloudButton = [this, buttons](const QString& text, const QString& name, const QString& id,
+                                           const QString& tooltip) {
+    auto* button = new CapsuleButton(text);
+    button->setObjectName(name);
+    button->setToolTip(tooltip);
+    button->setFocusPolicy(Qt::StrongFocus);
+    connect(button, &QAbstractButton::clicked, this,
+            [this, text, id] { choose(plain(text), [this, id] { m_host.trigger(id); }); });
+    buttons->addWidget(button);
+    return button;
+  };
+  m_cloudSignIn = cloudButton(tr("Sign In…"), QStringLiteral("startCloudSignIn"), QStringLiteral("cloud.sign_in"),
+                              tr("Signs in to MitCad Cloud with an account in your browser"));
+  buttons->addStretch(1);
+  onColumn->addLayout(buttons);
+  cardColumn->addWidget(m_cloudOn);
+
+  side->addWidget(card);
+  m_cloudCard = card;
+  // Turned on or off here, in Send Feedback or in Preferences.
+  connect(&CloudConsent::instance(), &CloudConsent::enabledChanged, this, [this] { fillCloud(); });
+  m_scroll->viewport()->installEventFilter(this);
+  m_scroll->widget()->installEventFilter(this);
+  fillCloud();
+}
+
+void StartPage::cloudNoticesChanged() { fillCloud(); }
+
+void StartPage::cloudActivityArrived() {
+  if (m_activity != nullptr && !isHidden()) {
+    m_activity->notificationArrived();
+  }
+}
+
+void StartPage::cloudAccountChanged() {
+  if (m_activity != nullptr) {
+    m_activity->accountChanged();
+  }
+  fillCloud();
+  fillCommunity();
+  if (m_community != nullptr) {
+    m_community->accountChanged();
+  }
+  // The cloud groups for the account now (mitcad#2336): fetched while the
+  // page shows, else at its next show; none signed out.
+  watchSpaces();
+  if (CloudSpaces* cloud = m_host.spaces ? m_host.spaces() : nullptr) {
+    if (!isHidden() || !cloud->available()) {
+      cloud->load();
+    }
+  }
+  m_groups->rebuild();
+}
+
+void StartPage::fillCloud() {
+  if (m_cloudCard == nullptr) {
+    return;
+  }
+  const bool on = cloudEnabled();
+  // Signed in with an account, or connected as the app's own identity (the
+  // reports without an account): on means connected (CloudConsent.hpp).
+  const QString account = on && m_host.cloudAccount ? m_host.cloudAccount() : QString();
+  const bool appIdentity = on && account.isEmpty() && m_host.cloudAppIdentity && m_host.cloudAppIdentity();
+  m_cloudState->setVisible(on);
+  m_cloudHeader->setCursor(on ? Qt::PointingHandCursor : Qt::ArrowCursor);
+  m_cloudHeader->setToolTip(on ? tr("Opens MitCad Cloud in your browser, signed in") : QString());
+  m_cloudOff->setVisible(!on);
+  m_cloudOn->setVisible(on);
+  m_cloudAccount->setText(!account.isEmpty() ? tr("Signed in as %1").arg(account)
+                                             : tr("Connected without an account"));
+  m_cloudSignIn->setVisible(appIdentity);
+  // Browse Community while on, where the window has the community.
+  m_cloudBrowse->setVisible(on && m_host.community && m_host.community() != nullptr);
+  // My Reports and its new replies.
+  const int replies = m_host.cloudNotices ? m_host.cloudNotices() : 0;
+  m_cloudOpen->setText(replies > 0 ? tr("My Reports · %n new reply(s)", nullptr, replies) : tr("My Reports"));
+  m_cloudOpen->updateGeometry();
+  // The storage of the group that holds the account's quota.
+  spaces::Usage usage;
+  QString usageWhere;
+  if (CloudSpaces* cloud = on && m_host.spaces ? m_host.spaces() : nullptr) {
+    for (const spaces::Group& group : cloud->groups()) {
+      if (group.usage.known()) {
+        usage = group.usage;
+        usageWhere = group.title;
+        break;
+      }
+    }
+  }
+  m_cloudUsage->setVisible(on && usage.known());
+  if (usage.known()) {
+    auto* bar = m_cloudUsage->findChild<QProgressBar*>(QStringLiteral("startCloudUsageBar"));
+    const double share = usage.limit > 0 ? std::clamp(double(usage.used) / double(usage.limit), 0.0, 1.0) : 0.0;
+    bar->setValue(static_cast<int>(share * 1000.0 + 0.5));
+    bar->setToolTip(spaces::usageTip(usage, usageWhere));
+    m_cloudUsageText->setText(tr("Storage: %1").arg(spaces::usageText(usage)));
+    m_cloudUsageText->setToolTip(spaces::usageTip(usage, usageWhere));
+    setRoleStyleSheet(m_cloudUsageText, spaces::nearlyFull(usage) ? ColorRole::WarningText : ColorRole::TextSecondary);
+  }
+  // The activity: hidden, and nothing kept, while off or without an account.
+  m_activity->refill();
+  // The links in the accent, as the page's other links (StartLink).
+  const QString accent = accentColor(palette()).name();
+  const auto link = [&accent](const char* href, const QString& text) {
+    return QStringLiteral("<a href=\"%1\" style=\"color: %2;\">%3</a>")
+        .arg(QString::fromLatin1(href), accent, text.toHtmlEscaped());
+  };
+  m_cloudTerms->setText(tr("Turning it on signs you in and accepts the %1; see the %2.")
+                            .arg(link("terms", tr("Terms of Service")), link("privacy", tr("Privacy Notice"))));
+  fitCloudSoon();
+  if (isHidden()) {
+    return;
+  }
+  QString line = !on                ? QStringLiteral("off")
+                 : !account.isEmpty() ? QStringLiteral("on, signed in")
+                                      : QStringLiteral("on, without an account");
+  if (!on && m_cloudRows->isHidden()) {
+    line += QStringLiteral(" (no rows)");
+  }
+  if (line != m_loggedCloud) {
+    m_loggedCloud = line;
+    qInfo().noquote() << QStringLiteral("Start page cloud: %1").arg(line);
+  }
+  logPlaces();
+}
+
+void StartPage::fitCloudSoon() {
+  if (m_cloudCard == nullptr || m_cloudFitQueued) {
+    return;
+  }
+  m_cloudFitQueued = true;
+  TestSync::singleShot(0, this, [this] {
+    m_cloudFitQueued = false;
+    fitCloud();
+  });
+}
+
+void StartPage::fitCloud() {
+  // Only the contents while off have the rows.
+  if (m_cloudCard == nullptr || isHidden() || m_cloudOff->isHidden()) {
+    return;
+  }
+  // The right column must not make the page taller than the window: the
+  // card's three rows only where the card fits under Resources with them.
+  // Its height with the rows, whether they show now or not, so that leaving
+  // them out does not change the answer.
+  QLayout* layout = m_cloudCard->layout();
+  const int width = std::max(m_cloudCard->width(), m_cloudCard->minimumWidth());
+  int height = layout->hasHeightForWidth() ? layout->totalHeightForWidth(width) : layout->totalSizeHint().height();
+  if (m_cloudRows->isHidden()) {
+    const QLayout* rows = m_cloudRows->layout();
+    height += (rows->hasHeightForWidth() ? rows->totalHeightForWidth(width) : rows->totalSizeHint().height()) +
+              m_cloudOff->layout()->spacing();
+  }
+  const int top = m_resources->mapTo(m_scroll->widget(), QPoint(0, m_resources->height())).y() + kSideGap;
+  const bool fits = top + height + kBodyMargin <= m_scroll->viewport()->height();
+  if (fits == m_cloudRows->isHidden()) {
+    m_cloudRows->setVisible(fits);
+    fillCloud(); // the state's line says whether the rows show
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The project groups (mitcad#2336)
+
+void StartPage::buildGroups(QVBoxLayout* rows, QVBoxLayout* right) {
+  StartGroups::Host host;
+  host.spaces = m_host.spaces;
+  host.marks = m_host.projectMarks;
+  host.chooseProject = [this](const QString& root) {
+    start::Row row;
+    row.kind = start::Row::Kind::Project;
+    row.root = root;
+    m_adding = false;
+    selectRow(row);
+  };
+  host.chooseCloud = [this](const QString& id) { chooseCloud(id); };
+  host.add = [this](const spaces::Group& group, const QString& parentId) { openAddCard(group, parentId); };
+  host.moveToCloud = [this](const QString& root) {
+    choose(QStringLiteral("Move to MitCad Cloud"), [this, root] {
+      if (m_host.moveToCloud) {
+        m_host.moveToCloud(root);
+      }
+    });
+  };
+  host.sync = [this](const QString& root) {
+    choose(QStringLiteral("Sync Now"), [this, root] {
+      if (m_host.syncProject) {
+        m_host.syncProject(root);
+      }
+    });
+  };
+  host.removeFromList = [this](const QString& root) {
+    if (m_host.removeFromList) {
+      m_host.removeFromList(root);
+    }
+    loadProjects();
+  };
+  host.removeWorkingCopy = [this](const QString& root, const QString& name) {
+    choose(QStringLiteral("Remove from This Computer"), [this, root, name] {
+      if (m_host.removeWorkingCopy) {
+        m_host.removeWorkingCopy(root, name);
+      }
+      loadProjects();
+    });
+  };
+  host.rights = [this](const QString& root) {
+    choose(QStringLiteral("Rights"), [this, root] {
+      if (m_host.cloudRights) {
+        m_host.cloudRights(root);
+      }
+    });
+  };
+  host.viewOnWeb = [this](const QString& id) { viewOnWeb(id); };
+  host.downloadCopy = [this](const QString& id) { downloadCopy(id); };
+  host.notice = [this](const QString& text, bool undo, bool error) { showNotice(text, undo, error); };
+  host.placesChanged = [this] { logPlaces(); };
+  m_groups = new StartGroups(std::move(host));
+  // After Pinned, before the column's stretch.
+  rows->insertWidget(rows->count() - 1, m_groups);
+
+  // The notice of the last change at the right column's top: its words,
+  // Undo for a move, rename or delete, and the close mark.
+  m_notice = new QWidget;
+  m_notice->setObjectName(QStringLiteral("startPageNotice"));
+  auto* noticeRow = new QHBoxLayout(m_notice);
+  noticeRow->setContentsMargins(10, 6, 6, 6);
+  noticeRow->setSpacing(8);
+  m_noticeText = new QLabel;
+  m_noticeText->setObjectName(QStringLiteral("startPageNoticeText"));
+  m_noticeText->setWordWrap(true);
+  m_noticeText->setTextFormat(Qt::PlainText);
+  noticeRow->addWidget(m_noticeText, 1);
+  auto* undo = new StartLink(tr("Undo"));
+  undo->setObjectName(QStringLiteral("startPageNoticeUndo"));
+  undo->setToolTip(tr("Undoes the last move, rename or delete"));
+  m_noticeUndo = undo;
+  connect(m_noticeUndo, &QAbstractButton::clicked, this, [this] {
+    qInfo().noquote() << QStringLiteral("Start page notice: undo");
+    CloudSpaces* cloud = m_host.spaces ? m_host.spaces() : nullptr;
+    if (cloud == nullptr) {
+      return;
+    }
+    m_noticeUndo->hide();
+    cloud->undo([this](const QString& error, bool) {
+      if (!error.isEmpty()) {
+        showNotice(error, false, true);
+      }
+    });
+  });
+  noticeRow->addWidget(m_noticeUndo, 0, Qt::AlignVCenter);
+  auto* close = new QToolButton;
+  close->setObjectName(QStringLiteral("startPageNoticeClose"));
+  close->setIcon(themeIcon(QStringLiteral("dismiss")));
+  close->setIconSize(uiIconSize(16, 16));
+  close->setAutoRaise(true);
+  close->setToolTip(tr("Closes the notice"));
+  close->setAccessibleName(tr("Close"));
+  m_noticeClose = close;
+  connect(close, &QToolButton::clicked, this, [this] {
+    m_notice->hide();
+    logPlaces();
+  });
+  noticeRow->addWidget(close, 0, Qt::AlignVCenter);
+  m_notice->setAutoFillBackground(true);
+  m_notice->hide();
+  right->addWidget(m_notice);
+
+  // The search's projects and folders (in the right column's list side,
+  // above its designs).
+  m_found = new QWidget;
+  m_found->setObjectName(QStringLiteral("startPageFound"));
+  auto* foundColumn = new QVBoxLayout(m_found);
+  foundColumn->setContentsMargins(0, 0, 0, 0);
+  foundColumn->setSpacing(4);
+  m_found->hide();
+
+  // The add card of a group.
+  StartAddCard::Host card;
+  card.spaces = m_host.spaces;
+  card.community = m_host.community;
+  card.made = [this](const QString& root, const QJsonObject& answer) {
+    if (m_host.projectMade) {
+      m_host.projectMade(root, answer);
+    }
+    loadProjects();
+  };
+  card.cloned = [this](const QString& root) {
+    if (m_host.projectCloned) {
+      m_host.projectCloned(root);
+    }
+    loadProjects();
+  };
+  card.openFolder = [this](const QString& folder) {
+    if (m_host.openProjectFolder) {
+      m_host.openProjectFolder(folder);
+    }
+    loadProjects();
+  };
+  card.moreOptions = [this] {
+    choose(QStringLiteral("New Project dialog"), [this] {
+      if (m_host.newProjectDialog) {
+        m_host.newProjectDialog();
+      }
+    });
+  };
+  card.closed = [this] {
+    closeAddCard();
+    // A chat the publish form's Suggest with AI showed goes with the form.
+    if (m_host.aiDone) {
+      m_host.aiDone();
+    }
+  };
+  card.placesChanged = [this] { logPlaces(); };
+  // The publish form's Suggest with AI (mitcad#2609).
+  card.aiReady = m_host.aiReady;
+  card.aiCheck = m_host.aiCheck;
+  card.aiSuggest = m_host.aiSuggest;
+  m_addCard = new StartAddCard(std::move(card));
+  m_addCard->hide();
+  // Its buttons moved (a row shown above them): in sight again
+  // (eventFilter, revealAddCardSoon).
+  m_addCard->primaryButton()->installEventFilter(this);
+
+  // A cloud project that is not on this computer: its name, where it is,
+  // and Open (it is downloaded then).
+  m_cloudOnly = new QWidget;
+  m_cloudOnly->setObjectName(QStringLiteral("startPageCloudOnly"));
+  auto* onlyColumn = new QVBoxLayout(m_cloudOnly);
+  onlyColumn->setContentsMargins(0, 0, 0, 0);
+  onlyColumn->setSpacing(10);
+  m_cloudOnlyText = new QLabel;
+  m_cloudOnlyText->setObjectName(QStringLiteral("startPageCloudOnlyText"));
+  m_cloudOnlyText->setWordWrap(true);
+  m_cloudOnlyText->setTextFormat(Qt::PlainText);
+  onlyColumn->addWidget(m_cloudOnlyText);
+  auto* open = new CapsuleButton(tr("Open"), true);
+  open->setObjectName(QStringLiteral("startPageCloudOnlyOpen"));
+  open->setToolTip(tr("Downloads the project to this computer and opens it"));
+  open->setFocusPolicy(Qt::StrongFocus);
+  m_cloudOnlyOpen = open;
+  connect(open, &QAbstractButton::clicked, this, [this] {
+    CloudSpaces* cloud = m_host.spaces ? m_host.spaces() : nullptr;
+    if (cloud == nullptr || m_row.kind != start::Row::Kind::Cloud) {
+      return;
+    }
+    const QString id = m_row.root;
+    choose(QStringLiteral("open %1").arg(cloud->placeName(id)), [this, cloud, id] {
+      m_cloudOnlyOpen->setEnabled(false);
+      cloud->open(id, [this](const QString& error, bool) {
+        m_cloudOnlyOpen->setEnabled(true);
+        if (!error.isEmpty()) {
+          showNotice(error, false, true);
+        }
+        loadProjects();
+      });
+    });
+  });
+  auto* openRow = new QHBoxLayout;
+  openRow->addWidget(m_cloudOnlyOpen);
+  openRow->addStretch(1);
+  onlyColumn->addLayout(openRow);
+  onlyColumn->addStretch(1);
+  m_cloudOnly->hide();
+
+  watchSpaces();
+  // Turned on or off (the window's cloud follows first): the cloud groups
+  // fetched while the page shows, or gone.
+  connect(&CloudConsent::instance(), &CloudConsent::enabledChanged, this, [this] {
+    TestSync::singleShot(0, this, [this] {
+      watchSpaces();
+      if (CloudSpaces* cloud = m_host.spaces ? m_host.spaces() : nullptr; cloud != nullptr && !isHidden()) {
+        cloud->load();
+      }
+      m_groups->rebuild();
+    });
+  });
+}
+
+void StartPage::watchSpaces() {
+  // The window's cloud is made after the page may be: followed once it is.
+  CloudSpaces* cloud = m_host.spaces ? m_host.spaces() : nullptr;
+  if (cloud == nullptr || cloud == m_watchedSpaces) {
+    return;
+  }
+  m_watchedSpaces = cloud;
+  // What was fetched changed: the rows again, and the right column when it
+  // shows a cloud project or the search.
+  connect(cloud, &CloudSpaces::changed, this, [this] {
+    if (m_projectCard != nullptr && m_projectCard->isVisible()) {
+      m_projectCard->refresh();
+    }
+    m_groups->rebuild();
+    fillCloud(); // the card's storage bar
+    if (!isHidden() && (m_row.kind == start::Row::Kind::Cloud || !m_search->text().trimmed().isEmpty())) {
+      rebuildList();
+    }
+    // A publish or move form that waited for its group (mitcad#2480,
+    // mitcad#2486).
+    showPendingForm();
+  });
+  connect(cloud, &CloudSpaces::notice, this,
+          [this](const QString& text, bool undo, bool error) { showNotice(text, undo, error); });
+}
+
+bool StartPage::showAdding() {
+  if (!m_adding) {
+    m_addCard->hide();
+    return false;
+  }
+  m_title->hide();
+  rebuildPlace(nullptr, {});
+  showCards({});
+  m_listSide->hide();
+  m_cloudOnly->hide();
+  if (m_community != nullptr) {
+    m_community->hide();
+  }
+  m_addCard->show();
+  m_loggedList.clear();
+  m_loggedPlace.clear();
+  logPlaces();
+  return true;
+}
+
+bool StartPage::showCloudProject() {
+  if (m_row.kind != start::Row::Kind::Cloud || !m_search->text().trimmed().isEmpty()) {
+    m_cloudOnly->hide();
+    return false;
+  }
+  CloudSpaces* cloud = m_host.spaces ? m_host.spaces() : nullptr;
+  // Opened meanwhile: its working copy's designs as any project's.
+  if (const ProjectRow* copy = m_groups->workingCopy(m_row.root)) {
+    m_row.kind = start::Row::Kind::Project;
+    m_row.root = copy->root;
+    m_row.folder.clear();
+    start::saveRow(m_row);
+    m_cloudOnly->hide();
+    markRows();
+    return false;
+  }
+  m_title->hide();
+  rebuildPlace(nullptr, {});
+  showCards({});
+  m_listSide->hide();
+  const spaces::Item* item = cloud != nullptr ? cloud->item(m_row.root) : nullptr;
+  QString text;
+  if (item == nullptr) {
+    text = cloud != nullptr && cloud->loading() ? tr("Reading MitCad Cloud…")
+                                                : tr("This project is no longer in MitCad Cloud, or not shared with you.");
+  } else {
+    text = QStringLiteral("%1\n%2\n%3").arg(item->name, cloud->pathText(item->id),
+                                            tr("In MitCad Cloud only: opened, it is downloaded to this computer."));
+  }
+  m_cloudOnlyText->setText(text);
+  m_cloudOnlyOpen->setVisible(item != nullptr);
+  // Its card above it, as a working copy's.
+  if (item != nullptr) {
+    m_projectCard->showProject(item->id, QString());
+  }
+  m_cloudOnly->show();
+  const QString line = QStringLiteral("Start page cloud project: %1").arg(item != nullptr ? item->name : QStringLiteral("not listed"));
+  if (line != m_loggedList) {
+    m_loggedList = line;
+    qInfo().noquote() << line;
+  }
+  m_loggedPlace.clear();
+  logPlaces();
+  return true;
+}
+
+void StartPage::showFound(const QString& search) {
+  for (const auto& found : std::as_const(m_foundButtons)) {
+    if (found.first) {
+      found.first->hide();
+      found.first->deleteLater();
+    }
+  }
+  m_foundButtons.clear();
+  clearLayout(m_found->layout());
+  if (search.isEmpty()) {
+    m_found->hide();
+    m_loggedFound.clear();
+    return;
+  }
+  QStringList words;
+  const auto addFound = [this, &words](const QString& icon, const QString& name, const QString& where,
+                                       const std::function<void()>& run) {
+    auto* button = new QToolButton;
+    button->setObjectName(QStringLiteral("startPageFoundRow"));
+    button->setText(where.isEmpty() ? name : QStringLiteral("%1  —  %2").arg(name, where));
+    button->setIcon(themeIcon(icon));
+    button->setIconSize(uiIconSize(18, 18));
+    button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    button->setAutoRaise(true);
+    button->setCursor(Qt::PointingHandCursor);
+    button->setFocusPolicy(Qt::StrongFocus);
+    connect(button, &QToolButton::clicked, this, run);
+    m_found->layout()->addWidget(button);
+    m_foundButtons.append(qMakePair(QPointer<QAbstractButton>(button), name));
+    new PlaceWatcher(button, [this] { logPlaces(); });
+    words << QStringLiteral("%1 (%2)").arg(name, where);
+  };
+  // The projects on this computer by name, then the cloud's folders and
+  // projects (only what was fetched: no request for each key typed).
+  for (const ProjectRow& project : std::as_const(m_projects)) {
+    if (project.name.contains(search, Qt::CaseInsensitive) && !m_groups->inCloudGroup(project)) {
+      const QString root = project.root;
+      addFound(spaces::projectIcon(project, RowMarks()), project.name, tr("Projects"), [this, root] {
+        start::Row row;
+        row.kind = start::Row::Kind::Project;
+        row.root = root;
+        selectRow(row);
+      });
+    }
+  }
+  if (CloudSpaces* cloud = m_host.spaces ? m_host.spaces() : nullptr; cloud != nullptr && cloud->available()) {
+    for (const spaces::Item& item : cloud->search(search)) {
+      QString where = cloud->pathText(item.id);
+      where = where.section(QStringLiteral(" › "), 0, -2);
+      const QString id = item.id;
+      if (item.folder()) {
+        addFound(QStringLiteral("cloud-folder"), item.name, where, [this, id] {
+          const QSignalBlocker blocker(m_search);
+          m_search->clear();
+          m_groups->openFolder(id);
+          rebuildList();
+        });
+      } else {
+        const ProjectRow* copy = m_groups->workingCopy(id);
+        addFound(copy != nullptr ? spaces::projectIcon(*copy, RowMarks()) : QStringLiteral("cloud"), item.name, where,
+                 [this, id] { chooseCloud(id); });
+      }
+    }
+  }
+  if (!m_foundButtons.isEmpty()) {
+    auto* heading = new QLabel(tr("Projects and folders"));
+    heading->setFont(scaledFont(heading, 0.85, true));
+    setRoleStyleSheet(heading, ColorRole::TextSecondary);
+    static_cast<QVBoxLayout*>(m_found->layout())->insertWidget(0, heading);
+    auto* designs = new QLabel(tr("Designs"));
+    designs->setFont(scaledFont(designs, 0.85, true));
+    setRoleStyleSheet(designs, ColorRole::TextSecondary);
+    m_found->layout()->addWidget(designs);
+  }
+  m_found->setVisible(!m_foundButtons.isEmpty());
+  const QString line = QStringLiteral("Start page search found: %1")
+                           .arg(words.isEmpty() ? QStringLiteral("none") : words.join(QStringLiteral(" | ")));
+  if (line != m_loggedFound) {
+    m_loggedFound = line;
+    qInfo().noquote() << line;
+  }
+}
+
+void StartPage::chooseCloud(const QString& id) {
+  // A working copy here: its designs as any project's.
+  if (const ProjectRow* copy = m_groups->workingCopy(id)) {
+    start::Row row;
+    row.kind = start::Row::Kind::Project;
+    row.root = copy->root;
+    m_adding = false;
+    selectRow(row);
+    return;
+  }
+  start::Row row;
+  row.kind = start::Row::Kind::Cloud;
+  row.root = id;
+  m_adding = false;
+  selectRow(row);
+}
+
+void StartPage::openAddCard(const spaces::Group& group, const QString& parentId) {
+  if (!m_search->text().isEmpty()) {
+    const QSignalBlocker blocker(m_search);
+    m_search->clear();
+  }
+  m_adding = true;
+  m_addCard->showFor(group, parentId);
+  rebuildList();
+  revealAddCardSoon();
+}
+
+void StartPage::revealAddCardSoon() {
+  if (m_addRevealQueued) {
+    return;
+  }
+  m_addRevealQueued = true;
+  TestSync::singleShot(0, this, [this] {
+    m_addRevealQueued = false;
+    revealAddCard();
+  });
+}
+
+void StartPage::revealAddCard() {
+  if (!m_adding || isHidden() || m_addCard == nullptr || !m_addCard->isVisible()) {
+    return;
+  }
+  // The card's rows laid out and the page's scroll range set for them.
+  QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+  // Its title first, then its buttons: where the page is lower than the
+  // card, the buttons stay in sight.
+  m_scroll->ensureWidgetVisible(m_addCard->titleWidget(), 0, kBodyMargin);
+  m_scroll->ensureWidgetVisible(m_addCard->primaryButton(), 0, kBodyMargin);
+}
+
+void StartPage::closeAddCard() {
+  if (!m_adding) {
+    return;
+  }
+  // The column as it was before the card.
+  m_adding = false;
+  m_loggedList.clear();
+  m_loggedPlace.clear();
+  rebuildList();
+}
+
+bool StartPage::showAddCard(const QString& groupKey) {
+  CloudSpaces* cloud = m_host.spaces ? m_host.spaces() : nullptr;
+  const QVector<spaces::Group> groups = cloud != nullptr ? cloud->groups() : spaces::groups(false, QString(), {});
+  for (const spaces::Group& group : groups) {
+    if (group.key == groupKey) {
+      openAddCard(group, group.rootId);
+      return true;
+    }
+  }
+  // A MitCad Cloud group not read yet (New Project's Storage MitCad Cloud
+  // right after it was turned on, mitcad#2628): its card once the groups
+  // are, as the move and publish forms wait.
+  if (groupKey != QLatin1String("projects") && cloud != nullptr && cloud->available() && !cloud->loaded()) {
+    return showCardForm(
+        groupKey, QStringLiteral("new project"),
+        [this](const spaces::Group& group) { m_addCard->showFor(group, group.rootId); },
+        tr("Could not make the project: MitCad Cloud shows no group to make projects in."));
+  }
+  return false;
+}
+
+bool StartPage::showPublishCard(const QString& groupKey, const StartAddCard::Publish& publish) {
+  return showCardForm(
+      groupKey, QStringLiteral("publish"),
+      [this, publish](const spaces::Group& group) { m_addCard->showPublish(group, publish); },
+      tr("Could not publish the design: MitCad Cloud shows no group to make projects in."));
+}
+
+bool StartPage::showMoveCard(const QString& groupKey, const StartAddCard::Move& move) {
+  return showCardForm(
+      groupKey, QStringLiteral("move"), [this, move](const spaces::Group& group) { m_addCard->showMove(group, move); },
+      tr("Could not move the project: MitCad Cloud shows no group to make projects in."));
+}
+
+void StartPage::aiStateChanged() {
+  m_addCard->updateSuggest();
+  m_projectCard->updateSuggest();
+}
+
+bool StartPage::publishFormOpen() const {
+  return (m_adding && m_addCard->publishing()) || (!isHidden() && m_projectCard->publishOpen());
+}
+
+QJsonObject StartPage::fillPublishSuggestion(const QJsonObject& arguments, QString* error) {
+  // The add card's publish form first, else the project card's Publish….
+  if (m_adding && m_addCard->publishing()) {
+    return m_addCard->fillSuggestion(arguments, error);
+  }
+  if (!isHidden() && m_projectCard->publishOpen()) {
+    return m_projectCard->fillSuggestion(arguments, error);
+  }
+  *error = publish_suggest::noFormText();
+  return {};
+}
+
+bool StartPage::showCardForm(const QString& groupKey, const QString& what,
+                             std::function<void(const spaces::Group&)> form, const QString& failure) {
+  watchSpaces();
+  CloudSpaces* cloud = m_host.spaces ? m_host.spaces() : nullptr;
+  if (cloud == nullptr || !cloud->available()) {
+    return false;
+  }
+  m_pendingGroup = groupKey;
+  m_pendingForm = std::move(form);
+  m_pendingFailure = failure;
+  if (showPendingForm()) {
+    return true;
+  }
+  // Read now while the page shows; else its show reads them.
+  qInfo().noquote() << QStringLiteral("Start page add card: %1 form waits for the MitCad Cloud groups").arg(what);
+  if (!isHidden() && !cloud->loading()) {
+    cloud->load();
+  }
+  return true;
+}
+
+bool StartPage::showPendingForm() {
+  if (!m_pendingForm) {
+    return true;
+  }
+  CloudSpaces* cloud = m_host.spaces ? m_host.spaces() : nullptr;
+  if (cloud == nullptr || !cloud->available()) {
+    m_pendingForm = nullptr;
+    return true;
+  }
+  for (const spaces::Group& group : cloud->groups()) {
+    // Its folders read first, for the card's Folder.
+    if (group.key != m_pendingGroup || cloud->filling(group.rootId)) {
+      continue;
+    }
+    const std::function<void(const spaces::Group&)> form = std::move(m_pendingForm);
+    m_pendingForm = nullptr;
+    if (!m_search->text().isEmpty()) {
+      const QSignalBlocker blocker(m_search);
+      m_search->clear();
+    }
+    m_adding = true;
+    form(group);
+    rebuildList();
+    revealAddCardSoon();
+    return true;
+  }
+  // Still being read, or read at the page's show.
+  if (cloud->loading() || (!cloud->loaded() && cloud->loadError().isEmpty())) {
+    return false;
+  }
+  // The groups could not be read, or the group is not there: said in the
+  // page's notice.
+  m_pendingForm = nullptr;
+  const QString text = !cloud->loadError().isEmpty() ? cloud->loadError() : m_pendingFailure;
+  qInfo().noquote() << QStringLiteral("Start page add card: form not shown: %1").arg(text);
+  showNotice(text, false, true);
+  return true;
+}
+
+void StartPage::showNotice(const QString& text, bool undo, bool error) {
+  if (text.isEmpty()) {
+    m_notice->hide();
+    return;
+  }
+  m_noticeText->setText(text);
+  m_noticeUndo->setVisible(undo);
+  // The failure's words in the error's text color, a change's in the
+  // page's; the band's own fill (UI conventions, Messages and severity).
+  QPalette palette = m_notice->palette();
+  palette.setColor(QPalette::Window, roleColor(error ? ColorRole::ErrorFill : ColorRole::HoverFill, this));
+  m_notice->setPalette(palette);
+  setRoleStyleSheet(m_noticeText, error ? ColorRole::ErrorText : ColorRole::Text);
+  m_notice->show();
+  const QString line = QStringLiteral("Start page notice: %1%2").arg(text, undo ? QStringLiteral(" [Undo]") : QString());
+  if (line != m_loggedNotice) {
+    m_loggedNotice = line;
+    qInfo().noquote() << line;
+  }
+  logPlaces();
+}
+
+void StartPage::viewOnWeb(const QString& id) {
+  CloudSpaces* cloud = m_host.spaces ? m_host.spaces() : nullptr;
+  const spaces::Item* item = cloud != nullptr ? cloud->item(id) : nullptr;
+  // A project's page; a folder has none of its own: the account's.
+  const QString next = item != nullptr && !item->folder() ? QStringLiteral("/p/%1").arg(id) : QString();
+  choose(QStringLiteral("View on the Web"), [this, next] {
+    if (m_host.openInCloud) {
+      m_host.openInCloud(next);
+    }
+  });
+}
+
+void StartPage::downloadCopy(const QString& id) {
+  CloudSpaces* cloud = m_host.spaces ? m_host.spaces() : nullptr;
+  const spaces::Item* item = cloud != nullptr ? cloud->item(id) : nullptr;
+  if (item == nullptr) {
+    return;
+  }
+  const QString name = item->name;
+  const QString location = dialogDirectory(window(), tr("Download a Copy of %1").arg(name), projectsDirectory());
+  if (location.isEmpty()) {
+    return;
+  }
+  // A new folder named after the project in the folder chosen.
+  QString dir = QDir(location).filePath(name);
+  for (int n = 2; QFileInfo::exists(dir) && !QDir(dir).isEmpty() && n < 1000; ++n) {
+    dir = QDir(location).filePath(QStringLiteral("%1 %2").arg(name).arg(n));
+  }
+  showNotice(tr("Downloading a copy of %1…").arg(name), false, false);
+  cloud->downloadCopy(id, dir, [this, name](const QString& error, const QString& root) {
+    if (!error.isEmpty()) {
+      showNotice(error, false, true);
+      return;
+    }
+    showNotice(tr("A copy of %1 is in %2, a local project.").arg(name, QDir::toNativeSeparators(root)), false, false);
+    if (m_host.openProjectFolder) {
+      m_host.openProjectFolder(root);
+    }
+    loadProjects();
+  });
+}
+
+// ---------------------------------------------------------------------------
+// The Community row (mitcad#2335)
+
+void StartPage::buildCommunity(QVBoxLayout* rows, QVBoxLayout* right) {
+  if (!m_host.community) {
+    return;
+  }
+  // After the project groups (mitcad#2336).
+  auto* row = new StartNavRow(QStringLiteral("community"), tr("Community"));
+  row->setObjectName(QStringLiteral("startPageCommunityRow"));
+  row->setToolTip(tr("Publications shared in the MitCad Cloud community"));
+  row->setCheckable(true);
+  m_communityRow = row;
+  connect(m_communityRow, &QAbstractButton::clicked, this, [this] {
+    start::Row chosen;
+    chosen.kind = start::Row::Kind::Community;
+    selectRow(chosen);
+  });
+  rows->insertWidget(rows->indexOf(m_groups) + 1, m_communityRow);
+  m_communityRow->hide();
+  StartCommunity::Host host;
+  host.community = m_host.community;
+  host.openUrl = m_host.openUrl;
+  host.openPublication = m_host.openCommunity;
+  host.placesChanged = [this] { logPlaces(); };
+  m_community = new StartCommunity(m_scroll, std::move(host));
+  m_community->hide();
+  right->addWidget(m_community, 1);
+  new PlaceWatcher(m_communityRow, [this] { logPlaces(); });
+  // Turned on or off here, in Send Feedback or in Preferences; once the
+  // event loop is back, so that the window's cloud follows first.
+  connect(&CloudConsent::instance(), &CloudConsent::enabledChanged, this,
+          [this] { TestSync::singleShot(0, this, [this] { fillCommunity(); }); });
+  fillCommunity();
+}
+
+void StartPage::fillCommunity() {
+  if (m_communityRow == nullptr) {
+    return;
+  }
+  const bool shown = start::communityShown(cloudEnabled(), m_host.community() != nullptr);
+  m_communityRow->setVisible(shown);
+  // The row is the MitCad Cloud section's last (mitcad#2978).
+  m_groups->setCloudHeading(shown);
+  if (!shown) {
+    // Off: nothing kept of what it read, nothing sent.
+    m_community->reset();
+  }
+  // Community while it is not there: Recent.
+  const start::Row row = start::shownRow(m_row, shown);
+  if (row != m_row) {
+    m_row = row;
+    start::saveRow(row);
+    m_loggedList.clear();
+    if (!m_search->text().isEmpty()) {
+      // The community's search ends with it.
+      const QSignalBlocker blocker(m_search);
+      m_search->clear();
+    }
+    if (isVisible()) {
+      rebuildList(); // else when the page shows
+    }
+  }
+  if (!isHidden()) {
+    const QString line = shown ? QStringLiteral("shown") : QStringLiteral("hidden");
+    if (line != m_loggedCommunity) {
+      m_loggedCommunity = line;
+      qInfo().noquote() << QStringLiteral("Start page community row: %1").arg(line);
+    }
+  }
+  logPlaces();
+}
+
+bool StartPage::browseCommunity(const QString& from) {
+  if (m_communityRow == nullptr || m_communityRow->isHidden()) {
+    return false;
+  }
+  qInfo().noquote() << QStringLiteral("Start page community: browse from %1").arg(from);
+  // The gallery, not a publication's details left open.
+  m_community->showGallery();
+  start::Row chosen;
+  chosen.kind = start::Row::Kind::Community;
+  selectRow(chosen);
+  return true;
+}
+
+bool StartPage::showCommunity() {
+  if (m_community == nullptr) {
+    return false;
+  }
+  const bool community = m_row.kind == start::Row::Kind::Community;
+  m_search->setPlaceholderText(community ? tr("Search the community") : tr("Search designs, projects and folders"));
+  m_search->setAccessibleName(m_search->placeholderText());
+  m_search->setToolTip(community ? tr("Finds the publications whose title, tags, category or description hold the text")
+                                 : tr("Finds the designs, projects and cloud folders whose name holds the text"));
+  if (!community) {
+    m_community->hide();
+    m_listSide->show();
+    return false;
+  }
+  // The community's own view in the right column, the search box searching
+  // it (after a pause in the typing).
+  m_title->hide();
+  rebuildPlace(nullptr, {});
+  showCards({});
+  m_listSide->hide();
+  m_community->show();
+  m_loggedPlace.clear();
+  m_loggedSearch.clear();
+  const bool chosenNow = m_loggedList.isEmpty();
+  m_loggedList = QStringLiteral("community");
+  m_community->setSearch(m_search->text());
+  m_community->showView(chosenNow);
+  logPlaces();
+  return true;
+}
+
 void StartPage::logPlaces() {
   if (m_placesQueued) {
     return;
@@ -1911,13 +3325,22 @@ void StartPage::logPlaces() {
     }
     add(QStringLiteral("filter Recent"), m_recentRow);
     add(QStringLiteral("filter Pinned"), m_pinnedRow);
-    for (const QPointer<QAbstractButton>& row : std::as_const(m_projectRows)) {
-      if (row) {
-        add(QStringLiteral("project ") + row->text(), row);
-      }
-    }
-    add(QStringLiteral("add project"), m_addProject);
+    // The groups' headers, rows and add rows (mitcad#2336).
+    m_groups->addPlaces(&lines);
+    add(QStringLiteral("community row"), m_communityRow);
     add(QStringLiteral("search"), m_search);
+    add(QStringLiteral("notice undo"), m_noticeUndo);
+    add(QStringLiteral("notice close"), m_noticeClose);
+    add(QStringLiteral("cloud only open"), m_cloudOnlyOpen);
+    for (const auto& found : std::as_const(m_foundButtons)) {
+      add(QStringLiteral("found ") + found.second, found.first);
+    }
+    if (m_projectCard != nullptr) {
+      m_projectCard->addPlaces(&lines);
+    }
+    if (m_addCard != nullptr) {
+      m_addCard->addPlaces(&lines);
+    }
     for (const auto& crumb : std::as_const(m_crumbButtons)) {
       add(QStringLiteral("crumb ") + crumb.second, crumb.first);
     }
@@ -1960,12 +3383,35 @@ void StartPage::logPlaces() {
       if (card->removeButton() != nullptr) {
         add(QStringLiteral("remove ") + card->design().key, card->removeButton());
       }
+      if (card->tagsField() != nullptr) {
+        add(QStringLiteral("card tags field ") + card->design().key, card->tagsField());
+      }
+    }
+    if (m_community != nullptr) {
+      m_community->addPlaces(&lines);
     }
     add(QStringLiteral("drop area"), m_dropArea);
+    add(QStringLiteral("cloud card"), m_cloudCard);
+    add(QStringLiteral("cloud turn on"), m_cloudTurnOn);
+    add(QStringLiteral("cloud terms"), m_cloudTerms);
+    add(QStringLiteral("cloud sign in"), m_cloudSignIn);
+    add(QStringLiteral("cloud browse community"), m_cloudBrowse);
+    add(QStringLiteral("cloud reports"), m_cloudOpen);
+    add(QStringLiteral("cloud header"), m_cloudHeader);
+    add(QStringLiteral("cloud usage"), m_cloudUsage);
+    if (m_activity != nullptr) {
+      m_activity->addPlaces(&lines);
+    }
     add(QStringLiteral("link What's New"), m_whatsNew);
-    add(QStringLiteral("link Preferences"), findChild<QWidget*>(QStringLiteral("startPagePreferences")));
-    add(QStringLiteral("link Report an Issue"), findChild<QWidget*>(QStringLiteral("startPageReport")));
-    add(QStringLiteral("show at launch"), m_atLaunch);
+    // The page's own background, where no control is (mitcad#2991): in the
+    // backdrop's padding left of the content, halfway down.
+    {
+      const QPoint point(m_column->contentsMargins().left() - kBackdropPadding / 2, height() / 2);
+      if (rect().contains(point) && childAt(point) == nullptr) {
+        const QPoint at = mapTo(window(), point);
+        lines << QStringLiteral("Start page background at %1,%2").arg(at.x()).arg(at.y());
+      }
+    }
     if (lines == m_loggedPlaces) {
       return;
     }
@@ -1977,6 +3423,24 @@ void StartPage::logPlaces() {
 }
 
 bool StartPage::eventFilter(QObject* watched, QEvent* event) {
+  if (m_cloudHeader != nullptr && watched == m_cloudHeader && event->type() == QEvent::MouseButtonRelease &&
+      static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton && cloudEnabled()) {
+    choose(QStringLiteral("MitCad Cloud on the web"), [this] {
+      if (m_host.openInCloud) {
+        m_host.openInCloud(QString());
+      }
+    });
+    return true;
+  }
+  // The open add card's buttons moved (a row shown above them): in sight
+  // again.
+  if (m_adding && m_addCard != nullptr && watched == m_addCard->primaryButton() && event->type() == QEvent::Move) {
+    revealAddCardSoon();
+  }
+  if (m_placeSplit != nullptr && (watched == m_tree || watched == m_listSide) &&
+      (event->type() == QEvent::ShowToParent || event->type() == QEvent::HideToParent)) {
+    m_placeSplit->setVisible(m_tree->isVisibleTo(m_placeSplit) || m_listSide->isVisibleTo(m_placeSplit));
+  }
   // A press in the search field gives it the keyboard, whatever delivered
   // the press: the letters typed then are the field's, never the window's
   // single-key shortcuts (S, Command Search). Qt gives the focus on a click
@@ -1993,6 +3457,12 @@ bool StartPage::eventFilter(QObject* watched, QEvent* event) {
   // The right side's width sets its grids' columns.
   if (watched == m_listSide && event->type() == QEvent::Resize) {
     layoutGrids();
+  }
+  // The page's height, or the content's, changed: the cloud card's rows
+  // shown only where they fit (fitCloud).
+  if (m_cloudCard != nullptr && event->type() == QEvent::Resize &&
+      (watched == m_scroll->viewport() || watched == m_scroll->widget())) {
+    fitCloudSoon();
   }
   if (!isHidden() && watched->isWidgetType() && m_bars.contains(static_cast<QWidget*>(watched))) {
     switch (event->type()) {
@@ -2024,6 +3494,16 @@ bool StartPage::eventFilter(QObject* watched, QEvent* event) {
   return QWidget::eventFilter(watched, event);
 }
 
+// What the page's controls leave ends at the page (mitcad#2991): Qt hands
+// an ignored mouse, menu or wheel event on to the parent, the 3D view, which
+// opened its own menu on a right click's release (before or instead of a
+// card's), picked or zoomed behind the page.
+void StartPage::mousePressEvent(QMouseEvent* event) { event->accept(); }
+void StartPage::mouseReleaseEvent(QMouseEvent* event) { event->accept(); }
+void StartPage::mouseDoubleClickEvent(QMouseEvent* event) { event->accept(); }
+void StartPage::contextMenuEvent(QContextMenuEvent* event) { event->accept(); }
+void StartPage::wheelEvent(QWheelEvent* event) { event->accept(); }
+
 void StartPage::paintEvent(QPaintEvent*) {
   // A rounded surface with every card's radius on all four corners
   // (kCardRadius, mitcad#1990) inset from the view's edges (mitcad#1439), the view's
@@ -2049,6 +3529,8 @@ void StartPage::changeEvent(QEvent* event) {
     for (QWidget* child : findChildren<QWidget*>()) {
       child->update();
     }
+    // The links' accent in the cloud card's text.
+    fillCloud();
   }
 }
 

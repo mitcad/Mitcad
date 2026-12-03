@@ -316,6 +316,26 @@ void TitleBar::setAgentIndicator(QWidget* indicator) {
   update();
 }
 
+void TitleBar::setAccountIndicator(QWidget* indicator) {
+  auto* row = qobject_cast<QHBoxLayout*>(layout());
+  if (row == nullptr || indicator == nullptr) {
+    return;
+  }
+  m_accountIndicator = indicator;
+  indicator->setParent(this);
+  indicator->setFixedHeight(uiRoomSize(kControlHeight));
+  indicator->setProperty("compact", m_floatingRow);
+  // Right after the project indicator, else where the indicators go.
+  const int at = m_indicator != nullptr ? row->indexOf(m_indicator.data()) : -1;
+  row->insertWidget(at >= 0 ? at + 1 : rightIndex(), indicator);
+  indicator->show();
+  if (m_floatingRow) {
+    indicator->installEventFilter(this);
+    updateRowMask();
+  }
+  update();
+}
+
 void TitleBar::setMacroIndicator(QWidget* indicator) {
   auto* row = qobject_cast<QHBoxLayout*>(layout());
   if (row == nullptr || indicator == nullptr) {
@@ -433,7 +453,7 @@ void TitleBar::setFloatingRow(bool floating) {
     releaseRibbonTabs();
   }
   // The indicators: flat icon buttons with a caret in the Floating row.
-  for (QWidget* indicator : {m_indicator.data(), m_agentIndicator.data()}) {
+  for (QWidget* indicator : {m_indicator.data(), m_accountIndicator.data(), m_agentIndicator.data()}) {
     if (indicator != nullptr) {
       indicator->setProperty("compact", floating);
     }
@@ -449,7 +469,8 @@ void TitleBar::setFloatingRow(bool floating) {
   }
   for (QWidget* part :
        std::initializer_list<QWidget*>{static_cast<QWidget*>(m_menu), m_history, m_tabs, m_tabsButton, m_search,
-                                       m_indicator.data(), m_agentIndicator.data(), m_chatButton.data(),
+                                       m_indicator.data(), m_accountIndicator.data(), m_agentIndicator.data(),
+                                       m_chatButton.data(),
                                        m_boost.data(), m_discord.data(), static_cast<QWidget*>(m_quickAccess.data())}) {
     if (part == nullptr) {
       continue;
@@ -699,6 +720,7 @@ std::vector<std::pair<QString, QRect>> TitleBar::rowParts() const {
   add("titleDiscord", m_discord.data());
   add("titleMacro", m_macroIndicator.data());
   add("titleIndicator", m_indicator.data());
+  add("titleAccount", m_accountIndicator.data());
   add("titleAgent", m_agentIndicator.data());
   add("titleChat", m_chatButton.data());
   add("titleSearch", m_search);
@@ -786,6 +808,13 @@ int TitleBar::titleWidth() const {
 void TitleBar::updateQuickFold() {
   // A hidden group (mitcad#1189) takes no room: nothing to fold.
   if (m_quickAccess == nullptr || m_quickAccess->isHidden()) {
+    return;
+  }
+  // The row of a design not shown (another design's window or tab in
+  // front, mitcad#3145) folds when it shows again (showEvent): its group's
+  // folded or unfolded line would otherwise come after the shown design's
+  // and say the opposite of what is in sight.
+  if (!isVisible()) {
     return;
   }
   const int spacing = qMax(0, layout()->spacing());
@@ -889,6 +918,8 @@ void TitleBar::showEvent(QShowEvent* event) {
   QWidget::showEvent(event);
   watchWindow();
   updateInset();
+  // Folded by the room it has now (updateQuickFold waits while hidden).
+  scheduleQuickFold();
   if (underNativeTitleBar()) {
     // The title is drawn here; the native one would be drawn over it.
     mac::hideNativeTitle(window());

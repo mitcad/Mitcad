@@ -16,8 +16,11 @@ use crate::cam::{
 use crate::features::geom_ref::GeomRef;
 use crate::kernel::Kernel;
 
+// Auto Bottom of a contour on picked edges (mitcad#3015).
+mod edges;
+
 const DEPTH_TOLERANCE: f64 = 1e-6;
-const CONTOUR_BOTTOM: &str = "Auto Bottom needs level floor faces or an outside contour on a top face. Set Bottom explicitly for this selection.";
+const CONTOUR_BOTTOM: &str = "Auto Bottom needs level floor faces, edges beside an opening, or an outside contour on a top face. Set Bottom explicitly for this selection.";
 const DRILL_BOTTOM: &str = "Auto Bottom needs complete blind hole walls with a clear bottom. Set Bottom explicitly for this selection.";
 
 #[derive(Clone, Copy, Debug, Serialize)]
@@ -81,11 +84,26 @@ impl<K: Kernel> Document<K> {
         top: f64,
     ) -> Result<ResolvedBottom, String> {
         let unresolved = || CONTOUR_BOTTOM.to_owned();
+        // A lone outline flipped inside is no cut-out (mitcad#3018).
+        let side = super::uniform_side(op, side, outlines.len());
         if matches!(op.inputs.as_slice(), [CamInput::Stock]) && side == Side::Outside {
             return Ok(ResolvedBottom::new(
                 sf.stock_min[2],
                 BottomSource::StockCutout,
             ));
+        }
+        // Edges only, cut beside them on closed outlines: the depth of the
+        // opening beside the edges (mitcad#3015). On the Line and open
+        // outlines keep the rule below (which refuses edges).
+        if side != Side::On
+            && !op.inputs.is_empty()
+            && op
+                .inputs
+                .iter()
+                .all(|input| matches!(input, CamInput::Edges { .. }))
+            && outlines.iter().all(|(outline, _)| outline.closed)
+        {
+            return self.cam_edges_bottom(op, sf, outlines, side, top);
         }
         let z = shared_bottom(outlines.iter().map(|(_, z)| *z)).ok_or_else(unresolved)?;
         for input in &op.inputs {

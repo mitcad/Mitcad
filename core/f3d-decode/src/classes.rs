@@ -109,6 +109,9 @@ pub const MESH_GUID: &str = "A8338A26-5436-433C-8BAC-C3CF024AD595";
 /// A reference to [`MESH_GUID`] and the container's entry name
 /// `ParaMeshGeometry.<uuid>.paramesh`.
 pub const MESH_ENTRY: &str = "A1BAA3F6-4B67-4A0D-BACC-75F38A2230F3";
+/// A mesh body's wrapper: its first reference is the mesh body, which
+/// names it back (mitcad#2899: not a step on the body).
+pub const MESH_WRAPPER: &str = "E5B3F49A-D8D0-4EEF-BC2B-FCDDAEF9745E";
 
 /// Classes whose meaning is known, with the reference decoder's names.
 pub const KNOWN: &[(&str, &str)] = &[
@@ -560,3 +563,19 @@ pub const PCB_HOLE: &str = "3E2187AA-75CC-4375-A509-3909CA4BFA26";
 pub fn derived_name(guid: &str) -> Option<&'static str> {
     (guid == PCB_HOLE).then_some("HoleFeature")
 }
+
+// Electronics boards (mitcad#3002).
+
+/// An electronics board item (`PCBFeature`): its record names the board's
+/// own extrusion first (an [`EXTRUDE`] object no timeline item lists, with
+/// the item tail the history's operation is numbered by: the outline
+/// sketch's profile extruded by the board's thickness, a new body), then
+/// the thickness parameter, the outline sketch's feature and the placed
+/// packages.
+pub const PCB_FEATURE: &str = "B0EEF272-DF39-419E-905C-38FDB5032817";
+/// A component mirror item (`MirrorComponent`): its record names the
+/// mirror plane as a [`FRAME_INPUT`], the mirrored occurrences
+/// ([`OCCURRENCE`]) and the [`CREATE_COMPONENT`] of the new component.
+pub const MIRROR_COMPONENT: &str = "71BBEDD5-81F8-4585-816B-05908C207204";
+/// A component creation: names the component made (through one object).
+pub const CREATE_COMPONENT: &str = "78B9DEFC-DA1C-4ED0-A395-40890BDAE590";

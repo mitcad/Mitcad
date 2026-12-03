@@ -6,9 +6,9 @@
 # (mitcad#2810, GitHub mitcad/Mitcad#665), through the real UI: two blocks
 # 20 mm apart.
 #   - Join: the panel says, as information, that the bodies do not touch
-#     and the separate solids are now in one body; OK keeps the join (one
-#     body of both blocks' volume) and says it again in the message area,
-#     as information, in place of "Done.".
+#     and stay separate bodies; OK keeps the join (the first block as it
+#     was, the second a body of the Combine, mitcad#2986) and says it again
+#     in the message area, as information, in place of "Done.".
 #   - Edited to a cut with Keep Tools on: the tool removes no material, the
 #     target is unchanged, said in the panel and on OK; the tool stays.
 #   - Edited again with Keep Tools off: the same, and that the tool bodies
@@ -27,7 +27,7 @@ WORK=$(mktemp -d /tmp/mitcad-ui-combine-unchanged.XXXXXX)
 FILE=$WORK/apart.mitcad
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 
-JOINED="The bodies do not touch, so the join changes no geometry: the separate solids are now in one body."
+JOINED="The bodies do not touch, so the join changes no geometry: they stay separate bodies."
 CUT_KEPT="The tools remove no material, so the target body is unchanged."
 CUT_GONE="The tools remove no material, so the target body is unchanged; the tool bodies are removed as Keep Tools is off."
 
@@ -67,8 +67,11 @@ ui_expect_new "Panel Combine message: information: $JOINED" "the panel says it a
 [ -n "$SHOT" ] && ui_capture "$SHOT"
 ui_mark
 ui_step "OK (Enter)"                     ui_key Return
-# 4000 + 4000 mm3: the join as before, one body of both.
-ui_expect_volume "Body [A-Za-z0-9]* (F2.b0): volume 4000.000 -> \([0-9.]*\) mm3" 8000 "both blocks in one body"
+# 4000 mm3 each: the second block a body of the Combine (F5), the first
+# block's body as it was.
+ui_expect_volume "New body [A-Za-z0-9]* (F5.b0): volume \([0-9.]*\) mm3" 4000 "the second block a body of its own"
+grep -qF "(F2.b0): volume 4000.000 ->" < <(tail -n +$((UI_MARK + 1)) "$UI_LOG") &&
+  ui_fail "the first block's volume changed"
 ui_expect_new "Feature remark: $JOINED" "said when applied"
 ui_expect_new "Status info: $JOINED" "in the message area, as information"
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"

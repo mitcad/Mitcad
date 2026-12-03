@@ -8,7 +8,11 @@
 //!
 //! - Without bends the body must be a plate of the rules' thickness behind
 //!   the face: the sheet rebuilt from the face must have the body's volume
-//!   and centre of mass.
+//!   and centre of mass. A body that is no such plate converts across the
+//!   bends it has formed as cylindrical faces between its flat faces
+//!   ([`formed`], mitcad#2962), each keeping the body's radius; otherwise
+//!   the refusal gives the body's volume over the face's area, saying that
+//!   it is no wall thickness.
 //! - With bends, the planar faces reached from the picked face across the
 //!   bend edges are panels, each on the sheet's front with the rules'
 //!   thickness behind it: a shell of that wall thickness keeps its walls, a
@@ -70,6 +74,9 @@ use crate::topo::{EdgeName, FaceName, TopoName};
 use mitcad_vec3::{cross, dot};
 
 use mitcad_vec3::Vec3 as V3;
+
+// Bends the body has as cylindrical faces (mitcad#2962).
+mod formed;
 
 fn unit(a: V3) -> Result<V3, String> {
     let l = norm(a);
@@ -598,6 +605,20 @@ pub(crate) fn convert<K: Kernel>(
         approximation: None,
     };
     if d.bends.is_empty() {
+        // Not a plate of the picked face: the bends the body has formed as
+        // cylindrical faces between its flat faces (mitcad#2962).
+        let area = region_area(&base)?;
+        let volume = ctx
+            .kernel
+            .mass_properties(&shape)
+            .map_err(kernel_error)?
+            .volume;
+        let t = rules.thickness;
+        if (volume / area - t).abs() > 1e-6 * t.max(1.0)
+            && let Some(reached) = formed::reach(ctx, &shape, fixed)?
+        {
+            return formed::convert(ctx, (d, &shape), state, &rules, reached, slot);
+        }
         if let Some(rip) = d.rips.first() {
             return Err(placed_at(
                 vec![NoticePlace::edge(rip.to_string())],
@@ -609,7 +630,7 @@ pub(crate) fn convert<K: Kernel>(
                 ),
             ));
         }
-        return plate(ctx, d, &shape, state, &rules, region_area(&base)?);
+        return plate(ctx, d, &shape, state, &rules, area);
     }
     let thickness = rules.thickness;
     let gap = d.corner_gap.unwrap_or(thickness);
@@ -1099,12 +1120,18 @@ fn plate<K: Kernel>(
         return Err(placed_at(
             vec![NoticePlace::face(d.face.to_string())],
             format!(
-                "the body is not a plate of its rules' thickness {t} mm behind the face: its \
-                 volume over the face's area is {measured:.6} mm"
+                "the body is not a plate of its rules' thickness {t} mm behind the face: the \
+                 body's whole volume divided by this one face's area is {measured:.6} mm, which \
+                 is no measured wall thickness; a body of several flat faces converts with the \
+                 sharp edges between them picked as Bend Edges, or across bends it has as \
+                 cylindrical faces"
             ),
             format!(
-                "the body is not a plate of its rules' thickness {t} mm behind face {}: its volume \
-                 over the face's area is {measured:.6} mm",
+                "the body is not a plate of its rules' thickness {t} mm behind face {}: the \
+                 body's whole volume divided by this one face's area is {measured:.6} mm, which \
+                 is no measured wall thickness; a body of several flat faces converts with the \
+                 sharp edges between them picked as bend edges, or across bends it has as \
+                 cylindrical faces",
                 d.face
             ),
         ));

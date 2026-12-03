@@ -33,6 +33,8 @@ impl<K: Kernel> Document<K> {
             // Where an assembly cut lies against what it machines
             // (mitcad#2131), as a single edit has it.
             let def = self.with_machined_frames(def, Some(*uid)).into_owned();
+            // A rigid group holds its members where they are (mitcad#2946).
+            let def = self.with_group_placements(&def, Some(*uid)).into_owned();
             if self.operation_follow(*uid, &def).is_some() {
                 return Err(invalid(format!(
                     "the edit of {uid} changes its operation: edit it on its own"

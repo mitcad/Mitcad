@@ -16,6 +16,8 @@
 #include <QSlider>
 #include <QtLogging>
 
+#include "../forms/FormData.hpp"
+#include "../forms/ParameterForm.hpp"
 #include "../framework/GlassCard.hpp"
 #include "../framework/PlaceWatcher.hpp"
 #include "../framework/TestSync.hpp"
@@ -38,6 +40,14 @@ ConfigurationBar::ConfigurationBar(DocumentHost& host, QWidget* parent) : QWidge
   m_grid = new QGridLayout(this);
   m_grid->setContentsMargins(6, 4, 6, 6);
   m_grid->setColumnStretch(1, 1);
+  // The design's form (mitcad#2691) on the first line: shown instead of the
+  // rows' chooser and the choosers of the options it has (refresh).
+  m_form = new ParameterForm([this](const QJsonObject& command) { runForm(command); }, this);
+  m_form->setObjectName(QStringLiteral("configurationForm"));
+  m_form->setCompact(true);
+  m_form->setLogName(QStringLiteral("Configuration form"));
+  m_form->hide();
+  m_grid->addWidget(m_form, 0, 0, 1, 2);
   m_title = new QLabel(tr("Configuration"));
   QFont font = m_title->font();
   font.setBold(true);
@@ -45,16 +55,23 @@ ConfigurationBar::ConfigurationBar(DocumentHost& host, QWidget* parent) : QWidge
   m_title->setObjectName(QStringLiteral("configurationRowLabel"));
   m_row = new QComboBox;
   m_row->setObjectName(QStringLiteral("configurationRow"));
-  m_row->setToolTip(tr("Choose a row: a saved combination of the options' values"));
-  m_row->setAccessibleName(tr("Row"));
   m_row->setFocusPolicy(Qt::StrongFocus);
-  m_grid->addWidget(m_title, 0, 0);
-  m_grid->addWidget(m_row, 0, 1);
+  m_row->hide();
+  m_grid->addWidget(m_title, 1, 0);
+  m_grid->addWidget(m_row, 1, 1);
+  // A closed table whose options choose the row: that row under the
+  // choosers (showRows).
+  m_shownRow = new QLabel;
+  m_shownRow->setObjectName(QStringLiteral("configurationShownRow"));
+  m_shownRow->setWordWrap(true);
+  m_shownRow->setTextInteractionFlags(Qt::TextSelectableByMouse);
+  m_shownRow->hide();
+  m_grid->addWidget(m_shownRow, 2, 0, 1, 2);
   m_notice = new QLabel;
   m_notice->setObjectName(QStringLiteral("configurationNotice"));
   m_notice->setWordWrap(true);
   m_notice->hide();
-  m_grid->addWidget(m_notice, 1, 0, 1, 2);
+  m_grid->addWidget(m_notice, 3, 0, 1, 2);
   connect(m_row, &QComboBox::activated, this, [this](int index) {
     const QString row = m_row->itemData(index).toString();
     if (!row.isEmpty()) {
@@ -87,6 +104,30 @@ void ConfigurationBar::refresh() {
     m_present = shown;
     emit presenceChanged(shown);
   }
+  // The design's form, when it has one: the panel shows it in place of the
+  // Published Parameters card, its fields in place of their options'
+  // choosers (docs/ui-conventions.md, Configurations; the owner, 29
+  // November 2026).
+  QJsonObject formAnswer;
+  if (shown) {
+    try {
+      formAnswer = m_host.model().queryObject({{QStringLiteral("query"), QStringLiteral("form")}});
+    } catch (const std::exception&) {
+      formAnswer = QJsonObject();
+    }
+  }
+  const bool withForm = shown && !forms::readForm(formAnswer).isEmpty();
+  if (withForm) {
+    m_form->setPictureFolder(m_host.documentFolder());
+    m_form->setForm(formAnswer);
+  }
+  m_form->setVisible(withForm);
+  if (m_withForm != withForm) {
+    m_withForm = withForm;
+    qDebug().noquote() << QStringLiteral("Configuration bar form: %1")
+                              .arg(withForm ? QStringLiteral("shown") : QStringLiteral("none"));
+    emit formShownChanged(withForm);
+  }
   if (!shown) {
     if (m_loggedState != QStringLiteral("none")) {
       m_loggedState = QStringLiteral("none");
@@ -96,12 +137,20 @@ void ConfigurationBar::refresh() {
   }
   // The widgets are made again only when the choices change (another
   // option, another list of allowed values, a range with or without a
-  // slider); otherwise the values are shown in them.
+  // slider, an option on the form or not); otherwise the values are shown
+  // in them.
   QStringList structure;
+  if (m_withForm) {
+    structure << QStringLiteral("form");
+  }
   for (const cfg::Row& row : std::as_const(m_table.rows)) {
     structure << row.name;
   }
   for (const cfg::OptionReport& option : std::as_const(m_report.options)) {
+    if (onForm(option.name)) {
+      structure << QStringLiteral("%1|form").arg(option.name);
+      continue;
+    }
     structure << QStringLiteral("%1|%2|%3|%4|%5")
                      .arg(option.name, option.text ? QStringLiteral("text") : QStringLiteral("number"))
                      .arg(option.driven ? 1 : 0)
@@ -120,11 +169,51 @@ void ConfigurationBar::refresh() {
 }
 
 void ConfigurationBar::setHeaderTitled(bool titled) {
-  m_title->setText(titled ? tr("Row") : tr("Configuration"));
+  m_titled = titled;
   QFont font = m_title->font();
   font.setBold(!titled);
   m_title->setFont(font);
-  qDebug().noquote() << QStringLiteral("Configuration bar row label: %1").arg(m_title->text());
+  showRows();
+}
+
+void ConfigurationBar::showRows() {
+  // The rows' way (docs/ui-conventions.md, Configurations; the owner, 29
+  // November 2026): an open table's presets and a closed table's rows
+  // chosen by name in the chooser, the row a closed table's options chose
+  // shown under them; nothing without rows.
+  const forms::RowChoice choice = forms::rowChoice(!m_table.rows.isEmpty(), m_table.closed, m_report.rowsByOptions);
+  // The form shows the rows itself, as it shows them everywhere.
+  const bool chooser = !m_withForm && (choice == forms::RowChoice::Preset || choice == forms::RowChoice::Row);
+  m_row->setVisible(chooser);
+  if (chooser) {
+    m_row->setToolTip(forms::rowChooserTip(choice));
+    m_row->setAccessibleName(forms::rowChooserLabel(choice));
+  }
+  // In a panel titled Configuration the chooser's label names what it
+  // chooses; the bar alone has its own bold title.
+  m_title->setText(m_titled ? forms::rowChooserLabel(choice) : tr("Configuration"));
+  m_title->setVisible(!m_titled || chooser);
+  const cfg::Row* chosen =
+      !m_withForm && choice == forms::RowChoice::Shown ? m_table.row(m_report.row) : nullptr;
+  if (chosen != nullptr) {
+    m_shownRow->setText(forms::shownRow(chosen->name, chosen->designation));
+    m_shownRow->setToolTip(forms::shownRowTip(chosen->name));
+    m_shownRow->setAccessibleName(m_shownRow->text());
+  } else {
+    m_shownRow->clear();
+  }
+  m_shownRow->setVisible(chosen != nullptr);
+  if (m_title->isVisibleTo(this) && m_title->text() != m_loggedLabel) {
+    m_loggedLabel = m_title->text();
+    qDebug().noquote() << QStringLiteral("Configuration bar row label: %1").arg(m_loggedLabel);
+  }
+  const QString rows = QStringLiteral("%1%2").arg(forms::rowChoiceName(choice),
+                                                  chosen != nullptr ? QStringLiteral(" ") + m_shownRow->text()
+                                                                    : QString());
+  if (rows != m_loggedRows) {
+    m_loggedRows = rows;
+    qDebug().noquote() << QStringLiteral("Configuration bar rows: %1").arg(rows);
+  }
 }
 
 void ConfigurationBar::rebuild() {
@@ -135,10 +224,14 @@ void ConfigurationBar::rebuild() {
   }
   m_owned.clear();
   m_choosers.clear();
+  m_grid->removeWidget(m_shownRow);
   m_grid->removeWidget(m_notice);
-  int line = 1;
+  int line = 2;
   for (const cfg::OptionReport& option : std::as_const(m_report.options)) {
     const QString name = option.name;
+    if (onForm(name)) {
+      continue; // the form's field chooses it
+    }
     auto* label = new QLabel(name, this);
     m_owned << label;
     m_grid->addWidget(label, line, 0);
@@ -229,7 +322,8 @@ void ConfigurationBar::rebuild() {
     m_choosers << chooser;
     ++line;
   }
-  m_grid->addWidget(m_notice, line, 0, 1, 2);
+  m_grid->addWidget(m_shownRow, line, 0, 1, 2);
+  m_grid->addWidget(m_notice, line + 1, 0, 1, 2);
 }
 
 void ConfigurationBar::showValues() {
@@ -237,14 +331,15 @@ void ConfigurationBar::showValues() {
     const QSignalBlocker blocker(m_row);
     m_row->clear();
     if (m_report.row.isEmpty() || m_table.row(m_report.row) == nullptr) {
-      m_row->addItem(tr("No row"), QString());
+      // A combination of no row: Custom for an open table's presets.
+      m_row->addItem(forms::noRowText(forms::rowChoice(true, m_table.closed, false)), QString());
     }
     for (const cfg::Row& row : std::as_const(m_table.rows)) {
       m_row->addItem(row.name, row.name);
     }
     m_row->setCurrentIndex(std::max(0, m_row->findData(m_report.row)));
-    m_row->setEnabled(!m_table.rows.isEmpty());
   }
+  showRows();
   QStringList state;
   for (Chooser& chooser : m_choosers) {
     const cfg::OptionReport* option = m_report.option(chooser.option);
@@ -385,6 +480,53 @@ void ConfigurationBar::run(const QJsonObject& command, const QString& what) {
   });
 }
 
+bool ConfigurationBar::onForm(const QString& option) const {
+  return m_withForm && m_form->form().field(option) != nullptr;
+}
+
+void ConfigurationBar::runForm(const QJsonObject& command) {
+  // After the form's own handling: the command refreshes the bar and the
+  // form.
+  TestSync::singleShot(0, this, [this, command] {
+    const auto go = [this, command] {
+      QString blocked = m_host.readOnlyReason();
+      if (blocked.isEmpty() && !m_host.canChangeModel()) {
+        blocked = m_host.changeBlockedReason();
+      }
+      if (!blocked.isEmpty()) {
+        qDebug().noquote() << QStringLiteral("Configuration refused: %1").arg(blocked);
+        refresh();
+        m_form->showRefusal(blocked);
+        return;
+      }
+      QJsonObject result;
+      if (m_host.runModelCommand(command, &result)) {
+        refresh();
+        m_form->showResult(result);
+        if (const std::optional<cfg::Refusal> refused = cfg::readRefusal(result.value(QStringLiteral("refused")))) {
+          qDebug().noquote() << QStringLiteral("Configuration refused: %1").arg(refused->describe());
+        } else if (const QString notice = cfg::movesNotice(cfg::readMoves(result.value(QStringLiteral("moves"))));
+                   !notice.isEmpty()) {
+          m_host.showStatus(notice, NoticeLevel::Information);
+          qDebug().noquote() << QStringLiteral("Configuration moves: %1").arg(notice);
+        }
+      } else if (m_host.lastCancelled()) {
+        refresh();
+      } else {
+        const QString problem = mitcad::modelMessage(m_host.lastError());
+        qDebug().noquote() << QStringLiteral("Configuration refused: %1").arg(m_host.lastError());
+        refresh();
+        m_form->showRefusal(problem);
+      }
+    };
+    if (m_host.modelBusy()) {
+      m_host.whenIdle(this, go);
+    } else {
+      go();
+    }
+  });
+}
+
 void ConfigurationBar::showNotice(const QString& text, bool error) {
   m_notice->setText(text);
   if (error) {
@@ -409,6 +551,9 @@ void ConfigurationBar::logLayout() {
     const QPoint at = GlassCard::mapToHost(widget, widget->rect().center());
     lines << QStringLiteral("%1 at %2,%3").arg(what).arg(at.x()).arg(at.y());
   };
+  if (m_withForm) {
+    m_form->logPlaces(GlassCard::hostWindow(this));
+  }
   place(QStringLiteral("Configuration bar row"), m_row);
   for (const Chooser& chooser : std::as_const(m_choosers)) {
     const QString what = QStringLiteral("Configuration bar %1").arg(chooser.option);

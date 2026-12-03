@@ -117,6 +117,37 @@
     </message>
 </context>
 <context>
+    <name>BackgroundSync</name>
+    <message>
+        <source>Left as it is: the server refused the sign-in</source>
+        <translation>保持不变：服务器拒绝了登录</translation>
+    </message>
+    <message>
+        <source>Not checked: the server could not be reached; tried again later</source>
+        <translation>未检查：无法连接服务器；稍后重试</translation>
+    </message>
+    <message>
+        <source>Left as it is: %1</source>
+        <translation>保持不变：%1</translation>
+    </message>
+    <message>
+        <source>Left as it is: local changes not recorded as versions. Sync asks to record them first</source>
+        <translation>保持不变：本地更改尚未记录为版本。同步会先要求记录它们</translation>
+    </message>
+    <message>
+        <source>Left as it is: files changed here and on the server. Sync asks what to keep</source>
+        <translation>保持不变：文件在本地和服务器上都有更改。同步会询问保留哪些</translation>
+    </message>
+    <message>
+        <source>Left as it is: versions here and on the server. Sync combines them</source>
+        <translation>保持不变：本地和服务器上都有新版本。同步会合并它们</translation>
+    </message>
+    <message>
+        <source>Get newer versions automatically is off: Sync takes them</source>
+        <translation>“自动获取较新版本”已关闭：由同步获取它们</translation>
+    </message>
+</context>
+<context>
     <name>BindingList</name>
     <message>
         <source>Appearance</source>
@@ -321,6 +352,15 @@ Check the internet connection and open the tutorial again.</source>
     </message>
 </context>
 <context>
+    <name>BrowserVariants</name>
+    <message numerus="yes">
+        <source>%1 · %n</source>
+        <translation>
+            <numerusform>%1 · %n</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>Choice</name>
     <message>
         <source>Wood - Pine</source>
@@ -413,6 +453,18 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Air Blast</source>
         <translation>吹气</translation>
+    </message>
+    <message>
+        <source>Z axis and X axis</source>
+        <translation>Z 轴和 X 轴</translation>
+    </message>
+    <message>
+        <source>Z axis and Y axis</source>
+        <translation>Z 轴和 Y 轴</translation>
+    </message>
+    <message>
+        <source>X axis and Y axis</source>
+        <translation>X 轴和 Y 轴</translation>
     </message>
     <message>
         <source>All systems</source>
@@ -1095,6 +1147,22 @@ Check the internet connection and open the tutorial again.</source>
         <translation>中空 PP 板 5 mm</translation>
     </message>
     <message>
+        <source>Metric</source>
+        <translation>公制</translation>
+    </message>
+    <message>
+        <source>Inch</source>
+        <translation>英制</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>紧密</translation>
+    </message>
+    <message>
+        <source>Loose</source>
+        <translation>宽松</translation>
+    </message>
+    <message>
         <source>New Body</source>
         <translation>新建实体</translation>
     </message>
@@ -1729,6 +1797,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Carrier</source>
         <translation>行星架</translation>
+    </message>
+    <message>
+        <source>Crown Drive</source>
+        <translation>冠齿轮传动</translation>
     </message>
     <message>
         <source>Thread</source>
@@ -2671,12 +2743,64 @@ Check the internet connection and open the tutorial again.</source>
         <translation>平面下方</translation>
     </message>
     <message>
+        <source>Cabinet</source>
+        <translation>柜体</translation>
+    </message>
+    <message>
+        <source>Drawer</source>
+        <translation>抽屉</translation>
+    </message>
+    <message>
+        <source>Birch Plywood</source>
+        <translation>桦木胶合板</translation>
+    </message>
+    <message>
+        <source>Birch</source>
+        <translation>桦木</translation>
+    </message>
+    <message>
+        <source>Oak</source>
+        <translation>橡木</translation>
+    </message>
+    <message>
+        <source>Pine</source>
+        <translation>松木</translation>
+    </message>
+    <message>
         <source>Dado</source>
         <translation>横槽</translation>
     </message>
     <message>
+        <source>MDF</source>
+        <translation>MDF</translation>
+    </message>
+    <message>
+        <source>Shelf Pins</source>
+        <translation>层板托</translation>
+    </message>
+    <message>
+        <source>In a Rabbet</source>
+        <translation>嵌入裁口</translation>
+    </message>
+    <message>
         <source>Rabbet</source>
         <translation>裁口</translation>
+    </message>
+    <message>
+        <source>In a Groove</source>
+        <translation>嵌入凹槽</translation>
+    </message>
+    <message>
+        <source>Lift-Off</source>
+        <translation>取下式</translation>
+    </message>
+    <message>
+        <source>Hinged</source>
+        <translation>铰链式</translation>
+    </message>
+    <message>
+        <source>Sliding</source>
+        <translation>滑动式</translation>
     </message>
     <message>
         <source>Tongue and Groove</source>
@@ -2705,6 +2829,14 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Dogbone</source>
         <translation>狗骨</translation>
+    </message>
+    <message>
+        <source>Pins</source>
+        <translation>销钉</translation>
+    </message>
+    <message>
+        <source>Dovetail</source>
+        <translation>燕尾榫</translation>
     </message>
     <message>
         <source>Through Dovetail</source>
@@ -3011,8 +3143,80 @@ Check the internet connection and open the tutorial again.</source>
         <translation>冠齿轮</translation>
     </message>
     <message>
+        <source>Lantern</source>
+        <translation>销轮</translation>
+    </message>
+    <message>
+        <source>Lantern Driver</source>
+        <translation>销轮主动轮</translation>
+    </message>
+    <message>
         <source>Nylon</source>
         <translation>尼龙</translation>
+    </message>
+    <message>
+        <source>In Longer Board</source>
+        <translation>在较长板材中</translation>
+    </message>
+    <message>
+        <source>End to End</source>
+        <translation>端到端</translation>
+    </message>
+    <message>
+        <source>Curve Start</source>
+        <translation>弯曲起点</translation>
+    </message>
+    <message>
+        <source>Curve Middle</source>
+        <translation>弯曲中点</translation>
+    </message>
+    <message>
+        <source>Radius + Angle</source>
+        <translation>半径 + 角度</translation>
+    </message>
+    <message>
+        <source>Width + Height</source>
+        <translation>宽度 + 高度</translation>
+    </message>
+    <message>
+        <source>Radius</source>
+        <translation>半径</translation>
+    </message>
+    <message>
+        <source>Width</source>
+        <translation>宽度</translation>
+    </message>
+    <message>
+        <source>Height</source>
+        <translation>高度</translation>
+    </message>
+    <message>
+        <source>Saw / Straight Bit</source>
+        <translation>锯片 / 直刀</translation>
+    </message>
+    <message>
+        <source>V-Bit / Tapered, Flat Tip</source>
+        <translation>V 形刀 / 锥形平头</translation>
+    </message>
+    <message>
+        <source>Tapered, Ball Tip</source>
+        <translation>锥形球头</translation>
+    </message>
+    <message>
+        <source>Included Angle</source>
+        <translation>刀尖角</translation>
+    </message>
+    <message>
+        <source>Flute Length</source>
+        <translation>刃长</translation>
+    </message>
+    <message>
+        <source>Touching</source>
+        <translation>贴合</translation>
+    </message>
+    <message>
+        <source>Glue Gap</source>
+        <translation>胶缝</translation>
     </message>
 </context>
 <context>
@@ -3028,6 +3232,435 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>This is not a valid repository address: %1</source>
         <translation>这不是有效的仓库地址：%1</translation>
+    </message>
+</context>
+<context>
+    <name>CloudClient</name>
+    <message>
+        <source>Sign in to MitCad Cloud first.</source>
+        <translation>请先登录 MitCad Cloud。</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud sign-in has ended. Sign in again; your saves are kept on this computer.</source>
+        <translation>您的 MitCad Cloud 登录已过期。请重新登录；您保存的内容保留在此计算机上。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not reachable. Saves stay on this computer and upload later.</source>
+        <translation>无法连接 MitCad Cloud。保存的内容保留在此计算机上，稍后上传。</translation>
+    </message>
+    <message>
+        <source>It is no longer in MitCad Cloud, or you no longer have access to it.</source>
+        <translation>它已不在 MitCad Cloud 中，或者您已无权访问它。</translation>
+    </message>
+    <message>
+        <source>You do not have the right for this.</source>
+        <translation>您没有执行此操作的权限。</translation>
+    </message>
+    <message>
+        <source>Someone else is editing it.</source>
+        <translation>其他人正在编辑它。</translation>
+    </message>
+    <message>
+        <source>Someone else saved a newer version first.</source>
+        <translation>其他人已先保存了一个较新的版本。</translation>
+    </message>
+    <message>
+        <source>The storage is full. Your save is kept on this computer and uploads when there is space.</source>
+        <translation>存储空间已满。您保存的内容保留在此计算机上，有空间时再上传。</translation>
+    </message>
+    <message>
+        <source>That name is taken. Choose another one.</source>
+        <translation>该名称已被占用。请另选一个。</translation>
+    </message>
+    <message>
+        <source>Too many attempts. Try again in a moment.</source>
+        <translation>尝试次数过多。请稍后再试。</translation>
+    </message>
+    <message>
+        <source>Could not sign in: the browser did not answer within 5 minutes.</source>
+        <translation>无法登录：浏览器在 5 分钟内没有响应。</translation>
+    </message>
+    <message>
+        <source>Canceled.</source>
+        <translation>已取消。</translation>
+    </message>
+    <message>
+        <source>Viewer</source>
+        <translation>查看者</translation>
+    </message>
+    <message>
+        <source>Reader</source>
+        <translation>阅读者</translation>
+    </message>
+    <message>
+        <source>Commenter</source>
+        <translation>评论者</translation>
+    </message>
+    <message>
+        <source>Editor</source>
+        <translation>编辑者</translation>
+    </message>
+    <message>
+        <source>Manager</source>
+        <translation>管理者</translation>
+    </message>
+</context>
+<context>
+    <name>CloudController</name>
+    <message>
+        <source>MitCad Cloud notice</source>
+        <translation>MitCad Cloud 通知</translation>
+    </message>
+</context>
+<context>
+    <name>CloudDialogs</name>
+    <message>
+        <source>Sign In to MitCad Cloud</source>
+        <translation>登录 MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>MitCad opens your browser to sign in. Come back here after.</source>
+        <translation>MitCad 将打开浏览器进行登录。完成后请返回此处。</translation>
+    </message>
+    <message>
+        <source>Open Browser to Sign In</source>
+        <translation>打开浏览器登录</translation>
+    </message>
+    <message>
+        <source>Waiting for the browser…</source>
+        <translation>正在等待浏览器…</translation>
+    </message>
+    <message>
+        <source>No browser? Copy this address into one:</source>
+        <translation>没有浏览器？请将此地址复制到浏览器中：</translation>
+    </message>
+    <message>
+        <source>Sign-in address</source>
+        <translation>登录地址</translation>
+    </message>
+    <message>
+        <source>Try Again</source>
+        <translation>重试</translation>
+    </message>
+    <message>
+        <source>Could not sign in: the sign-in was not finished in the browser.</source>
+        <translation>无法登录：未在浏览器中完成登录。</translation>
+    </message>
+    <message>
+        <source>Could not sign in: %1</source>
+        <translation>无法登录：%1</translation>
+    </message>
+    <message>
+        <source>MitCad could not open a browser. Copy the address above into one.</source>
+        <translation>MitCad 无法打开浏览器。请将上方的地址复制到浏览器中。</translation>
+    </message>
+    <message>
+        <source>Open from MitCad Cloud</source>
+        <translation>从 MitCad Cloud 打开</translation>
+    </message>
+    <message>
+        <source>Search this list</source>
+        <translation>搜索此列表</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>搜索</translation>
+    </message>
+    <message>
+        <source>Spaces</source>
+        <translation>空间</translation>
+    </message>
+    <message>
+        <source>Projects and folders</source>
+        <translation>项目和文件夹</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>打开</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>返回</translation>
+    </message>
+    <message>
+        <source>My projects</source>
+        <translation>我的项目</translation>
+    </message>
+    <message>
+        <source>Shared with you (%1)</source>
+        <translation>与您共享 (%1)</translation>
+    </message>
+    <message>
+        <source>Shared with you</source>
+        <translation>与您共享</translation>
+    </message>
+    <message>
+        <source>You are signed in as %1 but have no projects. Make one with New Project, its Storage MitCad Cloud, or ask your organization&apos;s admin for access.</source>
+        <translation>您已以 %1 身份登录，但还没有项目。请使用“新建项目”并将存储位置设为 MitCad Cloud 来创建一个，或向您组织的管理员申请访问权限。</translation>
+    </message>
+    <message>
+        <source>%1 — No access</source>
+        <translation>%1 — 无访问权限</translation>
+    </message>
+    <message>
+        <source>%1 — %2 · in %3</source>
+        <translation>%1 — %2 · 位于 %3</translation>
+    </message>
+    <message>
+        <source>%1 — %2</source>
+        <translation>%1 — %2</translation>
+    </message>
+    <message>
+        <source>You cannot open it: ask its owner for access.</source>
+        <translation>您无法打开它：请向其所有者申请访问权限。</translation>
+    </message>
+    <message>
+        <source>Nothing is shared with you yet.</source>
+        <translation>尚无与您共享的内容。</translation>
+    </message>
+    <message>
+        <source>Nothing here yet.</source>
+        <translation>此处尚无内容。</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>显示</translation>
+    </message>
+    <message>
+        <source>Anyone may use, change and sell it, if they name you.</source>
+        <translation>任何人均可使用、修改和出售，只需署您的名。</translation>
+    </message>
+    <message>
+        <source>Anyone may use, change and sell it, if they name you and share changes alike.</source>
+        <translation>任何人均可使用、修改和出售，只需署您的名并以相同方式共享修改。</translation>
+    </message>
+    <message>
+        <source>Anyone may use and change it, not sell it, if they name you.</source>
+        <translation>任何人均可使用和修改，但不得出售，只需署您的名。</translation>
+    </message>
+    <message>
+        <source>Anyone may use and change it, not sell it, if they name you and share changes alike.</source>
+        <translation>任何人均可使用和修改，但不得出售，只需署您的名并以相同方式共享修改。</translation>
+    </message>
+    <message>
+        <source>Anyone may do anything with it; no credit needed.</source>
+        <translation>任何人均可任意使用；无需署名。</translation>
+    </message>
+    <message>
+        <source>Anyone may do anything with it if they keep your notice.</source>
+        <translation>任何人均可任意使用，只需保留您的声明。</translation>
+    </message>
+    <message>
+        <source>Anyone may do anything with it if they keep your notices; patents granted.</source>
+        <translation>任何人均可任意使用，只需保留您的声明；授予专利许可。</translation>
+    </message>
+    <message>
+        <source>Open hardware: anyone may make and change it if they keep your notice.</source>
+        <translation>开源硬件：任何人均可制造和修改，只需保留您的声明。</translation>
+    </message>
+    <message>
+        <source>Open hardware: changes to your design itself are shared alike.</source>
+        <translation>开源硬件：对您的设计本身的修改须以相同方式共享。</translation>
+    </message>
+    <message>
+        <source>Open hardware: changed designs and what is built on them are shared alike.</source>
+        <translation>开源硬件：修改后的设计以及基于它们构建的内容须以相同方式共享。</translation>
+    </message>
+    <message>
+        <source>New Project in MitCad Cloud</source>
+        <translation>在 MitCad Cloud 中新建项目</translation>
+    </message>
+    <message>
+        <source>Group</source>
+        <translation>组</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>文件夹</translation>
+    </message>
+    <message>
+        <source>New folder</source>
+        <translation>新建文件夹</translation>
+    </message>
+    <message>
+        <source>Name of the new folder</source>
+        <translation>新文件夹的名称</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>名称</translation>
+    </message>
+    <message>
+        <source>License</source>
+        <translation>许可证</translation>
+    </message>
+    <message>
+        <source>Public from the first save: everyone can see every version you save. Free projects are public; MitCad Cloud Pro keeps projects private.</source>
+        <translation>从首次保存起公开：所有人都能看到您保存的每个版本。免费项目是公开的；MitCad Cloud Pro 可将项目设为私有。</translation>
+    </message>
+    <message>
+        <source>Projects in an organization&apos;s space are private to the organization.</source>
+        <translation>组织空间中的项目仅对该组织可见。</translation>
+    </message>
+    <message>
+        <source>Create Project</source>
+        <translation>创建项目</translation>
+    </message>
+    <message>
+        <source>My public projects</source>
+        <translation>我的公开项目</translation>
+    </message>
+    <message>
+        <source>(Chosen once; later versions can only move to a license this one allows.)</source>
+        <translation>（只能选择一次；之后的版本只能改用此许可证允许的许可证。）</translation>
+    </message>
+    <message>
+        <source>New Folder…</source>
+        <translation>新建文件夹…</translation>
+    </message>
+    <message>
+        <source>You cannot make projects in any space. Ask your organization&apos;s admin for access.</source>
+        <translation>您无法在任何空间中创建项目。请向您组织的管理员申请访问权限。</translation>
+    </message>
+    <message>
+        <source>%1 was saved by %2 at %3</source>
+        <translation>%1 由 %2 于 %3 保存</translation>
+    </message>
+    <message>
+        <source>Your changes since %1 are not in that version.</source>
+        <translation>您自 %1 以来的更改不在该版本中。</translation>
+    </message>
+    <message>
+        <source>Keep mine as the newest version (%1&apos;s stays in history)</source>
+        <translation>将我的版本保留为最新版本（%1 的版本保留在历史中）</translation>
+    </message>
+    <message>
+        <source>Take %1&apos;s version (yours is kept as a copy on this computer)</source>
+        <translation>采用 %1 的版本（您的版本作为副本保留在此计算机上）</translation>
+    </message>
+    <message>
+        <source>Save mine as a new file “%1”</source>
+        <translation>将我的版本另存为新文件“%1”</translation>
+    </message>
+    <message>
+        <source>%1 is no longer in MitCad Cloud for you</source>
+        <translation>对您而言，%1 已不在 MitCad Cloud 中</translation>
+    </message>
+    <message>
+        <source>It was deleted, or your access to it was removed. Your copy is not saved there.</source>
+        <translation>它已被删除，或您对它的访问权限已被移除。您的副本未保存到那里。</translation>
+    </message>
+    <message>
+        <source>Keep mine on this computer only</source>
+        <translation>仅将我的版本保留在此计算机上</translation>
+    </message>
+    <message>
+        <source>You can read %1 but not change it</source>
+        <translation>您可以读取 %1，但不能更改它</translation>
+    </message>
+    <message>
+        <source>Your save is kept on this computer. Ask for edit access, or keep your changes as a new file.</source>
+        <translation>您保存的内容保留在此计算机上。请申请编辑权限，或将您的更改保留为新文件。</translation>
+    </message>
+    <message>
+        <source>Whole files: MitCad does not merge two versions of a design.</source>
+        <translation>整个文件：MitCad 不会合并设计的两个版本。</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>继续</translation>
+    </message>
+    <message>
+        <source>admin of %1</source>
+        <translation>%1 的管理员</translation>
+    </message>
+    <message>
+        <source>owner of %1</source>
+        <translation>%1 的所有者</translation>
+    </message>
+    <message>
+        <source>given on this file</source>
+        <translation>在此文件上授予</translation>
+    </message>
+    <message>
+        <source>from %1</source>
+        <translation>来自 %1</translation>
+    </message>
+    <message>
+        <source>Who has access and why</source>
+        <translation>谁有访问权限及原因</translation>
+    </message>
+    <message>
+        <source>Person</source>
+        <translation>人员</translation>
+    </message>
+    <message>
+        <source>Role</source>
+        <translation>角色</translation>
+    </message>
+    <message>
+        <source>Why</source>
+        <translation>原因</translation>
+    </message>
+    <message>
+        <source>Who has access</source>
+        <translation>谁有访问权限</translation>
+    </message>
+    <message>
+        <source>Person&apos;s e-mail address</source>
+        <translation>人员的电子邮件地址</translation>
+    </message>
+    <message>
+        <source>E-mail address</source>
+        <translation>电子邮件地址</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>添加</translation>
+    </message>
+    <message>
+        <source>Remove Access</source>
+        <translation>移除访问权限</translation>
+    </message>
+    <message>
+        <source>Only a Manager can change who has access.</source>
+        <translation>只有管理者可以更改谁有访问权限。</translation>
+    </message>
+    <message>
+        <source>Rights of %1</source>
+        <translation>%1 的权限</translation>
+    </message>
+    <message>
+        <source>Restricted: only the people listed here and the organization&apos;s admins have access.</source>
+        <translation>受限：只有此处列出的人员和组织的管理员有访问权限。</translation>
+    </message>
+    <message>
+        <source>Everyone</source>
+        <translation>所有人</translation>
+    </message>
+    <message>
+        <source>Choose a person whose access was given on this file or project.</source>
+        <translation>选择一位在此文件或项目上被授予访问权限的人员。</translation>
+    </message>
+    <message>
+        <source>Make Public</source>
+        <translation>设为公开</translation>
+    </message>
+    <message>
+        <source>Make %1 a public project?</source>
+        <translation>将 %1 设为公开项目？</translation>
+    </message>
+    <message>
+        <source>Versions you save keep this license even if you choose another one later for new versions. It is not in the Community gallery until you publish it.</source>
+        <translation>您保存的版本将保留此许可证，即使您以后为新版本选择了其他许可证。在您发布之前，它不会出现在社区展示区中。</translation>
+    </message>
+    <message>
+        <source>Everyone will be able to see and download %1 under the license %2. It moves to My public projects, in the same folder.</source>
+        <translation>所有人都将能够在许可证 %2 下查看和下载 %1。它将移至“我的公开项目”中的同一文件夹。</translation>
+    </message>
+    <message>
+        <source>Keep It Private</source>
+        <translation>保持私有</translation>
     </message>
 </context>
 <context>
@@ -3071,6 +3704,38 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>This computer knows another key of the server: it changed its keys, or someone is between you and it. Ask its administrator before you trust it.</source>
         <translation>此计算机已知该服务器的另一个密钥：服务器更换了密钥，或有人位于您与服务器之间。信任之前请先询问其管理员。</translation>
+    </message>
+</context>
+<context>
+    <name>CloudService</name>
+    <message>
+        <source>MitCad Cloud: %1</source>
+        <translation>MitCad Cloud：%1</translation>
+    </message>
+</context>
+<context>
+    <name>ComponentForm</name>
+    <message numerus="yes">
+        <source>All %n occurrences</source>
+        <translation>
+            <numerusform>全部 %n 个实例</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Only this occurrence</source>
+        <translation>仅此实例</translation>
+    </message>
+    <message>
+        <source>Only %1</source>
+        <translation>仅 %1</translation>
+    </message>
+    <message>
+        <source>This occurrence</source>
+        <translation>此实例</translation>
+    </message>
+    <message>
+        <source>This occurrence (%1)</source>
+        <translation>此实例 (%1)</translation>
     </message>
 </context>
 <context>
@@ -3201,6 +3866,37 @@ Check the internet connection and open the tutorial again.</source>
     </message>
 </context>
 <context>
+    <name>ConfigurationRows</name>
+    <message>
+        <source>Preset</source>
+        <translation>预设</translation>
+    </message>
+    <message>
+        <source>Row</source>
+        <translation>行</translation>
+    </message>
+    <message>
+        <source>Choose a preset: it fills in the options&apos; values, which can still be changed</source>
+        <translation>选择一个预设：它会填入各选项的值，之后仍可更改</translation>
+    </message>
+    <message>
+        <source>Choose a row: a saved combination of the options&apos; values</source>
+        <translation>选择一行：各选项值的已保存组合</translation>
+    </message>
+    <message>
+        <source>Custom</source>
+        <translation>自定义</translation>
+    </message>
+    <message>
+        <source>No row</source>
+        <translation>无行</translation>
+    </message>
+    <message>
+        <source>The row these option values choose: %1</source>
+        <translation>这些选项值所选的行：%1</translation>
+    </message>
+</context>
+<context>
     <name>ConvertToFeatures</name>
     <message>
         <source>Convert to Features</source>
@@ -3240,6 +3936,13 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Reading the bodies&apos; display meshes</source>
         <translation>正在读取实体的显示网格</translation>
+    </message>
+</context>
+<context>
+    <name>DocumentSession</name>
+    <message>
+        <source>A face of the result could not be drawn in time and is left out of the preview; the shape may be malformed. Try a smaller size.</source>
+        <translation>结果的一个面未能及时绘制，已从预览中略去；形状可能有缺陷。请尝试较小的尺寸。</translation>
     </message>
 </context>
 <context>
@@ -4272,8 +4975,8 @@ Check the internet connection and open the tutorial again.</source>
         <translation>打开…</translation>
     </message>
     <message>
-        <source>Opens a MitCad design, or a file Import takes as a new design</source>
-        <translation>打开 MitCad 设计，或将可导入的文件作为新设计打开</translation>
+        <source>Opens a design from this computer, a project, MitCad Cloud or a git address</source>
+        <translation>从此计算机、项目、MitCad Cloud 或 git 地址打开设计</translation>
     </message>
     <message>
         <source>Close</source>
@@ -4300,8 +5003,8 @@ Check the internet connection and open the tutorial again.</source>
         <translation>另存为…</translation>
     </message>
     <message>
-        <source>Writes the design to another file or project</source>
-        <translation>将设计写入另一个文件或项目</translation>
+        <source>Saves the design in another file, a project or MitCad Cloud</source>
+        <translation>将设计保存到其他文件、项目或 MitCad Cloud</translation>
     </message>
     <message>
         <source>Exit</source>
@@ -4920,6 +5623,77 @@ Check the internet connection and open the tutorial again.</source>
     </message>
 </context>
 <context>
+    <name>MyReports</name>
+    <message>
+        <source>New</source>
+        <translation>新建</translation>
+    </message>
+    <message>
+        <source>Needs info</source>
+        <translation>需要信息</translation>
+    </message>
+    <message>
+        <source>Confirmed</source>
+        <translation>已确认</translation>
+    </message>
+    <message>
+        <source>Planned</source>
+        <translation>已计划</translation>
+    </message>
+    <message>
+        <source>In progress</source>
+        <translation>进行中</translation>
+    </message>
+    <message>
+        <source>Fixed</source>
+        <translation>已修复</translation>
+    </message>
+    <message>
+        <source>Fixed in %1</source>
+        <translation>已在 %1 中修复</translation>
+    </message>
+    <message>
+        <source>Won&apos;t do</source>
+        <translation>不予处理</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>重复</translation>
+    </message>
+    <message>
+        <source>Answered</source>
+        <translation>已答复</translation>
+    </message>
+    <message>
+        <source>Public</source>
+        <translation>公开</translation>
+    </message>
+    <message>
+        <source>Private</source>
+        <translation>私有</translation>
+    </message>
+    <message>
+        <source>Private to %1</source>
+        <translation>仅对 %1 可见</translation>
+    </message>
+    <message>
+        <source>MitCad&apos;s team replied to “%1”.</source>
+        <translation>MitCad 团队回复了“%1”。</translation>
+    </message>
+    <message>
+        <source>MitCad&apos;s team replied to “%1”: %2</source>
+        <translation>MitCad 团队回复了“%1”：%2</translation>
+    </message>
+    <message>
+        <source>“%1” is now %2.</source>
+        <translation>“%1”的状态现为 %2。</translation>
+    </message>
+    <message>
+        <source>“%1” was joined to another issue.</source>
+        <translation>“%1”已合并到另一个问题。</translation>
+    </message>
+</context>
+<context>
     <name>NestFlatPatterns</name>
     <message>
         <source>Nest Flat Patterns</source>
@@ -5073,6 +5847,121 @@ Check the internet connection and open the tutorial again.</source>
     </message>
 </context>
 <context>
+    <name>PlaceDialogs</name>
+    <message>
+        <source>A project</source>
+        <translation>项目</translation>
+    </message>
+    <message>
+        <source>Projects</source>
+        <translation>项目</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Git address</source>
+        <translation>Git 地址</translation>
+    </message>
+    <message>
+        <source>This computer</source>
+        <translation>此计算机</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>打开</translation>
+    </message>
+    <message>
+        <source>A design, or a file Open imports as a new design:</source>
+        <translation>设计，或“打开”作为新设计导入的文件：</translation>
+    </message>
+    <message>
+        <source>Type a path, or choose Browse…</source>
+        <translation>输入路径，或选择“浏览…”</translation>
+    </message>
+    <message>
+        <source>&amp;Browse…</source>
+        <translation>浏览(&amp;B)…</translation>
+    </message>
+    <message>
+        <source>Recent on this computer:</source>
+        <translation>此计算机上的最近文件：</translation>
+    </message>
+    <message>
+        <source>Reading the projects…</source>
+        <translation>正在读取项目…</translation>
+    </message>
+    <message>
+        <source>Browse and &amp;Search…</source>
+        <translation>浏览和搜索(&amp;S)…</translation>
+    </message>
+    <message>
+        <source>The projects&apos; folders and designs, with their versions and a search</source>
+        <translation>项目的文件夹和设计，包括其版本和搜索</translation>
+    </message>
+    <message>
+        <source>A&amp;nother Folder…</source>
+        <translation>其他文件夹(&amp;N)…</translation>
+    </message>
+    <message>
+        <source>A project&apos;s folder not listed, or a folder of designs to make a project</source>
+        <translation>未列出的项目文件夹，或要创建为项目的设计文件夹</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud projects and the files shared with you. Continue lists them; the one you choose is downloaded to this computer and opens.</source>
+        <translation>您的 MitCad Cloud 项目以及与您共享的文件。“继续”会列出它们；您选择的文件将下载到此计算机并打开。</translation>
+    </message>
+    <message>
+        <source>The address of a project&apos;s git repository, as https://… or git@…. Its folder on this computer is asked next.</source>
+        <translation>项目 git 仓库的地址，形如 https://… 或 git@…。接下来会询问它在此计算机上的文件夹。</translation>
+    </message>
+    <message>
+        <source>&amp;Read-only</source>
+        <translation>只读(&amp;R)</translation>
+    </message>
+    <message>
+        <source>Opens a design without its edit lock, to look at it while someone else edits it</source>
+        <translation>不带编辑锁打开设计，以便在其他人编辑时查看它</translation>
+    </message>
+    <message>
+        <source>&amp;Open</source>
+        <translation>打开(&amp;O)</translation>
+    </message>
+    <message>
+        <source>No projects yet: Another Folder… opens a folder as a project.</source>
+        <translation>尚无项目：“其他文件夹…”可将一个文件夹作为项目打开。</translation>
+    </message>
+    <message>
+        <source>The projects on this computer and their designs:</source>
+        <translation>此计算机上的项目及其设计：</translation>
+    </message>
+    <message>
+        <source>&amp;Continue</source>
+        <translation>继续(&amp;C)</translation>
+    </message>
+    <message>
+        <source>Save As</source>
+        <translation>另存为</translation>
+    </message>
+    <message>
+        <source>The file of %1 on this computer:</source>
+        <translation>%1 在此计算机上的文件：</translation>
+    </message>
+    <message>
+        <source>%1 is saved in a project, which keeps its versions. The project, the folder in it and the name are chosen next, or a new project.</source>
+        <translation>%1 将保存到一个项目中，由项目保留其版本。接下来选择项目、其中的文件夹和名称，或新建项目。</translation>
+    </message>
+    <message>
+        <source>%1 is saved in MitCad Cloud as a project of its own; every save of it goes there. Its name and place are chosen next.</source>
+        <translation>%1 将作为独立项目保存到 MitCad Cloud；它的每次保存都会存到那里。接下来选择其名称和位置。</translation>
+    </message>
+    <message>
+        <source>&amp;Save</source>
+        <translation>保存(&amp;S)</translation>
+    </message>
+</context>
+<context>
     <name>ProjectBrowser</name>
     <message>
         <source>Editing</source>
@@ -5159,8 +6048,8 @@ Check the internet connection and open the tutorial again.</source>
         <translation>取消</translation>
     </message>
     <message>
-        <source>Cloud project</source>
-        <translation>云项目</translation>
+        <source>Versions also in a git remote</source>
+        <translation>版本同时保存在 git 远程仓库中</translation>
     </message>
     <message>
         <source>Local project</source>
@@ -5209,10 +6098,6 @@ Check the internet connection and open the tutorial again.</source>
         <source>✓ MitCad adds the project beside the repository&apos;s files (%1).</source>
         <translation>✓ MitCad 会将项目添加到仓库中，与已有文件并存 (%1)。</translation>
     </message>
-    <message>
-        <source>An empty repository is made in this folder: Create Project Here makes a Cloud project in it.</source>
-        <translation>此文件夹中将创建一个空仓库。选择“在此创建项目”可在其中创建云项目。</translation>
-    </message>
     <message numerus="yes">
         <source>✓ Project &quot;%1&quot;: %n version(s)</source>
         <translation>
@@ -5224,24 +6109,12 @@ Check the internet connection and open the tutorial again.</source>
         <translation>，最新版本为 %1，由 %2 记录</translation>
     </message>
     <message>
-        <source>The repository is empty: Create Project Here makes a Cloud project in it.</source>
-        <translation>仓库为空。选择“在此创建项目”可在其中创建云项目。</translation>
-    </message>
-    <message>
         <source>The repository has files but no MitCad project (%1): Make It a Project adds one beside them.</source>
         <translation>仓库中已有文件，但没有 MitCad 项目 (%1)。选择“设为项目”可创建项目并保留现有文件。</translation>
     </message>
     <message>
-        <source>Cloud projects need the installed git program, which was not found: &lt;a href=&quot;https://git-scm.com/downloads&quot;&gt;install git&lt;/a&gt; and start MitCad again. Component libraries over https:// work without it.</source>
-        <translation>云项目需要 Git，但未找到已安装的 Git。请&lt;a href=&quot;https://git-scm.com/downloads&quot;&gt;安装 Git&lt;/a&gt;，然后重新启动 MitCad。使用 https:// 的零部件库无需 Git。</translation>
-    </message>
-    <message>
         <source>New Project</source>
         <translation>新建项目</translation>
-    </message>
-    <message>
-        <source>A project is a folder whose designs keep their versions: Local on this computer, or Cloud in a git repository that others share.</source>
-        <translation>项目是一个保留设计版本的文件夹。本地项目位于此计算机上，云项目位于多人共享的 Git 仓库中。</translation>
     </message>
     <message>
         <source>Brow&amp;se…</source>
@@ -5256,20 +6129,8 @@ Check the internet connection and open the tutorial again.</source>
         <translation>本地项目(&amp;L) — 版本保存在此计算机上</translation>
     </message>
     <message>
-        <source>Cl&amp;oud (git) – versions also in a git repository, shared</source>
-        <translation>云项目(&amp;O) (Git) — 同时将版本保存在共享的 Git 仓库中</translation>
-    </message>
-    <message>
         <source>Storage:</source>
         <translation>存储位置：</translation>
-    </message>
-    <message>
-        <source>Cloud</source>
-        <translation>云</translation>
-    </message>
-    <message>
-        <source>With Cloud, the name and email go into every version: anyone who can read the repository sees them.</source>
-        <translation>对于云项目，每个版本都会记录姓名和电子邮件地址。可以读取仓库的人都能看到这些信息。</translation>
     </message>
     <message>
         <source>Open It &amp;Instead</source>
@@ -5360,12 +6221,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>无法创建项目。</translation>
     </message>
     <message>
-        <source>Open from Cloud</source>
-        <translation>从云打开</translation>
+        <source>Open from Git</source>
+        <translation>从 Git 打开</translation>
     </message>
     <message>
-        <source>Opens a Cloud project from its git repository into a new folder on this computer; each version saved there is sent back. Signing in is git&apos;s: an SSH key or a credential helper.</source>
-        <translation>从 Git 仓库打开云项目到此计算机上的新文件夹。此后在该文件夹保存的每个版本都会发送回仓库。Git 通过 SSH 密钥或凭据助手验证身份。</translation>
+        <source>Opens a Git project from its git repository into a new folder on this computer; each version saved there is sent back. Signing in is git&apos;s: an SSH key or a credential helper.</source>
+        <translation>将 Git 项目从其 git 仓库打开到此计算机上的新文件夹中；在那里保存的每个版本都会发送回去。登录由 git 负责：SSH 密钥或凭据助手。</translation>
+    </message>
+    <message>
+        <source>This repository has another history: Change… only takes a new address of the same repository. Choose an empty repository with Stop Syncing and Share, or open that project with Open from Git.</source>
+        <translation>此仓库的历史不同：“更改…”只接受同一仓库的新地址。请通过“停止同步”和“共享”选择一个空仓库，或使用“从 Git 打开”打开该项目。</translation>
     </message>
     <message>
         <source>Your Name</source>
@@ -5440,16 +6305,52 @@ Check the internet connection and open the tutorial again.</source>
         <translation>✓ 这是同一仓库，包含该项目的历史记录。</translation>
     </message>
     <message>
-        <source>This repository has another history: Change… only takes a new address of the same repository. Choose an empty repository with Stop Syncing and Share, or open that project with Open from Cloud.</source>
-        <translation>此仓库的历史记录不同。“更改…”只接受同一仓库的新地址。选择“停止同步”和“共享”以使用空仓库，或选择“从云端打开”来打开该项目。</translation>
-    </message>
-    <message>
         <source>&amp;Change</source>
         <translation>更改(&amp;C)</translation>
     </message>
     <message>
         <source>New subfolder:</source>
         <translation>新子文件夹：</translation>
+    </message>
+    <message>
+        <source>An empty repository is made in this folder: Create Project Here makes a Git project in it.</source>
+        <translation>将在此文件夹中创建一个空仓库：“在此创建项目”会在其中创建 Git 项目。</translation>
+    </message>
+    <message>
+        <source>The repository is empty: Create Project Here makes a Git project in it.</source>
+        <translation>仓库为空：“在此创建项目”会在其中创建 Git 项目。</translation>
+    </message>
+    <message>
+        <source>Git projects need the installed git program, which was not found: &lt;a href=&quot;https://git-scm.com/downloads&quot;&gt;install git&lt;/a&gt; and start MitCad again. Component libraries over https:// work without it.</source>
+        <translation>Git 项目需要已安装的 git 程序，但未找到：请&lt;a href=&quot;https://git-scm.com/downloads&quot;&gt;安装 git&lt;/a&gt; 并重新启动 MitCad。通过 https:// 的零部件库无需它即可使用。</translation>
+    </message>
+    <message>
+        <source>A project is a folder whose designs keep their versions: Local on this computer, Git also in a git repository that others share, or MitCad Cloud in MitCad Cloud.</source>
+        <translation>项目是一个文件夹，其中的设计会保留版本：本地项目保存在此计算机上，Git 项目同时保存在他人共享的 git 仓库中，MitCad Cloud 项目保存在 MitCad Cloud 中。</translation>
+    </message>
+    <message>
+        <source>A project is a folder whose designs keep their versions: Local on this computer, or Git also in a git repository that others share.</source>
+        <translation>项目是一个文件夹，其中的设计会保留版本：本地项目保存在此计算机上，Git 项目同时保存在他人共享的 git 仓库中。</translation>
+    </message>
+    <message>
+        <source>&amp;Git – versions also in a git repository, shared</source>
+        <translation>Git 项目(&amp;G) — 版本同时保存在共享的 git 仓库中</translation>
+    </message>
+    <message>
+        <source>MitCad Cl&amp;oud – versions in MitCad Cloud, shared</source>
+        <translation>MitCad Cloud 项目(&amp;O) — 版本保存在 MitCad Cloud 中，共享</translation>
+    </message>
+    <message>
+        <source>Create asks for the project&apos;s name, group and license in MitCad Cloud next.</source>
+        <translation>“创建”接下来会询问项目在 MitCad Cloud 中的名称、组和许可证。</translation>
+    </message>
+    <message>
+        <source>Git Remote</source>
+        <translation>Git 远程仓库</translation>
+    </message>
+    <message>
+        <source>With Git, the name and email go into every version: anyone who can read the repository sees them.</source>
+        <translation>使用 Git 时，姓名和电子邮件会写入每个版本：任何能读取该仓库的人都能看到。</translation>
     </message>
     <message>
         <source>The name of the folder Create in a New Subfolder makes for the project</source>
@@ -5483,6 +6384,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>名称(&amp;N)：</translation>
     </message>
     <message>
+        <source>Publications shared in the MitCad Cloud community, on the Start page</source>
+        <translation>在 MitCad Cloud 社区中共享的发布内容，显示在“开始”页上</translation>
+    </message>
+    <message>
         <source>Type the design&apos;s name.</source>
         <translation>输入设计名称。</translation>
     </message>
@@ -5493,10 +6398,6 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>%1 is in %2 already: choose another name or folder.</source>
         <translation>%2 中已有 %1。请选择其他名称或文件夹。</translation>
-    </message>
-    <message>
-        <source>Cloud project</source>
-        <translation>云项目</translation>
     </message>
     <message>
         <source>Local project</source>
@@ -5529,6 +6430,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>A new folder in the selected project or folder, named here</source>
         <translation>在选定的项目或文件夹中创建新文件夹，并在此输入名称</translation>
+    </message>
+    <message>
+        <source>Versions also in a git remote</source>
+        <translation>版本同时保存在 git 远程仓库中</translation>
     </message>
     <message>
         <source>New Folder</source>
@@ -5582,6 +6487,26 @@ Check the internet connection and open the tutorial again.</source>
         <translation>每 %1 分钟</translation>
     </message>
     <message>
+        <source>&amp;Git</source>
+        <translation>Git(&amp;G)</translation>
+    </message>
+    <message>
+        <source>MitCad Cl&amp;oud</source>
+        <translation>MitCad Cloud(&amp;O)</translation>
+    </message>
+    <message>
+        <source>Versions on this computer</source>
+        <translation>版本保存在此计算机上</translation>
+    </message>
+    <message>
+        <source>Versions also in a git repository that others share</source>
+        <translation>版本同时保存在他人共享的 git 仓库中</translation>
+    </message>
+    <message>
+        <source>Versions kept by MitCad Cloud, shared by its rights</source>
+        <translation>版本由 MitCad Cloud 保存，按其权限共享</translation>
+    </message>
+    <message>
         <source>✓ An empty repository is made in this folder: the project&apos;s versions go there.</source>
         <translation>✓ 已在此文件夹中创建空仓库。项目版本将保存在其中。</translation>
     </message>
@@ -5592,10 +6517,6 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>✓ The repository has this project&apos;s history: they are brought together.</source>
         <translation>✓ 仓库包含此项目的历史记录。将合并历史记录。</translation>
-    </message>
-    <message>
-        <source>The repository holds another project, or another history of this one. Choose an empty repository, or open that project with Open from Cloud.</source>
-        <translation>此仓库包含另一个项目，或此项目的另一份历史记录。请选择空仓库，或使用“从云端打开”打开该项目。</translation>
     </message>
     <message>
         <source>✓ The project&apos;s versions go after the repository&apos;s files (%1).</source>
@@ -5616,10 +6537,6 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>&amp;Local</source>
         <translation>本地(&amp;L)</translation>
-    </message>
-    <message>
-        <source>Cl&amp;oud (git)</source>
-        <translation>云端(&amp;O) (Git)</translation>
     </message>
     <message>
         <source>Storage:</source>
@@ -5678,8 +6595,8 @@ Check the internet connection and open the tutorial again.</source>
         <translation>页面位于项目的 web 文件夹。可以在浏览器中打开 web/index.html，也可通过静态网页托管服务发布仓库。</translation>
     </message>
     <message>
-        <source>Not turned on: File › Project › Web Viewer writes a page per design into the project&apos;s web folder.</source>
-        <translation>尚未启用。选择“文件 › 项目 › 网页查看器”可在项目的 web 文件夹中为各个设计生成页面。</translation>
+        <source>Not turned on: File › Share › Web Viewer… writes a page per design into the project&apos;s web folder.</source>
+        <translation>未开启：文件 › 共享 › 网页查看器… 会将每个设计写成一个页面，放入项目的 web 文件夹。</translation>
     </message>
     <message>
         <source>The name the Projects panel shows for this project on this computer; empty: %1</source>
@@ -5858,6 +6775,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>立即发送每个版本</translation>
     </message>
     <message>
+        <source>Get newer versions automatically</source>
+        <translation>自动获取较新版本</translation>
+    </message>
+    <message>
+        <source>While the project, or the files they change, are not open. Off: only Sync takes them</source>
+        <translation>在项目或其更改的文件未打开时。关闭：只有同步会获取它们</translation>
+    </message>
+    <message>
         <source>as in Preferences (%1)</source>
         <translation>与首选项相同 (%1)</translation>
     </message>
@@ -5894,12 +6819,59 @@ Check the internet connection and open the tutorial again.</source>
         <translation>仅在此计算机上显示的名称。留空则使用仓库地址或文件夹名称。</translation>
     </message>
     <message>
+        <source>A MitCad Cloud project stays in MitCad Cloud</source>
+        <translation>MitCad Cloud 项目会保留在 MitCad Cloud 中</translation>
+    </message>
+    <message>
+        <source>In MitCad Cloud:</source>
+        <translation>在 MitCad Cloud 中：</translation>
+    </message>
+    <message>
+        <source>Sharing</source>
+        <translation>共享</translation>
+    </message>
+    <message>
+        <source>Who has access to the project and why. A Manager adds people by their e-mail address or removes their access.</source>
+        <translation>谁有项目的访问权限及原因。管理者可通过电子邮件地址添加人员或移除其访问权限。</translation>
+    </message>
+    <message>
+        <source>&amp;Rights…</source>
+        <translation>权限(&amp;R)…</translation>
+    </message>
+    <message>
+        <source>Who has access to the project, with which role, and why</source>
+        <translation>谁有项目的访问权限、以何种角色以及原因</translation>
+    </message>
+    <message>
         <source>Remove Project…</source>
         <translation>移除项目…</translation>
     </message>
     <message>
+        <source>The repository holds another project, or another history of this one. Choose an empty repository, or open that project with Open from Git.</source>
+        <translation>该仓库包含另一个项目，或此项目的另一段历史。请选择一个空仓库，或使用“从 Git 打开”打开该项目。</translation>
+    </message>
+    <message>
         <source>The folder stops being a project and keeps its designs; you confirm what goes first</source>
         <translation>将此文件夹从项目列表移除并保留其中的设计。移除前会请您确认要删除的内容</translation>
+    </message>
+</context>
+<context>
+    <name>ProjectStorage</name>
+    <message>
+        <source>Local</source>
+        <translation>本地</translation>
+    </message>
+    <message>
+        <source>Git</source>
+        <translation>Git</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>No versions</source>
+        <translation>无版本</translation>
     </message>
 </context>
 <context>
@@ -5945,20 +6917,18 @@ Check the internet connection and open the tutorial again.</source>
         <translation>无法读取</translation>
     </message>
     <message>
-        <source>No versions</source>
-        <translation>无版本</translation>
+        <source>A save needs your choice</source>
+        <translation>有一次保存需要您选择</translation>
     </message>
-    <message>
-        <source>Cloud</source>
-        <translation>云</translation>
+    <message numerus="yes">
+        <source>%n saves wait</source>
+        <translation>
+            <numerusform>%n 次保存待处理</numerusform>
+        </translation>
     </message>
     <message>
         <source>No remote chosen</source>
         <translation>未选择远程仓库</translation>
-    </message>
-    <message>
-        <source>Local</source>
-        <translation>本地</translation>
     </message>
     <message>
         <source>Conflict</source>
@@ -9472,6 +10442,10 @@ Check the internet connection and open the tutorial again.</source>
         <source>Type the teeth of the wheel.</source>
         <translation>请输入蜗轮的齿数。</translation>
     </message>
+    <message>
+        <source>Type the teeth of the crown gear.</source>
+        <translation>请输入冠齿轮的齿数。</translation>
+    </message>
     <message numerus="yes">
         <source>Ring of %n teeth, center distance %1</source>
         <translation>
@@ -9533,8 +10507,24 @@ Check the internet connection and open the tutorial again.</source>
         <translation>中心距 %1，导程角 %2</translation>
     </message>
     <message>
+        <source>Ratio %1 : 1, the pinion driving the crown gear</source>
+        <translation>传动比 %1 : 1，小齿轮驱动冠齿轮</translation>
+    </message>
+    <message>
+        <source>Pinion axis %1 above the crown gear&apos;s back, face width at most %2</source>
+        <translation>小齿轮轴线位于冠齿轮背面上方 %1，齿宽不超过 %2</translation>
+    </message>
+    <message>
         <source>Places gears that turn together, on joints with motion links</source>
         <translation>放置一起转动的齿轮，位于带运动链接的联接上</translation>
+    </message>
+    <message>
+        <source>Crown Teeth</source>
+        <translation>冠齿轮齿数</translation>
+    </message>
+    <message>
+        <source>More than the pinion has</source>
+        <translation>多于小齿轮的齿数</translation>
     </message>
     <message>
         <source>Left-handed</source>
@@ -9543,6 +10533,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>The worm and the wheel left-handed</source>
         <translation>蜗杆和蜗轮均为左旋</translation>
+    </message>
+    <message>
+        <source>Crown Bore</source>
+        <translation>冠齿轮轴孔</translation>
     </message>
     <message>
         <source>%1: OK changes it in place</source>
@@ -10882,10 +11876,6 @@ Check the internet connection and open the tutorial again.</source>
         <translation>齿轮</translation>
     </message>
     <message>
-        <source>Spur, helical, ring, rack, bevel, crown, cycloidal gears, worms and worm wheels</source>
-        <translation>直齿轮、斜齿轮、内齿圈、齿条、锥齿轮、冠齿轮和摆线齿轮，以及蜗杆和蜗轮</translation>
-    </message>
-    <message>
         <source>Mesh With</source>
         <translation>啮合齿轮</translation>
     </message>
@@ -10934,8 +11924,20 @@ Check the internet connection and open the tutorial again.</source>
         <translation>导程角</translation>
     </message>
     <message>
+        <source>Spur, helical, ring, rack, bevel, crown, cycloidal, lantern gears and worms</source>
+        <translation>直齿轮、斜齿轮、内齿圈、齿条、锥齿轮、冠齿轮、摆线齿轮、销轮和蜗杆</translation>
+    </message>
+    <message>
+        <source>Pins</source>
+        <translation>销齿数</translation>
+    </message>
+    <message>
         <source>Mesh Angle</source>
         <translation>啮合角</translation>
+    </message>
+    <message>
+        <source>Disc Thickness</source>
+        <translation>圆盘厚度</translation>
     </message>
     <message>
         <source>Wheel Width</source>
@@ -10958,7 +11960,7 @@ Check the internet connection and open the tutorial again.</source>
         <translation>齿根滚圆</translation>
     </message>
     <message>
-        <source>Bore and Hub</source>
+        <source>Bore and hub</source>
         <translation>轴孔和轮毂</translation>
     </message>
     <message>
@@ -11032,6 +12034,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>ratio %1</source>
         <translation>传动比 %1</translation>
+    </message>
+    <message>
+        <source>contact ratio %1</source>
+        <translation>重合度 %1</translation>
     </message>
     <message>
         <source>undercut</source>
@@ -11242,20 +12248,20 @@ Check the internet connection and open the tutorial again.</source>
         <translation>钻尖</translation>
     </message>
     <message>
+        <source>Screw Standard</source>
+        <translation>螺钉标准</translation>
+    </message>
+    <message>
+        <source>Metric or inch screws; an inch flat head&apos;s countersink is 82 degrees</source>
+        <translation>公制或英制螺钉；英制沉头螺钉的锥形沉孔为 82 度</translation>
+    </message>
+    <message>
         <source>Screw Size</source>
         <translation>螺钉规格</translation>
     </message>
     <message>
-        <source>The ISO metric screw the hole is for; it sizes the hole and its recesses</source>
-        <translation>孔所适用的 ISO 公制螺钉，用于确定孔和沉孔的尺寸</translation>
-    </message>
-    <message>
         <source>Fit</source>
         <translation>配合</translation>
-    </message>
-    <message>
-        <source>ISO 273&apos;s clearance: Fine, Normal (the medium series) or Coarse</source>
-        <translation>ISO 273 的过孔间隙：精密系列、中系列（常规）或粗系列</translation>
     </message>
     <message>
         <source>Hole diameter; a tapered pipe thread&apos;s tap drill; the screw&apos;s (Clearance) or pin&apos;s (Press Fit)</source>
@@ -11370,6 +12376,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>打印平顶的位置比孔的圆形轮廓高出多少，使桥接部分下垂后落在轮廓上</translation>
     </message>
     <message>
+        <source>The screw the hole is for; it sizes the hole and its recesses</source>
+        <translation>孔所配用的螺钉；它决定孔及其沉孔的尺寸</translation>
+    </message>
+    <message>
+        <source>Metric: ISO 273&apos;s Fine, Normal or Coarse; inch: Close, Normal or Loose</source>
+        <translation>公制：ISO 273 的精密、常规或粗糙；英制：紧密、常规或宽松</translation>
+    </message>
+    <message>
         <source>Threads on cylindrical faces: cosmetic, or modeled into the geometry</source>
         <translation>在圆柱面上添加装饰螺纹，或将螺纹做入几何</translation>
     </message>
@@ -11424,6 +12438,18 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Position: %1</source>
         <translation>位置：%1</translation>
+    </message>
+    <message>
+        <source>Inner diameter</source>
+        <translation>内径</translation>
+    </message>
+    <message>
+        <source>Outer diameter</source>
+        <translation>外径</translation>
+    </message>
+    <message>
+        <source>Tube radius</source>
+        <translation>管半径</translation>
     </message>
     <message>
         <source>Axis: through %1, direction %2</source>
@@ -12900,12 +13926,52 @@ Check the internet connection and open the tutorial again.</source>
         <translation>选择零部件 %1 内的几何，约束将放入该零部件。</translation>
     </message>
     <message>
+        <source>That is on the component of origin A: pick origin B on another component.</source>
+        <translation>这在原点 A 所在的组件上：请在另一个组件上选择原点 B。</translation>
+    </message>
+    <message>
         <source>Return on Release</source>
         <translation>释放后回位</translation>
     </message>
     <message>
+        <source>That is on the component of geometry 2: pick geometry on another component.</source>
+        <translation>这在几何 2 所在的零部件上：请在另一个零部件上选择几何。</translation>
+    </message>
+    <message>
+        <source>That is on the component of geometry 1: pick geometry on another component.</source>
+        <translation>这在几何 1 所在的零部件上：请在另一个零部件上选择几何。</translation>
+    </message>
+    <message>
         <source>After a drag, the motion springs back to its rest value</source>
         <translation>拖动后，运动弹回到静止值</translation>
+    </message>
+    <message>
+        <source>That is on the component of origin B: pick origin A on another component.</source>
+        <translation>这在原点 B 所在的组件上：请在另一个组件上选择原点 A。</translation>
+    </message>
+    <message>
+        <source>That is component B: pick another component as component A.</source>
+        <translation>这是零部件 B：请选择另一个零部件作为零部件 A。</translation>
+    </message>
+    <message>
+        <source>That is component A: pick another component as component B.</source>
+        <translation>这是零部件 A：请选择另一个零部件作为零部件 B。</translation>
+    </message>
+    <message>
+        <source>The height is a length of 0 or more.</source>
+        <translation>高度是 0 或更大的长度。</translation>
+    </message>
+    <message>
+        <source>Free Height</source>
+        <translation>净空高度</translation>
+    </message>
+    <message>
+        <source>The room above the grid for the components on it; 0: no limit</source>
+        <translation>网格上方供其上零部件使用的空间；0：不限</translation>
+    </message>
+    <message>
+        <source>The component&apos;s height above its foot when its size gives a wrong one; 0: from its size</source>
+        <translation>当零部件尺寸给出的高度不正确时，零部件在支脚上方的高度；0：按尺寸</translation>
     </message>
     <message>
         <source>No constraint holds this geometry: choose another.</source>
@@ -13804,12 +14870,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>先在从库插入中选择带安装坐标系的零部件。</translation>
     </message>
     <message>
-        <source>Click where %1 mounts: a face, a hole or a grid; Enter drops it in; Shift+click places at once</source>
-        <translation>单击 %1 的安装位置：面、孔或栅格；Enter 直接放入；Shift+单击立即放置</translation>
+        <source>Click where %1 mounts: a face, a plane, a hole or a baseplate grid; Enter drops it in at the origin</source>
+        <translation>单击 %1 的安装位置：面、平面、孔或底板网格；按 Enter 将其放在原点</translation>
     </message>
     <message>
-        <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Click where it mounts, or press Enter to drop it in at the origin and join it later with Joint.</source>
-        <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;单击安装位置，或按 Enter 将其放到原点，稍后用联接进行联接。</translation>
+        <source>Click where %1 mounts: a hole or a shaft; Enter drops it in at the origin</source>
+        <translation>单击 %1 的安装位置：孔或轴；按 Enter 将其放在原点</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Shown where Enter drops it in, at the origin. Click where it mounts to place it there; dropped in, it is joined later with Joint.</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;显示在按 Enter 时放置的位置，即原点。单击其安装位置可将其放在那里；直接放入的，之后用“联接”进行联接。</translation>
     </message>
     <message>
         <source>By its frame %1, %2</source>
@@ -13824,8 +14894,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>放置后：%1</translation>
     </message>
     <message>
+        <source>Placed another occurrence of %1, which has these options already, on %2.</source>
+        <translation>已在 %2 上放置 %1 的另一个实例，它已具有这些选项。</translation>
+    </message>
+    <message>
         <source>Placed %1 on %2.</source>
         <translation>已将 %1 放置在 %2 上。</translation>
+    </message>
+    <message>
+        <source>Inserted another occurrence of %1, which has these options already; join it with Joint, its mount frames are joint origins.</source>
+        <translation>已插入 %1 的另一个实例，它已具有这些选项；请用“联接”进行联接，其安装坐标系即为联接原点。</translation>
     </message>
     <message>
         <source>Inserted %1; join it with Joint, its mount frames are joint origins.</source>
@@ -13836,12 +14914,12 @@ Check the internet connection and open the tutorial again.</source>
         <translation>放置零部件</translation>
     </message>
     <message>
-        <source>Places a library component by its mount frame on a face, a hole or a grid</source>
-        <translation>按安装坐标系将库零部件放置在面、孔或栅格上</translation>
+        <source>Places a library component on a face, a plane, a hole or a baseplate grid</source>
+        <translation>将库零部件放置在面、平面、孔或底板网格上</translation>
     </message>
     <message>
-        <source>A face, a hole&apos;s round face or rim, or a grid; none drops the component in</source>
-        <translation>面、孔的圆柱面或边缘，或栅格；不选则直接放入零部件</translation>
+        <source>A face, a plane, a hole or a baseplate grid; none drops it in</source>
+        <translation>面、平面、孔或底板网格；不选则直接放入</translation>
     </message>
     <message>
         <source>The component&apos;s frame that goes on the pick (a lamp&apos;s ceiling or wall frame)</source>
@@ -15572,6 +16650,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>将面展开所用的三角形数量；数量越多，结果越接近原面</translation>
     </message>
     <message>
+        <source>Sharp edges between flat faces where the sheet bends; none: a plate, or the body&apos;s own round bends</source>
+        <translation>板材折弯处平坦面之间的尖锐边；不选：平板，或实体自身的圆角折弯</translation>
+    </message>
+    <message>
         <source>The gap between two faces at a rip, or at the seam of a closed curved face</source>
         <translation>切口处两面之间的间隙，或闭合曲面接缝处的间隙</translation>
     </message>
@@ -15834,10 +16916,6 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Bend Edges</source>
         <translation>折弯边</translation>
-    </message>
-    <message>
-        <source>Straight edges between flat faces where the sheet bends; none: a plate</source>
-        <translation>板材折弯所沿的两平坦面间的直边；不选择时生成平板</translation>
     </message>
     <message>
         <source>Rip Edges</source>
@@ -17696,10 +18774,6 @@ Check the internet connection and open the tutorial again.</source>
         <translation>“合并”将截面中平滑相接的曲线生成一个面；“保留”按每条曲线分别生成一个面</translation>
     </message>
     <message>
-        <source>Rails guide a loft of profiles or faces: select those as sections, or remove the rails.</source>
-        <translation>导轨用于引导轮廓或面的放样：选择轮廓或面作为截面，或移除导轨。</translation>
-    </message>
-    <message>
         <source>Whole Opening</source>
         <translation>整个开口</translation>
     </message>
@@ -18536,10 +19610,6 @@ Check the internet connection and open the tutorial again.</source>
         <translation>活动铰链：板件沿草图直线弯曲，在展开图上形成割缝</translation>
     </message>
     <message>
-        <source>Slit Lattice</source>
-        <translation>割缝阵列</translation>
-    </message>
-    <message>
         <source>Slit Width</source>
         <translation>割缝宽度</translation>
     </message>
@@ -18577,6 +19647,14 @@ Check the internet connection and open the tutorial again.</source>
     </message>
     <message>
         <source>Cut Sheet</source>
+        <translation>下料图</translation>
+    </message>
+    <message>
+        <source>Slit lattice</source>
+        <translation>割缝阵列</translation>
+    </message>
+    <message>
+        <source>Cut sheet</source>
         <translation>下料图</translation>
     </message>
     <message>
@@ -18668,8 +19746,128 @@ Check the internet connection and open the tutorial again.</source>
         <translation>关闭时显示带压痕的平面坯料</translation>
     </message>
     <message>
+        <source>Casework</source>
+        <translation>箱柜</translation>
+    </message>
+    <message>
+        <source>A cabinet, a box or a drawer of wooden panels joined by wood joints</source>
+        <translation>由木工接头连接木板构成的柜体、箱子或抽屉</translation>
+    </message>
+    <message>
+        <source>Outside, from side to side</source>
+        <translation>外部尺寸，从左侧到右侧</translation>
+    </message>
+    <message>
+        <source>Outside, from the front to the back</source>
+        <translation>外部尺寸，从前面到背面</translation>
+    </message>
+    <message>
+        <source>Outside</source>
+        <translation>外部尺寸</translation>
+    </message>
+    <message>
+        <source>The panels&apos; thickness; empty: the type&apos;s</source>
+        <translation>板件厚度；留空：使用该类型的默认值</translation>
+    </message>
+    <message>
+        <source>Joint Depth</source>
+        <translation>接头深度</translation>
+    </message>
+    <message>
+        <source>How deep the dados, rabbets and grooves are; empty: a third of the thickness</source>
+        <translation>横槽、裁口和凹槽的深度；留空：厚度的三分之一</translation>
+    </message>
+    <message>
+        <source>Shelves</source>
+        <translation>层板</translation>
+    </message>
+    <message>
+        <source>Spaced evenly between the bottom and the top</source>
+        <translation>在底板与顶板之间均匀分布</translation>
+    </message>
+    <message>
+        <source>Shelf Joint</source>
+        <translation>层板连接</translation>
+    </message>
+    <message>
+        <source>Fixed shelves in dados, or loose ones on pins in rows of holes</source>
+        <translation>固定层板嵌入横槽，或活动层板搁在成排孔中的层板托上</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>背板</translation>
+    </message>
+    <message>
+        <source>Back Thickness</source>
+        <translation>背板厚度</translation>
+    </message>
+    <message>
+        <source>Doors</source>
+        <translation>柜门</translation>
+    </message>
+    <message>
+        <source>Door Gap</source>
+        <translation>门缝</translation>
+    </message>
+    <message>
+        <source>Round each door</source>
+        <translation>每扇门四周的缝隙</translation>
+    </message>
+    <message>
+        <source>Corner Joint</source>
+        <translation>角部连接</translation>
+    </message>
+    <message>
+        <source>How the front and the back meet the sides</source>
+        <translation>前板和后板与侧板的连接方式</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>底板</translation>
+    </message>
+    <message>
+        <source>Bottom Thickness</source>
+        <translation>底板厚度</translation>
+    </message>
+    <message>
+        <source>Lid</source>
+        <translation>盖板</translation>
+    </message>
+    <message>
+        <source>Lid Thickness</source>
+        <translation>盖板厚度</translation>
+    </message>
+    <message>
+        <source>Empty: 6 mm for a sliding lid, else the panels&apos; thickness</source>
+        <translation>留空：滑动盖板为 6 mm，其他为板件厚度</translation>
+    </message>
+    <message>
+        <source>Front Overlay</source>
+        <translation>前板外伸量</translation>
+    </message>
+    <message>
+        <source>How far the front reaches past the box on each side</source>
+        <translation>前板在每侧伸出箱体的距离</translation>
+    </message>
+    <message>
+        <source>Slide Clearance</source>
+        <translation>滑轨间隙</translation>
+    </message>
+    <message>
+        <source>The room for a drawer slide on each side</source>
+        <translation>每侧为抽屉滑轨预留的空间</translation>
+    </message>
+    <message>
         <source>As a Component</source>
         <translation>作为零部件</translation>
+    </message>
+    <message>
+        <source>In a component of its own; off: in the active component</source>
+        <translation>放在独立的零部件中；关闭时：放在活动零部件中</translation>
+    </message>
+    <message>
+        <source>Shelves must be a whole number, 0 or more.</source>
+        <translation>层板数必须是大于或等于 0 的整数。</translation>
     </message>
     <message>
         <source>In a component of its own, a part to save into a library</source>
@@ -19398,12 +20596,24 @@ Check the internet connection and open the tutorial again.</source>
         <translation>将源设计连同其历史作为此设计中的一个零部件导入</translation>
     </message>
     <message>
+        <source>The next window asks where the file goes.</source>
+        <translation>下一个窗口会询问文件保存位置。</translation>
+    </message>
+    <message>
+        <source>The preset the design is linked in</source>
+        <translation>设计所链接的预设</translation>
+    </message>
+    <message>
         <source>The configuration row the design is linked in</source>
         <translation>链接设计时使用的配置行</translation>
     </message>
     <message>
         <source>Configuration &amp;row:</source>
         <translation>配置行(&amp;R)：</translation>
+    </message>
+    <message>
+        <source>&amp;Preset:</source>
+        <translation>预设(&amp;P)：</translation>
     </message>
     <message>
         <source>Link only the occurrences and bodies you tick of the copy</source>
@@ -19556,6 +20766,18 @@ Check the internet connection and open the tutorial again.</source>
         <translation>；文档的 %1 个表达式中，%2 个已转换，%3 个保留 FreeCAD 中的值，%4 个不控制任何已导入的内容。</translation>
     </message>
     <message>
+        <source>%1 of the file&apos;s %2 solids match by volume.</source>
+        <translation>文件的 %2 个实心体中，%1 个体积一致。</translation>
+    </message>
+    <message>
+        <source>%1 of the %2 solids stored in its linked documents match by volume.</source>
+        <translation>其链接文档中保存的 %2 个实心体中，%1 个体积一致。</translation>
+    </message>
+    <message>
+        <source>The file stores no solids to compare them with.</source>
+        <translation>文件未保存可供比较的实心体。</translation>
+    </message>
+    <message>
         <source>Import Report</source>
         <translation>导入报告</translation>
     </message>
@@ -19614,10 +20836,6 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (FreeCAD %2)&lt;br&gt;%3 objects: %4.&lt;br&gt;%5</source>
         <translation>&lt;b&gt;%1&lt;/b&gt; (FreeCAD %2)&lt;br&gt;%3 个对象：%4。&lt;br&gt;%5</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;%1&lt;/b&gt; (%2)&lt;br&gt;%3 timeline items: %4.&lt;br&gt;%5 bodies; %6 of the file&apos;s %7 solids match by volume.</source>
-        <translation>&lt;b&gt;%1&lt;/b&gt; (%2)&lt;br&gt;时间轴中的 %3 项：%4。&lt;br&gt;%5 个实体；文件的 %7 个实心体中有 %6 个体积相符。</translation>
     </message>
     <message>
         <source>&lt;br&gt;Components with their design history: %1 replayed, %2 as their stored bodies.</source>
@@ -19714,6 +20932,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Where the design shows bodies, each in its own component&apos;s coordinates, or in a coordinate system</source>
         <translation>可使用实体在设计中显示的位置、各自零部件的坐标系，或指定坐标系</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt; (%2)&lt;br&gt;%3 timeline items: %4.&lt;br&gt;%5 bodies. %6</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt; (%2)&lt;br&gt;%3 个时间轴项：%4。&lt;br&gt;%5 个实体。%6</translation>
     </message>
     <message>
         <source>base feature %1</source>
@@ -23418,12 +24640,16 @@ Kept together, the components get: %2</source>
         <translation>打开源设计</translation>
     </message>
     <message>
-        <source>Configuration</source>
-        <translation>配置</translation>
+        <source>Row</source>
+        <translation>行</translation>
     </message>
     <message>
-        <source>The source&apos;s configuration row the component is made in</source>
-        <translation>生成该零部件所用的源配置行</translation>
+        <source>Preset</source>
+        <translation>预设</translation>
+    </message>
+    <message>
+        <source>The source&apos;s preset or configuration row the component is made in</source>
+        <translation>零部件所采用的源预设或配置行</translation>
     </message>
     <message>
         <source>The component&apos;s length; a length bound to another component becomes this number</source>
@@ -24970,20 +26196,44 @@ Kept together, the components get: %2</source>
         <translation>铜层作为薄实体(&amp;C)</translation>
     </message>
     <message>
-        <source>The pads, tracks, vias and filled zones of the outer layers on the board&apos;s faces</source>
-        <translation>外层的焊盘、走线、过孔和覆铜区，位于电路板表面</translation>
-    </message>
-    <message>
         <source>&amp;Silkscreen as thin bodies</source>
         <translation>丝印作为薄实体(&amp;S)</translation>
     </message>
     <message>
-        <source>The silkscreen&apos;s lines and shapes on the board&apos;s faces; its texts are left out</source>
-        <translation>电路板表面的丝印线条和形状；不含丝印文字</translation>
+        <source>The pads, tracks, vias, filled zones and texts of the outer layers on the board&apos;s faces</source>
+        <translation>电路板表面上外层的焊盘、走线、过孔、填充区域和文字</translation>
+    </message>
+    <message>
+        <source>The silkscreen&apos;s lines, shapes and texts on the board&apos;s faces</source>
+        <translation>电路板表面上丝印的线条、图形和文字</translation>
     </message>
     <message>
         <source>&amp;Insert</source>
         <translation>插入(&amp;I)</translation>
+    </message>
+    <message>
+        <source>Board Options</source>
+        <translation>电路板选项</translation>
+    </message>
+    <message>
+        <source>Read %1 again from %2 with these options. Its components and their placements stay.</source>
+        <translation>使用这些选项从 %2 重新读取 %1。其零部件及零部件的位置保持不变。</translation>
+    </message>
+    <message>
+        <source>the top copper</source>
+        <translation>顶层铜</translation>
+    </message>
+    <message>
+        <source>the bottom copper</source>
+        <translation>底层铜</translation>
+    </message>
+    <message>
+        <source>the top silkscreen</source>
+        <translation>顶层丝印</translation>
+    </message>
+    <message>
+        <source>the bottom silkscreen</source>
+        <translation>底层丝印</translation>
     </message>
     <message numerus="yes">
         <source>Inserted %1 with %n component(s).</source>
@@ -24996,6 +26246,412 @@ Kept together, the components get: %2</source>
         <translation>
             <numerusform>已插入 %1，含 %n 个零部件；其中 %2 个没有可读取的 3D 模型，显示为方框（原因见日志）。</numerusform>
         </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n layer(s) could not be built and are left out: %1 (the log says why).</source>
+        <translation>
+            <numerusform>%n 个层无法构建，已省略：%1（原因见日志）。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Edit Options</source>
+        <translation>编辑选项</translation>
+    </message>
+    <message>
+        <source>Changes an inserted component&apos;s options, shown in the view as they are chosen</source>
+        <translation>更改已插入零部件的选项，所选内容实时显示在视图中</translation>
+    </message>
+    <message>
+        <source>Change Options of %1</source>
+        <translation>更改 %1 的选项</translation>
+    </message>
+    <message>
+        <source>The occurrence now uses %1, which has these options already.</source>
+        <translation>该实例现在使用 %1，它已具有这些选项。</translation>
+    </message>
+    <message>
+        <source>1 cut of %1, %2 open at %3°</source>
+        <translation>1 道 %1 锯缝，%3° 时张开 %2</translation>
+    </message>
+    <message>
+        <source>1 cut of %1, closed at %2°</source>
+        <translation>1 道 %1 锯缝，%2° 时闭合</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n cut(s) of %1 at %2 centers · %3 wood between · kerfs %4 open at %5°</source>
+        <translation>
+            <numerusform>%n 道 %1 锯缝，间距 %2 · 间隔木材 %3 · %5° 时锯缝张开 %4</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Radius %1 outside, %2 inside · arc %3 · cut %4 deep in %5</source>
+        <translation>外半径 %1，内半径 %2 · 弧长 %3 · 在 %5 中切深 %4</translation>
+    </message>
+    <message>
+        <source>Bit %1° included (%2° per side)</source>
+        <translation>刀头刀尖角 %1°（每侧 %2°）</translation>
+    </message>
+    <message>
+        <source>Centers from the end (%1): %2</source>
+        <translation>距端部的中心位置（%1）：%2</translation>
+    </message>
+    <message>
+        <source>Kerf Cuts</source>
+        <translation>弯曲锯缝</translation>
+    </message>
+    <message>
+        <source>Kerfs cut into a board so that it bends to a radius</source>
+        <translation>在板材上切出锯缝，使其按半径弯曲</translation>
+    </message>
+    <message>
+        <source>The planar face to cut into: the side inside the bend</source>
+        <translation>要切入的平面：弯曲的内侧</translation>
+    </message>
+    <message>
+        <source>The board&apos;s end the bend is measured from: an end face, or an edge of the face</source>
+        <translation>测量弯曲位置的板材端部：端面，或该面的一条边</translation>
+    </message>
+    <message>
+        <source>In Longer Board: the bend along a stretch of the board. End to End: the whole board</source>
+        <translation>在较长板材中：在板材的一段上弯曲。端到端：整块板材弯曲</translation>
+    </message>
+    <message>
+        <source>Measure To</source>
+        <translation>测量至</translation>
+    </message>
+    <message>
+        <source>From the board&apos;s end to the bend&apos;s start or middle</source>
+        <translation>从板材端部到弯曲的起点或中点</translation>
+    </message>
+    <message>
+        <source>Specify By</source>
+        <translation>指定方式</translation>
+    </message>
+    <message>
+        <source>The bend&apos;s span, from end to end of its arc</source>
+        <translation>弯曲的跨度，即圆弧两端之间的距离</translation>
+    </message>
+    <message>
+        <source>How high the bend rises over its span</source>
+        <translation>弯曲在跨度上隆起的高度</translation>
+    </message>
+    <message>
+        <source>Measured On</source>
+        <translation>测量侧</translation>
+    </message>
+    <message>
+        <source>Whether Radius, Width and Height are of the bend&apos;s outside or inside</source>
+        <translation>半径、宽度和高度是按弯曲的外侧还是内侧测量</translation>
+    </message>
+    <message>
+        <source>Tool</source>
+        <translation>刀具</translation>
+    </message>
+    <message>
+        <source>From Library</source>
+        <translation>从库中</translation>
+    </message>
+    <message>
+        <source>Fills the tool&apos;s sizes from a tool of your CAM machine library (copied, not linked)</source>
+        <translation>从 CAM 机床库中的刀具填入刀具尺寸（复制，不链接）</translation>
+    </message>
+    <message>
+        <source>Kerf Width</source>
+        <translation>锯缝宽度</translation>
+    </message>
+    <message>
+        <source>Tip Width</source>
+        <translation>刀尖宽度</translation>
+    </message>
+    <message>
+        <source>The flat tip&apos;s width; 0 for a sharp V</source>
+        <translation>平刀尖的宽度；尖 V 形为 0</translation>
+    </message>
+    <message>
+        <source>Ball Radius</source>
+        <translation>球头半径</translation>
+    </message>
+    <message>
+        <source>The tip&apos;s radius, R in a vendor&apos;s R0.5-15-D3.175</source>
+        <translation>刀尖半径，即厂商型号 R0.5-15-D3.175 中的 R</translation>
+    </message>
+    <message>
+        <source>The bit&apos;s widest cutting diameter</source>
+        <translation>刀头的最大切削直径</translation>
+    </message>
+    <message>
+        <source>Taper By</source>
+        <translation>锥度依据</translation>
+    </message>
+    <message>
+        <source>Included Angle</source>
+        <translation>刀尖角</translation>
+    </message>
+    <message>
+        <source>Flute Length</source>
+        <translation>刃长</translation>
+    </message>
+    <message>
+        <source>How deep the bit cuts; for a tapered bit, where it reaches its diameter</source>
+        <translation>刀头的切削深度；锥形刀头则为其达到直径处</translation>
+    </message>
+    <message>
+        <source>no limit</source>
+        <translation>无限制</translation>
+    </message>
+    <message>
+        <source>Min Thickness</source>
+        <translation>最小厚度</translation>
+    </message>
+    <message>
+        <source>The wood left under the kerfs</source>
+        <translation>锯缝下方保留的木材</translation>
+    </message>
+    <message>
+        <source>Kerfs Close</source>
+        <translation>锯缝闭合</translation>
+    </message>
+    <message>
+        <source>Touching: the kerfs close at the bend. Glue Gap: they stay a little open for glue</source>
+        <translation>贴合：锯缝在弯曲处闭合。胶缝：锯缝略微张开以容纳胶水</translation>
+    </message>
+    <message>
+        <source>Glue Gap</source>
+        <translation>胶缝</translation>
+    </message>
+    <message>
+        <source>How open the kerfs stay at the bend; empty or 0 spaces them as blocklayer does</source>
+        <translation>锯缝在弯曲处的张开量；留空或 0 时按 blocklayer 的方式排布</translation>
+    </message>
+    <message>
+        <source>blocklayer</source>
+        <translation>blocklayer</translation>
+    </message>
+    <message>
+        <source>From must be on the board the face is on.</source>
+        <translation>从 必须位于该面所在的板材上。</translation>
+    </message>
+    <message>
+        <source>%1 (no printer chosen)</source>
+        <translation>%1（未选择打印机）</translation>
+    </message>
+    <message>
+        <source>%1 (no printer chosen), margin %2</source>
+        <translation>%1（未选择打印机），边距 %2</translation>
+    </message>
+    <message>
+        <source>%1, margin %2</source>
+        <translation>%1，边距 %2</translation>
+    </message>
+    <message>
+        <source>Split for Print Bed</source>
+        <translation>按打印平台分割</translation>
+    </message>
+    <message>
+        <source>Cuts a body too large for the printer&apos;s bed into pieces joined by connectors</source>
+        <translation>将超出打印平台的实体切割成用连接件连接的多个部分</translation>
+    </message>
+    <message>
+        <source>The body to split; its pieces and pins become bodies</source>
+        <translation>要分割的实体；其各部分和销钉将成为实体</translation>
+    </message>
+    <message>
+        <source>What joins the pieces at each cut</source>
+        <translation>每个切口处连接各部分的方式</translation>
+    </message>
+    <message>
+        <source>Pins per Cut</source>
+        <translation>每个切口的销钉数</translation>
+    </message>
+    <message>
+        <source>Dovetails per Cut</source>
+        <translation>每个切口的燕尾榫数</translation>
+    </message>
+    <message>
+        <source>How many connectors join two pieces at a cut; empty: by the cut&apos;s length</source>
+        <translation>在切口处连接两个部分的连接件数量；留空：按切口长度确定</translation>
+    </message>
+    <message>
+        <source>Pin Diameter</source>
+        <translation>销钉直径</translation>
+    </message>
+    <message>
+        <source>Dovetail Depth</source>
+        <translation>燕尾榫深度</translation>
+    </message>
+    <message>
+        <source>A pin&apos;s diameter or a dovetail&apos;s depth; empty: from the cut face</source>
+        <translation>销钉的直径或燕尾榫的深度；留空：根据切割面确定</translation>
+    </message>
+    <message>
+        <source>Pin Length</source>
+        <translation>销钉长度</translation>
+    </message>
+    <message>
+        <source>Half in each piece; empty: three times the pin&apos;s diameter</source>
+        <translation>每个部分各占一半；留空：销钉直径的三倍</translation>
+    </message>
+    <message>
+        <source>How much wider a hole or socket is on each side</source>
+        <translation>孔或榫槽每侧加宽的量</translation>
+    </message>
+    <message>
+        <source>Bed X</source>
+        <translation>平台 X</translation>
+    </message>
+    <message>
+        <source>The bed&apos;s size along X; empty: the printer&apos;s</source>
+        <translation>打印平台沿 X 的尺寸；留空：使用打印机的</translation>
+    </message>
+    <message>
+        <source>Print bed</source>
+        <translation>打印平台</translation>
+    </message>
+    <message>
+        <source>Bed Y</source>
+        <translation>平台 Y</translation>
+    </message>
+    <message>
+        <source>The bed&apos;s size along Y; empty: the printer&apos;s</source>
+        <translation>打印平台沿 Y 的尺寸；留空：使用打印机的</translation>
+    </message>
+    <message>
+        <source>The highest print; empty: the printer&apos;s, else no limit</source>
+        <translation>最大打印高度；留空：使用打印机的，否则不限制</translation>
+    </message>
+    <message>
+        <source>Kept free on every side of the bed</source>
+        <translation>打印平台每侧保留的空白</translation>
+    </message>
+    <message>
+        <source>Select the body to split.</source>
+        <translation>选择要分割的实体。</translation>
+    </message>
+    <message>
+        <source>Give the bed&apos;s X and Y, or leave both empty for the printer&apos;s.</source>
+        <translation>请给出打印平台的 X 和 Y，或两者都留空以使用打印机的尺寸。</translation>
+    </message>
+    <message>
+        <source>XY plane</source>
+        <translation>XY 平面</translation>
+    </message>
+    <message>
+        <source>No place columns · %1</source>
+        <translation>无位置列 · %1</translation>
+    </message>
+    <message>
+        <source>Table Pattern</source>
+        <translation>表格阵列</translation>
+    </message>
+    <message>
+        <source>Copies features to each row of a table, with the row&apos;s sizes</source>
+        <translation>按表格的每一行复制特征，使用该行的尺寸</translation>
+    </message>
+    <message>
+        <source>Table</source>
+        <translation>表格</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 (%n row(s))</source>
+        <translation>
+            <numerusform>%1 (%n 行)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>One copy for each row of this table</source>
+        <translation>此表格的每一行一个副本</translation>
+    </message>
+    <message>
+        <source>Rows left out, by number (2, 5): click the dots in the view</source>
+        <translation>排除的行，按编号 (2, 5)：在视图中单击圆点</translation>
+    </message>
+    <message>
+        <source>None (click a dot)</source>
+        <translation>无（单击圆点）</translation>
+    </message>
+    <message>
+        <source>X Column</source>
+        <translation>X 列</translation>
+    </message>
+    <message>
+        <source>Where each copy goes along the plane&apos;s x axis</source>
+        <translation>每个副本沿平面 x 轴的位置</translation>
+    </message>
+    <message>
+        <source>Y Column</source>
+        <translation>Y 列</translation>
+    </message>
+    <message>
+        <source>Where each copy goes along the plane&apos;s y axis</source>
+        <translation>每个副本沿平面 y 轴的位置</translation>
+    </message>
+    <message>
+        <source>Angle Column</source>
+        <translation>角度列</translation>
+    </message>
+    <message>
+        <source>How far each copy turns about the plane&apos;s normal</source>
+        <translation>每个副本绕平面法向旋转的角度</translation>
+    </message>
+    <message>
+        <source>The plane the places are measured on; none: the XY plane</source>
+        <translation>测量位置所在的平面；不选：XY 平面</translation>
+    </message>
+    <message>
+        <source>Plane origin</source>
+        <translation>平面原点</translation>
+    </message>
+    <message>
+        <source>The point put on each row&apos;s place; none: the plane&apos;s origin</source>
+        <translation>放在每行位置上的点；不选：平面的原点</translation>
+    </message>
+    <message>
+        <source>Row Values</source>
+        <translation>行值</translation>
+    </message>
+    <message>
+        <source>Column</source>
+        <translation>列</translation>
+    </message>
+    <message>
+        <source>The column whose cells set the parameter</source>
+        <translation>其单元格设置该参数的列</translation>
+    </message>
+    <message>
+        <source>Parameter</source>
+        <translation>参数</translation>
+    </message>
+    <message>
+        <source>The parameter each copy is built with</source>
+        <translation>构建每个副本所用的参数</translation>
+    </message>
+    <message>
+        <source>Add Parameter</source>
+        <translation>添加参数</translation>
+    </message>
+    <message>
+        <source>Parameter %1</source>
+        <translation>参数 %1</translation>
+    </message>
+    <message>
+        <source>Row values</source>
+        <translation>行值</translation>
+    </message>
+    <message>
+        <source>Parameters each copy takes from its row</source>
+        <translation>每个副本从其所在行获取的参数</translation>
+    </message>
+    <message>
+        <source>The design has no table: add one in Edit Parameters.</source>
+        <translation>设计中没有表格：请在“编辑参数”中添加一个。</translation>
+    </message>
+    <message>
+        <source>Choose the column and the parameter of each row value.</source>
+        <translation>为每个行值选择列和参数。</translation>
+    </message>
+    <message>
+        <source>Column %1 sets one parameter only.</source>
+        <translation>列 %1 只能设置一个参数。</translation>
     </message>
 </context>
 <context>
@@ -25043,6 +26699,25 @@ Kept together, the components get: %2</source>
     <message>
         <source>%1 days ago</source>
         <translation>%1 天前</translation>
+    </message>
+</context>
+<context>
+    <name>RecentEntries</name>
+    <message>
+        <source>Design</source>
+        <translation>设计</translation>
+    </message>
+    <message>
+        <source>Local project</source>
+        <translation>本地项目</translation>
+    </message>
+    <message>
+        <source>Git project</source>
+        <translation>Git 项目</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud project</source>
+        <translation>MitCad Cloud 项目</translation>
     </message>
 </context>
 <context>
@@ -25244,6 +26919,10 @@ Kept together, the components get: %2</source>
         <translation>面 DXF</translation>
     </message>
     <message>
+        <source>Split</source>
+        <translation>分割</translation>
+    </message>
+    <message>
         <source>Parameters</source>
         <translation>参数</translation>
     </message>
@@ -25260,8 +26939,8 @@ Kept together, the components get: %2</source>
         <translation>塑料</translation>
     </message>
     <message>
-        <source>Favorites</source>
-        <translation>收藏</translation>
+        <source>Published</source>
+        <translation>已发布</translation>
     </message>
     <message>
         <source>Rectangle</source>
@@ -25366,6 +27045,14 @@ Kept together, the components get: %2</source>
     <message>
         <source>Publish</source>
         <translation>发布</translation>
+    </message>
+    <message>
+        <source>Manager</source>
+        <translation>管理器</translation>
+    </message>
+    <message>
+        <source>Cloud</source>
+        <translation>云</translation>
     </message>
     <message>
         <source>As-Built</source>
@@ -25647,6 +27334,10 @@ Kept together, the components get: %2</source>
         <translation>库</translation>
     </message>
     <message>
+        <source>Share</source>
+        <translation>共享</translation>
+    </message>
+    <message>
         <source>Project / Include</source>
         <translation>投影 / 包含</translation>
     </message>
@@ -25756,6 +27447,18 @@ Kept together, the components get: %2</source>
     <message>
         <source>Diameter</source>
         <translation>直径</translation>
+    </message>
+    <message>
+        <source>Inner diameter</source>
+        <translation>内径</translation>
+    </message>
+    <message>
+        <source>Outer diameter</source>
+        <translation>外径</translation>
+    </message>
+    <message>
+        <source>Tube radius</source>
+        <translation>管半径</translation>
     </message>
     <message>
         <source>Items under the pointer</source>
@@ -27011,6 +28714,55 @@ Kept together, the components get: %2</source>
     </message>
 </context>
 <context>
+    <name>StartAddCard</name>
+    <message numerus="yes">
+        <source>✓ Project %1: %n versions</source>
+        <translation>
+            <numerusform>✓ 项目 %1：%n 个版本</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>✓ %1 is a MitCad project: %n designs</source>
+        <translation>
+            <numerusform>✓ %1 是 MitCad 项目：%n 个设计</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>StartCommunity</name>
+    <message>
+        <source>MitCad Cloud could not answer this just now.</source>
+        <translation>MitCad Cloud 暂时无法响应。</translation>
+    </message>
+    <message>
+        <source>Shows the publications tagged %1</source>
+        <translation>显示带有标签 %1 的发布内容</translation>
+    </message>
+    <message>
+        <source>By %1, %2</source>
+        <translation>作者 %1，%2</translation>
+    </message>
+    <message>
+        <source>More tags: %1</source>
+        <translation>更多标签：%1</translation>
+    </message>
+</context>
+<context>
+    <name>StartGroups</name>
+    <message numerus="yes">
+        <source>%n projects</source>
+        <translation>
+            <numerusform>%n 个项目</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete the folder %1 and its %n projects?</source>
+        <translation>
+            <numerusform>删除文件夹 %1 及其中的 %n 个项目？</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>StartPage</name>
     <message>
         <source>Drop a CAD file here to open it</source>
@@ -27023,6 +28775,18 @@ Kept together, the components get: %2</source>
     <message>
         <source>Takes the missing file off the list</source>
         <translation>从列表中移除缺失的文件</translation>
+    </message>
+    <message>
+        <source>Tags</source>
+        <translation>标签</translation>
+    </message>
+    <message>
+        <source>Tags, separated by commas</source>
+        <translation>标签，以逗号分隔</translation>
+    </message>
+    <message>
+        <source>Words others find the design by, separated by commas: lower case, spaces become hyphens, at most 12</source>
+        <translation>他人用来查找此设计的词语，以逗号分隔：小写，空格变为连字符，最多 12 个</translation>
     </message>
     <message>
         <source>Missing: the file is not there</source>
@@ -27196,6 +28960,257 @@ Kept together, the components get: %2</source>
     </message>
 </context>
 <context>
+    <name>VersionComparison</name>
+    <message>
+        <source>Document:</source>
+        <translation>文档：</translation>
+    </message>
+    <message>
+        <source>Parameters:</source>
+        <translation>参数：</translation>
+    </message>
+    <message>
+        <source>Timeline:</source>
+        <translation>时间轴：</translation>
+    </message>
+    <message>
+        <source>Components:</source>
+        <translation>零部件：</translation>
+    </message>
+    <message>
+        <source>Occurrences:</source>
+        <translation>实例：</translation>
+    </message>
+    <message>
+        <source>Bodies:</source>
+        <translation>实体：</translation>
+    </message>
+    <message>
+        <source>Timeline groups:</source>
+        <translation>时间轴组：</translation>
+    </message>
+    <message>
+        <source>Named views:</source>
+        <translation>命名视图：</translation>
+    </message>
+    <message>
+        <source>Analyses:</source>
+        <translation>分析：</translation>
+    </message>
+    <message>
+        <source>Appearances:</source>
+        <translation>外观：</translation>
+    </message>
+    <message>
+        <source>Flat Patterns:</source>
+        <translation>展开图：</translation>
+    </message>
+    <message>
+        <source>Materials:</source>
+        <translation>材料：</translation>
+    </message>
+    <message>
+        <source>Print profiles:</source>
+        <translation>打印配置文件：</translation>
+    </message>
+    <message>
+        <source>Annotations:</source>
+        <translation>注解：</translation>
+    </message>
+    <message>
+        <source>Drawings:</source>
+        <translation>工程图：</translation>
+    </message>
+    <message>
+        <source>Tables:</source>
+        <translation>表格：</translation>
+    </message>
+    <message>
+        <source>Geometry:</source>
+        <translation>几何：</translation>
+    </message>
+    <message>
+        <source>added</source>
+        <translation>已添加</translation>
+    </message>
+    <message>
+        <source>deleted</source>
+        <translation>已删除</translation>
+    </message>
+    <message>
+        <source>changed</source>
+        <translation>已更改</translation>
+    </message>
+    <message>
+        <source>suppressed</source>
+        <translation>已抑制</translation>
+    </message>
+    <message>
+        <source>unsuppressed</source>
+        <translation>已取消抑制</translation>
+    </message>
+    <message>
+        <source>hidden</source>
+        <translation>隐藏</translation>
+    </message>
+    <message>
+        <source>shown</source>
+        <translation>显示</translation>
+    </message>
+    <message>
+        <source>shown as the application decides</source>
+        <translation>按应用程序的决定显示</translation>
+    </message>
+    <message>
+        <source>grounded</source>
+        <translation>已固定</translation>
+    </message>
+    <message>
+        <source>no longer grounded</source>
+        <translation>已取消固定</translation>
+    </message>
+    <message>
+        <source>transparent</source>
+        <translation>透明</translation>
+    </message>
+    <message>
+        <source>opaque</source>
+        <translation>不透明</translation>
+    </message>
+    <message>
+        <source>added at the start</source>
+        <translation>添加在开头</translation>
+    </message>
+    <message>
+        <source>moved to the start</source>
+        <translation>已移至开头</translation>
+    </message>
+    <message>
+        <source>now a model parameter</source>
+        <translation>现在是模型参数</translation>
+    </message>
+    <message>
+        <source>now a user parameter</source>
+        <translation>现在是用户参数</translation>
+    </message>
+    <message>
+        <source>published on the form</source>
+        <translation>已在表单上发布</translation>
+    </message>
+    <message>
+        <source>no longer published on the form</source>
+        <translation>不再在表单上发布</translation>
+    </message>
+    <message>
+        <source>its form properties changed</source>
+        <translation>其表单属性已更改</translation>
+    </message>
+    <message>
+        <source>placement changed</source>
+        <translation>放置已更改</translation>
+    </message>
+    <message>
+        <source>no changes</source>
+        <translation>没有更改</translation>
+    </message>
+    <message>
+        <source>(not measured)</source>
+        <translation>（未测量）</translation>
+    </message>
+    <message>
+        <source>volume %1, area %2 (the same)</source>
+        <translation>体积 %1，面积 %2（相同）</translation>
+    </message>
+    <message>
+        <source>placement moved by %1 mm and turned %2°</source>
+        <translation>放置移动了 %1 mm 并旋转了 %2°</translation>
+    </message>
+    <message>
+        <source>placement moved by %1 mm</source>
+        <translation>放置移动了 %1 mm</translation>
+    </message>
+    <message>
+        <source>placement turned %1°</source>
+        <translation>放置旋转了 %1°</translation>
+    </message>
+    <message>
+        <source>added after %1</source>
+        <translation>添加在 %1 之后</translation>
+    </message>
+    <message>
+        <source>moved after %1</source>
+        <translation>已移至 %1 之后</translation>
+    </message>
+    <message>
+        <source>renamed from %1</source>
+        <translation>由 %1 重命名而来</translation>
+    </message>
+    <message>
+        <source>now a dimension of %1</source>
+        <translation>现在是 %1 的尺寸</translation>
+    </message>
+    <message>
+        <source>in the group %1</source>
+        <translation>在组 %1 中</translation>
+    </message>
+    <message>
+        <source>out of the group %1</source>
+        <translation>移出组 %1</translation>
+    </message>
+    <message>
+        <source>unit %1</source>
+        <translation>单位 %1</translation>
+    </message>
+    <message>
+        <source>comment %1</source>
+        <translation>评论 %1</translation>
+    </message>
+    <message>
+        <source>owner %1</source>
+        <translation>所有者 %1</translation>
+    </message>
+    <message>
+        <source>type %1</source>
+        <translation>类型 %1</translation>
+    </message>
+    <message>
+        <source>volume %1</source>
+        <translation>体积 %1</translation>
+    </message>
+    <message>
+        <source>area %1</source>
+        <translation>面积 %1</translation>
+    </message>
+    <message>
+        <source>%1 changed</source>
+        <translation>%1 已更改</translation>
+    </message>
+    <message>
+        <source>%1 added</source>
+        <translation>%1 已添加</translation>
+    </message>
+    <message>
+        <source>%1 deleted</source>
+        <translation>%1 已删除</translation>
+    </message>
+    <message>
+        <source>Total: %1</source>
+        <translation>合计：%1</translation>
+    </message>
+    <message>
+        <source>warning: %1</source>
+        <translation>警告：%1</translation>
+    </message>
+    <message>
+        <source>No differences</source>
+        <translation>无差异</translation>
+    </message>
+    <message>
+        <source>Summary: %1</source>
+        <translation>摘要：%1</translation>
+    </message>
+</context>
+<context>
     <name>View</name>
     <message>
         <source>Shaded</source>
@@ -27354,8 +29369,16 @@ Kept together, the components get: %2</source>
         <translation>缓存</translation>
     </message>
     <message>
-        <source>Cloud</source>
-        <translation>云</translation>
+        <source>Git</source>
+        <translation>Git</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Links</source>
+        <translation>链接</translation>
     </message>
     <message>
         <source>Updates</source>
@@ -27450,6 +29473,61 @@ Kept together, the components get: %2</source>
     <message>
         <source>%1: %2</source>
         <translation>%1：%2</translation>
+    </message>
+    <message>
+        <source>Turn on MitCad Cloud and sign in first.</source>
+        <translation>请先开启 MitCad Cloud 并登录。</translation>
+    </message>
+    <message>
+        <source>New folder</source>
+        <translation>新建文件夹</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::AccountIndicator</name>
+    <message>
+        <source>MitCad Cloud off</source>
+        <translation>MitCad Cloud 已关闭</translation>
+    </message>
+    <message>
+        <source>Not signed in</source>
+        <translation>未登录</translation>
+    </message>
+    <message>
+        <source>&amp;Turn on MitCad Cloud…</source>
+        <translation>开启 MitCad Cloud(&amp;T)…</translation>
+    </message>
+    <message>
+        <source>Sign &amp;In to MitCad Cloud…</source>
+        <translation>登录 MitCad Cloud(&amp;I)…</translation>
+    </message>
+    <message>
+        <source>Sign &amp;Out of MitCad Cloud</source>
+        <translation>退出 MitCad Cloud 登录(&amp;O)</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud &amp;Preferences…</source>
+        <translation>MitCad Cloud 首选项(&amp;P)…</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off: Turn on MitCad Cloud connects it</source>
+        <translation>MitCad Cloud 已关闭：“开启 MitCad Cloud”可连接它</translation>
+    </message>
+    <message>
+        <source>Signed in to MitCad Cloud as %1</source>
+        <translation>已以 %1 身份登录 MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is on; no account is signed in</source>
+        <translation>MitCad Cloud 已开启；未登录任何账户</translation>
+    </message>
+    <message>
+        <source>Click for the account&apos;s menu</source>
+        <translation>单击打开账户菜单</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud account: %1</source>
+        <translation>MitCad Cloud 账户：%1</translation>
     </message>
 </context>
 <context>
@@ -28208,6 +30286,49 @@ Kept together, the components get: %2</source>
     <message>
         <source>All bindings of the design</source>
         <translation>设计的所有绑定</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::BoardModelFoldersBox</name>
+    <message>
+        <source>3D model folders of circuit boards</source>
+        <translation>电路板的 3D 模型文件夹</translation>
+    </message>
+    <message>
+        <source>Folders for the variables of circuit boards&apos; 3D model paths</source>
+        <translation>电路板 3D 模型路径中变量所用的文件夹</translation>
+    </message>
+    <message>
+        <source>Variable</source>
+        <translation>变量</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>文件夹</translation>
+    </message>
+    <message>
+        <source>Add…</source>
+        <translation>添加…</translation>
+    </message>
+    <message>
+        <source>Chooses a folder and then its variable&apos;s name</source>
+        <translation>先选择文件夹，再指定其变量名</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>移除</translation>
+    </message>
+    <message>
+        <source>Removes the selected rows from the table; the files stay</source>
+        <translation>从表中移除所选行；文件保留</translation>
+    </message>
+    <message>
+        <source>3D Model Folder</source>
+        <translation>3D 模型文件夹</translation>
+    </message>
+    <message>
+        <source>The folder is not there now</source>
+        <translation>该文件夹目前不存在</translation>
     </message>
 </context>
 <context>
@@ -29010,6 +31131,10 @@ Kept together, the components get: %2</source>
         <translation>移动 %1</translation>
     </message>
     <message>
+        <source>The items of this set have nothing in the browser.</source>
+        <translation>浏览器中没有与此集合中的项目对应的项目。</translation>
+    </message>
+    <message>
         <source>%1 has nothing in the browser.</source>
         <translation>浏览器中没有与 %1 对应的项目。</translation>
     </message>
@@ -29032,6 +31157,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Edit in Place</source>
         <translation>在位编辑</translation>
+    </message>
+    <message>
+        <source>Board Options…</source>
+        <translation>电路板选项…</translation>
     </message>
     <message>
         <source>Locate Missing File…</source>
@@ -29178,6 +31307,30 @@ Kept together, the components get: %2</source>
         <translation>编辑爆炸视图</translation>
     </message>
     <message>
+        <source>Duplicate</source>
+        <translation>复制</translation>
+    </message>
+    <message>
+        <source>The set is empty</source>
+        <translation>集合为空</translation>
+    </message>
+    <message>
+        <source>Adds the rows selected in the Browser to the set</source>
+        <translation>将在浏览器中选中的行添加到集合</translation>
+    </message>
+    <message>
+        <source>Puts the rows selected in the Browser in place of the set&apos;s items</source>
+        <translation>用在浏览器中选中的行替换集合中的项目</translation>
+    </message>
+    <message>
+        <source>Find All in Browser</source>
+        <translation>在浏览器中全部查找</translation>
+    </message>
+    <message>
+        <source>Clear Selection Set</source>
+        <translation>清空选择集</translation>
+    </message>
+    <message>
         <source>Select</source>
         <translation>选择</translation>
     </message>
@@ -29188,6 +31341,14 @@ Kept together, the components get: %2</source>
     <message>
         <source>Replace with Selection</source>
         <translation>替换为所选</translation>
+    </message>
+    <message>
+        <source>Rename Selection Set</source>
+        <translation>重命名选择集</translation>
+    </message>
+    <message>
+        <source>Delete Selection Set</source>
+        <translation>删除选择集</translation>
     </message>
     <message>
         <source>Deactivate</source>
@@ -29537,6 +31698,10 @@ Kept together, the components get: %2</source>
         <translation>随 %1 隐藏，单击可显示此项</translation>
     </message>
     <message>
+        <source>Edit Options</source>
+        <translation>编辑选项</translation>
+    </message>
+    <message>
         <source>%1 of %2, construction: click to pick it</source>
         <translation>%2 的构造几何 %1，单击即可拾取</translation>
     </message>
@@ -29749,6 +31914,20 @@ Kept together, the components get: %2</source>
     <message>
         <source>Configuration row: %1</source>
         <translation>配置行：%1</translation>
+    </message>
+    <message>
+        <source>Preset: Custom, options of its own</source>
+        <translation>预设：自定义，使用自己的选项</translation>
+    </message>
+    <message>
+        <source>Preset: %1</source>
+        <translation>预设：%1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: one component, %n occurrence(s), each with the values it keeps of its own</source>
+        <translation>
+            <numerusform>%1：一个零部件，%n 个实例，各自保留自己的值</numerusform>
+        </translation>
     </message>
     <message>
         <source>Analysis</source>
@@ -31502,6 +33681,10 @@ Kept together, the components get: %2</source>
 %1</translation>
     </message>
     <message>
+        <source>MitCad example</source>
+        <translation>MitCad 示例</translation>
+    </message>
+    <message>
         <source>%1 (%2), %3, version %4</source>
         <translation>%1 (%2)，%3，版本 %4</translation>
     </message>
@@ -32101,6 +34284,373 @@ Kept together, the components get: %2</source>
     </message>
 </context>
 <context>
+    <name>mitcad::CloudController</name>
+    <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off. Turn it on first.</source>
+        <translation>MitCad Cloud 已关闭。请先开启它。</translation>
+    </message>
+    <message>
+        <source>Could not store the sign-in in the system keychain. MitCad will ask again next time.</source>
+        <translation>无法将登录信息存储到系统钥匙串中。MitCad 下次会再次询问。</translation>
+    </message>
+    <message>
+        <source>Could not keep this computer&apos;s MitCad Cloud key in the system keychain. Your reports are sent; after a restart MitCad makes a new identity.</source>
+        <translation>无法将此计算机的 MitCad Cloud 密钥保存在系统钥匙串中。您的报告已发送；重新启动后 MitCad 会创建新的身份。</translation>
+    </message>
+    <message>
+        <source>Could not open the browser.</source>
+        <translation>无法打开浏览器。</translation>
+    </message>
+    <message>
+        <source>Signed in to MitCad Cloud as %1.</source>
+        <translation>已以 %1 身份登录 MitCad Cloud。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off. Saves stay on this computer until you turn it on again.</source>
+        <translation>MitCad Cloud 已关闭。在您重新开启之前，保存的内容保留在此计算机上。</translation>
+    </message>
+    <message>
+        <source>Signed out of MitCad Cloud; it is off now. Saves stay on this computer until you turn it on again.</source>
+        <translation>已退出 MitCad Cloud 登录；它现在已关闭。在您重新开启之前，保存的内容保留在此计算机上。</translation>
+    </message>
+    <message>
+        <source>You were signed out of MitCad Cloud, so it is off now. Your saves stay on this computer; turn it on to connect again.</source>
+        <translation>您已被退出 MitCad Cloud 登录，因此它现在已关闭。您保存的内容保留在此计算机上；开启它即可重新连接。</translation>
+    </message>
+    <message>
+        <source>Getting %1 from MitCad Cloud…</source>
+        <translation>正在从 MitCad Cloud 获取 %1…</translation>
+    </message>
+    <message>
+        <source>Could not open %1: %2</source>
+        <translation>无法打开 %1：%2</translation>
+    </message>
+    <message>
+        <source>Opened %1 from MitCad Cloud.</source>
+        <translation>已从 MitCad Cloud 打开 %1。</translation>
+    </message>
+    <message>
+        <source>Making %1 in MitCad Cloud…</source>
+        <translation>正在 MitCad Cloud 中创建 %1…</translation>
+    </message>
+    <message>
+        <source>Could not make %1 in MitCad Cloud: %2</source>
+        <translation>无法在 MitCad Cloud 中创建 %1：%2</translation>
+    </message>
+    <message>
+        <source>%1 is in MitCad Cloud.</source>
+        <translation>%1 已在 MitCad Cloud 中。</translation>
+    </message>
+    <message>
+        <source>Their tags were not kept: %1</source>
+        <translation>未保留其标签：%1</translation>
+    </message>
+    <message>
+        <source>%1 is in MitCad Cloud; MitCad works in its MitCad Cloud copy from now on.</source>
+        <translation>%1 已在 MitCad Cloud 中；从现在起 MitCad 在其 MitCad Cloud 副本中工作。</translation>
+    </message>
+    <message>
+        <source>%1 is in MitCad Cloud without its tags: %2</source>
+        <translation>%1 已在 MitCad Cloud 中，但不含其标签：%2</translation>
+    </message>
+    <message>
+        <source>%1 is saved in MitCad Cloud as %2, without its tags: %3</source>
+        <translation>%1 已作为 %2 保存到 MitCad Cloud，但不含其标签：%3</translation>
+    </message>
+    <message>
+        <source>%1 is saved in MitCad Cloud as %2 and published in the Community gallery.</source>
+        <translation>%1 已作为 %2 保存到 MitCad Cloud，并发布到社区展示区。</translation>
+    </message>
+    <message>
+        <source>%1 is saved in MitCad Cloud as %2.</source>
+        <translation>%1 已作为 %2 保存到 MitCad Cloud。</translation>
+    </message>
+    <message>
+        <source>A copy of %1 is in MitCad Cloud as %2, without its tags: %3</source>
+        <translation>%1 的副本已作为 %2 保存到 MitCad Cloud，但不含其标签：%3</translation>
+    </message>
+    <message>
+        <source>A copy of %1 is published in the Community gallery as %2; the design here stays as it is.</source>
+        <translation>%1 的副本已作为 %2 发布到社区展示区；此处的设计保持不变。</translation>
+    </message>
+    <message>
+        <source>A copy of %1 is in MitCad Cloud as %2; the design here stays as it is.</source>
+        <translation>%1 的副本已作为 %2 保存到 MitCad Cloud；此处的设计保持不变。</translation>
+    </message>
+    <message>
+        <source>Rights… is for a MitCad Cloud project: open one first.</source>
+        <translation>“权限…”适用于 MitCad Cloud 项目：请先打开一个。</translation>
+    </message>
+    <message>
+        <source>%1 was deleted in MitCad Cloud. Your open copy is not saved there: Save As keeps it.</source>
+        <translation>%1 已在 MitCad Cloud 中被删除。您打开的副本未保存到那里：“另存为”可保留它。</translation>
+    </message>
+    <message>
+        <source>This project&apos;s page in MitCad Cloud is not known yet: try again once it is synced.</source>
+        <translation>尚不知道此项目在 MitCad Cloud 中的页面：同步后请重试。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off: this project&apos;s saves stay on this computer until you turn it on.</source>
+        <translation>MitCad Cloud 已关闭：在您开启之前，此项目保存的内容保留在此计算机上。</translation>
+    </message>
+    <message>
+        <source>Saved on this computer; MitCad Cloud cannot take it: %1</source>
+        <translation>已保存在此计算机上；MitCad Cloud 无法接收：%1</translation>
+    </message>
+    <message>
+        <source>Saved to MitCad Cloud.</source>
+        <translation>已保存到 MitCad Cloud。</translation>
+    </message>
+    <message>
+        <source>Your changes are saved as %1.</source>
+        <translation>您的更改已另存为 %1。</translation>
+    </message>
+    <message>
+        <source>Your version is kept on this computer in the project&apos;s folder %1.</source>
+        <translation>您的版本保留在此计算机上项目的文件夹 %1 中。</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <source>%1 (%2 KB)</source>
+        <translation>%1 (%2 KB)</translation>
+    </message>
+    <message numerus="yes">
+        <source>Signed out: %n saves wait</source>
+        <translation>
+            <numerusform>已退出登录：%n 次保存待处理</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Signed out</source>
+        <translation>已退出登录</translation>
+    </message>
+    <message numerus="yes">
+        <source>Uploading %n versions… %1%</source>
+        <translation>
+            <numerusform>正在上传 %n 个版本… %1%</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Uploading %n versions…</source>
+        <translation>
+            <numerusform>正在上传 %n 个版本…</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>A save needs your choice</source>
+        <translation>有一次保存需要您选择</translation>
+    </message>
+    <message numerus="yes">
+        <source>Offline copy: %n saves wait (storage full)</source>
+        <translation>
+            <numerusform>离线副本：%n 次保存待处理（存储空间已满）</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Offline: %n saves wait</source>
+        <translation>
+            <numerusform>离线：%n 次保存待处理</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Saved to MitCad Cloud %1</source>
+        <translation>已保存到 MitCad Cloud %1</translation>
+    </message>
+    <message>
+        <source>Up to date</source>
+        <translation>已是最新</translation>
+    </message>
+    <message>
+        <source>Saves stay on this computer until they are uploaded:</source>
+        <translation>上传之前，保存的内容保留在此计算机上：</translation>
+    </message>
+    <message>
+        <source>You can read this design but not change it (%1).</source>
+        <translation>您可以读取此设计，但不能更改它 (%1)。</translation>
+    </message>
+    <message>
+        <source>%1 is editing this design.</source>
+        <translation>%1 正在编辑此设计。</translation>
+    </message>
+    <message>
+        <source>Dismiss</source>
+        <translation>忽略</translation>
+    </message>
+    <message>
+        <source>View on the Web</source>
+        <translation>在网页上查看</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud sign-in has ended. Your saves are kept on this computer.</source>
+        <translation>您的 MitCad Cloud 登录已过期。您保存的内容保留在此计算机上。</translation>
+    </message>
+    <message>
+        <source>Sign in Again</source>
+        <translation>重新登录</translation>
+    </message>
+    <message>
+        <source>Could not upload: your storage is full. Your save is kept on this computer and uploads when there is space.</source>
+        <translation>无法上传：您的存储空间已满。您保存的内容保留在此计算机上，有空间时再上传。</translation>
+    </message>
+    <message>
+        <source>Could not upload: %1&apos;s storage is full. Your save is kept on this computer and uploads when there is space.</source>
+        <translation>无法上传：%1 的存储空间已满。您保存的内容保留在此计算机上，有空间时再上传。</translation>
+    </message>
+    <message>
+        <source>Retry Now</source>
+        <translation>立即重试</translation>
+    </message>
+    <message>
+        <source>Let %1 Edit</source>
+        <translation>允许 %1 编辑</translation>
+    </message>
+    <message>
+        <source>%1 asked to edit %2.</source>
+        <translation>%1 请求编辑 %2。</translation>
+    </message>
+    <message>
+        <source>Not Now</source>
+        <translation>暂不</translation>
+    </message>
+    <message>
+        <source>Who Has Access</source>
+        <translation>谁有访问权限</translation>
+    </message>
+    <message>
+        <source>%1 has not been active for a while and still holds the edit lock.</source>
+        <translation>%1 已有一段时间未活动，但仍持有编辑锁。</translation>
+    </message>
+    <message>
+        <source>Take Over Editing…</source>
+        <translation>接管编辑…</translation>
+    </message>
+    <message>
+        <source>Open a Copy</source>
+        <translation>打开副本</translation>
+    </message>
+    <message>
+        <source>%1 is editing this design. Waiting for %1&apos;s answer; you can look and measure.</source>
+        <translation>%1 正在编辑此设计。正在等待 %1 的答复；您可以查看和测量。</translation>
+    </message>
+    <message>
+        <source>%1 is editing this design. You can look and measure.</source>
+        <translation>%1 正在编辑此设计。您可以查看和测量。</translation>
+    </message>
+    <message>
+        <source>Ask to Edit</source>
+        <translation>请求编辑</translation>
+    </message>
+    <message>
+        <source>%1 finished editing.</source>
+        <translation>%1 已完成编辑。</translation>
+    </message>
+    <message>
+        <source>Start Editing</source>
+        <translation>开始编辑</translation>
+    </message>
+    <message>
+        <source>Some components come from files you cannot open. MitCad shows them as they were saved; you cannot update or open them.</source>
+        <translation>部分零部件来自您无法打开的文件。MitCad 按保存时的状态显示它们；您无法更新或打开它们。</translation>
+    </message>
+    <message>
+        <source>You can edit %1 now.</source>
+        <translation>您现在可以编辑 %1 了。</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::CloudLinkPanel</name>
+    <message>
+        <source>Designs</source>
+        <translation>设计</translation>
+    </message>
+    <message>
+        <source>Open as Copy</source>
+        <translation>作为副本打开</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Opens the selected design as a copy in a new tab; its license and attribution stay with it.</source>
+        <translation>在新标签页中将所选设计作为副本打开；其许可证和署名随之保留。</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::CloudPreferencesBox</name>
+    <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>&amp;Connect to MitCad Cloud</source>
+        <translation>连接到 MitCad Cloud(&amp;C)</translation>
+    </message>
+    <message>
+        <source>Signs in to MitCad Cloud in your browser; while this is off, MitCad does not contact it</source>
+        <translation>在浏览器中登录 MitCad Cloud；关闭时 MitCad 不会与其联系</translation>
+    </message>
+    <message>
+        <source>For feedback with files, cloud projects, libraries and settings sync. While this is off, MitCad does not contact MitCad Cloud.</source>
+        <translation>用于带文件的反馈、云项目、库和设置同步。关闭时 MitCad 不会与 MitCad Cloud 联系。</translation>
+    </message>
+    <message>
+        <source>Sign &amp;In…</source>
+        <translation>登录(&amp;I)…</translation>
+    </message>
+    <message>
+        <source>Signs in to MitCad Cloud in your browser</source>
+        <translation>在浏览器中登录 MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Account:</source>
+        <translation>账户：</translation>
+    </message>
+    <message>
+        <source>%1 (not the default)</source>
+        <translation>%1（非默认）</translation>
+    </message>
+    <message>
+        <source>Service:</source>
+        <translation>服务：</translation>
+    </message>
+    <message>
+        <source>Terms:</source>
+        <translation>条款：</translation>
+    </message>
+    <message>
+        <source>Turning it off signs this computer out and stops every upload. Your cloud projects stay on the service; their working copies stay on this computer.</source>
+        <translation>关闭后，此计算机将退出登录并停止所有上传。您的云项目保留在服务上；其工作副本保留在此计算机上。</translation>
+    </message>
+    <message>
+        <source>Not signed in</source>
+        <translation>未登录</translation>
+    </message>
+    <message>
+        <source>Terms of Service</source>
+        <translation>服务条款</translation>
+    </message>
+    <message>
+        <source>Privacy Notice</source>
+        <translation>隐私声明</translation>
+    </message>
+    <message>
+        <source>Accepted %1 when you connected · %2 · %3</source>
+        <translation>连接时已接受 %1 · %2 · %3</translation>
+    </message>
+    <message>
+        <source>Connecting accepts the %1; see the %2.</source>
+        <translation>连接即表示接受 %1；请参阅 %2。</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::CloudSection</name>
     <message>
         <source>https://… or git@…:owner/repo.git</source>
@@ -32219,8 +34769,8 @@ Kept together, the components get: %2</source>
         <translation>%1 没有仓库。用“在浏览器中创建仓库”创建一个，然后返回。</translation>
     </message>
     <message>
-        <source>Cloud projects need the installed git program, which was not found: install git (https://git-scm.com/downloads) and start MitCad again. Component libraries over https:// work without it.</source>
-        <translation>云项目需要 Git，但未找到已安装的 Git 程序。请安装 Git (https://git-scm.com/downloads)，然后重新启动 MitCad。通过 https:// 访问零部件库无需 Git。</translation>
+        <source>Git projects need the installed git program, which was not found: install git (https://git-scm.com/downloads) and start MitCad again. Component libraries over https:// work without it.</source>
+        <translation>Git 项目需要已安装的 git 程序，但未找到：请安装 git (https://git-scm.com/downloads) 并重新启动 MitCad。通过 https:// 的零部件库无需它即可使用。</translation>
     </message>
     <message>
         <source>MitCad signs in with your SSH key: add its public key to your own user account on the service (also for an organization&apos;s repository), then come back.</source>
@@ -32241,6 +34791,37 @@ Kept together, the components get: %2</source>
     <message>
         <source>The public key %1 is on the clipboard: paste it on the service&apos;s SSH keys page.</source>
         <translation>公钥 %1 已复制到剪贴板。将它粘贴到该服务的 SSH 密钥页面。</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::CloudSpaces</name>
+    <message>
+        <source>My public projects</source>
+        <translation>我的公开项目</translation>
+    </message>
+    <message>
+        <source>My private projects</source>
+        <translation>我的私有项目</translation>
+    </message>
+    <message>
+        <source>It is no longer listed.</source>
+        <translation>它已不再列出。</translation>
+    </message>
+    <message>
+        <source>Could not move %1: a folder cannot go into itself.</source>
+        <translation>无法移动 %1：文件夹不能移入其自身。</translation>
+    </message>
+    <message>
+        <source>%1 is private now: it moved to My private projects, in the same folder.</source>
+        <translation>%1 现在是私有的：它已移至“我的私有项目”中的同一文件夹。</translation>
+    </message>
+    <message>
+        <source>%1 is public now: it moved to My public projects, in the same folder.</source>
+        <translation>%1 现在是公开的：它已移至“我的公开项目”中的同一文件夹。</translation>
+    </message>
+    <message>
+        <source>Could not make %1: there is no folder for it on this computer.</source>
+        <translation>无法创建 %1：此计算机上没有对应的文件夹。</translation>
     </message>
 </context>
 <context>
@@ -32316,14 +34897,6 @@ Kept together, the components get: %2</source>
         <translation>关闭且不作更改 (Esc)</translation>
     </message>
     <message>
-        <source>Apply</source>
-        <translation>应用</translation>
-    </message>
-    <message>
-        <source>Add it and keep the panel open for the next one</source>
-        <translation>添加当前项，并保持面板打开以添加下一项</translation>
-    </message>
-    <message>
         <source>Click to pick %1</source>
         <translation>单击以拾取 %1</translation>
     </message>
@@ -32350,6 +34923,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Enter starts a new line; %1 is OK</source>
         <translation>按 Enter 换行，按 %1 确认</translation>
+    </message>
+    <message>
+        <source>Shows or hides %1</source>
+        <translation>显示或隐藏 %1</translation>
     </message>
     <message>
         <source>A value or an expression, such as 20, 2 in or d1 * 2</source>
@@ -32928,6 +35505,129 @@ Click: %2</source>
     </message>
 </context>
 <context>
+    <name>mitcad::CommunityPicker</name>
+    <message>
+        <source>Search the Community: title, tag, category</source>
+        <translation>搜索社区：标题、标签、类别</translation>
+    </message>
+    <message>
+        <source>Search the Community</source>
+        <translation>搜索社区</translation>
+    </message>
+    <message>
+        <source>Category</source>
+        <translation>类别</translation>
+    </message>
+    <message>
+        <source>All categories</source>
+        <translation>所有类别</translation>
+    </message>
+    <message>
+        <source>Show d&amp;rafts</source>
+        <translation>显示草稿(&amp;R)</translation>
+    </message>
+    <message>
+        <source>Also list projects their makers have not published yet</source>
+        <translation>同时列出作者尚未发布的项目</translation>
+    </message>
+    <message>
+        <source>Parts in the Community</source>
+        <translation>社区中的零部件</translation>
+    </message>
+    <message>
+        <source>Show &amp;More</source>
+        <translation>显示更多(&amp;M)</translation>
+    </message>
+    <message>
+        <source>The design of the publication to insert</source>
+        <translation>要插入的发布内容的设计</translation>
+    </message>
+    <message>
+        <source>Desi&amp;gn:</source>
+        <translation>设计(&amp;G)：</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;Choose a part to see its license and details.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;选择一个零部件以查看其许可证和详细信息。&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off.</source>
+        <translation>MitCad Cloud 已关闭。</translation>
+    </message>
+    <message>
+        <source>Draft</source>
+        <translation>草稿</translation>
+    </message>
+    <message>
+        <source>%1 by %2</source>
+        <translation>%1，作者 %2</translation>
+    </message>
+    <message>
+        <source>Nothing is in the Community yet.</source>
+        <translation>社区中尚无内容。</translation>
+    </message>
+    <message>
+        <source>Nothing found. Try other words, another category or Show drafts.</source>
+        <translation>未找到任何内容。请尝试其他词语、其他类别或“显示草稿”。</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 / %2</translation>
+    </message>
+    <message>
+        <source>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;%2&lt;/p&gt;</source>
+        <translation>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;%2&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>Reading its details…</source>
+        <translation>正在读取详细信息…</translation>
+    </message>
+    <message>
+        <source>by %1</source>
+        <translation>作者 %1</translation>
+    </message>
+    <message>
+        <source>an unknown maker</source>
+        <translation>未知作者</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;b&gt;License:&lt;/b&gt; %1&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;许可证：&lt;/b&gt;%1&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;b&gt;Attribution:&lt;/b&gt; %1&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;署名：&lt;/b&gt;%1&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;b&gt;Tags:&lt;/b&gt; %1&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;标签：&lt;/b&gt;%1&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;b&gt;Category:&lt;/b&gt; %1&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;类别：&lt;/b&gt;%1&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;Inserted as a linked component; it keeps its license and attribution in the component&apos;s properties.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;作为链接零部件插入；其许可证和署名保留在零部件的属性中。&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>It has no MitCad design to insert.</source>
+        <translation>它没有可插入的 MitCad 设计。</translation>
+    </message>
+    <message>
+        <source>Insert copies it into your MitCad Cloud projects first, as the Community asks.</source>
+        <translation>按社区的要求，“插入”会先将其复制到您的 MitCad Cloud 项目中。</translation>
+    </message>
+    <message>
+        <source>Inserting it needs a MitCad Cloud account.</source>
+        <translation>插入它需要 MitCad Cloud 账户。</translation>
+    </message>
+    <message>
+        <source>Reading the Community&apos;s licenses…</source>
+        <translation>正在读取社区的许可证…</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::ComponentBrowser</name>
     <message>
         <source>Component from Web</source>
@@ -33157,18 +35857,6 @@ Click: %2</source>
     <message>
         <source>Configuration</source>
         <translation>配置</translation>
-    </message>
-    <message>
-        <source>Choose a row: a saved combination of the options&apos; values</source>
-        <translation>选择一行，即一组已保存的选项值</translation>
-    </message>
-    <message>
-        <source>Row</source>
-        <translation>行</translation>
-    </message>
-    <message>
-        <source>No row</source>
-        <translation>未选择行</translation>
     </message>
     <message>
         <source>Allowed values: %1</source>
@@ -33469,8 +36157,16 @@ Click: %2</source>
         <translation>设计中没有表格（参见“编辑参数”中的“表格”）</translation>
     </message>
     <message>
+        <source>the rows&apos; values (%1)</source>
+        <translation>各行的值 (%1)</translation>
+    </message>
+    <message>
         <source>Allowed values now: %1 (restricted by %2)</source>
         <translation>当前允许的值：%1（受 %2 限制）</translation>
+    </message>
+    <message>
+        <source>Only these rows: the values of the rows, %1. Double-click to edit the possible values</source>
+        <translation>仅这些行：各行的值，%1。双击可编辑可能的值</translation>
     </message>
     <message>
         <source>Double-click to edit the possible values</source>
@@ -33842,10 +36538,6 @@ Click: %2</source>
 <context>
     <name>mitcad::DocumentFrame</name>
     <message>
-        <source>Untitled</source>
-        <translation>未命名</translation>
-    </message>
-    <message>
         <source>Close</source>
         <translation>关闭</translation>
     </message>
@@ -33969,14 +36661,10 @@ Click: %2</source>
     </message>
 </context>
 <context>
-    <name>mitcad::EditOptionsDialog</name>
-    <message>
-        <source>Edit Options - %1</source>
-        <translation>编辑选项 - %1</translation>
-    </message>
+    <name>mitcad::EditOptionsPanel</name>
     <message>
         <source>The options of %1, shared by all of its occurrences. Choose a value, or give an expression of this design&apos;s parameters: the component then follows them.</source>
-        <translation>%1 的选项由其所有实例共享。可选择一个值，也可输入引用此设计参数的表达式，使零部件随这些参数更新。</translation>
+        <translation>%1 的选项，由其所有实例共享。选择一个值，或给出此设计参数的表达式：零部件随后会跟随它们。</translation>
     </message>
     <message>
         <source>&lt;b&gt;Expressions&lt;/b&gt;</source>
@@ -33984,7 +36672,7 @@ Click: %2</source>
     </message>
     <message>
         <source>it has no options</source>
-        <translation>没有可配置的选项</translation>
+        <translation>它没有选项</translation>
     </message>
     <message>
         <source>%1 cannot be configured here: %2.</source>
@@ -33995,24 +36683,52 @@ Click: %2</source>
         <translation>选项 %1</translation>
     </message>
     <message>
+        <source>Apply to</source>
+        <translation>应用于</translation>
+    </message>
+    <message>
+        <source>The component changes, with all of its occurrences</source>
+        <translation>零部件及其所有实例一起更改</translation>
+    </message>
+    <message>
+        <source>This occurrence gets a component with these values; the others stay as they are</source>
+        <translation>此实例获得一个具有这些值的零部件；其他实例保持不变</translation>
+    </message>
+    <message>
         <source>Set by the component&apos;s own formula</source>
-        <translation>由零部件自身的公式决定</translation>
+        <translation>由零部件自身的公式设置</translation>
+    </message>
+    <message>
+        <source>The preset the component&apos;s options start from</source>
+        <translation>零部件选项的起始预设</translation>
     </message>
     <message>
         <source>The configuration row the design starts from</source>
-        <translation>设计起始所用的配置行</translation>
+        <translation>设计的起始配置行</translation>
+    </message>
+    <message>
+        <source>&amp;Preset:</source>
+        <translation>预设(&amp;P)：</translation>
     </message>
     <message>
         <source>&amp;Row:</source>
         <translation>行(&amp;R)：</translation>
     </message>
     <message>
+        <source>The options take the values of the preset %1.</source>
+        <translation>选项采用预设 %1 的值。</translation>
+    </message>
+    <message>
+        <source>The options take the values of the preset %1, but for those bound to this design&apos;s parameters.</source>
+        <translation>选项采用预设 %1 的值，但绑定到此设计参数的选项除外。</translation>
+    </message>
+    <message>
         <source>The options take the values of row %1.</source>
-        <translation>选项采用第 %1 行的值。</translation>
+        <translation>选项采用行 %1 的值。</translation>
     </message>
     <message>
         <source>The options take the values of row %1, but for those bound to this design&apos;s parameters.</source>
-        <translation>选项采用第 %1 行的值，但绑定到本设计参数的选项除外。</translation>
+        <translation>选项采用行 %1 的值，但绑定到此设计参数的选项除外。</translation>
     </message>
 </context>
 <context>
@@ -34284,44 +37000,16 @@ Click: %2</source>
 <context>
     <name>mitcad::FavoriteParametersCard</name>
     <message>
-        <source>Star parameters in the Parameters window to edit them here.</source>
-        <translation>在“参数”窗口中给参数加星标，即可在此处编辑。</translation>
+        <source>Publish parameters with the ★ of the Parameters window to edit them here.</source>
+        <translation>用“参数”窗口中的 ★ 发布参数，即可在此处编辑它们。</translation>
     </message>
     <message>
         <source>Open Parameters…</source>
         <translation>打开参数…</translation>
     </message>
     <message>
-        <source>Opens the Parameters window, whose star column marks the favorites</source>
-        <translation>打开参数窗口，其中的星标列标记收藏的参数</translation>
-    </message>
-    <message>
-        <source>%1 value</source>
-        <translation>%1：值</translation>
-    </message>
-    <message>
-        <source>%1 slider</source>
-        <translation>%1：滑块</translation>
-    </message>
-    <message>
-        <source>Measured by a driven dimension; make it driving to set it</source>
-        <translation>由从动尺寸测量；将其设为驱动尺寸后即可设置</translation>
-    </message>
-    <message>
-        <source>Enter sends the value; Esc restores it</source>
-        <translation>Enter 发送该值；Esc 恢复原值</translation>
-    </message>
-    <message>
-        <source>%1 = %2</source>
-        <translation>%1 = %2</translation>
-    </message>
-    <message>
-        <source>= %1</source>
-        <translation>= %1</translation>
-    </message>
-    <message>
-        <source>%1 to %2</source>
-        <translation>%1 至 %2</translation>
+        <source>Opens the Parameters window, whose ★ column publishes parameters</source>
+        <translation>打开“参数”窗口，其 ★ 列用于发布参数</translation>
     </message>
 </context>
 <context>
@@ -34533,6 +37221,233 @@ Click: %2</source>
     </message>
 </context>
 <context>
+    <name>mitcad::FormPropertiesDialog</name>
+    <message>
+        <source>Form Properties of %1</source>
+        <translation>%1 的表单属性</translation>
+    </message>
+    <message>
+        <source>Number</source>
+        <translation>数字</translation>
+    </message>
+    <message>
+        <source>Integer</source>
+        <translation>整数</translation>
+    </message>
+    <message>
+        <source>Boolean</source>
+        <translation>布尔值</translation>
+    </message>
+    <message>
+        <source>Choice</source>
+        <translation>选项</translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <translation>文本</translation>
+    </message>
+    <message>
+        <source>Field</source>
+        <translation>字段</translation>
+    </message>
+    <message>
+        <source>Slider</source>
+        <translation>滑块</translation>
+    </message>
+    <message>
+        <source>Check box</source>
+        <translation>复选框</translation>
+    </message>
+    <message>
+        <source>Drop-down</source>
+        <translation>下拉列表</translation>
+    </message>
+    <message>
+        <source>Pictures</source>
+        <translation>图片</translation>
+    </message>
+    <message>
+        <source>The name the form shows</source>
+        <translation>表单显示的名称</translation>
+    </message>
+    <message>
+        <source>Label</source>
+        <translation>标签</translation>
+    </message>
+    <message>
+        <source>A sentence or two the form shows as the field&apos;s help</source>
+        <translation>表单作为字段帮助显示的一两句话</translation>
+    </message>
+    <message>
+        <source>Help</source>
+        <translation>帮助</translation>
+    </message>
+    <message>
+        <source>Automatic (%1)</source>
+        <translation>自动 (%1)</translation>
+    </message>
+    <message>
+        <source>The control the form shows; a slider needs a minimum and a maximum</source>
+        <translation>表单显示的控件；滑块需要最小值和最大值</translation>
+    </message>
+    <message>
+        <source>Widget</source>
+        <translation>控件</translation>
+    </message>
+    <message>
+        <source>Always shown</source>
+        <translation>始终显示</translation>
+    </message>
+    <message>
+        <source>A condition: the field is shown only while it is true</source>
+        <translation>条件：仅当其为真时才显示该字段</translation>
+    </message>
+    <message>
+        <source>Visible when</source>
+        <translation>显示条件</translation>
+    </message>
+    <message>
+        <source>Edit the condition in the Formula Editor</source>
+        <translation>在公式编辑器中编辑条件</translation>
+    </message>
+    <message>
+        <source>What the value is; Automatic takes it from the unit and the limits</source>
+        <translation>值的类型；“自动”根据单位和限值确定</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>类型</translation>
+    </message>
+    <message>
+        <source>The default value as a formula; a value typed on the form overrides it</source>
+        <translation>以公式表示的默认值；在表单中输入的值会覆盖它</translation>
+    </message>
+    <message>
+        <source>Formula</source>
+        <translation>公式</translation>
+    </message>
+    <message>
+        <source>Edit the formula in the Formula Editor</source>
+        <translation>在公式编辑器中编辑公式</translation>
+    </message>
+    <message>
+        <source>By formula</source>
+        <translation>按公式</translation>
+    </message>
+    <message>
+        <source>The value is the formula&apos;s; off keeps the value it has now</source>
+        <translation>值由公式决定；关闭则保留当前值</translation>
+    </message>
+    <message>
+        <source>As its group (published)</source>
+        <translation>同其组（已发布）</translation>
+    </message>
+    <message>
+        <source>As its group (not published)</source>
+        <translation>同其组（未发布）</translation>
+    </message>
+    <message>
+        <source>Published</source>
+        <translation>已发布</translation>
+    </message>
+    <message>
+        <source>Not published</source>
+        <translation>未发布</translation>
+    </message>
+    <message>
+        <source>Whether the parameter is on the design&apos;s form</source>
+        <translation>参数是否显示在设计的表单上</translation>
+    </message>
+    <message>
+        <source>Per occurrence</source>
+        <translation>按实例</translation>
+    </message>
+    <message>
+        <source>Where the design is inserted, each occurrence keeps its own value, such as a label&apos;s text</source>
+        <translation>插入设计时，每个实例保留自己的值，例如标签的文字</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>值</translation>
+    </message>
+    <message>
+        <source>Picture</source>
+        <translation>图片</translation>
+    </message>
+    <message>
+        <source>An image file beside the design, or the name of an icon of MitCad</source>
+        <translation>设计旁的图像文件，或 MitCad 图标的名称</translation>
+    </message>
+    <message>
+        <source>Values</source>
+        <translation>值</translation>
+    </message>
+    <message>
+        <source>The section&apos;s title on the form</source>
+        <translation>表单上该分区的标题</translation>
+    </message>
+    <message>
+        <source>A sentence the form shows under the section&apos;s title</source>
+        <translation>表单在分区标题下显示的一句话</translation>
+    </message>
+    <message>
+        <source>No icon</source>
+        <translation>无图标</translation>
+    </message>
+    <message>
+        <source>The icon beside the section&apos;s title</source>
+        <translation>分区标题旁的图标</translation>
+    </message>
+    <message>
+        <source>Icon</source>
+        <translation>图标</translation>
+    </message>
+    <message>
+        <source>Starts collapsed</source>
+        <translation>初始折叠</translation>
+    </message>
+    <message>
+        <source>A condition: the section is shown only while it is true</source>
+        <translation>条件：仅当其为真时才显示该分区</translation>
+    </message>
+    <message>
+        <source>As its parent group (published)</source>
+        <translation>同其父组（已发布）</translation>
+    </message>
+    <message>
+        <source>As its parent group (not published)</source>
+        <translation>同其父组（未发布）</translation>
+    </message>
+    <message>
+        <source>Whether the group&apos;s parameters are on the design&apos;s form; a parameter&apos;s own choice wins</source>
+        <translation>组的参数是否显示在设计的表单上；以参数自身的选择为准</translation>
+    </message>
+    <message>
+        <source>Move Up</source>
+        <translation>上移</translation>
+    </message>
+    <message>
+        <source>Move Down</source>
+        <translation>下移</translation>
+    </message>
+    <message>
+        <source>Parameters</source>
+        <translation>参数</translation>
+    </message>
+    <message>
+        <source>The group&apos;s parameters in their order on the form</source>
+        <translation>组的参数在表单上的顺序</translation>
+    </message>
+    <message>
+        <source>Subgroups</source>
+        <translation>子组</translation>
+    </message>
+    <message>
+        <source>The group&apos;s subgroups in their order on the form</source>
+        <translation>组的子组在表单上的顺序</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::FormulaEditor</name>
     <message>
         <source>Formula Editor</source>
@@ -34718,6 +37633,101 @@ Click: %2</source>
     <message>
         <source>Give the group a name.</source>
         <translation>为组命名。</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::GroupPicker</name>
+    <message>
+        <source>Choose Group</source>
+        <translation>选择组</translation>
+    </message>
+    <message>
+        <source>Where the component is listed in the tree of groups. The tree joins the groups of your libraries and the installed ones with the Community tree of MitCad Cloud.</source>
+        <translation>零部件在组树中列出的位置。组树将您的库和已安装库的组与 MitCad Cloud 的社区树合并在一起。</translation>
+    </message>
+    <message>
+        <source>Search groups</source>
+        <translation>搜索组</translation>
+    </message>
+    <message>
+        <source>Group</source>
+        <translation>组</translation>
+    </message>
+    <message>
+        <source>Where from</source>
+        <translation>来源</translation>
+    </message>
+    <message>
+        <source>&amp;New Group…</source>
+        <translation>新建组(&amp;N)…</translation>
+    </message>
+    <message>
+        <source>Proposes a new group under the chosen one</source>
+        <translation>在所选组下提议一个新组</translation>
+    </message>
+    <message>
+        <source>&amp;Choose</source>
+        <translation>选择(&amp;C)</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>A new group: it is proposed to the curators with the library&apos;s next version, and marked as proposed until they approve it.</source>
+        <translation>新组：它会随库的下一个版本提议给审核人，在其批准之前标记为已提议。</translation>
+    </message>
+    <message>
+        <source>Getting the Community tree from MitCad Cloud…</source>
+        <translation>正在从 MitCad Cloud 获取社区树…</translation>
+    </message>
+    <message>
+        <source>The Community tree is not here: %1</source>
+        <translation>社区树不可用：%1</translation>
+    </message>
+    <message>
+        <source>Turn on MitCad Cloud to see the Community tree beside your groups.</source>
+        <translation>开启 MitCad Cloud 即可在您的组旁看到社区树。</translation>
+    </message>
+    <message>
+        <source>Proposed</source>
+        <translation>已提议</translation>
+    </message>
+    <message>
+        <source>Community</source>
+        <translation>社区</translation>
+    </message>
+    <message>
+        <source>Your libraries</source>
+        <translation>您的库</translation>
+    </message>
+    <message>
+        <source>New Group</source>
+        <translation>新建组</translation>
+    </message>
+    <message>
+        <source>The top of the tree</source>
+        <translation>树的顶层</translation>
+    </message>
+    <message>
+        <source>Under:</source>
+        <translation>位于：</translation>
+    </message>
+    <message>
+        <source>&amp;Name:</source>
+        <translation>名称(&amp;N)：</translation>
+    </message>
+    <message>
+        <source>Similar groups that exist already; choose one instead of a new group when it fits:</source>
+        <translation>已存在的相似组；合适时请选择其中一个，而不是新建组：</translation>
+    </message>
+    <message>
+        <source>&amp;Propose Group</source>
+        <translation>提议组(&amp;P)</translation>
+    </message>
+    <message>
+        <source>&amp;Use Similar Group</source>
+        <translation>使用相似组(&amp;U)</translation>
     </message>
 </context>
 <context>
@@ -34931,6 +37941,10 @@ Click: %2</source>
         <translation>收藏</translation>
     </message>
     <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
         <source>Browse Components</source>
         <translation>浏览零部件</translation>
     </message>
@@ -34963,6 +37977,14 @@ Click: %2</source>
         <translation>您加了星标的零部件</translation>
     </message>
     <message>
+        <source>MitCad Clou&amp;d</source>
+        <translation>MitCad Cloud(&amp;D)</translation>
+    </message>
+    <message>
+        <source>Parts others published in the MitCad Cloud Community</source>
+        <translation>他人在 MitCad Cloud 社区中发布的零部件</translation>
+    </message>
+    <message>
         <source>Search: name, standard, size, tag (e.g. 4762, washer, M5)</source>
         <translation>搜索：名称、标准、尺寸、标签（例如 4762、washer、M5）</translation>
     </message>
@@ -34983,12 +38005,36 @@ Click: %2</source>
         <translation>显示无许可证的项目(&amp;W)</translation>
     </message>
     <message>
+        <source>Source</source>
+        <translation>来源</translation>
+    </message>
+    <message>
+        <source>Where the components shown come from</source>
+        <translation>所显示零部件的来源</translation>
+    </message>
+    <message>
+        <source>All sources</source>
+        <translation>所有来源</translation>
+    </message>
+    <message>
+        <source>My own</source>
+        <translation>我自己的</translation>
+    </message>
+    <message>
         <source>The component keeps this version; it changes only with Components in This Design › Update</source>
         <translation>零部件保留此版本；仅在使用此设计中的零部件 › 更新时才会更改</translation>
     </message>
     <message>
         <source>&amp;Version:</source>
         <translation>版本(&amp;V)：</translation>
+    </message>
+    <message>
+        <source>Pa&amp;rt:</source>
+        <translation>零件(&amp;R)：</translation>
+    </message>
+    <message>
+        <source>Version</source>
+        <translation>版本</translation>
     </message>
     <message>
         <source>&amp;Linked</source>
@@ -35031,6 +38077,18 @@ Click: %2</source>
         <translation>关闭</translation>
     </message>
     <message>
+        <source>&amp;Sign In…</source>
+        <translation>登录(&amp;S)…</translation>
+    </message>
+    <message>
+        <source>Sign in to MitCad Cloud with your account in the browser</source>
+        <translation>在浏览器中使用您的账户登录 MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Copy the part into your MitCad Cloud projects and place it in the design, linked</source>
+        <translation>将零部件复制到您的 MitCad Cloud 项目中，并以链接方式放置到设计中</translation>
+    </message>
+    <message>
         <source>&amp;Get Library</source>
         <translation>获取库(&amp;G)</translation>
     </message>
@@ -35041,6 +38099,10 @@ Click: %2</source>
     <message>
         <source>Place the component in the design</source>
         <translation>将零部件放入设计</translation>
+    </message>
+    <message>
+        <source>Community · Verified</source>
+        <translation>社区 · 已验证</translation>
     </message>
     <message>
         <source>&lt;p&gt;%1 Choose another group, or change the search or the filters.&lt;/p&gt;</source>
@@ -35057,6 +38119,18 @@ Click: %2</source>
     <message>
         <source>&lt;p&gt;Nothing found. Fetch newer versions with &lt;b&gt;Update&lt;/b&gt; or add sources in &lt;b&gt;Library Sources…&lt;/b&gt;; items without an accepted license are hidden unless asked for.&lt;/p&gt;</source>
         <translation>&lt;p&gt;未找到任何内容。使用&lt;b&gt;更新&lt;/b&gt;获取更新版本，或在&lt;b&gt;库来源…&lt;/b&gt;中添加来源；没有接受的许可证的项目默认隐藏。&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>Verified</source>
+        <translation>已验证</translation>
+    </message>
+    <message>
+        <source>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;&lt;b&gt;%2&lt;/b&gt;&lt;/p&gt;&lt;p&gt;&lt;b&gt;Library:&lt;/b&gt; %3, version %4 in the MitCad Cloud Community library&lt;br&gt;&lt;b&gt;Group:&lt;/b&gt; %5&lt;/p&gt;&lt;p&gt;&lt;b&gt;Standard:&lt;/b&gt; %6&lt;/p&gt;&lt;p&gt;&lt;b&gt;License:&lt;/b&gt; %7 %8&lt;/p&gt;%9&lt;p&gt;&lt;b&gt;Insert&lt;/b&gt; gets the library&apos;s version from MitCad Cloud and places the component; the design keeps that version.&lt;/p&gt;</source>
+        <translation>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;&lt;b&gt;%2&lt;/b&gt;&lt;/p&gt;&lt;p&gt;&lt;b&gt;库：&lt;/b&gt;%3，MitCad Cloud 社区库中的版本 %4&lt;br&gt;&lt;b&gt;组：&lt;/b&gt;%5&lt;/p&gt;&lt;p&gt;&lt;b&gt;标准：&lt;/b&gt;%6&lt;/p&gt;&lt;p&gt;&lt;b&gt;许可证：&lt;/b&gt;%7 %8&lt;/p&gt;%9&lt;p&gt;&lt;b&gt;插入&lt;/b&gt;会从 MitCad Cloud 获取该库的此版本并放置零部件；设计会保留该版本。&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>the library&apos;s</source>
+        <translation>沿用库的</translation>
     </message>
     <message>
         <source>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;&lt;b&gt;Library:&lt;/b&gt; %2 (%3), not fetched yet&lt;br&gt;%4&lt;/p&gt;&lt;p&gt;&lt;b&gt;License:&lt;/b&gt; %5 %6&lt;/p&gt;%7&lt;p&gt;Press &lt;b&gt;Get Library&lt;/b&gt; to fetch the library; then &lt;b&gt;Insert&lt;/b&gt; places the component.&lt;/p&gt;</source>
@@ -35127,6 +38201,18 @@ Click: %2</source>
         <translation>&lt;b&gt;代号：&lt;/b&gt;%1</translation>
     </message>
     <message>
+        <source>All parts</source>
+        <translation>所有零件</translation>
+    </message>
+    <message>
+        <source>Insert every part of the design, or one part alone</source>
+        <translation>插入设计的所有零件，或仅插入一个零件</translation>
+    </message>
+    <message>
+        <source>A copy takes the whole design; choose Linked to insert one part</source>
+        <translation>复制会采用整个设计；要插入单个零件，请选择“链接”</translation>
+    </message>
+    <message>
         <source>Get Library</source>
         <translation>获取库</translation>
     </message>
@@ -35154,14 +38240,253 @@ Its designs are data from that repository; nothing in it is run.</source>
     </message>
 </context>
 <context>
+    <name>mitcad::LibraryManagerDialog</name>
+    <message>
+        <source>Library Manager</source>
+        <translation>库管理器</translation>
+    </message>
+    <message>
+        <source>&amp;Library:</source>
+        <translation>库(&amp;L)：</translation>
+    </message>
+    <message>
+        <source>Library</source>
+        <translation>库</translation>
+    </message>
+    <message>
+        <source>&amp;Add Library Folder…</source>
+        <translation>添加库文件夹(&amp;A)…</translation>
+    </message>
+    <message>
+        <source>Adds a folder with a library of your own to this list</source>
+        <translation>将包含您自己的库的文件夹添加到此列表</translation>
+    </message>
+    <message>
+        <source>Components</source>
+        <translation>零部件</translation>
+    </message>
+    <message>
+        <source>Tags, separated by commas</source>
+        <translation>标签，以逗号分隔</translation>
+    </message>
+    <message>
+        <source>The library&apos;s license</source>
+        <translation>库的许可证</translation>
+    </message>
+    <message>
+        <source>Places in the tree of groups</source>
+        <translation>在组树中的位置</translation>
+    </message>
+    <message>
+        <source>Add &amp;Place…</source>
+        <translation>添加位置(&amp;P)…</translation>
+    </message>
+    <message>
+        <source>Lists the component in another group of the tree</source>
+        <translation>将零部件列入树中的另一个组</translation>
+    </message>
+    <message>
+        <source>Make &amp;Home</source>
+        <translation>设为主组(&amp;H)</translation>
+    </message>
+    <message>
+        <source>The chosen place becomes the component&apos;s home group</source>
+        <translation>所选位置成为零部件的主组</translation>
+    </message>
+    <message>
+        <source>&amp;Remove Place</source>
+        <translation>移除位置(&amp;R)</translation>
+    </message>
+    <message>
+        <source>Lists the component no longer in the chosen group</source>
+        <translation>不再将零部件列在所选组中</translation>
+    </message>
+    <message>
+        <source>&amp;Name:</source>
+        <translation>名称(&amp;N)：</translation>
+    </message>
+    <message>
+        <source>&amp;Description:</source>
+        <translation>说明(&amp;D)：</translation>
+    </message>
+    <message>
+        <source>&amp;Standard:</source>
+        <translation>标准(&amp;S)：</translation>
+    </message>
+    <message>
+        <source>Sizes:</source>
+        <translation>尺寸：</translation>
+    </message>
+    <message>
+        <source>&amp;Tags:</source>
+        <translation>标签(&amp;T)：</translation>
+    </message>
+    <message>
+        <source>Li&amp;cense:</source>
+        <translation>许可证(&amp;C)：</translation>
+    </message>
+    <message>
+        <source>Places:</source>
+        <translation>位置：</translation>
+    </message>
+    <message>
+        <source>https://… (optional)</source>
+        <translation>https://…（可选）</translation>
+    </message>
+    <message>
+        <source>1.0.0</source>
+        <translation>1.0.0</translation>
+    </message>
+    <message>
+        <source>Names, separated by commas</source>
+        <translation>姓名，以逗号分隔</translation>
+    </message>
+    <message>
+        <source>Where the data came from, one source per line</source>
+        <translation>数据的来源，每行一个</translation>
+    </message>
+    <message>
+        <source>Na&amp;me:</source>
+        <translation>名称(&amp;M)：</translation>
+    </message>
+    <message>
+        <source>Descr&amp;iption:</source>
+        <translation>说明(&amp;I)：</translation>
+    </message>
+    <message>
+        <source>Lic&amp;ense:</source>
+        <translation>许可证(&amp;E)：</translation>
+    </message>
+    <message>
+        <source>Home&amp;page:</source>
+        <translation>主页(&amp;P)：</translation>
+    </message>
+    <message>
+        <source>&amp;Version:</source>
+        <translation>版本(&amp;V)：</translation>
+    </message>
+    <message>
+        <source>A&amp;uthors:</source>
+        <translation>作者(&amp;U)：</translation>
+    </message>
+    <message>
+        <source>S&amp;ources:</source>
+        <translation>来源(&amp;O)：</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <translation>检查</translation>
+    </message>
+    <message>
+        <source>What the library still needs</source>
+        <translation>库还缺少的内容</translation>
+    </message>
+    <message>
+        <source>Community library</source>
+        <translation>社区库</translation>
+    </message>
+    <message>
+        <source>&amp;Submit to Community Library…</source>
+        <translation>提交到社区库(&amp;S)…</translation>
+    </message>
+    <message>
+        <source>Sends the library&apos;s new version to the MitCad Cloud Community library for review</source>
+        <translation>将库的新版本发送到 MitCad Cloud 社区库以供审核</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <source>You have no library of your own yet. Publish to Library adds the open design to a new library; Add Library Folder… lists one you have.</source>
+        <translation>您还没有自己的库。“发布到库”会将打开的设计添加到新库中；“添加库文件夹…”可列出您已有的库。</translation>
+    </message>
+    <message>
+        <source>The libraries of this design: the ones it was published to and those of its components that are your own.</source>
+        <translation>此设计的库：它所发布到的库，以及其零部件中属于您自己的库。</translation>
+    </message>
+    <message>
+        <source>This design is in none of your libraries yet; Publish to Library adds it. Your libraries:</source>
+        <translation>此设计尚未在您的任何库中；“发布到库”可添加它。您的库：</translation>
+    </message>
+    <message>
+        <source>Your own libraries.</source>
+        <translation>您自己的库。</translation>
+    </message>
+    <message>
+        <source>Its other components come from installed libraries: %1.</source>
+        <translation>其他零部件来自已安装的库：%1。</translation>
+    </message>
+    <message>
+        <source>Library Folder</source>
+        <translation>库文件夹</translation>
+    </message>
+    <message>
+        <source>Could not add the folder: it has no library. Publish to Library makes one.</source>
+        <translation>无法添加该文件夹：其中没有库。“发布到库”可创建一个。</translation>
+    </message>
+    <message>
+        <source>Could not read the library: %1</source>
+        <translation>无法读取库：%1</translation>
+    </message>
+    <message>
+        <source>(no name)</source>
+        <translation>（无名称）</translation>
+    </message>
+    <message>
+        <source>One size (no configuration table)</source>
+        <translation>单一尺寸（无配置表）</translation>
+    </message>
+    <message>
+        <source>home</source>
+        <translation>主组</translation>
+    </message>
+    <message>
+        <source>proposed</source>
+        <translation>已提议</translation>
+    </message>
+    <message>
+        <source>Needed for the Community library: %1</source>
+        <translation>社区库需要：%1</translation>
+    </message>
+    <message>
+        <source>Error: %1</source>
+        <translation>错误：%1</translation>
+    </message>
+    <message>
+        <source>Warning: %1</source>
+        <translation>警告：%1</translation>
+    </message>
+    <message>
+        <source>Nothing is missing: the library can be sent to the Community library.</source>
+        <translation>没有缺少的内容：可以将库发送到社区库。</translation>
+    </message>
+    <message>
+        <source>Could not change the library: %1</source>
+        <translation>无法更改库：%1</translation>
+    </message>
+    <message>
+        <source>Turn on MitCad Cloud in Tools › Preferences to send the library to the Community library.</source>
+        <translation>请在“工具 › 首选项”中开启 MitCad Cloud，以将库发送到社区库。</translation>
+    </message>
+    <message>
+        <source>Asking MitCad Cloud for the library&apos;s versions…</source>
+        <translation>正在向 MitCad Cloud 查询库的版本…</translation>
+    </message>
+    <message>
+        <source>Not sent to the Community library yet. Submit to Community Library… sends it for review.</source>
+        <translation>尚未发送到社区库。“提交到社区库…”会将其发送以供审核。</translation>
+    </message>
+    <message>
+        <source>Components the curator named:</source>
+        <translation>审核人指出的零部件：</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::LibraryPartsDialog</name>
     <message>
         <source>Components in This Design</source>
         <translation>此设计中的零部件</translation>
-    </message>
-    <message>
-        <source>Each component keeps the library version chosen for it, also when the library has moved on. Choose another version or size and Update; nothing changes on its own.</source>
-        <translation>每个零部件都保留为其选择的库版本，即使库已有更新。选择其他版本或尺寸后点击更新；不会自动发生任何更改。</translation>
     </message>
     <message>
         <source>Component</source>
@@ -35176,8 +38501,8 @@ Its designs are data from that repository; nothing in it is run.</source>
         <translation>版本</translation>
     </message>
     <message>
-        <source>Size</source>
-        <translation>尺寸</translation>
+        <source>Each component keeps the library version chosen for it, also when the library has moved on. Choose another version or configuration row and Update; nothing changes on its own.</source>
+        <translation>每个零部件保留为其选择的库版本，即使库已更新也是如此。选择其他版本或配置行，然后单击“更新”；不会自动更改任何内容。</translation>
     </message>
     <message>
         <source>License</source>
@@ -35186,6 +38511,10 @@ Its designs are data from that repository; nothing in it is run.</source>
     <message>
         <source>Status</source>
         <translation>状态</translation>
+    </message>
+    <message>
+        <source>Configuration Row</source>
+        <translation>配置行</translation>
     </message>
     <message>
         <source>&amp;Version:</source>
@@ -35268,8 +38597,8 @@ Its designs are data from that repository; nothing in it is run.</source>
         <translation>%1（已记录）</translation>
     </message>
     <message>
-        <source>%1: size %2 -&gt; %3</source>
-        <translation>%1：尺寸 %2 -&gt; %3</translation>
+        <source>%1: configuration row %2 -&gt; %3</source>
+        <translation>%1：配置行 %2 -&gt; %3</translation>
     </message>
     <message>
         <source>%1: %2</source>
@@ -35303,6 +38632,41 @@ Fetch them?</source>
     <message>
         <source>Search</source>
         <translation>搜索</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::LinkPreferencesBox</name>
+    <message>
+        <source>Links</source>
+        <translation>链接</translation>
+    </message>
+    <message>
+        <source>&amp;Open MitCad Cloud links</source>
+        <translation>打开 MitCad Cloud 链接(&amp;O)</translation>
+    </message>
+    <message>
+        <source>Opens the projects and designs that Open in MitCad links on MitCad Cloud name</source>
+        <translation>打开 MitCad Cloud 上“在 MitCad 中打开”链接所指的项目和设计</translation>
+    </message>
+    <message>
+        <source>&amp;Ask before opening a MitCad Cloud link</source>
+        <translation>打开 MitCad Cloud 链接前询问(&amp;A)</translation>
+    </message>
+    <message>
+        <source>Asks before anything a link names is fetched</source>
+        <translation>在获取链接所指的任何内容之前询问</translation>
+    </message>
+    <message>
+        <source>A link opens only while MitCad Cloud is on, and only from the MitCad Cloud service set in Preferences › MitCad Cloud. It never changes a setting or runs a command.</source>
+        <translation>仅当 MitCad Cloud 开启时才会打开链接，且仅来自“首选项 › MitCad Cloud”中设置的 MitCad Cloud 服务。链接从不更改设置或运行命令。</translation>
+    </message>
+    <message>
+        <source>&amp;Make This MitCad Open Links</source>
+        <translation>让此 MitCad 打开链接(&amp;M)</translation>
+    </message>
+    <message>
+        <source>Makes this MitCad open MitCad Cloud links, for your user account only</source>
+        <translation>让此 MitCad 打开 MitCad Cloud 链接，仅对您的用户账户有效</translation>
     </message>
 </context>
 <context>
@@ -36396,16 +39760,8 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>项目(&amp;P)</translation>
     </message>
     <message>
-        <source>&amp;New Project…</source>
-        <translation>新建项目(&amp;N)…</translation>
-    </message>
-    <message>
         <source>&amp;Open Project…</source>
         <translation>打开项目(&amp;O)…</translation>
-    </message>
-    <message>
-        <source>Open from C&amp;loud…</source>
-        <translation>从云端打开(&amp;L)…</translation>
     </message>
     <message>
         <source>&amp;Sync</source>
@@ -36556,6 +39912,22 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>添加塑料规则：塑料特征所用的壁厚、拔模和间隙</translation>
     </message>
     <message>
+        <source>New Pro&amp;ject…</source>
+        <translation>新建项目(&amp;J)…</translation>
+    </message>
+    <message>
+        <source>Open from &amp;Git…</source>
+        <translation>从 Git 打开(&amp;G)…</translation>
+    </message>
+    <message>
+        <source>&amp;Close Project</source>
+        <translation>关闭项目(&amp;C)</translation>
+    </message>
+    <message>
+        <source>&amp;Publish Design to MitCad Cloud…</source>
+        <translation>将设计发布到 MitCad Cloud(&amp;P)…</translation>
+    </message>
+    <message>
         <source>Export Ti&amp;meline as Script…</source>
         <translation>将时间轴导出为脚本(&amp;M)…</translation>
     </message>
@@ -36632,6 +40004,22 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
 %2</source>
         <translation>无法插入 %1：
 %2</translation>
+    </message>
+    <message>
+        <source>Save the design first: a linked board is read again from the design&apos;s folder.</source>
+        <translation>先保存设计：链接的电路板从设计所在的文件夹重新读取。</translation>
+    </message>
+    <message>
+        <source>Could not read the options of %1: %2</source>
+        <translation>无法读取 %1 的选项：%2</translation>
+    </message>
+    <message>
+        <source>Read %1 again with the new options.</source>
+        <translation>已使用新选项重新读取 %1。</translation>
+    </message>
+    <message>
+        <source>%1 is read with these options already.</source>
+        <translation>%1 已按这些选项读取。</translation>
     </message>
     <message>
         <source>Inserted %1: %2</source>
@@ -36946,6 +40334,14 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>发布到库(&amp;U)…</translation>
     </message>
     <message>
+        <source>Library Ma&amp;nager…</source>
+        <translation>库管理器(&amp;N)…</translation>
+    </message>
+    <message>
+        <source>Submit to &amp;Community Library…</source>
+        <translation>提交到社区库(&amp;C)…</translation>
+    </message>
+    <message>
         <source>&amp;Material Library…</source>
         <translation>材料库(&amp;M)…</translation>
     </message>
@@ -36964,6 +40360,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Library &amp;Sources…</source>
         <translation>库来源(&amp;S)…</translation>
+    </message>
+    <message>
+        <source>Inserted another occurrence of %1, which has these options already, at the origin; join it with Joint.</source>
+        <translation>已在原点插入 %1 的另一个实例，它已具有这些选项；请用“联接”进行联接。</translation>
     </message>
     <message>
         <source>Inserted %1 at the origin: no mount frame; join it with Joint.</source>
@@ -37032,8 +40432,64 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>%1 无法对其进行在位编辑。</translation>
     </message>
     <message>
+        <source>Reading the link from MitCad Cloud…</source>
+        <translation>正在从 MitCad Cloud 读取链接…</translation>
+    </message>
+    <message>
+        <source>Could not open the link: %1</source>
+        <translation>无法打开链接：%1</translation>
+    </message>
+    <message>
+        <source>&amp;Don&apos;t ask again for MitCad Cloud links</source>
+        <translation>不再询问 MitCad Cloud 链接(&amp;D)</translation>
+    </message>
+    <message>
+        <source>The link was not opened.</source>
+        <translation>未打开链接。</translation>
+    </message>
+    <message>
+        <source>Choose the design to open as a copy.</source>
+        <translation>选择要作为副本打开的设计。</translation>
+    </message>
+    <message>
+        <source>Getting %1 from MitCad Cloud…</source>
+        <translation>正在从 MitCad Cloud 获取 %1…</translation>
+    </message>
+    <message>
         <source>Could not open %1: %2</source>
         <translation>无法打开 %1：%2</translation>
+    </message>
+    <message>
+        <source>%1 is open, but the link&apos;s design is not in it on this computer: you may not be able to read it.</source>
+        <translation>%1 已打开，但此计算机上的该项目中没有链接所指的设计：您可能无权读取它。</translation>
+    </message>
+    <message>
+        <source>Opened %1 from MitCad Cloud.</source>
+        <translation>已从 MitCad Cloud 打开 %1。</translation>
+    </message>
+    <message>
+        <source>Could not open version %1: this computer gives no folder for it.</source>
+        <translation>无法打开版本 %1：此计算机没有为其提供文件夹。</translation>
+    </message>
+    <message>
+        <source>Could not open version %1: %2</source>
+        <translation>无法打开版本 %1：%2</translation>
+    </message>
+    <message>
+        <source>Getting %1 from the Community…</source>
+        <translation>正在从社区获取 %1…</translation>
+    </message>
+    <message>
+        <source>Could not open %1: it has no MitCad design.</source>
+        <translation>无法打开 %1：它没有 MitCad 设计。</translation>
+    </message>
+    <message>
+        <source>No window could be made for it.</source>
+        <translation>无法为其创建窗口。</translation>
+    </message>
+    <message>
+        <source>its license could not be kept with it</source>
+        <translation>无法随其保留许可证</translation>
     </message>
     <message>
         <source>Showing the assembly around %1</source>
@@ -37174,6 +40630,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Reading %1</source>
         <translation>正在读取 %1</translation>
+    </message>
+    <message>
+        <source>%1 is a Community publication, open read-only: Copy to My Projects makes a copy you can change.</source>
+        <translation>%1 是社区发布内容，以只读方式打开：“复制到我的项目”可创建一个您可以更改的副本。</translation>
     </message>
     <message>
         <source>Saved %1 as a new version; someone else holds its edit lock, so Sync asks which version to keep.</source>
@@ -37814,6 +41274,38 @@ Inserts the saved design.</source>
         <translation>进退刀半径</translation>
     </message>
     <message>
+        <source>Tangential Extension</source>
+        <translation>切向延伸</translation>
+    </message>
+    <message>
+        <source>Number of Finishing Passes</source>
+        <translation>精加工走刀次数</translation>
+    </message>
+    <message>
+        <source>Finish Feedrate</source>
+        <translation>精加工进给</translation>
+    </message>
+    <message>
+        <source>Finishing Overlap</source>
+        <translation>精加工重叠</translation>
+    </message>
+    <message>
+        <source>Ramping Angle</source>
+        <translation>斜坡下降角度</translation>
+    </message>
+    <message>
+        <source>Ramping Angle must be more than 0° and less than 90°.</source>
+        <translation>斜坡下降角度必须大于 0° 且小于 90°。</translation>
+    </message>
+    <message>
+        <source>Maximum Ramp Stepdown</source>
+        <translation>斜坡最大切深</translation>
+    </message>
+    <message>
+        <source>Ramp Feedrate</source>
+        <translation>斜坡进给</translation>
+    </message>
+    <message>
         <source>C Angle</source>
         <translation>C 角</translation>
     </message>
@@ -38012,6 +41504,14 @@ Inserts the saved design.</source>
     <message>
         <source>Manual tool change</source>
         <translation>手动换刀</translation>
+    </message>
+    <message>
+        <source>The next tool selected after a change by the changer: {tool}; empty: none</source>
+        <translation>由换刀装置换刀后选择下一把刀具的行：{tool}；留空：无</translation>
+    </message>
+    <message>
+        <source>Next tool</source>
+        <translation>下一把刀具</translation>
     </message>
     <message>
         <source>G28</source>
@@ -38458,6 +41958,62 @@ Inserts the saved design.</source>
         <translation>此已保存的工序在“底部”为空时使用毛坯底面。</translation>
     </message>
     <message>
+        <source>Goes down all the way along each outline, then once round level at the bottom</source>
+        <translation>沿每个轮廓一直下降到底，然后在底部水平走一圈</translation>
+    </message>
+    <message>
+        <source>How steeply the tool goes down along the outline</source>
+        <translation>刀具沿轮廓下降的陡度</translation>
+    </message>
+    <message>
+        <source>The most it goes down in one lap; empty: the Step Down</source>
+        <translation>每圈最大下降量；留空：每层切深</translation>
+    </message>
+    <message>
+        <source>The feed of the laps going down; empty: the cutting feed</source>
+        <translation>下降各圈的进给；留空：切削进给</translation>
+    </message>
+    <message>
+        <source>How far the tool runs on past each end of an open outline, to start and end clear of the part</source>
+        <translation>刀具越过开放轮廓两端继续运行的距离，使切削在工件之外开始和结束</translation>
+    </message>
+    <message>
+        <source>Multiple Finishing Passes</source>
+        <translation>多次精加工走刀</translation>
+    </message>
+    <message>
+        <source>Passes</source>
+        <translation>走刀</translation>
+    </message>
+    <message>
+        <source>Steps in to the wall in several passes, the last at the wall</source>
+        <translation>分几次走刀逼近壁面，最后一次在壁面上</translation>
+    </message>
+    <message>
+        <source>The passes in all, the last at the wall</source>
+        <translation>走刀总数，最后一次在壁面上</translation>
+    </message>
+    <message>
+        <source>The distance between the finishing passes</source>
+        <translation>精加工走刀之间的距离</translation>
+    </message>
+    <message>
+        <source>The last pass&apos;s feed per minute; empty: the cutting feed</source>
+        <translation>最后一次走刀的每分钟进给；留空：切削进给</translation>
+    </message>
+    <message>
+        <source>Repeat Finishing Pass</source>
+        <translation>重复精加工走刀</translation>
+    </message>
+    <message>
+        <source>Runs the last pass round a closed outline twice (a spring pass)</source>
+        <translation>沿闭合轮廓将最后一次走刀走两圈（光刀）</translation>
+    </message>
+    <message>
+        <source>How far the last pass runs on past its start round a closed outline; empty: none</source>
+        <translation>最后一次走刀沿闭合轮廓越过起点继续前进的距离；留空：无</translation>
+    </message>
+    <message>
         <source>Could not generate every toolpath.</source>
         <translation>无法生成所有刀具路径。</translation>
     </message>
@@ -38472,6 +42028,10 @@ Inserts the saved design.</source>
         <translation>
             <numerusform>%n 项装夹无法计算。</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Operations</source>
+        <translation>工序</translation>
     </message>
     <message>
         <source>Save as My Post…</source>
@@ -38512,6 +42072,10 @@ Inserts the saved design.</source>
     <message>
         <source>The diameter of the stock&apos;s hole: a tube or a drilled hole</source>
         <translation>毛坯孔的直径：管材或已钻孔</translation>
+    </message>
+    <message>
+        <source>Work zero</source>
+        <translation>工件零点</translation>
     </message>
     <message>
         <source>The number the lathe&apos;s control keeps the program under</source>
@@ -38738,12 +42302,56 @@ Inserts the saved design.</source>
         <translation>工件零点所在位置的 Z 值：0 表示该位置即为 Z 0；-50 表示 Z 0 位于其前方 50 mm 处</translation>
     </message>
     <message>
+        <source>Orientation</source>
+        <translation>方向</translation>
+    </message>
+    <message>
+        <source>Work Axes</source>
+        <translation>工件轴</translation>
+    </message>
+    <message>
+        <source>Which two axes you give, picked or the design&apos;s own; the third follows from them</source>
+        <translation>给定哪两个轴（选取的轴或设计自身的轴）；第三个轴由它们确定</translation>
+    </message>
+    <message>
+        <source>Flip Z</source>
+        <translation>翻转 Z</translation>
+    </message>
+    <message>
+        <source>Z the other way; the axis that follows turns with it</source>
+        <translation>Z 取反方向；由它确定的轴随之转动</translation>
+    </message>
+    <message>
         <source>Reverse Z</source>
         <translation>反转 Z</translation>
     </message>
     <message>
         <source>Turns the part from its other end, as after turning it round in the chuck</source>
         <translation>从工件另一端车削，如同在卡盘中掉头装夹后</translation>
+    </message>
+    <message>
+        <source>Flip X</source>
+        <translation>翻转 X</translation>
+    </message>
+    <message>
+        <source>X the other way; the axis that follows turns with it</source>
+        <translation>X 取反方向；由它确定的轴随之转动</translation>
+    </message>
+    <message>
+        <source>Y Axis</source>
+        <translation>Y 轴</translation>
+    </message>
+    <message>
+        <source>A straight edge or an axis along Y; none: the design&apos;s own</source>
+        <translation>沿 Y 的直边或轴；无：设计自身的轴</translation>
+    </message>
+    <message>
+        <source>Flip Y</source>
+        <translation>翻转 Y</translation>
+    </message>
+    <message>
+        <source>Y the other way; the axis that follows turns with it</source>
+        <translation>Y 取反方向；由它确定的轴随之转动</translation>
     </message>
     <message>
         <source>Set the work zero&apos;s machine position</source>
@@ -38814,6 +42422,14 @@ Inserts the saved design.</source>
         <translation>所选的草图文字已被略去。%1</translation>
     </message>
     <message>
+        <source>Flipped Outlines</source>
+        <translation>翻转的轮廓</translation>
+    </message>
+    <message>
+        <source>The outlines cut on the other side, by number: click their arrows in the view</source>
+        <translation>在另一侧加工的轮廓编号：在视图中单击其箭头</translation>
+    </message>
+    <message>
         <source>A tool of the setup&apos;s machine that this operation cuts with</source>
         <translation>此工序切削所用的装夹机床刀具</translation>
     </message>
@@ -38858,7 +42474,7 @@ Inserts the saved design.</source>
         <translation>快速移动在切削前结束的位置；留空：顶面稍上方</translation>
     </message>
     <message>
-        <source>Feeds and Speeds</source>
+        <source>Feeds and speeds</source>
         <translation>进给与转速</translation>
     </message>
     <message>
@@ -38904,6 +42520,10 @@ Inserts the saved design.</source>
     <message>
         <source>Coolant</source>
         <translation>冷却</translation>
+    </message>
+    <message>
+        <source>Ramp down the contour</source>
+        <translation>沿轮廓斜坡下降</translation>
     </message>
     <message>
         <source>Entry</source>
@@ -39037,6 +42657,16 @@ Inserts the saved design.</source>
         <source>MitCad CAM is highly experimental: treat the machine code with caution. Check every toolpath in a simulator, then run it first without stock, at a low feed, with a hand on the emergency stop, before cutting.</source>
         <translation>MitCad CAM 仍处于高度实验阶段：请谨慎对待机床代码。在切削前，先在仿真器中检查每条刀具路径，然后先不装毛坯、以低进给运行，并将手放在急停按钮上。</translation>
     </message>
+    <message numerus="yes">
+        <source>Only these operations, after %n earlier operation(s) of the setup left out: their toolpaths follow what the earlier operations cut. Run those first, or post the whole setup.</source>
+        <translation>
+            <numerusform>仅这些工序，未包含该装夹之前的 %n 个工序：其刀具路径基于之前工序的切削结果。请先运行那些工序，或对整个装夹进行后处理。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%2 的 %1</translation>
+    </message>
     <message>
         <source>Could not write the program of %1:
 %2</source>
@@ -39046,6 +42676,12 @@ Inserts the saved design.</source>
     <message>
         <source>Did not write the program of %1.</source>
         <translation>未写出 %1 的程序。</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n operation(s)</source>
+        <translation>
+            <numerusform>%n 个工序</numerusform>
+        </translation>
     </message>
     <message>
         <source>G-code for %1 (*.%2)</source>
@@ -39228,10 +42864,6 @@ Inserts the saved design.</source>
         <translation>新建项目…</translation>
     </message>
     <message>
-        <source>A folder whose designs keep their versions, on this computer or shared</source>
-        <translation>其中的设计会保留版本的文件夹，位于此计算机上或共享</translation>
-    </message>
-    <message>
         <source>Open Project…</source>
         <translation>打开项目…</translation>
     </message>
@@ -39256,20 +42888,8 @@ Inserts the saved design.</source>
         <translation>打开项目中的设计：浏览其文件夹或搜索其名称</translation>
     </message>
     <message>
-        <source>Open from Cloud…</source>
-        <translation>从云端打开…</translation>
-    </message>
-    <message>
-        <source>Opens a Cloud project from its git repository into a new folder</source>
-        <translation>将云项目从其 git 仓库打开到新文件夹中</translation>
-    </message>
-    <message>
         <source>Project Settings…</source>
         <translation>项目设置…</translation>
-    </message>
-    <message>
-        <source>The current project&apos;s storage, sharing, edit locks and syncing</source>
-        <translation>当前项目的存储、共享、编辑锁和同步</translation>
     </message>
     <message>
         <source>Save to Project…</source>
@@ -39286,14 +42906,6 @@ Inserts the saved design.</source>
     <message>
         <source>The project %1 is made, but its versions could not be sent: %2 They are sent when the repository can be reached.</source>
         <translation>项目 %1 已创建，但其版本无法发送：%2 能连接仓库时会发送这些版本。</translation>
-    </message>
-    <message>
-        <source>Cloud project %1 is in %2: New Design adds a design; every save records a version and sends it.</source>
-        <translation>云项目 %1 位于 %2：新建设计可添加设计；每次保存都会记录并发送一个版本。</translation>
-    </message>
-    <message>
-        <source>Cloud project %1 is in %2: New Design adds a design; Sync Now sends recorded versions.</source>
-        <translation>云项目 %1 位于 %2：新建设计可添加设计；立即同步会发送已记录的版本。</translation>
     </message>
     <message>
         <source>Local project %1 is in %2: New Design adds a design; every save records a version.</source>
@@ -39318,6 +42930,50 @@ Inserts the saved design.</source>
     <message>
         <source>Open Project</source>
         <translation>打开项目</translation>
+    </message>
+    <message>
+        <source>The folder %1 does not exist.</source>
+        <translation>文件夹 %1 不存在。</translation>
+    </message>
+    <message>
+        <source>%1 already exists. Replace it?</source>
+        <translation>%1 已存在。是否替换？</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off: turn it on in Preferences › MitCad Cloud.</source>
+        <translation>MitCad Cloud 已关闭：请在“首选项 › MitCad Cloud”中开启它。</translation>
+    </message>
+    <message>
+        <source>Save As to MitCad Cloud needs the Start page, which this window does not have.</source>
+        <translation>“另存为到 MitCad Cloud”需要“开始”页，而此窗口没有。</translation>
+    </message>
+    <message>
+        <source>A folder whose designs keep their versions: Local, Git or MitCad Cloud</source>
+        <translation>其中的设计会保留版本的文件夹：本地、Git 或 MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Open from Git…</source>
+        <translation>从 Git 打开…</translation>
+    </message>
+    <message>
+        <source>Opens a Git project from its git repository into a new folder</source>
+        <translation>将 Git 项目从其 git 仓库打开到新文件夹中</translation>
+    </message>
+    <message>
+        <source>The project&apos;s storage (Local, Git, MitCad Cloud), sharing, locks and syncing</source>
+        <translation>项目的存储位置（本地、Git、MitCad Cloud）、共享、锁定和同步</translation>
+    </message>
+    <message>
+        <source>Git project %1 is in %2: New Design adds a design; every save records a version and sends it.</source>
+        <translation>Git 项目 %1 位于 %2：“新建设计”可添加设计；每次保存都会记录一个版本并发送。</translation>
+    </message>
+    <message>
+        <source>Git project %1 is in %2: New Design adds a design; Sync Now sends recorded versions.</source>
+        <translation>Git 项目 %1 位于 %2：“新建设计”可添加设计；“立即同步”会发送已记录的版本。</translation>
+    </message>
+    <message>
+        <source>Browse &amp;Community…</source>
+        <translation>浏览社区(&amp;C)…</translation>
     </message>
     <message>
         <source>%1 does not exist.</source>
@@ -39500,6 +43156,10 @@ Inserts the saved design.</source>
         <translation>保存设计，并用您编写的说明记录其一个版本</translation>
     </message>
     <message>
+        <source>Save with Description records a version, which a project keeps</source>
+        <translation>“保存并添加描述”会记录一个版本，由项目保留</translation>
+    </message>
+    <message>
         <source>Version History…</source>
         <translation>版本历史…</translation>
     </message>
@@ -39586,6 +43246,10 @@ Inserts the saved design.</source>
     <message>
         <source>%1, but: %2</source>
         <translation>%1，但：%2</translation>
+    </message>
+    <message>
+        <source>the project has no web page: its versions are on this computer</source>
+        <translation>该项目没有网页：其版本保存在此计算机上</translation>
     </message>
     <message>
         <source>Version History</source>
@@ -40094,6 +43758,10 @@ Inserts the saved design.</source>
         <translation>选择链接的零部件…</translation>
     </message>
     <message>
+        <source>Board Options…</source>
+        <translation>电路板选项…</translation>
+    </message>
+    <message>
         <source>Edit Options…</source>
         <translation>编辑选项…</translation>
     </message>
@@ -40398,6 +44066,10 @@ Inserts the saved design.</source>
         <translation>宏(&amp;M)</translation>
     </message>
     <message>
+        <source>S&amp;hare</source>
+        <translation>共享(&amp;H)</translation>
+    </message>
+    <message>
         <source>Minimize</source>
         <translation>最小化</translation>
     </message>
@@ -40624,6 +44296,10 @@ Inserts the saved design.</source>
     <message>
         <source>&lt;br&gt;&lt;br&gt;Showing the first 8 items.</source>
         <translation>&lt;br&gt;&lt;br&gt;仅显示前 8 项。</translation>
+    </message>
+    <message>
+        <source>Select Chain</source>
+        <translation>选择链</translation>
     </message>
     <message>
         <source>Fill Hole</source>
@@ -41872,8 +45548,8 @@ Inserts the saved design.</source>
         <translation>创建混合、装配或零部件设计</translation>
     </message>
     <message>
-        <source>%1 is no longer in the Projects panel; its folder stays as it is. Open Project or Add Existing Project Folder brings it back.</source>
-        <translation>已将 %1 从“项目”面板移除，其文件夹保持不变。可用“打开项目”或“添加现有项目文件夹”将其重新添加。</translation>
+        <source>%1 is deleted from MitCad Cloud; its folder stays on this computer.</source>
+        <translation>%1 已从 MitCad Cloud 中删除；其文件夹保留在此计算机上。</translation>
     </message>
     <message>
         <source>Choose a design preset.</source>
@@ -41978,8 +45654,8 @@ Delete all the same? Those changes are lost.</source>
         <translation>无法打开 %1：系统没有可打开此类文件的应用，或未能启动该应用。</translation>
     </message>
     <message>
-        <source>Hosting services such as GitHub refuse files over 100 MiB, so a Cloud project may not be able to send this version, and the project&apos;s history keeps every copy of a file for good. Record it anyway?</source>
-        <translation>GitHub 等托管服务拒收超过 100 MiB 的文件，云项目可能无法发送此版本。项目历史会永久保留文件的每个副本。仍要记录此版本吗？</translation>
+        <source>Hosting services such as GitHub refuse files over 100 MiB, so a Git project may not be able to send this version, and the project&apos;s history keeps every copy of a file for good. Record it anyway?</source>
+        <translation>GitHub 等托管服务拒绝超过 100 MiB 的文件，因此 Git 项目可能无法发送此版本，而且项目历史会永久保留文件的每个副本。仍要记录吗？</translation>
     </message>
     <message>
         <source>Record Anyway</source>
@@ -42050,8 +45726,8 @@ Delete all the same? Those changes are lost.</source>
         <translation>网页查看器属于项目。请打开一个使用版本记录的项目中的设计。</translation>
     </message>
     <message>
-        <source>The web viewer of %1 is not turned on: File › Project › Web Viewer turns it on.</source>
-        <translation>%1 的网页查看器尚未启用，可通过“文件 › 项目 › 网页查看器”启用。</translation>
+        <source>The web viewer of %1 is not turned on: File › Share › Web Viewer turns it on.</source>
+        <translation>%1 的网页查看器未开启：“文件 › 共享 › 网页查看器”可开启它。</translation>
     </message>
     <message>
         <source>Could not make the folder %1.</source>
@@ -42272,6 +45948,34 @@ Delete all the same? Those changes are lost.</source>
         <translation>教程</translation>
     </message>
     <message>
+        <source>Getting the course %1 from MitCad Cloud…</source>
+        <translation>正在从 MitCad Cloud 获取课程 %1…</translation>
+    </message>
+    <message>
+        <source>The course could not be installed: %1</source>
+        <translation>无法安装课程：%1</translation>
+    </message>
+    <message>
+        <source>The lesson is not in its course as MitCad Cloud gave it.</source>
+        <translation>该课时不在 MitCad Cloud 提供的课程中。</translation>
+    </message>
+    <message>
+        <source>The courses from MitCad Cloud could not be updated: %1</source>
+        <translation>无法更新来自 MitCad Cloud 的课程：%1</translation>
+    </message>
+    <message>
+        <source>No longer in MitCad Cloud, so removed: %1</source>
+        <translation>已不在 MitCad Cloud 中，因此已移除：%1</translation>
+    </message>
+    <message>
+        <source>Sign in to MitCad Cloud to update: %1</source>
+        <translation>请登录 MitCad Cloud 以更新：%1</translation>
+    </message>
+    <message>
+        <source>Could not be updated from MitCad Cloud: %1</source>
+        <translation>无法从 MitCad Cloud 更新：%1</translation>
+    </message>
+    <message>
         <source>%1 needs MitCad %2 or newer.</source>
         <translation>%1 需要 MitCad %2 或更高版本。</translation>
     </message>
@@ -42310,6 +46014,18 @@ Delete all the same? Those changes are lost.</source>
     <message>
         <source>The web browser could not be started.</source>
         <translation>无法启动网页浏览器。</translation>
+    </message>
+    <message>
+        <source>From MitCad Cloud</source>
+        <translation>来自 MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>From MitCad Cloud at %1</source>
+        <translation>来自 MitCad Cloud，时间 %1</translation>
+    </message>
+    <message>
+        <source>By %1, from MitCad Cloud at %2</source>
+        <translation>作者 %1，来自 MitCad Cloud，时间 %2</translation>
     </message>
     <message>
         <source>From %1</source>
@@ -42694,14 +46410,6 @@ Delete all the same? Those changes are lost.</source>
         <translation>Z 向预留余量</translation>
     </message>
     <message>
-        <source>Limit from Z</source>
-        <translation>Z 起始限制</translation>
-    </message>
-    <message>
-        <source>Limit to Z</source>
-        <translation>Z 终止限制</translation>
-    </message>
-    <message>
         <source>Limit X</source>
         <translation>X 限位</translation>
     </message>
@@ -42870,6 +46578,14 @@ Delete all the same? Those changes are lost.</source>
         <translation>螺纹所在的面：据此填写“Z 起点”、“Z 终点”和“X1”</translation>
     </message>
     <message>
+        <source>The end of the cut towards the face (the Z+ side), in the work&apos;s Z</source>
+        <translation>切削在端面方向（Z+ 侧）的终点，以工件 Z 表示</translation>
+    </message>
+    <message>
+        <source>The end of the cut towards the chuck (the Z- side), in the work&apos;s Z</source>
+        <translation>切削在卡盘方向（Z- 侧）的终点，以工件 Z 表示</translation>
+    </message>
+    <message>
         <source>How deep the thread is cut on its radius; empty: from its standard or the pitch</source>
         <translation>螺纹在半径方向上的切削深度；留空：按其标准或螺距确定</translation>
     </message>
@@ -42886,16 +46602,8 @@ Delete all the same? Those changes are lost.</source>
         <translation>端面</translation>
     </message>
     <message>
-        <source>Where the cut starts towards the face, in the work&apos;s Z</source>
-        <translation>靠近端面的切削起点，采用工件 Z 坐标</translation>
-    </message>
-    <message>
         <source>The part&apos;s end</source>
         <translation>工件终点</translation>
-    </message>
-    <message>
-        <source>Where the cut ends towards the chuck, in the work&apos;s Z</source>
-        <translation>靠近卡盘的切削终点，采用工件 Z 坐标</translation>
     </message>
     <message>
         <source>No limit</source>
@@ -42968,6 +46676,14 @@ Delete all the same? Those changes are lost.</source>
     <message>
         <source>Where the thread starts, towards the face; empty: from the face</source>
         <translation>靠近端面的螺纹起点；留空时按所选面确定</translation>
+    </message>
+    <message>
+        <source>Limit Z+</source>
+        <translation>Z+ 限位</translation>
+    </message>
+    <message>
+        <source>Limit Z-</source>
+        <translation>Z- 限位</translation>
     </message>
     <message>
         <source>Where the thread ends, towards the chuck; empty: from the face</source>
@@ -43306,12 +47022,12 @@ Delete all the same? Those changes are lost.</source>
         <translation>已取消草图，对 %1 的更改已撤销；可用“重做”恢复。</translation>
     </message>
     <message>
-        <source>Favorite Parameters</source>
-        <translation>收藏的参数</translation>
+        <source>Published Parameters</source>
+        <translation>已发布参数</translation>
     </message>
     <message>
-        <source>Shows or hides a card that edits the starred parameters&apos; values</source>
-        <translation>显示或隐藏用于编辑星标参数值的卡片</translation>
+        <source>Shows or hides a card that edits the published parameters&apos; values</source>
+        <translation>显示或隐藏用于编辑已发布参数值的卡片</translation>
     </message>
     <message>
         <source>Open the Parameters window</source>
@@ -43320,6 +47036,10 @@ Delete all the same? Those changes are lost.</source>
     <message>
         <source>Hide the card</source>
         <translation>隐藏卡片</translation>
+    </message>
+    <message>
+        <source>The published parameters are in the Configuration panel</source>
+        <translation>已发布参数位于“配置”面板中</translation>
     </message>
     <message>
         <source>Explode…</source>
@@ -43466,6 +47186,324 @@ Delete all the same? Those changes are lost.</source>
     <message>
         <source>Measures the design as it is, without the preview of %1.</source>
         <translation>按当前状态测量设计，不含 %1 的预览。</translation>
+    </message>
+    <message>
+        <source>Edit Options opens once the open panel is closed.</source>
+        <translation>关闭当前打开的面板后，“编辑选项”才会打开。</translation>
+    </message>
+    <message>
+        <source>%1 is no longer listed; its folder stays as it is. Open Project brings it back.</source>
+        <translation>%1 已不再列出；其文件夹保持不变。“打开项目”可将其恢复。</translation>
+    </message>
+    <message>
+        <source>%1 is open in this window: open another project first, then remove its working copy.</source>
+        <translation>%1 已在此窗口中打开：请先打开其他项目，再移除其工作副本。</translation>
+    </message>
+    <message>
+        <source>Remove the working copy of %1 from this computer? It stays in MitCad Cloud; opening it there downloads it again.</source>
+        <translation>从此计算机中移除 %1 的工作副本？它仍保留在 MitCad Cloud 中；从那里打开时会重新下载。</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n saves were not uploaded yet: they are lost.</source>
+        <translation>
+            <numerusform>%n 次保存尚未上传：它们将丢失。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Remove from This Computer</source>
+        <translation>从此计算机中移除</translation>
+    </message>
+    <message>
+        <source>Could not remove %1: the folder is not a MitCad Cloud working copy.</source>
+        <translation>无法移除 %1：该文件夹不是 MitCad Cloud 工作副本。</translation>
+    </message>
+    <message>
+        <source>Could not remove all of %1 from this computer: a file in it may be open elsewhere.</source>
+        <translation>无法从此计算机中完全移除 %1：其中的某个文件可能在别处打开。</translation>
+    </message>
+    <message>
+        <source>Could not read %1 again: %2</source>
+        <translation>无法重新读取 %1：%2</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off: the account indicator&apos;s Turn on MitCad Cloud… connects it</source>
+        <translation>MitCad Cloud 已关闭：账户指示器中的“开启 MitCad Cloud…”可连接它</translation>
+    </message>
+    <message>
+        <source>Sign In to MitCad Cloud…</source>
+        <translation>登录 MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Signs in to MitCad Cloud in your browser; kept in the system keychain</source>
+        <translation>在浏览器中登录 MitCad Cloud；登录信息保存在系统钥匙串中</translation>
+    </message>
+    <message>
+        <source>Signed in to MitCad Cloud as %1.</source>
+        <translation>已以 %1 身份登录 MitCad Cloud。</translation>
+    </message>
+    <message>
+        <source>Sign Out of MitCad Cloud</source>
+        <translation>退出 MitCad Cloud 登录</translation>
+    </message>
+    <message>
+        <source>Signs out of MitCad Cloud and turns it off; saves stay on this computer</source>
+        <translation>退出 MitCad Cloud 登录并将其关闭；保存的内容保留在此计算机上</translation>
+    </message>
+    <message>
+        <source>Open from MitCad Cloud…</source>
+        <translation>从 MitCad Cloud 打开…</translation>
+    </message>
+    <message>
+        <source>Opens a project or a file shared with you from MitCad Cloud</source>
+        <translation>从 MitCad Cloud 打开项目或与您共享的文件</translation>
+    </message>
+    <message>
+        <source>New Project in MitCad Cloud…</source>
+        <translation>在 MitCad Cloud 中新建项目…</translation>
+    </message>
+    <message>
+        <source>Makes a project in MitCad Cloud: in your own space or an organization&apos;s</source>
+        <translation>在 MitCad Cloud 中创建项目：位于您自己的空间或组织的空间中</translation>
+    </message>
+    <message>
+        <source>Move Project to MitCad Cloud…</source>
+        <translation>将项目移至 MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Uploads the project&apos;s designs as a new MitCad Cloud project</source>
+        <translation>将项目的设计上传为新的 MitCad Cloud 项目</translation>
+    </message>
+    <message>
+        <source>Move Project to MitCad Cloud is for a project on this computer: open one first.</source>
+        <translation>“将项目移至 MitCad Cloud”适用于此计算机上的项目：请先打开一个。</translation>
+    </message>
+    <message>
+        <source>Publish Design to MitCad Cloud…</source>
+        <translation>将设计发布到 MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Publishes the open design as a MitCad Cloud project of its own</source>
+        <translation>将打开的设计发布为独立的 MitCad Cloud 项目</translation>
+    </message>
+    <message>
+        <source>Rights…</source>
+        <translation>权限…</translation>
+    </message>
+    <message>
+        <source>Who has access to the design or the MitCad Cloud project, and why</source>
+        <translation>谁有设计或 MitCad Cloud 项目的访问权限及原因</translation>
+    </message>
+    <message>
+        <source>Retry Uploads Now</source>
+        <translation>立即重试上传</translation>
+    </message>
+    <message>
+        <source>Uploads the saves that wait for MitCad Cloud now</source>
+        <translation>立即上传等待发送到 MitCad Cloud 的保存</translation>
+    </message>
+    <message>
+        <source>Get Newer Versions</source>
+        <translation>获取较新版本</translation>
+    </message>
+    <message>
+        <source>Takes the newer versions others saved in MitCad Cloud</source>
+        <translation>获取其他人在 MitCad Cloud 中保存的较新版本</translation>
+    </message>
+    <message>
+        <source>Turn on MitCad Cloud…</source>
+        <translation>开启 MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Signs in to MitCad Cloud in your browser and accepts its Terms of Service</source>
+        <translation>在浏览器中登录 MitCad Cloud 并接受其服务条款</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is on</source>
+        <translation>MitCad Cloud 已开启</translation>
+    </message>
+    <message>
+        <source>Insert from Community…</source>
+        <translation>从社区插入…</translation>
+    </message>
+    <message>
+        <source>Places a component from the MitCad Cloud Community in the design, linked</source>
+        <translation>以链接方式将 MitCad Cloud 社区中的零部件放置到设计中</translation>
+    </message>
+    <message>
+        <source>Move Project to MitCad Cloud needs the Start page, which this window does not have.</source>
+        <translation>“将项目移至 MitCad Cloud”需要“开始”页，而此窗口没有。</translation>
+    </message>
+    <message>
+        <source>Publish Design to MitCad Cloud is for a saved design: save it first.</source>
+        <translation>“将设计发布到 MitCad Cloud”适用于已保存的设计：请先保存。</translation>
+    </message>
+    <message>
+        <source>Publish Design to MitCad Cloud needs the Start page, which this window does not have.</source>
+        <translation>“将设计发布到 MitCad Cloud”需要“开始”页，而此窗口没有。</translation>
+    </message>
+    <message>
+        <source>the folder %1 could not be made</source>
+        <translation>无法创建文件夹 %1</translation>
+    </message>
+    <message>
+        <source>Could not prepare %1 for MitCad Cloud: %2</source>
+        <translation>无法为 MitCad Cloud 准备 %1：%2</translation>
+    </message>
+    <message>
+        <source>Could not insert %1 from the Community: %2</source>
+        <translation>无法从社区插入 %1：%2</translation>
+    </message>
+    <message>
+        <source>%1 is ready on this computer; the design changed meanwhile, so insert it again.</source>
+        <translation>%1 已在此计算机上准备就绪；但设计在此期间已更改，请重新插入。</translation>
+    </message>
+    <message>
+        <source>Could not keep the license of %1 with it, so it is not inserted: %2</source>
+        <translation>无法随 %1 保留其许可证，因此未插入：%2</translation>
+    </message>
+    <message>
+        <source>Inserted %1 from the Community, linked; its license and attribution are in the component&apos;s properties.</source>
+        <translation>已从社区以链接方式插入 %1；其许可证和署名位于零部件的属性中。</translation>
+    </message>
+    <message>
+        <source>It has no design to open.</source>
+        <translation>它没有可打开的设计。</translation>
+    </message>
+    <message>
+        <source>It was not opened.</source>
+        <translation>未打开。</translation>
+    </message>
+    <message>
+        <source>%1 is open read-only. Copy to My Projects makes a copy you can change.</source>
+        <translation>%1 以只读方式打开。“复制到我的项目”可创建一个您可以更改的副本。</translation>
+    </message>
+    <message>
+        <source>%1 (Community, read-only)</source>
+        <translation>%1（社区，只读）</translation>
+    </message>
+    <message>
+        <source>Copy to My Projects</source>
+        <translation>复制到我的项目</translation>
+    </message>
+    <message>
+        <source>Makes a copy of it in your MitCad Cloud projects and opens it</source>
+        <translation>在您的 MitCad Cloud 项目中创建它的副本并打开</translation>
+    </message>
+    <message>
+        <source>Copying needs a MitCad Cloud account: sign in, then Copy to My Projects again.</source>
+        <translation>复制需要 MitCad Cloud 账户：请登录，然后再次选择“复制到我的项目”。</translation>
+    </message>
+    <message>
+        <source>Copying %1 into your projects…</source>
+        <translation>正在将 %1 复制到您的项目中…</translation>
+    </message>
+    <message>
+        <source>Could not copy %1 into your projects: %2</source>
+        <translation>无法将 %1 复制到您的项目中：%2</translation>
+    </message>
+    <message>
+        <source>&amp;Register</source>
+        <translation>注册(&amp;R)</translation>
+    </message>
+    <message>
+        <source>&amp;Not Now</source>
+        <translation>暂不(&amp;N)</translation>
+    </message>
+    <message>
+        <source>&amp;Don&apos;t ask again</source>
+        <translation>不再询问(&amp;D)</translation>
+    </message>
+    <message>
+        <source>Library Manager…</source>
+        <translation>库管理器…</translation>
+    </message>
+    <message>
+        <source>Puts your own libraries together: components, their groups and details</source>
+        <translation>整理您自己的库：零部件、其所在组和详细信息</translation>
+    </message>
+    <message>
+        <source>Submit to Community Library…</source>
+        <translation>提交到社区库…</translation>
+    </message>
+    <message>
+        <source>Sends a library of your own to the MitCad Cloud Community library for review</source>
+        <translation>将您自己的库发送到 MitCad Cloud 社区库以供审核</translation>
+    </message>
+    <message>
+        <source>Could not insert %1: MitCad Cloud is off.</source>
+        <translation>无法插入 %1：MitCad Cloud 已关闭。</translation>
+    </message>
+    <message>
+        <source>Getting %1 from the Community library…</source>
+        <translation>正在从社区库获取 %1…</translation>
+    </message>
+    <message>
+        <source>Could not get %1 from the Community library: %2</source>
+        <translation>无法从社区库获取 %1：%2</translation>
+    </message>
+    <message>
+        <source>Close Project</source>
+        <translation>关闭项目</translation>
+    </message>
+    <message>
+        <source>Closes the project&apos;s designs; the Projects panel no longer lists it</source>
+        <translation>关闭项目的设计；“项目”面板不再列出它</translation>
+    </message>
+    <message>
+        <source>no project is open</source>
+        <translation>没有打开的项目</translation>
+    </message>
+    <message>
+        <source>Nothing to sync: %1.</source>
+        <translation>无需同步：%1。</translation>
+    </message>
+    <message>
+        <source>A Local project has no web page: its versions are on this computer.</source>
+        <translation>本地项目没有网页：其版本保存在此计算机上。</translation>
+    </message>
+    <message>
+        <source>Close Project is for an open project.</source>
+        <translation>“关闭项目”适用于已打开的项目。</translation>
+    </message>
+    <message>
+        <source>The project %1 is closed.</source>
+        <translation>项目 %1 已关闭。</translation>
+    </message>
+    <message>
+        <source>Drawing as PDF (*.pdf)</source>
+        <translation>PDF 工程图 (*.pdf)</translation>
+    </message>
+    <message>
+        <source>Drawing as SVG (*.svg)</source>
+        <translation>SVG 工程图 (*.svg)</translation>
+    </message>
+    <message>
+        <source>Drawing as DXF (*.dxf)</source>
+        <translation>DXF 工程图 (*.dxf)</translation>
+    </message>
+    <message>
+        <source>Drawing as DWG (*.dwg)</source>
+        <translation>DWG 工程图 (*.dwg)</translation>
+    </message>
+    <message>
+        <source>Snapshot of the view (*.png)</source>
+        <translation>视图快照 (*.png)</translation>
+    </message>
+    <message>
+        <source>Turntable of the view (*.mp4 *.webm *.png)</source>
+        <translation>视图转台动画 (*.mp4 *.webm *.png)</translation>
+    </message>
+    <message>
+        <source>Timeline as a script (*.json)</source>
+        <translation>时间轴脚本 (*.json)</translation>
+    </message>
+    <message>
+        <source>Full Screen</source>
+        <translation>全屏</translation>
+    </message>
+    <message>
+        <source>Shows the window over the whole screen without its frame, or back as it was</source>
+        <translation>以无边框方式在整个屏幕上显示窗口，或恢复原样</translation>
     </message>
 </context>
 <context>
@@ -44630,12 +48668,12 @@ Click for this session&apos;s messages.</source>
         <translation>按住环绕键并在触控板上双指滚动时，反转视图的环绕方向</translation>
     </message>
     <message>
-        <source>Keep zoom on face views</source>
-        <translation>面视图保持缩放</translation>
+        <source>Keep zoom on cube turns and face views</source>
+        <translation>方向立方体转动和面视图保持缩放</translation>
     </message>
     <message>
-        <source>The cube&apos;s faces, the standard face views and Look At turn the view without fitting it</source>
-        <translation>方向立方体的面、标准面视图和“正视于”仅转动视图，不进行适配</translation>
+        <source>The cube&apos;s faces, edges and corners, the face views and Look At turn the view without fitting it</source>
+        <translation>方向立方体的面、边和角、面视图和“正视于”仅转动视图，不进行适配</translation>
     </message>
     <message>
         <source>Constrained orbit keeps Z upright. Zoom follows the cursor when enabled. The wheel zooms; pinch zooms, rotation rolls, and a two-finger double tap fits.</source>
@@ -45427,6 +49465,69 @@ Click for this session&apos;s messages.</source>
     </message>
 </context>
 <context>
+    <name>mitcad::ParameterForm</name>
+    <message>
+        <source>Reset %1 to its formula</source>
+        <translation>将 %1 重置为其公式</translation>
+    </message>
+    <message>
+        <source>Bind %1 to a formula</source>
+        <translation>将 %1 绑定到公式</translation>
+    </message>
+    <message>
+        <source>Help on %1</source>
+        <translation>%1 的帮助</translation>
+    </message>
+    <message>
+        <source>Bind to a formula</source>
+        <translation>绑定到公式</translation>
+    </message>
+    <message>
+        <source>Bound to %1</source>
+        <translation>已绑定到 %1</translation>
+    </message>
+    <message>
+        <source>Back to the formula: %1</source>
+        <translation>恢复为公式：%1</translation>
+    </message>
+    <message>
+        <source>Bound to a formula</source>
+        <translation>已绑定到公式</translation>
+    </message>
+    <message>
+        <source>By formula: %1</source>
+        <translation>按公式：%1</translation>
+    </message>
+    <message>
+        <source>%1 to %2</source>
+        <translation>%1 到 %2</translation>
+    </message>
+    <message>
+        <source>Collapse</source>
+        <translation>折叠</translation>
+    </message>
+    <message>
+        <source>Expand</source>
+        <translation>展开</translation>
+    </message>
+    <message>
+        <source>No published parameters yet.</source>
+        <translation>尚无已发布参数。</translation>
+    </message>
+    <message>
+        <source>on</source>
+        <translation>开</translation>
+    </message>
+    <message>
+        <source>off</source>
+        <translation>关</translation>
+    </message>
+    <message>
+        <source>%1 is refused: %2</source>
+        <translation>%1 被拒绝：%2</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::ParameterUnits</name>
     <message>
         <source>Number</source>
@@ -45528,8 +49629,8 @@ Click for this session&apos;s messages.</source>
         <translation>数值：无单位的数字；文字：文本</translation>
     </message>
     <message>
-        <source>Favorites: listed first</source>
-        <translation>收藏：排在最前</translation>
+        <source>Edit Parameter Group %1</source>
+        <translation>编辑参数组 %1</translation>
     </message>
     <message>
         <source>The smallest value: an expression, may use other parameters</source>
@@ -45564,12 +49665,32 @@ Click for this session&apos;s messages.</source>
         <translation>参数(&amp;P)</translation>
     </message>
     <message>
+        <source>Published: on the design&apos;s form and listed first</source>
+        <translation>已发布：显示在设计的表单上并排在最前</translation>
+    </message>
+    <message>
+        <source>Published</source>
+        <translation>已发布</translation>
+    </message>
+    <message>
+        <source>No published parameters yet. Click a parameter&apos;s ★ in the Parameters tab to put it on the form.</source>
+        <translation>尚无已发布参数。在“参数”选项卡中单击参数的 ★，即可将其放到表单上。</translation>
+    </message>
+    <message>
+        <source>For&amp;m</source>
+        <translation>表单(&amp;M)</translation>
+    </message>
+    <message>
         <source>&amp;Tables</source>
         <translation>表格(&amp;T)</translation>
     </message>
     <message>
         <source>OK</source>
         <translation>确定</translation>
+    </message>
+    <message>
+        <source>Published: on the design&apos;s form</source>
+        <translation>已发布：显示在设计的表单上</translation>
     </message>
     <message>
         <source>Group %1: double-click or F2 renames it</source>
@@ -45598,6 +49719,10 @@ Click for this session&apos;s messages.</source>
         <translation>重命名</translation>
     </message>
     <message>
+        <source>Form Properties…</source>
+        <translation>表单属性…</translation>
+    </message>
+    <message>
         <source>Add Comment…</source>
         <translation>添加评论…</translation>
     </message>
@@ -45616,10 +49741,6 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Delete a user parameter (when nothing uses it)</source>
         <translation>删除用户参数（没有任何对象使用它时）</translation>
-    </message>
-    <message>
-        <source>Favorite</source>
-        <translation>收藏</translation>
     </message>
     <message>
         <source>Uses %1</source>
@@ -45672,10 +49793,6 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Restricted to %1 by %2</source>
         <translation>被 %2 限制为 %1</translation>
-    </message>
-    <message>
-        <source>Favorites</source>
-        <translation>收藏</translation>
     </message>
     <message>
         <source>User Parameters</source>
@@ -46298,20 +50415,12 @@ Click for this session&apos;s messages.</source>
         <translation>该设计不在任何项目中：不会保留其版本。单击以保存到项目。</translation>
     </message>
     <message>
-        <source>No versions</source>
-        <translation>无版本</translation>
-    </message>
-    <message>
         <source>No versions: inside the git repository %1</source>
         <translation>无版本：位于 git 仓库 %1 内</translation>
     </message>
     <message>
         <source>The project %1 keeps no versions: it has no repository of its own</source>
         <translation>项目 %1 不保留版本：它没有自己的仓库</translation>
-    </message>
-    <message>
-        <source>Cloud</source>
-        <translation>云</translation>
     </message>
     <message>
         <source>No remote chosen</source>
@@ -46322,10 +50431,6 @@ Click for this session&apos;s messages.</source>
         <translation>%1 的仓库有远程仓库 %2，但未跟踪其中任何一个：在项目设置中选择一个</translation>
     </message>
     <message>
-        <source>Local</source>
-        <translation>本地</translation>
-    </message>
-    <message>
         <source>v%1</source>
         <translation>v%1</translation>
     </message>
@@ -46334,8 +50439,12 @@ Click for this session&apos;s messages.</source>
         <translation>本地项目 %1：版本保存在此计算机上</translation>
     </message>
     <message>
-        <source>Cloud project %1, shared through %2</source>
-        <translation>云项目 %1，通过 %2 共享</translation>
+        <source>MitCad Cloud project %1 in %2</source>
+        <translation>MitCad Cloud 项目 %1，位于 %2</translation>
+    </message>
+    <message>
+        <source>Git project %1, shared through %2</source>
+        <translation>Git 项目 %1，通过 %2 共享</translation>
     </message>
     <message>
         <source>Syncing</source>
@@ -46422,10 +50531,6 @@ Click for this session&apos;s messages.</source>
         <translation>立即同步(&amp;Y)</translation>
     </message>
     <message>
-        <source>&amp;Check for Newer Versions</source>
-        <translation>检查更新版本(&amp;C)</translation>
-    </message>
-    <message>
         <source>Version &amp;History…</source>
         <translation>版本历史(&amp;H)…</translation>
     </message>
@@ -46442,12 +50547,44 @@ Click for this session&apos;s messages.</source>
         <translation>新建设计(&amp;D)…</translation>
     </message>
     <message>
+        <source>&amp;Turn on MitCad Cloud…</source>
+        <translation>开启 MitCad Cloud(&amp;T)…</translation>
+    </message>
+    <message>
+        <source>&amp;Retry Uploads Now</source>
+        <translation>立即重试上传(&amp;R)</translation>
+    </message>
+    <message>
         <source>&amp;Save to Project…</source>
         <translation>保存到项目(&amp;S)…</translation>
     </message>
     <message>
         <source>Waiting</source>
         <translation>等待中</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::ProjectMenu</name>
+    <message>
+        <source>no project is open</source>
+        <translation>没有打开的项目</translation>
+    </message>
+    <message>
+        <source>a Local project&apos;s versions are on this computer only: Project Settings shares it</source>
+        <translation>本地项目的版本仅保存在此计算机上：可在“项目设置”中共享它</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off: the project&apos;s saves stay on this computer</source>
+        <translation>MitCad Cloud 已关闭：项目保存的内容保留在此计算机上</translation>
+    </message>
+    <message>
+        <source>&amp;Project</source>
+        <translation>项目(&amp;P)</translation>
+    </message>
+    <message>
+        <source>&amp;Project: %1 (%2)</source>
+        <extracomment>The File menu&apos;s Project submenu: %1 the project&apos;s name, %2 its kind (Local, Git, MitCad Cloud, No versions).</extracomment>
+        <translation>项目(&amp;P)：%1 (%2)</translation>
     </message>
 </context>
 <context>
@@ -46497,8 +50634,8 @@ Click for this session&apos;s messages.</source>
         <translation>新建项目</translation>
     </message>
     <message>
-        <source>New Project: create a Local or Cloud project</source>
-        <translation>新建项目：创建本地项目或云项目</translation>
+        <source>New Project: Local, Git or MitCad Cloud</source>
+        <translation>新建项目：本地、Git 或 MitCad Cloud</translation>
     </message>
     <message>
         <source>New Design</source>
@@ -46553,8 +50690,28 @@ Click for this session&apos;s messages.</source>
         <translation>新建项目…</translation>
     </message>
     <message>
-        <source>Open from Cloud…</source>
-        <translation>从云端打开…</translation>
+        <source>Open from Git…</source>
+        <translation>从 Git 打开…</translation>
+    </message>
+    <message>
+        <source>New, open or add a project; Add Files, Record Changes, Show in Folder, Remove Project</source>
+        <translation>新建、打开或添加项目；添加文件、记录更改、在文件夹中显示、移除项目</translation>
+    </message>
+    <message>
+        <source>No project is open. Open a project&apos;s design, or a project with Open Project or from the Start page, and it is listed here.</source>
+        <translation>没有打开的项目。打开项目中的设计，或通过“打开项目”或“开始”页打开项目，它就会列在此处。</translation>
+    </message>
+    <message>
+        <source>Git: its versions are also in a git repository</source>
+        <translation>Git：其版本同时保存在 git 仓库中</translation>
+    </message>
+    <message>
+        <source>Git: no remote chosen</source>
+        <translation>Git：未选择远程仓库</translation>
+    </message>
+    <message>
+        <source>The folder is not there any more</source>
+        <translation>该文件夹已不存在</translation>
     </message>
     <message>
         <source>Add Existing Project Folder…</source>
@@ -46569,12 +50726,12 @@ Click for this session&apos;s messages.</source>
         <translation>记录更改</translation>
     </message>
     <message>
-        <source>New, open or add a project; Add Files, Record Changes, Show in Folder, Remove from List or Project</source>
-        <translation>新建、打开或添加项目；添加文件、记录更改、在文件夹中显示、从列表中移除或移除项目</translation>
-    </message>
-    <message>
         <source>Collapse All</source>
         <translation>全部折叠</translation>
+    </message>
+    <message>
+        <source>Delete from MitCad Cloud…</source>
+        <translation>从 MitCad Cloud 删除…</translation>
     </message>
     <message>
         <source>Designs, files and folders move only within their project.</source>
@@ -46585,24 +50742,12 @@ Click for this session&apos;s messages.</source>
         <translation>在文件夹中显示</translation>
     </message>
     <message>
-        <source>Remove from List</source>
-        <translation>从列表中移除</translation>
-    </message>
-    <message>
         <source>Remove Project…</source>
         <translation>移除项目…</translation>
     </message>
     <message>
         <source>Projects</source>
         <translation>项目</translation>
-    </message>
-    <message>
-        <source>Cloud project: its versions are also in a remote repository</source>
-        <translation>云项目：其版本也保存在远程仓库中</translation>
-    </message>
-    <message>
-        <source>Cloud project: no remote chosen</source>
-        <translation>云项目：未选择远程仓库</translation>
     </message>
     <message>
         <source>Local project: its versions are on this computer</source>
@@ -46623,10 +50768,6 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>The project keeps no versions: it is inside the git repository %1</source>
         <translation>该项目不保留版本：它位于 git 仓库 %1 内</translation>
-    </message>
-    <message>
-        <source>The folder is not there any more: Remove from List takes it out of the list</source>
-        <translation>该文件夹已不存在：从列表中移除即可将其移出列表</translation>
     </message>
     <message>
         <source>Only the first designs and folders are listed</source>
@@ -46655,6 +50796,10 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Version History…</source>
         <translation>版本历史…</translation>
+    </message>
+    <message>
+        <source>Publish Design to MitCad Cloud…</source>
+        <translation>将设计发布到 MitCad Cloud…</translation>
     </message>
     <message>
         <source>Open Project</source>
@@ -46862,28 +51007,12 @@ Click for this session&apos;s messages.</source>
         <translation>发布到库</translation>
     </message>
     <message>
-        <source>Adds this design to a library of your own: a folder that is a MitCad project with version history. Push it to a git host, then others add its URL in Libraries; a community index lists it when its maintainers take the entry.</source>
-        <translation>将此设计添加到您自己的库中：库是一个带版本历史的 MitCad 项目文件夹。将其推送到 git 托管平台后，其他人便可在库设置中添加其 URL；社区索引的维护者接受该条目后，索引会列出它。</translation>
-    </message>
-    <message>
         <source>Bro&amp;wse…</source>
         <translation>浏览(&amp;W)…</translation>
     </message>
     <message>
         <source>Library &amp;folder:</source>
         <translation>库文件夹(&amp;F)：</translation>
-    </message>
-    <message>
-        <source>New library</source>
-        <translation>新库</translation>
-    </message>
-    <message>
-        <source>my-parts (a-z, 0-9, -)</source>
-        <translation>my-parts (a-z, 0-9, -)</translation>
-    </message>
-    <message>
-        <source>Library &amp;id:</source>
-        <translation>库 ID(&amp;I)：</translation>
     </message>
     <message>
         <source>Library &amp;name:</source>
@@ -46894,22 +51023,6 @@ Click for this session&apos;s messages.</source>
         <translation>许可证(&amp;C)：</translation>
     </message>
     <message>
-        <source>&amp;Author:</source>
-        <translation>作者(&amp;A)：</translation>
-    </message>
-    <message>
-        <source>Library component</source>
-        <translation>库零部件</translation>
-    </message>
-    <message>
-        <source>bracket-20 (a-z, 0-9, -)</source>
-        <translation>bracket-20 (a-z, 0-9, -)</translation>
-    </message>
-    <message>
-        <source>brackets</source>
-        <translation>支架</translation>
-    </message>
-    <message>
         <source>tags, separated by commas</source>
         <translation>标记，以逗号分隔</translation>
     </message>
@@ -46918,16 +51031,8 @@ Click for this session&apos;s messages.</source>
         <translation>以视图图像作为预览(&amp;V)</translation>
     </message>
     <message>
-        <source>Component i&amp;d:</source>
-        <translation>零部件 ID(&amp;D)：</translation>
-    </message>
-    <message>
         <source>Na&amp;me:</source>
         <translation>名称(&amp;M)：</translation>
-    </message>
-    <message>
-        <source>Cate&amp;gory:</source>
-        <translation>类别(&amp;G)：</translation>
     </message>
     <message>
         <source>&amp;Standard:</source>
@@ -46944,14 +51049,6 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>&amp;Remote:</source>
         <translation>远程仓库(&amp;R)：</translation>
-    </message>
-    <message>
-        <source>Add to &amp;Library</source>
-        <translation>添加到库(&amp;L)</translation>
-    </message>
-    <message>
-        <source>&amp;Push</source>
-        <translation>推送(&amp;P)</translation>
     </message>
     <message>
         <source>Inde&amp;x Entry</source>
@@ -46972,14 +51069,6 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Library %1 with %2 components</source>
         <translation>库 %1，包含 %2 个零部件</translation>
-    </message>
-    <message>
-        <source>A new library is made there.</source>
-        <translation>将在此处创建新库。</translation>
-    </message>
-    <message>
-        <source>Give the library folder and the component&apos;s id.</source>
-        <translation>指定库文件夹和零部件的 ID。</translation>
     </message>
     <message>
         <source>The library could not be made: %1</source>
@@ -47006,12 +51095,192 @@ Click for this session&apos;s messages.</source>
         <translation>添加 %1</translation>
     </message>
     <message>
+        <source>Adds this design to a library of your own and sends the library to the Community library of MitCad Cloud, where a curator reviews it before it is public.</source>
+        <translation>将此设计添加到您自己的库中，并将该库发送到 MitCad Cloud 的社区库，由审核人审核后公开。</translation>
+    </message>
+    <message>
+        <source>Library</source>
+        <translation>库</translation>
+    </message>
+    <message>
+        <source>&amp;Library:</source>
+        <translation>库(&amp;L)：</translation>
+    </message>
+    <message>
+        <source>My parts</source>
+        <translation>我的零部件</translation>
+    </message>
+    <message>
+        <source>Component</source>
+        <translation>零部件</translation>
+    </message>
+    <message>
+        <source>Fasteners/Screws</source>
+        <translation>紧固件/螺钉</translation>
+    </message>
+    <message>
+        <source>C&amp;hoose…</source>
+        <translation>选择(&amp;H)…</translation>
+    </message>
+    <message>
+        <source>Chooses the group in the tree of groups, or proposes a new one</source>
+        <translation>在组树中选择组，或提议一个新组</translation>
+    </message>
+    <message>
+        <source>&amp;Group:</source>
+        <translation>组(&amp;G)：</translation>
+    </message>
+    <message>
+        <source>N&amp;otes for the reviewers (optional):</source>
+        <translation>给审核人的备注（可选）(&amp;O)：</translation>
+    </message>
+    <message>
+        <source>What the component is for, where its data came from</source>
+        <translation>零部件的用途，其数据的来源</translation>
+    </message>
+    <message>
+        <source>Save to Li&amp;brary Only</source>
+        <translation>仅保存到库(&amp;B)</translation>
+    </message>
+    <message>
+        <source>Adds the design to the library on this computer and sends nothing; Publish sends it later</source>
+        <translation>将设计添加到此计算机上的库中，不发送任何内容；之后由“发布”发送</translation>
+    </message>
+    <message>
+        <source>Git library (a&amp;dvanced)</source>
+        <translation>Git 库（高级）(&amp;D)</translation>
+    </message>
+    <message>
+        <source>A library folder of your own choosing, pushed to a git host, with an entry for a community index</source>
+        <translation>您自选的库文件夹，推送到 git 托管服务，并附带一个社区索引条目</translation>
+    </message>
+    <message>
+        <source>Adds the design to a library folder you choose: a MitCad project with version history. Push it to a git host; others add its address in Library Sources, and a community index lists it when its maintainers take the entry. A new library there takes the name and license given for New library.</source>
+        <translation>将设计添加到您选择的库文件夹：一个带版本历史的 MitCad 项目。将其推送到 git 托管服务；其他人在“库来源”中添加其地址，社区索引的维护者接受该条目后即会列出它。在那里新建的库采用为“新建库”给出的名称和许可证。</translation>
+    </message>
+    <message>
+        <source>Add to Fold&amp;er</source>
+        <translation>添加到文件夹(&amp;E)</translation>
+    </message>
+    <message>
+        <source>P&amp;ush</source>
+        <translation>推送(&amp;U)</translation>
+    </message>
+    <message>
+        <source>&amp;Publish</source>
+        <translation>发布(&amp;P)</translation>
+    </message>
+    <message>
+        <source>Adds the design to the library and sends the library to MitCad Cloud for review</source>
+        <translation>将设计添加到库中，并将该库发送到 MitCad Cloud 以供审核</translation>
+    </message>
+    <message>
+        <source>Librar&amp;y Manager</source>
+        <translation>库管理器(&amp;Y)</translation>
+    </message>
+    <message>
+        <source>Opens the Library Manager on this library: its components, groups and details</source>
+        <translation>在库管理器中打开此库：其零部件、组和详细信息</translation>
+    </message>
+    <message>
+        <source>%1 (in MitCad Cloud, not on this computer)</source>
+        <translation>%1（在 MitCad Cloud 中，不在此计算机上）</translation>
+    </message>
+    <message>
+        <source>New library…</source>
+        <translation>新建库…</translation>
+    </message>
+    <message>
+        <source>MitCad makes the library&apos;s folder in your MitCad documents folder.</source>
+        <translation>MitCad 会在您的 MitCad 文档文件夹中创建该库的文件夹。</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n component(s); its id is %1.</source>
+        <translation>
+            <numerusform>%n 个零部件；其 ID 为 %1。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Id: %1</source>
+        <translation>ID：%1</translation>
+    </message>
+    <message>
         <source>Added %1 to the library, recorded as version %2</source>
         <translation>已将 %1 添加到库，并记录为版本 %2</translation>
     </message>
     <message>
         <source>Added %1 to the library; not recorded as a version: %2</source>
         <translation>已将 %1 添加到库；未记录为版本：%2</translation>
+    </message>
+    <message>
+        <source>Give the component a name.</source>
+        <translation>请为零部件命名。</translation>
+    </message>
+    <message>
+        <source>Give the new library a name.</source>
+        <translation>请为新库命名。</translation>
+    </message>
+    <message>
+        <source>This computer has no documents folder for MitCad&apos;s libraries.</source>
+        <translation>此计算机没有用于 MitCad 库的文档文件夹。</translation>
+    </message>
+    <message>
+        <source>The library&apos;s folder could not be made in your MitCad documents folder.</source>
+        <translation>无法在您的 MitCad 文档文件夹中创建该库的文件夹。</translation>
+    </message>
+    <message>
+        <source>Choose one of your libraries on this computer, or New library….</source>
+        <translation>请选择此计算机上您的某个库，或选择“新建库…”。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not available in this window. Save to Library Only keeps the component in your library on this computer.</source>
+        <translation>MitCad Cloud 在此窗口中不可用。“仅保存到库”会将零部件保留在此计算机上您的库中。</translation>
+    </message>
+    <message>
+        <source>Nothing was sent: publishing needs you signed in to MitCad Cloud. Save to Library Only keeps the component in your library on this computer.</source>
+        <translation>未发送任何内容：发布需要您登录 MitCad Cloud。“仅保存到库”会将零部件保留在此计算机上您的库中。</translation>
+    </message>
+    <message>
+        <source>Choose the component&apos;s group: the Community library lists every component in one.</source>
+        <translation>请选择零部件的组：社区库将每个零部件列在一个组中。</translation>
+    </message>
+    <message>
+        <source>Added %1 to %2 on this computer. Publish sends the library to MitCad Cloud when you are ready.</source>
+        <translation>已将 %1 添加到此计算机上的 %2。准备就绪后，“发布”会将该库发送到 MitCad Cloud。</translation>
+    </message>
+    <message>
+        <source>Sending %1 to MitCad Cloud…</source>
+        <translation>正在将 %1 发送到 MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>%1 is in your library on this computer but was not sent: %2</source>
+        <translation>%1 已在此计算机上您的库中，但未发送：%2</translation>
+    </message>
+    <message>
+        <source>The library&apos;s version could not be raised: %1</source>
+        <translation>无法提升库的版本：%1</translation>
+    </message>
+    <message>
+        <source>%1 is in your library on this computer. Before it can be sent, the Community library needs this (the Library Manager fills it in):
+%2</source>
+        <translation>%1 已在此计算机上您的库中。发送之前，社区库需要以下内容（库管理器会填写）：
+%2</translation>
+    </message>
+    <message>
+        <source>A new library is made there, with the name and license given for New library.</source>
+        <translation>将在那里新建一个库，采用为“新建库”给出的名称和许可证。</translation>
+    </message>
+    <message>
+        <source>Give the library folder and the component&apos;s name.</source>
+        <translation>请给出库文件夹和零部件的名称。</translation>
+    </message>
+    <message>
+        <source>Choose New library… under Library and give its name: the new library in the folder takes it.</source>
+        <translation>请在“库”下选择“新建库…”并给出其名称：文件夹中的新库将采用该名称。</translation>
+    </message>
+    <message>
+        <source>%1 is a new group: it is proposed to the curators when the library goes to the Community library.</source>
+        <translation>%1 是新组：库发送到社区库时，它会被提议给审核人。</translation>
     </message>
     <message>
         <source>Pushing %1…</source>
@@ -47121,10 +51390,6 @@ Click for this session&apos;s messages.</source>
         <translation>同步</translation>
     </message>
     <message>
-        <source>Takes the remote&apos;s newer versions and sends yours</source>
-        <translation>获取远程仓库的较新版本并发送您的版本</translation>
-    </message>
-    <message>
         <source>Check for Newer Versions</source>
         <translation>检查更新版本</translation>
     </message>
@@ -47135,10 +51400,6 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Open in Browser</source>
         <translation>在浏览器中打开</translation>
-    </message>
-    <message>
-        <source>The Cloud project&apos;s repository on its service&apos;s web page</source>
-        <translation>云项目在其托管服务网页上的仓库</translation>
     </message>
     <message>
         <source>Remote</source>
@@ -47201,10 +51462,6 @@ Click for this session&apos;s messages.</source>
         <translation>停止同步</translation>
     </message>
     <message>
-        <source>The project is not a Cloud project: its versions are on this computer only.</source>
-        <translation>该项目不是云项目：其版本仅保存在此计算机上。</translation>
-    </message>
-    <message>
         <source>Project Settings shares it through a git repository.</source>
         <translation>可在项目设置中通过 git 仓库共享它。</translation>
     </message>
@@ -47241,10 +51498,6 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Sync takes it.</source>
         <translation>同步会获取它。</translation>
-    </message>
-    <message>
-        <source>Sync shares the versions of a Cloud project&apos;s designs: make one with File › Project › New Project, or share a Local project in its Project Settings.</source>
-        <translation>同步会共享云项目中设计的版本：可通过文件 › 项目 › 新建项目创建云项目，或在本地项目的项目设置中共享该项目。</translation>
     </message>
     <message>
         <source>%1 is a Local project: its versions are on this computer only.</source>
@@ -47350,11 +51603,31 @@ Click for this session&apos;s messages.</source>
             <numerusform>已将 %n 个版本发送到 %1。</numerusform>
         </translation>
     </message>
+    <message>
+        <source>The project is not a Git project: it has no repository to show.</source>
+        <translation>该项目不是 Git 项目：没有可显示的仓库。</translation>
+    </message>
     <message numerus="yes">
         <source>Took %n newer version(s) from %1.</source>
         <translation>
             <numerusform>已从 %1 获取 %n 个较新版本。</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Gets the project&apos;s newer versions and sends yours</source>
+        <translation>获取项目的较新版本并发送您的版本</translation>
+    </message>
+    <message>
+        <source>The project&apos;s page: its Git repository&apos;s or its MitCad Cloud page</source>
+        <translation>项目的页面：其 Git 仓库的页面或其 MitCad Cloud 页面</translation>
+    </message>
+    <message>
+        <source>The project is not a Git project: its versions are on this computer only.</source>
+        <translation>该项目不是 Git 项目：其版本仅保存在此计算机上。</translation>
+    </message>
+    <message>
+        <source>Sync shares the versions of a Git project&apos;s designs: make one with New Project, or share a Local project in its Project Settings.</source>
+        <translation>同步用于共享 Git 项目中设计的版本：请使用“新建项目”创建一个，或在本地项目的“项目设置”中共享它。</translation>
     </message>
     <message numerus="yes">
         <source>Took %n newer version(s) from %1</source>
@@ -47407,10 +51680,6 @@ Click for this session&apos;s messages.</source>
         <translation>无法比较它们：%1</translation>
     </message>
     <message>
-        <source>The project is not a Cloud project: it has no repository to show.</source>
-        <translation>该项目不是云项目：没有可显示的仓库。</translation>
-    </message>
-    <message>
         <source>%1 has no web page MitCad knows of.</source>
         <translation>MitCad 不知道 %1 的网页。</translation>
     </message>
@@ -47430,16 +51699,16 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
 <context>
     <name>mitcad::RemotePreferencesBox</name>
     <message>
-        <source>Cloud</source>
-        <translation>云</translation>
-    </message>
-    <message>
         <source>Found automatically</source>
         <translation>自动查找</translation>
     </message>
     <message>
-        <source>The git program that sends and gets the versions of Cloud projects</source>
-        <translation>用于发送和获取云项目版本的 git 程序</translation>
+        <source>Git</source>
+        <translation>Git</translation>
+    </message>
+    <message>
+        <source>The git program that sends and gets the versions of git projects</source>
+        <translation>用于发送和获取 git 项目版本的 git 程序</translation>
     </message>
     <message>
         <source>Bro&amp;wse…</source>
@@ -47474,6 +51743,14 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>关闭：仅同步时发送版本</translation>
     </message>
     <message>
+        <source>Get &amp;newer versions automatically (default for projects)</source>
+        <translation>自动获取较新版本（项目的默认设置）(&amp;N)</translation>
+    </message>
+    <message>
+        <source>Projects take them while they, or the files they change, are not open. Off: only Sync takes them</source>
+        <translation>在项目或其更改的文件未打开时，项目会获取它们。关闭：只有同步会获取它们</translation>
+    </message>
+    <message>
         <source> min</source>
         <translation> min</translation>
     </message>
@@ -47502,8 +51779,8 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>编辑锁和新版本通过消息代理立即传达给其他人</translation>
     </message>
     <message>
-        <source>Default b&amp;roker for new Cloud projects:</source>
-        <translation>新云项目的默认消息代理(&amp;R)：</translation>
+        <source>Default b&amp;roker for new git projects:</source>
+        <translation>新 git 项目的默认消息代理(&amp;R)：</translation>
     </message>
     <message>
         <source>Broker</source>
@@ -49089,6 +53366,14 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>报告问题或提出改进建议</translation>
     </message>
     <message>
+        <source>My Reports…</source>
+        <translation>我的报告…</translation>
+    </message>
+    <message>
+        <source>The reports you sent to MitCad Cloud, their status and the replies</source>
+        <translation>您发送到 MitCad Cloud 的报告、其状态和回复</translation>
+    </message>
+    <message>
         <source>Send Feedback on a Region…</source>
         <translation>就某区域发送反馈…</translation>
     </message>
@@ -49165,6 +53450,14 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>错误报告</translation>
     </message>
     <message>
+        <source>You will see everything the report contains, choose who sees each part, and can change it before anything is sent.</source>
+        <translation>您将看到报告包含的全部内容，选择每部分对谁可见，并可在发送任何内容之前进行更改。</translation>
+    </message>
+    <message>
+        <source>You can send a report to MitCad Cloud, where reports of the same fault are counted together. You will see everything it contains, choose who sees each part, and can change it before anything is sent.</source>
+        <translation>您可以将报告发送到 MitCad Cloud，相同故障的报告会合并计数。您将看到报告包含的全部内容，选择每部分对谁可见，并可在发送任何内容之前进行更改。</translation>
+    </message>
+    <message>
         <source>You can send a report to MitCad&apos;s developers. You will see everything it contains, and can change it, before anything is sent.</source>
         <translation>您可以向 MitCad 的开发者发送报告。在发送任何内容之前，您会看到报告包含的全部内容，并且可以修改。</translation>
     </message>
@@ -49175,6 +53468,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>&amp;Don&apos;t Send</source>
         <translation>不发送(&amp;D)</translation>
+    </message>
+    <message>
+        <source>Look &amp;at Report…</source>
+        <translation>查看报告(&amp;A)…</translation>
     </message>
     <message>
         <source>Do &amp;not offer error reports again</source>
@@ -49211,6 +53508,184 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>The session logs are copied to %1, open in your file manager: drag them into the form to attach them.</source>
         <translation>会话日志已复制到 %1，并已在文件管理器中打开：将其拖入表单即可附加。</translation>
+    </message>
+    <message>
+        <source>Sending the report to MitCad Cloud…</source>
+        <translation>正在将报告发送到 MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Send Feedback</source>
+        <translation>发送反馈</translation>
+    </message>
+    <message>
+        <source>Sending %1 to MitCad Cloud…</source>
+        <translation>正在将 %1 发送到 MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>the send did not start</source>
+        <translation>发送未开始</translation>
+    </message>
+    <message>
+        <source>The report was not sent.</source>
+        <translation>报告未发送。</translation>
+    </message>
+    <message>
+        <source>Could not send the report: this kind of report is not open to you yet.</source>
+        <translation>无法发送报告：您尚不能使用此类报告。</translation>
+    </message>
+    <message>
+        <source>Your report waits on this computer and is sent when you are signed in to MitCad Cloud again.</source>
+        <translation>您的报告在此计算机上等待，在您重新登录 MitCad Cloud 后发送。</translation>
+    </message>
+    <message>
+        <source>Your report waits and is sent when MitCad Cloud is reachable.</source>
+        <translation>您的报告正在等待，在可以连接 MitCad Cloud 时发送。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud keeps a design private, always. The report was not sent: send it again.</source>
+        <translation>MitCad Cloud 始终将设计保持为私有。报告未发送：请重新发送。</translation>
+    </message>
+    <message>
+        <source>Your organization keeps reports private. Send it again with every part private.</source>
+        <translation>您的组织将报告保持为私有。请将每部分都设为私有后重新发送。</translation>
+    </message>
+    <message>
+        <source>%1 keeps reports private. Send it again with every part private.</source>
+        <translation>%1 将报告保持为私有。请将每部分都设为私有后重新发送。</translation>
+    </message>
+    <message>
+        <source>Could not send the report: %1</source>
+        <translation>无法发送报告：%1</translation>
+    </message>
+    <message>
+        <source>Report Sent</source>
+        <translation>报告已发送</translation>
+    </message>
+    <message>
+        <source>Your report is in MitCad Cloud as issue %1.</source>
+        <translation>您的报告已作为问题 %1 保存在 MitCad Cloud 中。</translation>
+    </message>
+    <message numerus="yes">
+        <source>It joined a known issue, reported %n time(s) so far.</source>
+        <translation>
+            <numerusform>它已合并到一个已知问题，目前已被报告 %n 次。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Its text and the parts you made public show on MitCad&apos;s feedback board; private parts only you and MitCad&apos;s developers see.</source>
+        <translation>其文字和您设为公开的部分会显示在 MitCad 的反馈板上；私有部分只有您和 MitCad 的开发人员可以看到。</translation>
+    </message>
+    <message>
+        <source>It is private: only you and MitCad&apos;s developers see it.</source>
+        <translation>它是私有的：只有您和 MitCad 的开发人员可以看到。</translation>
+    </message>
+    <message>
+        <source>It is private to %1: only you, its admins and support contacts and MitCad&apos;s developers see it.</source>
+        <translation>它仅对 %1 可见：只有您、其管理员和支持联系人以及 MitCad 的开发人员可以看到。</translation>
+    </message>
+    <message>
+        <source>Help › My Reports shows its status and MitCad&apos;s replies.</source>
+        <translation>“帮助 › 我的报告”会显示其状态和 MitCad 的回复。</translation>
+    </message>
+    <message>
+        <source>Sent without an account: the replies come there, not by e-mail.</source>
+        <translation>未使用账户发送：回复会显示在那里，而不是通过电子邮件。</translation>
+    </message>
+    <message>
+        <source>&amp;Open in MitCad Cloud</source>
+        <translation>在 MitCad Cloud 中打开(&amp;O)</translation>
+    </message>
+    <message>
+        <source>&amp;Open Report</source>
+        <translation>打开报告(&amp;O)</translation>
+    </message>
+    <message>
+        <source>Could not open MitCad Cloud: %1</source>
+        <translation>无法打开 MitCad Cloud：%1</translation>
+    </message>
+    <message>
+        <source>Send Without an Account</source>
+        <translation>不使用账户发送</translation>
+    </message>
+    <message>
+        <source>MitCad makes a key on this computer and registers its public half with MitCad Cloud, which then keeps this report with the parts you chose under the name “MitCad app user”, without an e-mail address.</source>
+        <translation>MitCad 会在此计算机上创建一个密钥，并将其公钥部分注册到 MitCad Cloud，MitCad Cloud 随后以“MitCad app user”的名义保存此报告及您选择的部分，不含电子邮件地址。</translation>
+    </message>
+    <message>
+        <source>&amp;Send</source>
+        <translation>发送(&amp;S)</translation>
+    </message>
+    <message>
+        <source>Registering this computer with MitCad Cloud…</source>
+        <translation>正在向 MitCad Cloud 注册此计算机…</translation>
+    </message>
+    <message>
+        <source>Could not send without an account: %1</source>
+        <translation>无法不使用账户发送：%1</translation>
+    </message>
+    <message>
+        <source>the registration did not start</source>
+        <translation>注册未开始</translation>
+    </message>
+    <message numerus="yes">
+        <source>Help › My Reports shows %n new notice(s).</source>
+        <translation>
+            <numerusform>“帮助 › 我的报告”中有 %n 条新通知。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Help › My Reports shows it.</source>
+        <translation>“帮助 › 我的报告”中会显示它。</translation>
+    </message>
+    <message>
+        <source>It is fixed.</source>
+        <translation>已修复。</translation>
+    </message>
+    <message>
+        <source>It is fixed in MitCad %1.</source>
+        <translation>已在 MitCad %1 中修复。</translation>
+    </message>
+    <message>
+        <source>It is being fixed.</source>
+        <translation>正在修复。</translation>
+    </message>
+    <message>
+        <source>MitCad&apos;s developers look at it.</source>
+        <translation>MitCad 的开发人员正在查看。</translation>
+    </message>
+    <message numerus="yes">
+        <source>This error is known: %n report(s) so far.</source>
+        <translation>
+            <numerusform>此错误已知：目前已有 %n 份报告。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Sending adds yours with this computer&apos;s version and platform; the design and logs stay private.</source>
+        <translation>发送会将您的报告连同此计算机的版本和平台一起添加；设计和日志保持私有。</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n report(s) that waited sent to MitCad Cloud.</source>
+        <translation>
+            <numerusform>已将 %n 份等待中的报告发送到 MitCad Cloud。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>MitCad Cloud did not take %n report(s) that waited.</source>
+        <translation>
+            <numerusform>MitCad Cloud 未接受 %n 份等待中的报告。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not reachable; the reports wait.</source>
+        <translation>无法连接 MitCad Cloud；报告将等待发送。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off. Turn it on in Preferences › MitCad Cloud to see your reports.</source>
+        <translation>MitCad Cloud 已关闭。请在“首选项 › MitCad Cloud”中开启它以查看您的报告。</translation>
     </message>
 </context>
 <context>
@@ -49929,6 +54404,686 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     </message>
 </context>
 <context>
+    <name>mitcad::StartActivity</name>
+    <message>
+        <source>Activity</source>
+        <translation>动态</translation>
+    </message>
+    <message>
+        <source>Show All</source>
+        <translation>全部显示</translation>
+    </message>
+    <message>
+        <source>Opens all your activity in MitCad Cloud in your browser, signed in</source>
+        <translation>在浏览器中以登录状态打开您在 MitCad Cloud 中的所有动态</translation>
+    </message>
+    <message>
+        <source>Nothing yet: votes, comments, remixes and replies on your things show here.</source>
+        <translation>尚无内容：您的作品获得的投票、评论、改编和回复会显示在此处。</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n unread</source>
+        <translation>
+            <numerusform>%n 条未读</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::StartAddCard</name>
+    <message>
+        <source>New</source>
+        <translation>新建</translation>
+    </message>
+    <message>
+        <source>An empty project in a new folder</source>
+        <translation>新文件夹中的空项目</translation>
+    </message>
+    <message>
+        <source>Open a Folder</source>
+        <translation>打开文件夹</translation>
+    </message>
+    <message>
+        <source>A project folder on this computer</source>
+        <translation>此计算机上的项目文件夹</translation>
+    </message>
+    <message>
+        <source>Clone from a Git Remote</source>
+        <translation>从 Git 远程仓库克隆</translation>
+    </message>
+    <message>
+        <source>A copy of a remote, with its versions</source>
+        <translation>远程仓库的副本，包括其版本</translation>
+    </message>
+    <message>
+        <source>Designs that go to MitCad Cloud</source>
+        <translation>保存到 MitCad Cloud 的设计</translation>
+    </message>
+    <message>
+        <source>Browse…</source>
+        <translation>浏览…</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>名称</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>地址</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>文件夹</translation>
+    </message>
+    <message>
+        <source>Location</source>
+        <translation>位置</translation>
+    </message>
+    <message>
+        <source>Group</source>
+        <translation>组</translation>
+    </message>
+    <message>
+        <source>License</source>
+        <translation>许可证</translation>
+    </message>
+    <message>
+        <source>Tags</source>
+        <translation>标签</translation>
+    </message>
+    <message>
+        <source>e.g. cabinet, storage, 3d-print</source>
+        <translation>例如：cabinet, storage, 3d-print</translation>
+    </message>
+    <message>
+        <source>Words others find it by, separated by commas</source>
+        <translation>他人用来查找它的词语，以逗号分隔</translation>
+    </message>
+    <message>
+        <source>Kept as: %1</source>
+        <translation>保存为：%1</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>描述</translation>
+    </message>
+    <message>
+        <source>What it is, what it is for, how to make it</source>
+        <translation>它是什么、用途是什么、如何制作</translation>
+    </message>
+    <message>
+        <source>Suggest with AI</source>
+        <translation>用 AI 建议</translation>
+    </message>
+    <message>
+        <source>The chat&apos;s AI fills in the fields from a look at the design; you publish</source>
+        <translation>对话中的 AI 查看设计后填写各字段；由您发布</translation>
+    </message>
+    <message>
+        <source>Category</source>
+        <translation>类别</translation>
+    </message>
+    <message>
+        <source>Public from the first save: everyone can see every version you save.</source>
+        <translation>从首次保存起公开：所有人都能看到您保存的每个版本。</translation>
+    </message>
+    <message>
+        <source>Projects in an organization&apos;s space are private to the organization.</source>
+        <translation>组织空间中的项目仅对该组织可见。</translation>
+    </message>
+    <message>
+        <source>What to upload</source>
+        <translation>上传内容</translation>
+    </message>
+    <message>
+        <source>Projects</source>
+        <translation>项目</translation>
+    </message>
+    <message>
+        <source>One project</source>
+        <translation>一个项目</translation>
+    </message>
+    <message>
+        <source>A project per folder</source>
+        <translation>每个文件夹一个项目</translation>
+    </message>
+    <message>
+        <source>Each project takes the versions of its own designs with it.</source>
+        <translation>每个项目都会带上其自身设计的版本。</translation>
+    </message>
+    <message>
+        <source>Author&apos;s name</source>
+        <translation>作者姓名</translation>
+    </message>
+    <message>
+        <source>Author&apos;s email</source>
+        <translation>作者电子邮件</translation>
+    </message>
+    <message>
+        <source>Goes into every version, with its name and email</source>
+        <translation>随姓名和电子邮件一起写入每个版本</translation>
+    </message>
+    <message>
+        <source>Author</source>
+        <translation>作者</translation>
+    </message>
+    <message>
+        <source>Filled in by the AI: check it before you publish.</source>
+        <translation>由 AI 填写：发布前请检查。</translation>
+    </message>
+    <message>
+        <source>More Options…</source>
+        <translation>更多选项…</translation>
+    </message>
+    <message>
+        <source>The New Project dialog: Git or MitCad Cloud storage, a shared folder</source>
+        <translation>“新建项目”对话框：Git 或 MitCad Cloud 存储、共享文件夹</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Create</source>
+        <translation>创建</translation>
+    </message>
+    <message>
+        <source>Publish</source>
+        <translation>发布</translation>
+    </message>
+    <message>
+        <source>and %1 more</source>
+        <translation>及另外 %1 个</translation>
+    </message>
+    <message>
+        <source>Move</source>
+        <translation>移动</translation>
+    </message>
+    <message>
+        <source>Add Project</source>
+        <translation>添加项目</translation>
+    </message>
+    <message>
+        <source>On this computer, Local or Git</source>
+        <translation>在此计算机上，本地或 Git</translation>
+    </message>
+    <message>
+        <source>In MitCad Cloud, %1</source>
+        <translation>在 MitCad Cloud 中，%1</translation>
+    </message>
+    <message>
+        <source>Name of the project</source>
+        <translation>项目名称</translation>
+    </message>
+    <message>
+        <source>Warning: %1</source>
+        <translation>警告：%1</translation>
+    </message>
+    <message>
+        <source>Clone</source>
+        <translation>克隆</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>打开</translation>
+    </message>
+    <message>
+        <source>The project&apos;s folder: %1</source>
+        <translation>项目的文件夹：%1</translation>
+    </message>
+    <message>
+        <source>Turn on MitCad Cloud and sign in first.</source>
+        <translation>请先开启 MitCad Cloud 并登录。</translation>
+    </message>
+    <message>
+        <source>Choose a folder on this computer.</source>
+        <translation>请选择此计算机上的一个文件夹。</translation>
+    </message>
+    <message>
+        <source>Type the address of the git remote.</source>
+        <translation>请输入 git 远程仓库的地址。</translation>
+    </message>
+    <message>
+        <source>Choose where its folder goes.</source>
+        <translation>请选择其文件夹的位置。</translation>
+    </message>
+    <message>
+        <source>%1 already holds files: choose another name.</source>
+        <translation>%1 中已有文件：请另选名称。</translation>
+    </message>
+    <message>
+        <source>Versions need an author: a name and an email address.</source>
+        <translation>版本需要作者：姓名和电子邮件地址。</translation>
+    </message>
+    <message>
+        <source>Could not clone it: %1</source>
+        <translation>无法克隆：%1</translation>
+    </message>
+    <message>
+        <source>Could not make the project: %1</source>
+        <translation>无法创建项目：%1</translation>
+    </message>
+    <message>
+        <source>The design is no longer on this computer: save it again first.</source>
+        <translation>该设计已不在此计算机上：请先重新保存。</translation>
+    </message>
+    <message>
+        <source>The gallery&apos;s categories could not be read: try Publish again in a moment.</source>
+        <translation>无法读取展示区的类别：请稍后再次尝试“发布”。</translation>
+    </message>
+    <message>
+        <source>Choose a category.</source>
+        <translation>请选择一个类别。</translation>
+    </message>
+    <message>
+        <source>The design could not be prepared for MitCad Cloud: try Publish again.</source>
+        <translation>无法为 MitCad Cloud 准备设计：请再次尝试“发布”。</translation>
+    </message>
+    <message>
+        <source>Making the project…</source>
+        <translation>正在创建项目…</translation>
+    </message>
+    <message>
+        <source>Publishing…</source>
+        <translation>正在发布…</translation>
+    </message>
+    <message>
+        <source>Making the 3D view…</source>
+        <translation>正在生成 3D 视图…</translation>
+    </message>
+    <message>
+        <source>The project&apos;s folder is no longer on this computer.</source>
+        <translation>项目的文件夹已不在此计算机上。</translation>
+    </message>
+    <message>
+        <source>Checking the address…</source>
+        <translation>正在检查地址…</translation>
+    </message>
+    <message>
+        <source>Could not check it: %1</source>
+        <translation>无法检查：%1</translation>
+    </message>
+    <message>
+        <source>The remote cannot be reached.</source>
+        <translation>无法连接远程仓库。</translation>
+    </message>
+    <message>
+        <source>, latest %1 by %2</source>
+        <translation>，最新版本 %1，作者 %2</translation>
+    </message>
+    <message>
+        <source>The remote is empty: Clone makes a project folder of it.</source>
+        <translation>远程仓库为空：“克隆”会将其创建为项目文件夹。</translation>
+    </message>
+    <message>
+        <source>The remote has files but no MitCad project: Clone makes it one.</source>
+        <translation>远程仓库中有文件，但没有 MitCad 项目：“克隆”会将其创建为项目。</translation>
+    </message>
+    <message>
+        <source>There is no such folder.</source>
+        <translation>没有这样的文件夹。</translation>
+    </message>
+    <message>
+        <source>%1 is not a MitCad project yet: Open makes it one.</source>
+        <translation>%1 还不是 MitCad 项目：“打开”会将其创建为项目。</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::StartCommunity</name>
+    <message>
+        <source>Community</source>
+        <translation>社区</translation>
+    </message>
+    <message>
+        <source>Reading more publications…</source>
+        <translation>正在读取更多作品…</translation>
+    </message>
+    <message>
+        <source>Back to the community&apos;s publications</source>
+        <translation>返回社区作品</translation>
+    </message>
+    <message>
+        <source>Tags</source>
+        <translation>标签</translation>
+    </message>
+    <message>
+        <source>Design</source>
+        <translation>设计</translation>
+    </message>
+    <message>
+        <source>The design Open shows</source>
+        <translation>“打开”所显示的设计</translation>
+    </message>
+    <message>
+        <source>Copy to My Projects</source>
+        <translation>复制到我的项目</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>打开</translation>
+    </message>
+    <message>
+        <source>Opens it read-only in a tab of its own, without copying it into your projects</source>
+        <translation>以只读方式在单独的标签页中打开，不复制到您的项目中</translation>
+    </message>
+    <message>
+        <source>View on the Web</source>
+        <translation>在网页上查看</translation>
+    </message>
+    <message>
+        <source>Opens the publication&apos;s page in the web browser</source>
+        <translation>在网页浏览器中打开该作品的页面</translation>
+    </message>
+    <message>
+        <source>Retry</source>
+        <translation>重试</translation>
+    </message>
+    <message>
+        <source>Asks MitCad Cloud again</source>
+        <translation>再次询问 MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>全部</translation>
+    </message>
+    <message>
+        <source>Tag %1</source>
+        <translation>标签 %1</translation>
+    </message>
+    <message>
+        <source>Shows the publications without the tag %1 again</source>
+        <translation>重新显示不带标签 %1 的作品</translation>
+    </message>
+    <message>
+        <source>Reading the community&apos;s publications…</source>
+        <translation>正在读取社区作品…</translation>
+    </message>
+    <message>
+        <source>Nothing is published in the community yet.</source>
+        <translation>社区中尚无发布的作品。</translation>
+    </message>
+    <message>
+        <source>No publications match.</source>
+        <translation>没有匹配的作品。</translation>
+    </message>
+    <message>
+        <source>By %1</source>
+        <translation>作者：%1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n designs</source>
+        <translation>
+            <numerusform>%n 个设计</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>License: %1</source>
+        <translation>许可证：%1</translation>
+    </message>
+    <message>
+        <source>Opening…</source>
+        <translation>正在打开…</translation>
+    </message>
+    <message>
+        <source>Sign In…</source>
+        <translation>登录…</translation>
+    </message>
+    <message>
+        <source>Signs in to MitCad Cloud with an account in your browser</source>
+        <translation>在浏览器中使用账户登录 MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Copying…</source>
+        <translation>正在复制…</translation>
+    </message>
+    <message>
+        <source>Makes a copy of it in your MitCad Cloud projects and opens it</source>
+        <translation>在您的 MitCad Cloud 项目中创建其副本并打开</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::StartGroups</name>
+    <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Your projects in MitCad Cloud and the community&apos;s publications</source>
+        <translation>您在 MitCad Cloud 中的项目和社区作品</translation>
+    </message>
+    <message>
+        <source>Tags</source>
+        <translation>标签</translation>
+    </message>
+    <message>
+        <source>Name of the new folder</source>
+        <translation>新文件夹的名称</translation>
+    </message>
+    <message>
+        <source>New name</source>
+        <translation>新名称</translation>
+    </message>
+    <message>
+        <source>Tags, separated by commas</source>
+        <translation>标签，以逗号分隔</translation>
+    </message>
+    <message>
+        <source>Words others find the project by, separated by commas: lower case, spaces become hyphens, at most 12</source>
+        <translation>他人用来查找该项目的词语，以逗号分隔：小写，空格变为连字符，最多 12 个</translation>
+    </message>
+    <message>
+        <source>The project folders on this computer, Local or Git</source>
+        <translation>此计算机上的项目文件夹（本地或 Git）</translation>
+    </message>
+    <message>
+        <source>Click %1 to sync: takes the newer versions and sends yours</source>
+        <translation>点击 %1 进行同步：获取较新的版本并发送您的版本</translation>
+    </message>
+    <message>
+        <source>Reading the projects…</source>
+        <translation>正在读取项目…</translation>
+    </message>
+    <message>
+        <source>No projects yet. Add Project… makes one.</source>
+        <translation>尚无项目。“添加项目…”可创建一个。</translation>
+    </message>
+    <message>
+        <source>A new project, a project folder on this computer, or a copy of a git remote</source>
+        <translation>新项目、此计算机上的项目文件夹或 Git 远程仓库的副本</translation>
+    </message>
+    <message>
+        <source>Your projects in MitCad Cloud that everyone can see</source>
+        <translation>您在 MitCad Cloud 中所有人可见的项目</translation>
+    </message>
+    <message>
+        <source>Your private projects in MitCad Cloud</source>
+        <translation>您在 MitCad Cloud 中的私有项目</translation>
+    </message>
+    <message>
+        <source>The projects of %1 in MitCad Cloud</source>
+        <translation>%1 在 MitCad Cloud 中的项目</translation>
+    </message>
+    <message>
+        <source>Reading MitCad Cloud…</source>
+        <translation>正在读取 MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>No projects yet.</source>
+        <translation>尚无项目。</translation>
+    </message>
+    <message>
+        <source>No projects yet. %1 makes one.</source>
+        <translation>尚无项目。%1 可创建一个。</translation>
+    </message>
+    <message>
+        <source>A new project in MitCad Cloud that everyone can see</source>
+        <translation>MitCad Cloud 中所有人可见的新项目</translation>
+    </message>
+    <message>
+        <source>A new private project in MitCad Cloud</source>
+        <translation>MitCad Cloud 中的新私有项目</translation>
+    </message>
+    <message>
+        <source>A new project of %1</source>
+        <translation>%1 的新项目</translation>
+    </message>
+    <message>
+        <source>A folder in MitCad Cloud</source>
+        <translation>MitCad Cloud 中的文件夹</translation>
+    </message>
+    <message>
+        <source>Tags: %1</source>
+        <translation>标签：%1</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud, working copy here</source>
+        <translation>MitCad Cloud，工作副本在本机</translation>
+    </message>
+    <message>
+        <source>In MitCad Cloud only: opened, it is downloaded</source>
+        <translation>仅在 MitCad Cloud 中：打开时会下载</translation>
+    </message>
+    <message>
+        <source>Reading…</source>
+        <translation>正在读取…</translation>
+    </message>
+    <message>
+        <source>A new project in %1</source>
+        <translation>%1 中的新项目</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>打开</translation>
+    </message>
+    <message>
+        <source>Move Project to MitCad Cloud…</source>
+        <translation>将项目移至 MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Turn on MitCad Cloud and sign in with an account first</source>
+        <translation>请先开启 MitCad Cloud 并使用账户登录</translation>
+    </message>
+    <message>
+        <source>Sync Now</source>
+        <translation>立即同步</translation>
+    </message>
+    <message>
+        <source>Takes the project&apos;s newer versions and sends yours</source>
+        <translation>获取项目的较新版本并发送您的版本</translation>
+    </message>
+    <message>
+        <source>Remove from List</source>
+        <translation>从列表中移除</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>重命名…</translation>
+    </message>
+    <message>
+        <source>Move to Folder…</source>
+        <translation>移至文件夹…</translation>
+    </message>
+    <message>
+        <source>New Folder</source>
+        <translation>新建文件夹</translation>
+    </message>
+    <message>
+        <source>Make Private…</source>
+        <translation>设为私有…</translation>
+    </message>
+    <message>
+        <source>Make Public…</source>
+        <translation>设为公开…</translation>
+    </message>
+    <message>
+        <source>Rights…</source>
+        <translation>权限…</translation>
+    </message>
+    <message>
+        <source>View on the Web</source>
+        <translation>在网页上查看</translation>
+    </message>
+    <message>
+        <source>Download a Copy…</source>
+        <translation>下载副本…</translation>
+    </message>
+    <message>
+        <source>Remove from This Computer</source>
+        <translation>从此计算机中移除</translation>
+    </message>
+    <message>
+        <source>Delete from MitCad Cloud…</source>
+        <translation>从 MitCad Cloud 删除…</translation>
+    </message>
+    <message>
+        <source>Move to Folder</source>
+        <translation>移至文件夹</translation>
+    </message>
+    <message>
+        <source>Move %1 to:</source>
+        <translation>将 %1 移至：</translation>
+    </message>
+    <message>
+        <source>Move</source>
+        <translation>移动</translation>
+    </message>
+    <message>
+        <source>My private projects</source>
+        <translation>我的私有项目</translation>
+    </message>
+    <message>
+        <source>My public projects</source>
+        <translation>我的公开项目</translation>
+    </message>
+    <message>
+        <source>%1 (the top)</source>
+        <translation>%1（顶层）</translation>
+    </message>
+    <message>
+        <source>Reading %1 first: choose Delete from MitCad Cloud… again in a moment.</source>
+        <translation>正在先读取 %1：请稍后再次选择“从 MitCad Cloud 删除…”。</translation>
+    </message>
+    <message>
+        <source>Delete from MitCad Cloud</source>
+        <translation>从 MitCad Cloud 删除</translation>
+    </message>
+    <message>
+        <source>%1 and everything in it are deleted from MitCad Cloud: %2.</source>
+        <translation>%1 及其中的所有内容将从 MitCad Cloud 删除：%2。</translation>
+    </message>
+    <message>
+        <source>Their working copies on this computer stay as local folders.</source>
+        <translation>它们在此计算机上的工作副本将保留为本地文件夹。</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>删除</translation>
+    </message>
+    <message>
+        <source>Delete %1 from MitCad Cloud?</source>
+        <translation>从 MitCad Cloud 删除 %1？</translation>
+    </message>
+    <message>
+        <source>%1 and its versions are deleted from MitCad Cloud: no one can open it there and its links stop working.</source>
+        <translation>%1 及其版本将从 MitCad Cloud 删除：任何人都无法在那里打开它，其链接也将失效。</translation>
+    </message>
+    <message>
+        <source>Its working copy stays on this computer as a local folder, %1, in Projects.</source>
+        <translation>其工作副本将作为本地文件夹 %1 保留在此计算机的“项目”中。</translation>
+    </message>
+    <message>
+        <source>Make Private</source>
+        <translation>设为私有</translation>
+    </message>
+    <message>
+        <source>Make %1 a private project?</source>
+        <translation>将 %1 设为私有项目？</translation>
+    </message>
+    <message>
+        <source>Only you and those you give rights see it from now on. It moves to My private projects, in the same folder. Copies already made stay with their makers.</source>
+        <translation>从现在起，只有您和您授予权限的人可以看到它。它将移至“我的私有项目”中的同一文件夹。已创建的副本仍归其创建者所有。</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::StartPage</name>
     <message>
         <source>Welcome to MitCad</source>
@@ -49975,14 +55130,6 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>STEP、IGES、DXF 等</translation>
     </message>
     <message>
-        <source>Search designs in all projects</source>
-        <translation>在所有项目中搜索设计</translation>
-    </message>
-    <message>
-        <source>Finds the designs whose name holds the text, in every project and in the recent designs</source>
-        <translation>在所有项目和最近的设计中查找名称包含该文本的设计</translation>
-    </message>
-    <message>
         <source>Show the designs as cards</source>
         <translation>以卡片形式显示设计</translation>
     </message>
@@ -50007,6 +55154,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>仅显示用星标固定的设计</translation>
     </message>
     <message>
+        <source>No designs match; the projects and folders above do.</source>
+        <translation>没有匹配的设计；上方的项目和文件夹有匹配项。</translation>
+    </message>
+    <message>
         <source>Projects</source>
         <translation>项目</translation>
     </message>
@@ -50015,12 +55166,12 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>正在读取项目…</translation>
     </message>
     <message>
-        <source>Add project</source>
-        <translation>添加项目</translation>
+        <source>Search designs, projects and folders</source>
+        <translation>搜索设计、项目和文件夹</translation>
     </message>
     <message>
-        <source>New Project: create a Local or Cloud project</source>
-        <translation>新建项目：创建本地项目或云项目</translation>
+        <source>Finds the designs, projects and cloud folders whose name holds the text</source>
+        <translation>查找名称中包含该文本的设计、项目和云文件夹</translation>
     </message>
     <message>
         <source>Recent designs</source>
@@ -50083,20 +55234,178 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>设置您偏好的智能体</translation>
     </message>
     <message>
-        <source>Show start page at launch</source>
-        <translation>启动时显示开始页面</translation>
+        <source>Tags…</source>
+        <translation>标签…</translation>
     </message>
     <message>
-        <source>Preferences…</source>
-        <translation>首选项…</translation>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
     </message>
     <message>
-        <source>Report an Issue</source>
-        <translation>报告问题</translation>
+        <source>On</source>
+        <translation>开启</translation>
     </message>
     <message>
-        <source>Opens MitCad&apos;s issue list in the web browser</source>
-        <translation>在网页浏览器中打开 MitCad 的问题列表</translation>
+        <source>Feedback with files, no browser</source>
+        <translation>附带文件的反馈，无需浏览器</translation>
+    </message>
+    <message>
+        <source>Shared projects and libraries</source>
+        <translation>共享的项目和库</translation>
+    </message>
+    <message>
+        <source>Settings on every computer</source>
+        <translation>在每台计算机上的设置</translation>
+    </message>
+    <message>
+        <source>MitCad does not connect to MitCad Cloud until you turn it on. You can turn it off again in Preferences.</source>
+        <translation>在您开启 MitCad Cloud 之前，MitCad 不会连接到它。您可以在首选项中再次关闭它。</translation>
+    </message>
+    <message>
+        <source>Turn on MitCad Cloud</source>
+        <translation>开启 MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Connects MitCad to MitCad Cloud: you sign in once in your browser</source>
+        <translation>将 MitCad 连接到 MitCad Cloud：您只需在浏览器中登录一次</translation>
+    </message>
+    <message>
+        <source>Browse Community</source>
+        <translation>浏览社区</translation>
+    </message>
+    <message>
+        <source>Publications shared in the MitCad Cloud community</source>
+        <translation>在 MitCad Cloud 社区中分享的作品</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud storage</source>
+        <translation>MitCad Cloud 存储空间</translation>
+    </message>
+    <message>
+        <source>My Reports</source>
+        <translation>我的报告</translation>
+    </message>
+    <message>
+        <source>The reports you sent to MitCad Cloud, their status and the replies</source>
+        <translation>您发送到 MitCad Cloud 的报告、其状态和回复</translation>
+    </message>
+    <message>
+        <source>Sign In…</source>
+        <translation>登录…</translation>
+    </message>
+    <message>
+        <source>Signs in to MitCad Cloud with an account in your browser</source>
+        <translation>在浏览器中使用账户登录 MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Opens MitCad Cloud in your browser, signed in</source>
+        <translation>在浏览器中打开 MitCad Cloud（已登录）</translation>
+    </message>
+    <message>
+        <source>Signed in as %1</source>
+        <translation>已登录为 %1</translation>
+    </message>
+    <message>
+        <source>Connected without an account</source>
+        <translation>已连接，未使用账户</translation>
+    </message>
+    <message numerus="yes">
+        <source>My Reports · %n new reply(s)</source>
+        <translation>
+            <numerusform>我的报告 · %n 条新回复</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Storage: %1</source>
+        <translation>存储空间：%1</translation>
+    </message>
+    <message>
+        <source>Turning it on signs you in and accepts the %1; see the %2.</source>
+        <translation>开启即为您登录并表示接受 %1；请参阅 %2。</translation>
+    </message>
+    <message>
+        <source>Terms of Service</source>
+        <translation>服务条款</translation>
+    </message>
+    <message>
+        <source>Privacy Notice</source>
+        <translation>隐私声明</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>撤销</translation>
+    </message>
+    <message>
+        <source>Undoes the last move, rename or delete</source>
+        <translation>撤销上一次移动、重命名或删除</translation>
+    </message>
+    <message>
+        <source>Closes the notice</source>
+        <translation>关闭此通知</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <source>Downloads the project to this computer and opens it</source>
+        <translation>将项目下载到此计算机并打开</translation>
+    </message>
+    <message>
+        <source>Reading MitCad Cloud…</source>
+        <translation>正在读取 MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>This project is no longer in MitCad Cloud, or not shared with you.</source>
+        <translation>此项目已不在 MitCad Cloud 中，或未与您共享。</translation>
+    </message>
+    <message>
+        <source>In MitCad Cloud only: opened, it is downloaded to this computer.</source>
+        <translation>仅在 MitCad Cloud 中：打开时会下载到此计算机。</translation>
+    </message>
+    <message>
+        <source>Projects and folders</source>
+        <translation>项目和文件夹</translation>
+    </message>
+    <message>
+        <source>Designs</source>
+        <translation>设计</translation>
+    </message>
+    <message>
+        <source>Could not make the project: MitCad Cloud shows no group to make projects in.</source>
+        <translation>无法创建项目：MitCad Cloud 中没有可创建项目的组。</translation>
+    </message>
+    <message>
+        <source>Could not publish the design: MitCad Cloud shows no group to make projects in.</source>
+        <translation>无法发布设计：MitCad Cloud 中没有可创建项目的组。</translation>
+    </message>
+    <message>
+        <source>Could not move the project: MitCad Cloud shows no group to make projects in.</source>
+        <translation>无法移动项目：MitCad Cloud 中没有可创建项目的组。</translation>
+    </message>
+    <message>
+        <source>Download a Copy of %1</source>
+        <translation>下载 %1 的副本</translation>
+    </message>
+    <message>
+        <source>Downloading a copy of %1…</source>
+        <translation>正在下载 %1 的副本…</translation>
+    </message>
+    <message>
+        <source>A copy of %1 is in %2, a local project.</source>
+        <translation>%1 的副本位于本地项目 %2 中。</translation>
+    </message>
+    <message>
+        <source>Community</source>
+        <translation>社区</translation>
+    </message>
+    <message>
+        <source>Search the community</source>
+        <translation>搜索社区</translation>
+    </message>
+    <message>
+        <source>Finds the publications whose title, tags, category or description hold the text</source>
+        <translation>查找标题、标签、类别或描述中包含该文本的作品</translation>
     </message>
     <message>
         <source>Default units: %1</source>
@@ -50127,18 +55436,6 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>没有已固定的设计。单击设计上的星标即可将其固定。</translation>
     </message>
     <message>
-        <source>Cloud project</source>
-        <translation>云项目</translation>
-    </message>
-    <message>
-        <source>Local project</source>
-        <translation>本地项目</translation>
-    </message>
-    <message>
-        <source>No projects yet. Add project makes one.</source>
-        <translation>尚无项目。使用添加项目创建一个。</translation>
-    </message>
-    <message>
         <source>Open</source>
         <translation>未解决</translation>
     </message>
@@ -50153,6 +55450,268 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Remove from List</source>
         <translation>从列表中移除</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::StartProjectCard</name>
+    <message>
+        <source>Publish…</source>
+        <translation>发布…</translation>
+    </message>
+    <message>
+        <source>Publishes the project&apos;s designs with their pictures to the Community gallery</source>
+        <translation>将项目的设计及其图片发布到社区作品库</translation>
+    </message>
+    <message>
+        <source>Tags</source>
+        <translation>标签</translation>
+    </message>
+    <message>
+        <source>Tags, separated by commas</source>
+        <translation>标签，以逗号分隔</translation>
+    </message>
+    <message>
+        <source>Words others find the project by, separated by commas: lower case, spaces become hyphens, at most 12</source>
+        <translation>他人用来查找该项目的词语，以逗号分隔：小写，空格变为连字符，最多 12 个</translation>
+    </message>
+    <message>
+        <source>Edit the tags others find the project by</source>
+        <translation>编辑他人用来查找该项目的标签</translation>
+    </message>
+    <message>
+        <source>Edit tags</source>
+        <translation>编辑标签</translation>
+    </message>
+    <message>
+        <source>Edit the description shown on the project&apos;s page in the Community</source>
+        <translation>编辑显示在社区中项目页面上的描述</translation>
+    </message>
+    <message>
+        <source>Edit description</source>
+        <translation>编辑描述</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>描述</translation>
+    </message>
+    <message>
+        <source>What it is, what it is for, how to make it</source>
+        <translation>它是什么、用途是什么、如何制作</translation>
+    </message>
+    <message>
+        <source>Shown on the project&apos;s page in the Community; Ctrl+Enter saves it</source>
+        <translation>显示在社区中的项目页面上；Ctrl+Enter 保存</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>保存</translation>
+    </message>
+    <message>
+        <source>View in Community</source>
+        <translation>在社区中查看</translation>
+    </message>
+    <message>
+        <source>Title</source>
+        <translation>标题</translation>
+    </message>
+    <message>
+        <source>Suggest with AI</source>
+        <translation>AI 建议</translation>
+    </message>
+    <message>
+        <source>The chat&apos;s AI fills in the fields from a look at the design; you publish</source>
+        <translation>对话中的 AI 查看设计后填写各字段；由您发布</translation>
+    </message>
+    <message>
+        <source>Category</source>
+        <translation>类别</translation>
+    </message>
+    <message>
+        <source>Filled in by the AI: check it before you publish.</source>
+        <translation>由 AI 填写：发布前请检查。</translation>
+    </message>
+    <message>
+        <source>Publish</source>
+        <translation>发布</translation>
+    </message>
+    <message>
+        <source>Reading its publications…</source>
+        <translation>正在读取其作品…</translation>
+    </message>
+    <message>
+        <source>Private</source>
+        <translation>私有</translation>
+    </message>
+    <message>
+        <source>Public</source>
+        <translation>公开</translation>
+    </message>
+    <message>
+        <source>A private project is not published</source>
+        <translation>私有项目不会发布</translation>
+    </message>
+    <message>
+        <source>Only a Manager of the project publishes it</source>
+        <translation>只有项目的管理者可以发布它</translation>
+    </message>
+    <message>
+        <source>No description yet</source>
+        <translation>尚无描述</translation>
+    </message>
+    <message>
+        <source>None yet</source>
+        <translation>暂无</translation>
+    </message>
+    <message>
+        <source>Draft</source>
+        <translation>草稿</translation>
+    </message>
+    <message>
+        <source>Public in the Community as a draft: Publish… makes it published</source>
+        <translation>在社区中作为草稿公开：“发布…”可将其正式发布</translation>
+    </message>
+    <message>
+        <source>Published %1</source>
+        <translation>已发布 %1</translation>
+    </message>
+    <message>
+        <source>Publish Again…</source>
+        <translation>重新发布…</translation>
+    </message>
+    <message>
+        <source>No pictures: save the designs on this computer to make their previews</source>
+        <translation>无图片：在此计算机上保存设计以生成其预览</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n picture(s) from the designs&apos; previews</source>
+        <translation>
+            <numerusform>来自设计预览的 %n 张图片</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No 3D view: open the project on this computer to include one</source>
+        <translation>无 3D 视图：在此计算机上打开项目以包含 3D 视图</translation>
+    </message>
+    <message numerus="yes">
+        <source>A 3D view of %n design(s) for the web, made as it is published</source>
+        <translation>
+            <numerusform>%n 个设计的网页 3D 视图，在发布时生成</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Give it a title.</source>
+        <translation>请输入标题。</translation>
+    </message>
+    <message>
+        <source>Choose a category.</source>
+        <translation>请选择类别。</translation>
+    </message>
+    <message>
+        <source>The project has no license: a publication needs one.</source>
+        <translation>项目没有许可证：发布需要许可证。</translation>
+    </message>
+    <message>
+        <source>Publishing…</source>
+        <translation>正在发布…</translation>
+    </message>
+    <message>
+        <source>Making the 3D view…</source>
+        <translation>正在生成 3D 视图…</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::SubmitLibraryDialog</name>
+    <message>
+        <source>Submit to Community Library</source>
+        <translation>提交到社区库</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;Sends &lt;b&gt;%1&lt;/b&gt; version %2 to the MitCad Cloud Community library: the whole library, with every component and its place in the tree of groups.&lt;/p&gt;&lt;p&gt;The version goes to &lt;b&gt;review&lt;/b&gt; before it is public: a curator checks its components, their groups and licenses. Until it is approved only you see it, and the notices bring the curator&apos;s answer.&lt;/p&gt;&lt;p&gt;This is not Publish Design to MitCad Cloud, which makes one design a project of its own, public at once.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;将 &lt;b&gt;%1&lt;/b&gt; 的版本 %2 发送到 MitCad Cloud 社区库：整个库，包括每个零部件及其在组树中的位置。&lt;/p&gt;&lt;p&gt;该版本在公开之前需经过&lt;b&gt;审核&lt;/b&gt;：审核员会检查其零部件、组和许可证。在获得批准之前只有您能看到它，审核员的答复会通过通知送达。&lt;/p&gt;&lt;p&gt;这不同于“将设计发布到 MitCad Cloud”，后者会将单个设计作为独立项目并立即公开。&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>Comparing with the last approved version…</source>
+        <translation>正在与上一个已批准的版本比较…</translation>
+    </message>
+    <message>
+        <source>&amp;What changed, for people:</source>
+        <translation>变更内容（供人阅读）(&amp;W)：</translation>
+    </message>
+    <message>
+        <source>&amp;Send for Review</source>
+        <translation>提交审核(&amp;S)</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Could not compare with the Community library: %1</source>
+        <translation>无法与社区库比较：%1</translation>
+    </message>
+    <message>
+        <source>%1 to %2</source>
+        <translation>%1 → %2</translation>
+    </message>
+    <message>
+        <source>Use the curators&apos; groups of the last approved version: %1</source>
+        <translation>使用上一个已批准版本中审核员的组：%1</translation>
+    </message>
+    <message>
+        <source>A new library in the Community library: every component is new.</source>
+        <translation>社区库中的新库：每个零部件都是新的。</translation>
+    </message>
+    <message>
+        <source>Against the last approved version %1:</source>
+        <translation>与上一个已批准的版本 %1 相比：</translation>
+    </message>
+    <message>
+        <source>New: %1</source>
+        <translation>新增：%1</translation>
+    </message>
+    <message>
+        <source>Changed: %1</source>
+        <translation>已更改：%1</translation>
+    </message>
+    <message numerus="yes">
+        <source>Removed: %n component(s)</source>
+        <translation>
+            <numerusform>已移除：%n 个零部件</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The library&apos;s details changed: %1</source>
+        <translation>库的详细信息已更改：%1</translation>
+    </message>
+    <message>
+        <source>Nothing changed but the version.</source>
+        <translation>除版本外没有任何更改。</translation>
+    </message>
+    <message>
+        <source>Needed before it can be sent (fill it in the Library Manager):
+%1</source>
+        <translation>发送前需要以下内容（请在库管理器中填写）：
+%1</translation>
+    </message>
+    <message>
+        <source>Sending a library needs a MitCad Cloud account: sign in in the browser, then press Send for Review again.</source>
+        <translation>发送库需要 MitCad Cloud 账户：请在浏览器中登录，然后再次点击“提交审核”。</translation>
+    </message>
+    <message>
+        <source>Could not take the curators&apos; groups: %1</source>
+        <translation>无法采用审核员的组：%1</translation>
+    </message>
+    <message>
+        <source>Sending the library to MitCad Cloud…</source>
+        <translation>正在将库发送到 MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Could not send the library: %1</source>
+        <translation>无法发送库：%1</translation>
     </message>
 </context>
 <context>
@@ -50996,12 +56555,28 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>更新</translation>
     </message>
     <message>
+        <source>Fetches the sources&apos; newest tutorials and the courses&apos; from MitCad Cloud</source>
+        <translation>从 MitCad Cloud 获取各来源的最新教程和课程</translation>
+    </message>
+    <message>
         <source>Fetches the sources&apos; newest tutorials</source>
         <translation>获取各来源的最新教程</translation>
     </message>
     <message>
         <source>Could not fetch these sources: %1</source>
         <translation>无法获取这些来源：%1</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud: %1</source>
+        <translation>MitCad Cloud：%1</translation>
+    </message>
+    <message>
+        <source>From MitCad Cloud at %1</source>
+        <translation>来自 MitCad Cloud，%1</translation>
+    </message>
+    <message>
+        <source>By %1, from MitCad Cloud at %2</source>
+        <translation>作者 %1，来自 MitCad Cloud，%2</translation>
     </message>
     <message>
         <source>All languages</source>
@@ -52048,10 +57623,6 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>立体深度(&amp;D)</translation>
     </message>
     <message>
-        <source>Co&amp;nvergence</source>
-        <translation>会聚(&amp;N)</translation>
-    </message>
-    <message>
         <source>Anaglyph 3D:</source>
         <translation>红青立体：</translation>
     </message>
@@ -52236,16 +57807,8 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>工具栏标签：</translation>
     </message>
     <message>
-        <source>Show the &amp;menu bar in the window</source>
-        <translation>在窗口内显示菜单栏(&amp;M)</translation>
-    </message>
-    <message>
         <source>File, Edit, View, Tools, Window and Help under the title bar too</source>
         <translation>也在标题栏下方显示“文件”“编辑”“视图”“工具”“窗口”和“帮助”</translation>
-    </message>
-    <message>
-        <source>Show the m&amp;enu bar</source>
-        <translation>显示菜单栏(&amp;E)</translation>
     </message>
     <message>
         <source>Where a joint goes when its picks lie outside the active component</source>
@@ -52349,7 +57912,9 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     </message>
     <message>
         <source>%1 %</source>
-        <extracomment>The orientation cube&apos;s size in percent, e.g. &quot;125 %&quot;.</extracomment>
+        <extracomment>The orientation cube&apos;s size in percent, e.g. &quot;125 %&quot;.
+----------
+The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 %&quot;.</extracomment>
         <translation>%1 %</translation>
     </message>
     <message>
@@ -52429,8 +57994,32 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>搜索缺失文件的文件夹：</translation>
     </message>
     <message>
+        <source>Circuit boards&apos; 3D model folders:</source>
+        <translation>电路板的 3D 模型文件夹：</translation>
+    </message>
+    <message>
         <source>The orientation cube&apos;s size, with its arrows and Home button</source>
         <translation>方向立方体的大小，包含其箭头和“主视图”按钮</translation>
+    </message>
+    <message>
+        <source>The height of the names on the orientation cube&apos;s faces; their width stays</source>
+        <translation>方向立方体各面上名称的高度；宽度保持不变</translation>
+    </message>
+    <message>
+        <source>Label height:</source>
+        <translation>名称高度：</translation>
+    </message>
+    <message>
+        <source>Compact view</source>
+        <translation>紧凑视图</translation>
+    </message>
+    <message>
+        <source>Moves the command search left and the orientation cube up beside the tabs</source>
+        <translation>将命令搜索移到左侧，并将方向立方体上移到选项卡旁边</translation>
+    </message>
+    <message>
+        <source>Conv&amp;ergence</source>
+        <translation>会聚(&amp;E)</translation>
     </message>
     <message>
         <source>Strip</source>
@@ -52489,6 +58078,14 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>“支持开发”旁的按钮，用于打开 MitCad 的 Discord 服务器</translation>
     </message>
     <message>
+        <source>Show the men&amp;u bar</source>
+        <translation>显示菜单栏(&amp;U)</translation>
+    </message>
+    <message>
+        <source>Show the men&amp;u bar in the window</source>
+        <translation>在窗口内显示菜单栏(&amp;U)</translation>
+    </message>
+    <message>
         <source>Classic</source>
         <translation>经典</translation>
     </message>
@@ -52513,20 +58110,12 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>浏览器中的可见性图标：</translation>
     </message>
     <message>
-        <source>R&amp;ows at most:</source>
-        <translation>最多显示行数(&amp;O)：</translation>
-    </message>
-    <message>
         <source>&amp;Ghost inactive components</source>
         <translation>淡化非当前零部件(&amp;G)</translation>
     </message>
     <message>
         <source>Draws everything outside the active component faded</source>
         <translation>将当前零部件以外的所有内容淡化显示</translation>
-    </message>
-    <message>
-        <source>&amp;Pick the active component first</source>
-        <translation>优先拾取当前零部件(&amp;P)</translation>
     </message>
     <message>
         <source>A click takes the active component&apos;s items before nearer ones of other components</source>
@@ -52649,10 +58238,6 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>样式(&amp;S)：</translation>
     </message>
     <message>
-        <source>O&amp;rigin planes:</source>
-        <translation>原点平面(&amp;R)：</translation>
-    </message>
-    <message>
         <source>Puts the settings of this page, or of all pages, back to their defaults</source>
         <translation>将此页或所有页面的设置恢复到默认值</translation>
     </message>
@@ -52681,8 +58266,48 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>将设置保存到文件，以便导入另一台计算机</translation>
     </message>
     <message>
+        <source>Restart Now</source>
+        <translation>立即重新启动</translation>
+    </message>
+    <message>
+        <source>Restarts MitCad so that the changed settings take effect</source>
+        <translation>重新启动 MitCad，使更改的设置生效</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation>设置</translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation>语言</translation>
+    </message>
+    <message>
+        <source>Interface size</source>
+        <translation>界面大小</translation>
+    </message>
+    <message>
+        <source>Text size</source>
+        <translation>文字大小</translation>
+    </message>
+    <message>
+        <source>Icon size</source>
+        <translation>图标大小</translation>
+    </message>
+    <message>
+        <source>Font</source>
+        <translation>字体</translation>
+    </message>
+    <message>
+        <source>Layout</source>
+        <translation>布局</translation>
+    </message>
+    <message>
+        <source>%1 takes effect when MitCad starts again. Restart now?</source>
+        <translation>%1将在 MitCad 下次启动时生效。现在重新启动吗？</translation>
+    </message>
+    <message>
+        <source>These changes take effect when MitCad starts again: %1. Restart now?</source>
+        <translation>这些更改将在 MitCad 下次启动时生效：%1。现在重新启动吗？</translation>
     </message>
     <message>
         <source>Restart MitCad</source>
@@ -52691,6 +58316,18 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>The %1 layout takes effect when MitCad starts again. Restart now?</source>
         <translation>%1 布局将在 MitCad 下次启动时生效。现在重新启动吗？</translation>
+    </message>
+    <message>
+        <source>&amp;Rows at most:</source>
+        <translation>最多显示行数(&amp;R)：</translation>
+    </message>
+    <message>
+        <source>Pic&amp;k the active component first</source>
+        <translation>优先拾取当前零部件(&amp;K)</translation>
+    </message>
+    <message>
+        <source>Origin &amp;planes:</source>
+        <translation>原点平面(&amp;P)：</translation>
     </message>
     <message>
         <source>A design with unsaved changes is saved or asked about first, as when MitCad quits.</source>
@@ -53062,6 +58699,41 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Minimize</source>
         <translation>最小化</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::activity</name>
+    <message>
+        <source>Someone</source>
+        <translation>某人</translation>
+    </message>
+    <message>
+        <source>%1 starred %2</source>
+        <translation>%1 收藏了 %2</translation>
+    </message>
+    <message>
+        <source>%1 remixed %2</source>
+        <translation>%1 改编了 %2</translation>
+    </message>
+    <message>
+        <source>%1 replied to your report %2</source>
+        <translation>%1 回复了您的报告 %2</translation>
+    </message>
+    <message>
+        <source>%1 follows you</source>
+        <translation>%1 关注了您</translation>
+    </message>
+    <message>
+        <source>%1 commented on your report %2</source>
+        <translation>%1 评论了您的报告 %2</translation>
+    </message>
+    <message>
+        <source>%1 commented on %2</source>
+        <translation>%1 评论了 %2</translation>
+    </message>
+    <message>
+        <source>Opens its page in your browser, signed in</source>
+        <translation>在浏览器中打开其页面（已登录）</translation>
     </message>
 </context>
 <context>
@@ -54286,6 +59958,172 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Save as Text</source>
         <translation>另存为文本</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::cloudlibrary</name>
+    <message>
+        <source>Version %1 is in review: nobody else sees it until a curator approves it.</source>
+        <translation>版本 %1 正在审核中：在审核员批准之前，其他人看不到它。</translation>
+    </message>
+    <message>
+        <source>Version %1 is approved and listed in the Community library.</source>
+        <translation>版本 %1 已获批准，并列入社区库。</translation>
+    </message>
+    <message>
+        <source>Version %1 was not approved.</source>
+        <translation>版本 %1 未获批准。</translation>
+    </message>
+    <message>
+        <source>Version %1 was not approved: %2</source>
+        <translation>版本 %1 未获批准：%2</translation>
+    </message>
+    <message>
+        <source>A component no longer in the library</source>
+        <translation>已不在库中的零部件</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off.</source>
+        <translation>MitCad Cloud 已关闭。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not reachable just now.</source>
+        <translation>暂时无法连接 MitCad Cloud。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud has had many requests from this computer. Try again in a while.</source>
+        <translation>MitCad Cloud 已收到来自此计算机的大量请求。请稍后再试。</translation>
+    </message>
+    <message>
+        <source>Sending a library needs a MitCad Cloud account: sign in first.</source>
+        <translation>发送库需要 MitCad Cloud 账户：请先登录。</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud sign-in has ended. Sign in again.</source>
+        <translation>您的 MitCad Cloud 登录已过期。请重新登录。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud does not have it, or you cannot see it.</source>
+        <translation>MitCad Cloud 中没有它，或您无权查看。</translation>
+    </message>
+    <message>
+        <source>You do not have the right for this.</source>
+        <translation>您没有执行此操作的权限。</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud storage is full.</source>
+        <translation>您的 MitCad Cloud 存储空间已满。</translation>
+    </message>
+    <message>
+        <source>Stopped.</source>
+        <translation>已停止。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud could not answer this just now.</source>
+        <translation>MitCad Cloud 暂时无法响应此请求。</translation>
+    </message>
+    <message>
+        <source>Sent %1 %2 to MitCad Cloud: in review; it is public once a curator approves it.</source>
+        <translation>已将 %1 %2 发送到 MitCad Cloud：正在审核中；审核员批准后即公开。</translation>
+    </message>
+    <message>
+        <source>Sent %1 %2 to MitCad Cloud: approved and listed in the Community library.</source>
+        <translation>已将 %1 %2 发送到 MitCad Cloud：已获批准，并列入社区库。</translation>
+    </message>
+    <message>
+        <source>Sent %1 %2 to MitCad Cloud.</source>
+        <translation>已将 %1 %2 发送到 MitCad Cloud。</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::community</name>
+    <message>
+        <source>Its license is not one MitCad Cloud offers for copies, so it cannot be copied into your projects.</source>
+        <translation>其许可证不在 MitCad Cloud 为副本提供的许可证之列，因此无法复制到您的项目中。</translation>
+    </message>
+    <message>
+        <source>Its license does not allow changed copies, so it cannot be copied into your projects.</source>
+        <translation>其许可证不允许修改后的副本，因此无法复制到您的项目中。</translation>
+    </message>
+    <message>
+        <source>Copying it into your projects needs a MitCad Cloud account.</source>
+        <translation>复制到您的项目中需要 MitCad Cloud 账户。</translation>
+    </message>
+    <message>
+        <source>Your copy will carry %1, as the original&apos;s license asks.</source>
+        <translation>按原作许可证的要求，您的副本将带有 %1。</translation>
+    </message>
+    <message>
+        <source>No license</source>
+        <translation>无许可证</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off.</source>
+        <translation>MitCad Cloud 已关闭。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not reachable just now.</source>
+        <translation>暂时无法连接 MitCad Cloud。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud has had many requests from this computer. Try again in a while.</source>
+        <translation>MitCad Cloud 已收到来自此计算机的大量请求。请稍后再试。</translation>
+    </message>
+    <message>
+        <source>It is no longer in the community.</source>
+        <translation>它已不在社区中。</translation>
+    </message>
+    <message>
+        <source>Copying needs a MitCad Cloud account: sign in first.</source>
+        <translation>复制需要 MitCad Cloud 账户：请先登录。</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud sign-in has ended. Sign in again.</source>
+        <translation>您的 MitCad Cloud 登录已过期。请重新登录。</translation>
+    </message>
+    <message>
+        <source>You do not have the right for this.</source>
+        <translation>您没有执行此操作的权限。</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud storage is full.</source>
+        <translation>您的 MitCad Cloud 存储空间已满。</translation>
+    </message>
+    <message>
+        <source>The original&apos;s license does not allow that license for a copy.</source>
+        <translation>原作的许可证不允许副本使用该许可证。</translation>
+    </message>
+    <message>
+        <source>The picture is larger than MitCad takes.</source>
+        <translation>图片超出了 MitCad 可接受的大小。</translation>
+    </message>
+    <message>
+        <source>Stopped.</source>
+        <translation>已停止。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud could not answer this just now.</source>
+        <translation>MitCad Cloud 暂时无法响应此请求。</translation>
+    </message>
+    <message>
+        <source>Opening it the first time needs a MitCad Cloud account: sign in first.</source>
+        <translation>首次打开它需要 MitCad Cloud 账户：请先登录。</translation>
+    </message>
+    <message>
+        <source>Its license does not allow a copy, so MitCad Cloud cannot give its files to open.</source>
+        <translation>其许可证不允许复制，因此 MitCad Cloud 无法提供其文件以供打开。</translation>
+    </message>
+    <message>
+        <source>Draft</source>
+        <translation>草稿</translation>
+    </message>
+    <message>
+        <source>Published</source>
+        <translation>已发布</translation>
+    </message>
+    <message>
+        <source>Insert %1 from the Community</source>
+        <translation>从社区插入 %1</translation>
     </message>
 </context>
 <context>
@@ -55819,6 +61657,17 @@ Signing out also signs out the other Codex programs on this computer that use th
     </message>
 </context>
 <context>
+    <name>mitcad::feedback_refine</name>
+    <message>
+        <source>Help me make my wish clear before I send it.</source>
+        <translation>在发送之前，帮我把需求表述清楚。</translation>
+    </message>
+    <message>
+        <source>Help me make my wish “%1” clear before I send it.</source>
+        <translation>在发送之前，帮我把需求“%1”表述清楚。</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::flex::FlexEditController</name>
     <message>
         <source>Drag a node to move the item (Shift: the route follows the pointer; Alt: free in space), click + to make it longer, or click the item between two nodes to add a node.</source>
@@ -55974,6 +61823,121 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>The node is let go: it hangs free.</source>
         <translation>节点已释放，可自由悬挂。</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::links</name>
+    <message>
+        <source>This link cannot be opened: it is not a MitCad Cloud link MitCad knows, so nothing was fetched.</source>
+        <translation>无法打开此链接：它不是 MitCad 识别的 MitCad Cloud 链接，因此未获取任何内容。</translation>
+    </message>
+    <message>
+        <source>This link opens a project from MitCad Cloud, which is off. Turn it on in Preferences › MitCad Cloud (Connect to MitCad Cloud), then open the link again.</source>
+        <translation>此链接会打开 MitCad Cloud 中的项目，但 MitCad Cloud 已关闭。请在 首选项 › MitCad Cloud（连接到 MitCad Cloud）中开启它，然后再次打开该链接。</translation>
+    </message>
+    <message>
+        <source>This version of MitCad does not open MitCad Cloud links.</source>
+        <translation>此版本的 MitCad 无法打开 MitCad Cloud 链接。</translation>
+    </message>
+    <message>
+        <source>MitCad does not open MitCad Cloud links now. Preferences › Links › Open MitCad Cloud links turns them on.</source>
+        <translation>MitCad 当前不打开 MitCad Cloud 链接。可在 首选项 › 链接 › 打开 MitCad Cloud 链接 中开启。</translation>
+    </message>
+    <message>
+        <source>From MitCad Cloud at %1.</source>
+        <translation>来自 MitCad Cloud，%1。</translation>
+    </message>
+    <message>
+        <source>By %1, from MitCad Cloud at %2.</source>
+        <translation>作者 %1，来自 MitCad Cloud，%2。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud Link</source>
+        <translation>MitCad Cloud 链接</translation>
+    </message>
+    <message>
+        <source>By %1</source>
+        <translation>作者：%1</translation>
+    </message>
+    <message>
+        <source>No license given</source>
+        <translation>未提供许可证</translation>
+    </message>
+    <message>
+        <source>License: %1</source>
+        <translation>许可证：%1</translation>
+    </message>
+    <message>
+        <source>This link opens a lesson from MitCad Cloud, which is off. Turn it on in Preferences › MitCad Cloud (Connect to MitCad Cloud), then open the link again.</source>
+        <translation>此链接会打开 MitCad Cloud 中的课时，但 MitCad Cloud 已关闭。请在 首选项 › MitCad Cloud（连接到 MitCad Cloud）中开启它，然后再次打开该链接。</translation>
+    </message>
+    <message>
+        <source>Open the lesson “%1” from MitCad Cloud?</source>
+        <translation>从 MitCad Cloud 打开课时“%1”？</translation>
+    </message>
+    <message>
+        <source>Its course “%1” is installed in Help › Tutorials or brought up to date, and the lesson starts in a design of its own.</source>
+        <translation>其课程“%1”将安装到 帮助 › 教程 中或更新到最新，课时将在单独的设计中开始。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud Links</source>
+        <translation>MitCad Cloud 链接</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud links open another MitCad. Open them in this one?</source>
+        <translation>MitCad Cloud 链接会在另一个 MitCad 中打开。要在此 MitCad 中打开吗？</translation>
+    </message>
+    <message>
+        <source>Let MitCad open MitCad Cloud links from web pages?</source>
+        <translation>允许 MitCad 打开网页中的 MitCad Cloud 链接？</translation>
+    </message>
+    <message>
+        <source>Open in MitCad on a MitCad Cloud page then opens its project in this MitCad. Preferences › Links shows where the links open.</source>
+        <translation>之后，在 MitCad Cloud 页面上点击“在 MitCad 中打开”会在此 MitCad 中打开其项目。首选项 › 链接 显示链接在何处打开。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud links open in this MitCad.</source>
+        <translation>MitCad Cloud 链接在此 MitCad 中打开。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud links open in another MitCad.</source>
+        <translation>MitCad Cloud 链接在另一个 MitCad 中打开。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud links open nothing on this computer.</source>
+        <translation>MitCad Cloud 链接在此计算机上不打开任何程序。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud links now open in this MitCad.</source>
+        <translation>MitCad Cloud 链接现在会在此 MitCad 中打开。</translation>
+    </message>
+    <message>
+        <source>the system refused the change</source>
+        <translation>系统拒绝了此更改</translation>
+    </message>
+    <message>
+        <source>the system kept another program for them</source>
+        <translation>系统为其保留了另一个程序</translation>
+    </message>
+    <message>
+        <source>the desktop file could not be written</source>
+        <translation>无法写入桌面文件</translation>
+    </message>
+    <message>
+        <source>the list of default programs could not be written</source>
+        <translation>无法写入默认程序列表</translation>
+    </message>
+    <message>
+        <source>macOS 12 or newer is needed</source>
+        <translation>需要 macOS 12 或更高版本</translation>
+    </message>
+    <message>
+        <source>the system did not answer in time</source>
+        <translation>系统未及时响应</translation>
+    </message>
+    <message>
+        <source>MitCad could not register its links: %1.</source>
+        <translation>MitCad 无法注册其链接：%1。</translation>
     </message>
 </context>
 <context>
@@ -56453,6 +62417,153 @@ Signing out also signs out the other Codex programs on this computer that use th
     </message>
 </context>
 <context>
+    <name>mitcad::moving</name>
+    <message>
+        <source>1 design</source>
+        <translation>1 个设计</translation>
+    </message>
+    <message>
+        <source>%1 designs</source>
+        <translation>%1 个设计</translation>
+    </message>
+    <message>
+        <source>1 folder</source>
+        <translation>1 个文件夹</translation>
+    </message>
+    <message>
+        <source>%1 folders</source>
+        <translation>%1 个文件夹</translation>
+    </message>
+    <message>
+        <source>Move the project “%1” to MitCad Cloud</source>
+        <translation>将项目“%1”移至 MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>%1 in %2</source>
+        <translation>%2 中的 %1</translation>
+    </message>
+    <message>
+        <source>%1 — in %2</source>
+        <translation>%1 — 位于 %2</translation>
+    </message>
+    <message>
+        <source>1 other file stays on this computer: only designs are uploaded.</source>
+        <translation>另有 1 个文件保留在此计算机上：只上传设计。</translation>
+    </message>
+    <message>
+        <source>%1 other files stay on this computer: only designs are uploaded.</source>
+        <translation>另有 %1 个文件保留在此计算机上：只上传设计。</translation>
+    </message>
+    <message>
+        <source>“%1” has no designs to move: only designs go to MitCad Cloud.</source>
+        <translation>“%1”中没有可移动的设计：只有设计会移至 MitCad Cloud。</translation>
+    </message>
+    <message>
+        <source>Its versions are also in a git remote: the copy in MitCad Cloud is public.</source>
+        <translation>其版本也在 Git 远程仓库中：MitCad Cloud 中的副本是公开的。</translation>
+    </message>
+    <message>
+        <source>Its versions are also in a git remote: the copy in MitCad Cloud is private to the organization.</source>
+        <translation>其版本也在 Git 远程仓库中：MitCad Cloud 中的副本仅对组织内部可见。</translation>
+    </message>
+    <message>
+        <source>Its versions are also on %1: the copy in MitCad Cloud is public.</source>
+        <translation>其版本也在 %1 上：MitCad Cloud 中的副本是公开的。</translation>
+    </message>
+    <message>
+        <source>Its versions are also on %1: the copy in MitCad Cloud is private to the organization.</source>
+        <translation>其版本也在 %1 上：MitCad Cloud 中的副本仅对组织内部可见。</translation>
+    </message>
+    <message>
+        <source>In %1: private to the organization.</source>
+        <translation>位于 %1：仅对组织内部可见。</translation>
+    </message>
+    <message>
+        <source>In %1 as drafts: public from their first save; Publish lists each in the gallery.</source>
+        <translation>以草稿形式位于 %1：自首次保存起公开；“发布”会将每个设计列入作品库。</translation>
+    </message>
+    <message>
+        <source>In %1 as a draft: public from its first save; Publish lists it in the gallery.</source>
+        <translation>以草稿形式位于 %1：自首次保存起公开；“发布”会将其列入作品库。</translation>
+    </message>
+    <message>
+        <source>“%1” moved to MitCad Cloud.</source>
+        <translation>“%1”已移至 MitCad Cloud。</translation>
+    </message>
+    <message>
+        <source>The newest version of each design</source>
+        <translation>每个设计的最新版本</translation>
+    </message>
+    <message>
+        <source>All saved history (every saved version, oldest first)</source>
+        <translation>所有已保存的历史（每个已保存的版本，从旧到新）</translation>
+    </message>
+    <message>
+        <source>This project keeps no versions on this computer.</source>
+        <translation>此项目在此计算机上未保留任何版本。</translation>
+    </message>
+    <message>
+        <source>The local folder stays as it is; MitCad works in the MitCad Cloud copy from now on.</source>
+        <translation>本地文件夹保持不变；从现在起，MitCad 在 MitCad Cloud 副本中工作。</translation>
+    </message>
+    <message>
+        <source>%1 with its %n folders is one project: one license, one history, one card in the gallery</source>
+        <translation>%1 及其 %n 个文件夹为一个项目：一个许可证、一份历史、作品库中的一张卡片</translation>
+    </message>
+    <message>
+        <source>A folder %1 with one project for each of its %n top-level folders</source>
+        <translation>文件夹 %1，其 %n 个顶层文件夹各为一个项目</translation>
+    </message>
+    <message>
+        <source>%1: %n designs</source>
+        <translation>%1：%n 个设计</translation>
+    </message>
+    <message>
+        <source>and %n more projects</source>
+        <translation>以及另外 %n 个项目</translation>
+    </message>
+    <message>
+        <source>“%1” is in MitCad Cloud as a folder with %n projects.</source>
+        <translation>“%1”已作为包含 %n 个项目的文件夹位于 MitCad Cloud 中。</translation>
+    </message>
+    <message>
+        <source>Publish “%1” to MitCad Cloud</source>
+        <translation>将“%1”发布到 MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>A copy of this design becomes a project of its own; the design here stays as it is.</source>
+        <translation>此设计的副本将成为一个独立项目；此处的设计保持不变。</translation>
+    </message>
+    <message>
+        <source>The project is made at once, with no review; Submit to Community Library sends a library to review first.</source>
+        <translation>项目会立即创建，无需审核；“提交到社区库”会先将库送审。</translation>
+    </message>
+    <message>
+        <source>A copy of “%1” is in MitCad Cloud as a project of its own.</source>
+        <translation>“%1”的副本已作为独立项目位于 MitCad Cloud 中。</translation>
+    </message>
+    <message>
+        <source>A copy of “%1” is published in the Community gallery as a project of its own, kept in %2.</source>
+        <translation>“%1”的副本已作为独立项目发布到社区作品库，保存在 %2 中。</translation>
+    </message>
+    <message>
+        <source>“%1” is in MitCad Cloud as a draft but could not be published: %2. Publish… on its card on the Start page tries again.</source>
+        <translation>“%1”已作为草稿位于 MitCad Cloud 中，但无法发布：%2。在开始页上其卡片中的“发布…”可重试。</translation>
+    </message>
+    <message>
+        <source>This design is saved in MitCad Cloud as a project of its own; every save of it goes there.</source>
+        <translation>此设计已作为独立项目保存在 MitCad Cloud 中；之后每次保存都会保存到那里。</translation>
+    </message>
+    <message>
+        <source>“%1” is saved in MitCad Cloud as a project of its own; every save goes there.</source>
+        <translation>“%1”已作为独立项目保存在 MitCad Cloud 中；之后每次保存都会保存到那里。</translation>
+    </message>
+    <message>
+        <source>“%1” is published in the Community gallery and saved in %2; every save goes there.</source>
+        <translation>“%1”已发布到社区作品库并保存在 %2 中；之后每次保存都会保存到那里。</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::printing::PrintPanel</name>
     <message>
         <source>1:&amp;1, tiled over pages</source>
@@ -56532,6 +62643,13 @@ Signing out also signs out the other Codex programs on this computer that use th
     </message>
 </context>
 <context>
+    <name>mitcad::publish_suggest</name>
+    <message>
+        <source>Suggest a title, a description, tags and a category for publishing “%1” in the MitCad Cloud Community gallery.</source>
+        <translation>为在 MitCad Cloud 社区作品库中发布“%1”建议标题、描述、标签和类别。</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::render::FinalRender</name>
     <message>
         <source>there is no %1 next to MitCad</source>
@@ -56584,52 +62702,20 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>发送反馈</translation>
     </message>
     <message>
-        <source>Report a problem or suggest an improvement. You will see everything the report contains before anything is sent.</source>
-        <translation>报告问题或提出改进建议。发送前，您会看到报告包含的全部内容。</translation>
-    </message>
-    <message>
-        <source>Bug</source>
-        <translation>错误</translation>
-    </message>
-    <message>
         <source>Something is broken</source>
         <translation>某些功能出现故障</translation>
-    </message>
-    <message>
-        <source>Tweak</source>
-        <translation>改进</translation>
     </message>
     <message>
         <source>Changes how an existing tool works</source>
         <translation>改变现有工具的工作方式</translation>
     </message>
     <message>
-        <source>Feature</source>
-        <translation>新功能</translation>
-    </message>
-    <message>
         <source>Makes a wholly new tool in MitCad</source>
         <translation>在 MitCad 中新增一个全新的工具</translation>
     </message>
     <message>
-        <source>&amp;Kind:</source>
-        <translation>类型(&amp;K)：</translation>
-    </message>
-    <message>
         <source>A short title</source>
         <translation>简短的标题</translation>
-    </message>
-    <message>
-        <source>&amp;Summary:</source>
-        <translation>摘要(&amp;S)：</translation>
-    </message>
-    <message>
-        <source>What happened, what you expected, or what you would like</source>
-        <translation>发生了什么、您期望的结果，或您希望的功能</translation>
-    </message>
-    <message>
-        <source>&amp;Description:</source>
-        <translation>描述(&amp;D)：</translation>
     </message>
     <message>
         <source>Optional; the report is public</source>
@@ -56644,24 +62730,96 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>联系方式(&amp;O)：</translation>
     </message>
     <message>
-        <source>Include &amp;diagnostics (MitCad&apos;s version, the system, the graphics)</source>
-        <translation>包含诊断信息(&amp;D)（MitCad 的版本、系统、图形）</translation>
-    </message>
-    <message>
-        <source>Include a &amp;screenshot of the window</source>
-        <translation>包含窗口截图(&amp;S)</translation>
-    </message>
-    <message>
-        <source>&amp;Whole Window</source>
-        <translation>整个窗口(&amp;W)</translation>
-    </message>
-    <message>
         <source>Undo the crop</source>
         <translation>撤销裁剪</translation>
     </message>
     <message>
-        <source>Include the desi&amp;gn (a zip to attach to the issue)</source>
-        <translation>包含设计(&amp;G)（附加到问题的 zip 文件）</translation>
+        <source>You see everything the report holds before anything is sent.</source>
+        <translation>在发送任何内容之前，您会看到报告包含的所有内容。</translation>
+    </message>
+    <message>
+        <source>&amp;Bug</source>
+        <translation>错误(&amp;B)</translation>
+    </message>
+    <message>
+        <source>&amp;Tweak</source>
+        <translation>改进(&amp;T)</translation>
+    </message>
+    <message>
+        <source>Feat&amp;ure</source>
+        <translation>新功能(&amp;U)</translation>
+    </message>
+    <message>
+        <source>&amp;Question</source>
+        <translation>问题(&amp;Q)</translation>
+    </message>
+    <message>
+        <source>Ask how something works; the answer comes as a reply</source>
+        <translation>询问某项功能如何使用；答案将以回复形式送达</translation>
+    </message>
+    <message>
+        <source>&amp;Summary</source>
+        <translation>摘要(&amp;S)</translation>
+    </message>
+    <message>
+        <source>Already reported</source>
+        <translation>已有人报告</translation>
+    </message>
+    <message>
+        <source>Refine with AI</source>
+        <translation>用 AI 完善</translation>
+    </message>
+    <message>
+        <source>The chat&apos;s AI asks what is missing and fills in the request; you send it</source>
+        <translation>对话中的 AI 会询问缺少的内容并填写请求；由您发送</translation>
+    </message>
+    <message>
+        <source>Refined with the AI: check it before you send.</source>
+        <translation>已用 AI 完善：发送前请检查。</translation>
+    </message>
+    <message>
+        <source>Attach</source>
+        <translation>附加</translation>
+    </message>
+    <message>
+        <source>&amp;Diagnostics</source>
+        <translation>诊断信息(&amp;D)</translation>
+    </message>
+    <message>
+        <source>Version, system, graphics</source>
+        <translation>版本、系统、图形</translation>
+    </message>
+    <message>
+        <source>MitCad&apos;s version, the system and the graphics</source>
+        <translation>MitCad 的版本、系统和图形</translation>
+    </message>
+    <message>
+        <source>S&amp;creenshot</source>
+        <translation>截图(&amp;C)</translation>
+    </message>
+    <message>
+        <source>The region; drag on it to crop</source>
+        <translation>该区域；在其上拖动以裁剪</translation>
+    </message>
+    <message>
+        <source>Drag on it to crop</source>
+        <translation>在其上拖动以裁剪</translation>
+    </message>
+    <message>
+        <source>A screenshot of the region you dragged over; drag over the part to keep</source>
+        <translation>您拖过的区域的截图；拖过要保留的部分</translation>
+    </message>
+    <message>
+        <source>A screenshot of the window; drag over the part to keep</source>
+        <translation>窗口的截图；拖过要保留的部分</translation>
+    </message>
+    <message>
+        <source>The desi&amp;gn</source>
+        <translation>设计(&amp;G)</translation>
+    </message>
+    <message>
+        <source>A zip with its linked files</source>
+        <translation>包含其链接文件的 zip</translation>
     </message>
     <message>
         <source>A zip of the design, the files it refers to, the report and the screenshot, to attach or e-mail</source>
@@ -56672,6 +62830,30 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>打开一个设计以包含它</translation>
     </message>
     <message>
+        <source>&amp;Logs</source>
+        <translation>日志(&amp;L)</translation>
+    </message>
+    <message>
+        <source>This session and the last</source>
+        <translation>本次会话和上一次会话</translation>
+    </message>
+    <message>
+        <source>Whol&amp;e Region</source>
+        <translation>整个区域(&amp;E)</translation>
+    </message>
+    <message>
+        <source>Whol&amp;e Window</source>
+        <translation>整个窗口(&amp;E)</translation>
+    </message>
+    <message>
+        <source>Add &amp;Files…</source>
+        <translation>添加文件(&amp;F)…</translation>
+    </message>
+    <message>
+        <source>Attach other files that show the problem: an exported model, a picture</source>
+        <translation>附加能说明问题的其他文件：导出的模型、图片</translation>
+    </message>
+    <message>
         <source>&amp;Preview…</source>
         <translation>预览(&amp;P)…</translation>
     </message>
@@ -56680,20 +62862,329 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>发送前查看并编辑报告包含的全部内容</translation>
     </message>
     <message>
-        <source>Include the &amp;logs of this session and the last one</source>
-        <translation>包含本次和上次会话的日志(&amp;L)</translation>
+        <source>What would &amp;help</source>
+        <translation>什么会有帮助(&amp;H)</translation>
+    </message>
+    <message>
+        <source>What you would like, and what you would use it for</source>
+        <translation>您希望得到什么，以及您将用它做什么</translation>
+    </message>
+    <message>
+        <source>What should &amp;work differently</source>
+        <translation>哪些应以不同方式工作(&amp;W)</translation>
+    </message>
+    <message>
+        <source>The tool, what it does now, and what it should do instead</source>
+        <translation>相关工具、它现在的行为，以及它应有的行为</translation>
+    </message>
+    <message>
+        <source>What you want to &amp;know</source>
+        <translation>您想了解什么(&amp;K)</translation>
+    </message>
+    <message>
+        <source>What you want to do in MitCad, and what you tried</source>
+        <translation>您想在 MitCad 中做什么，以及您尝试过什么</translation>
+    </message>
+    <message>
+        <source>What &amp;happened</source>
+        <translation>发生了什么(&amp;H)</translation>
+    </message>
+    <message>
+        <source>What you did, what you expected, and what happened instead</source>
+        <translation>您做了什么、您期望的结果，以及实际发生了什么</translation>
+    </message>
+    <message>
+        <source>Send Feedback to MitCad Cloud</source>
+        <translation>向 MitCad Cloud 发送反馈</translation>
+    </message>
+    <message>
+        <source>You choose who sees each part, and see everything before it is sent.</source>
+        <translation>您可以选择每个部分的可见范围，并在发送前看到所有内容。</translation>
+    </message>
+    <message>
+        <source>Optional; only MitCad&apos;s team sees it</source>
+        <translation>可选；仅 MitCad 团队可见</translation>
+    </message>
+    <message>
+        <source>An e-mail address or name for questions about the report; only MitCad&apos;s team sees it</source>
+        <translation>用于就此报告提问的电子邮件地址或姓名；仅 MitCad 团队可见</translation>
+    </message>
+    <message>
+        <source>Private: only MitCad&apos;s team</source>
+        <translation>私有：仅 MitCad 团队</translation>
+    </message>
+    <message>
+        <source>A zip of the design and the files it refers to, private unless you choose otherwise</source>
+        <translation>设计及其引用文件的 zip，除非您另行选择，否则为私有</translation>
+    </message>
+    <message>
+        <source>MitCad&apos;s log files; they may name files and designs, so they are private unless you choose otherwise</source>
+        <translation>MitCad 的日志文件；其中可能包含文件和设计的名称，因此除非您另行选择，否则为私有</translation>
+    </message>
+    <message>
+        <source>To MitCad Cloud without an account</source>
+        <translation>不使用账户发送到 MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>To MitCad Cloud as &lt;b&gt;%1&lt;/b&gt;</source>
+        <translation>以 &lt;b&gt;%1&lt;/b&gt; 身份发送到 MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>My &amp;Reports</source>
+        <translation>我的报告(&amp;R)</translation>
+    </message>
+    <message>
+        <source>The reports you sent to MitCad Cloud, their status and the replies</source>
+        <translation>您发送到 MitCad Cloud 的报告、其状态和回复</translation>
+    </message>
+    <message>
+        <source>Goes to the public issue list in your browser.</source>
+        <translation>在浏览器中转到公开的问题列表。</translation>
+    </message>
+    <message>
+        <source>Goes to the public issue list in your browser. With MitCad Cloud it goes directly, files included.</source>
+        <translation>在浏览器中转到公开的问题列表。使用 MitCad Cloud 则直接发送，包括文件。</translation>
+    </message>
+    <message>
+        <source>Either one turns on MitCad Cloud and accepts its Terms of Service.</source>
+        <translation>任一方式都会开启 MitCad Cloud 并接受其服务条款。</translation>
+    </message>
+    <message>
+        <source>Either one turns on MitCad Cloud and accepts its &lt;a href=&quot;%1&quot;&gt;Terms of Service&lt;/a&gt;.</source>
+        <translation>任一方式都会开启 MitCad Cloud 并接受其&lt;a href=&quot;%1&quot;&gt;服务条款&lt;/a&gt;。</translation>
+    </message>
+    <message>
+        <source>Sign &amp;In…</source>
+        <translation>登录(&amp;I)…</translation>
+    </message>
+    <message>
+        <source>Sign in to MitCad Cloud in your browser</source>
+        <translation>在浏览器中登录 MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Once you are signed in, open Send Feedback again to send through MitCad Cloud.</source>
+        <translation>登录后，请再次打开“发送反馈”以通过 MitCad Cloud 发送。</translation>
+    </message>
+    <message>
+        <source>Send Without an &amp;Account</source>
+        <translation>不使用账户发送(&amp;A)</translation>
+    </message>
+    <message>
+        <source>Send this report to MitCad Cloud from this computer, without signing in or giving an e-mail address</source>
+        <translation>从此计算机将此报告发送到 MitCad Cloud，无需登录或提供电子邮件地址</translation>
+    </message>
+    <message>
+        <source>Add Files to the Report</source>
+        <translation>向报告添加文件</translation>
+    </message>
+    <message>
+        <source>Remove %1 from the report</source>
+        <translation>从报告中移除 %1</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>移除 %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 · %n vote(s)</source>
+        <translation>
+            <numerusform>%1 · %n 票</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Needs %n more vote(s) before review</source>
+        <translation>
+            <numerusform>还需 %n 票才能进入审核</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Me Too</source>
+        <translation>我也遇到</translation>
+    </message>
+    <message>
+        <source>Adds your vote and masked diagnostics to that report privately; tells you when it changes</source>
+        <translation>以私有方式向该报告添加您的投票和已脱敏的诊断信息；其有变化时通知您</translation>
+    </message>
+    <message>
+        <source>Adds your masked diagnostics privately and tells you when it changes; voting needs more karma</source>
+        <translation>以私有方式添加您已脱敏的诊断信息，并在其有变化时通知您；投票需要更多声望</translation>
+    </message>
+    <message>
+        <source>Added</source>
+        <translation>已添加</translation>
+    </message>
+    <message>
+        <source>Not open to you yet: it needs more karma from your earlier reports</source>
+        <translation>尚未向您开放：需要从您之前的报告中获得更多声望</translation>
     </message>
     <message>
         <source>MitCad&apos;s log files, to attach to the issue; they may contain file and design names</source>
         <translation>MitCad 的日志文件，用于附加到问题；其中可能包含文件名和设计名</translation>
     </message>
+</context>
+<context>
+    <name>mitcad::report::MyReportsDialog</name>
     <message>
-        <source>Include the &amp;screenshot of the region</source>
-        <translation>包含区域截图(&amp;S)</translation>
+        <source>My Reports</source>
+        <translation>我的报告</translation>
     </message>
     <message>
-        <source>&amp;Whole Region</source>
-        <translation>整个区域(&amp;W)</translation>
+        <source>Send &amp;Now</source>
+        <translation>立即发送(&amp;N)</translation>
+    </message>
+    <message>
+        <source>Sends the reports that wait on this computer</source>
+        <translation>发送在此计算机上等待的报告</translation>
+    </message>
+    <message>
+        <source>Report</source>
+        <translation>报告</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>状态</translation>
+    </message>
+    <message>
+        <source>Who sees it</source>
+        <translation>可见范围</translation>
+    </message>
+    <message>
+        <source>Replies</source>
+        <translation>回复</translation>
+    </message>
+    <message>
+        <source>Changed</source>
+        <translation>更改时间</translation>
+    </message>
+    <message>
+        <source>Answer MitCad&apos;s team</source>
+        <translation>答复 MitCad 团队</translation>
+    </message>
+    <message>
+        <source>Send &amp;Answer</source>
+        <translation>发送答复(&amp;A)</translation>
+    </message>
+    <message>
+        <source>Sends your answer to MitCad&apos;s team; it is seen as the report is</source>
+        <translation>将您的答复发送给 MitCad 团队；其可见范围与报告相同</translation>
+    </message>
+    <message>
+        <source>&amp;Open in Browser</source>
+        <translation>在浏览器中打开(&amp;O)</translation>
+    </message>
+    <message>
+        <source>The report&apos;s page in MitCad Cloud</source>
+        <translation>MitCad Cloud 中该报告的页面</translation>
+    </message>
+    <message>
+        <source>&amp;Refresh</source>
+        <translation>刷新(&amp;R)</translation>
+    </message>
+    <message>
+        <source>&amp;Open in MitCad Cloud</source>
+        <translation>在 MitCad Cloud 中打开(&amp;O)</translation>
+    </message>
+    <message>
+        <source>Opens the report (or your account) in MitCad Cloud in your browser, signed in</source>
+        <translation>在浏览器中打开 MitCad Cloud 中的报告（或您的账户），已登录</translation>
+    </message>
+    <message>
+        <source>Sign in to MitCad Cloud, or send a report without an account (Help › Send Feedback…), to see the reports you sent, their status and MitCad&apos;s replies here.</source>
+        <translation>登录 MitCad Cloud，或不使用账户发送报告（帮助 › 发送反馈…），即可在此查看您发送的报告、其状态和 MitCad 的回复。</translation>
+    </message>
+    <message>
+        <source>Sign &amp;In…</source>
+        <translation>登录(&amp;I)…</translation>
+    </message>
+    <message>
+        <source>This computer&apos;s identity has an e-mail address or GitHub now: notices come by e-mail too. Sign in to MitCad Cloud for projects.</source>
+        <translation>此计算机的身份现在已有电子邮件地址或 GitHub：通知也会通过电子邮件发送。要使用项目，请登录 MitCad Cloud。</translation>
+    </message>
+    <message>
+        <source>Sent from this computer without an account: replies come here, not by e-mail. Open in MitCad Cloud to add an e-mail address or link GitHub, so that notices also come by e-mail and other computers can use the account.</source>
+        <translation>已从此计算机发送，未使用账户：回复会显示在这里，而不是通过电子邮件发送。在 MitCad Cloud 中打开以添加电子邮件地址或关联 GitHub，这样通知也会通过电子邮件发送，其他计算机也可以使用该账户。</translation>
+    </message>
+    <message>
+        <source>Could not open MitCad Cloud: %1</source>
+        <translation>无法打开 MitCad Cloud：%1</translation>
+    </message>
+    <message numerus="yes">
+        <source>and %n more.</source>
+        <translation>
+            <numerusform>以及另外 %n 项。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>New since you last looked:</source>
+        <translation>自您上次查看以来的新内容：</translation>
+    </message>
+    <message>
+        <source>New replies or a new status</source>
+        <translation>新回复或新状态</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n report(s) wait on this computer and are sent when MitCad Cloud is reachable.</source>
+        <translation>
+            <numerusform>%n 个报告正在此计算机上等待，将在可连接 MitCad Cloud 时发送。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Reading your reports from MitCad Cloud…</source>
+        <translation>正在从 MitCad Cloud 读取您的报告…</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not reachable just now. Try Refresh in a moment.</source>
+        <translation>暂时无法连接 MitCad Cloud。请稍后点击“刷新”重试。</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud sign-in has ended. Sign in again to see your reports.</source>
+        <translation>您的 MitCad Cloud 登录已过期。请重新登录以查看您的报告。</translation>
+    </message>
+    <message>
+        <source>Could not read your reports: %1</source>
+        <translation>无法读取您的报告：%1</translation>
+    </message>
+    <message>
+        <source>You have not sent reports. Help › Send Feedback… sends one with the files that show the problem.</source>
+        <translation>您尚未发送报告。帮助 › 发送反馈… 可发送一份附带能说明问题的文件的报告。</translation>
+    </message>
+    <message>
+        <source>Your reports in MitCad Cloud, newest first. Select one for its replies.</source>
+        <translation>您在 MitCad Cloud 中的报告，最新的在前。选择一个以查看其回复。</translation>
+    </message>
+    <message numerus="yes">
+        <source>Reported %n time(s) in all.</source>
+        <translation>
+            <numerusform>共报告了 %n 次。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Files: %1</source>
+        <translation>文件：%1</translation>
+    </message>
+    <message>
+        <source>Reading the replies…</source>
+        <translation>正在读取回复…</translation>
+    </message>
+    <message>
+        <source>No replies yet.</source>
+        <translation>尚无回复。</translation>
+    </message>
+    <message>
+        <source>%1, MitCad&apos;s team</source>
+        <translation>%1，MitCad 团队</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not reachable just now; your answer is kept here. Send it again in a moment.</source>
+        <translation>暂时无法连接 MitCad Cloud；您的答复已保留在此。请稍后再次发送。</translation>
+    </message>
+    <message>
+        <source>Could not send your answer: %1</source>
+        <translation>无法发送您的答复：%1</translation>
+    </message>
+    <message>
+        <source>Your answer is sent to MitCad&apos;s team.</source>
+        <translation>您的答复已发送给 MitCad 团队。</translation>
     </message>
 </context>
 <context>
@@ -56726,6 +63217,10 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>截图（由您在问题表单中附加）</translation>
     </message>
     <message>
+        <source>Screenshot</source>
+        <translation>截图</translation>
+    </message>
+    <message>
         <source>An issue form opened from a link cannot take files: Send saves the screenshot and tells you where, to drag it into the form.</source>
         <translation>通过链接打开的问题表单无法接收文件：发送会保存截图并告诉您其位置，以便您将其拖入表单。</translation>
     </message>
@@ -56734,8 +63229,20 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>调试日志（由您在问题表单中附加）</translation>
     </message>
     <message>
+        <source>Debug log</source>
+        <translation>调试日志</translation>
+    </message>
+    <message>
+        <source>The latest debug log, %1. It stays on this computer unless you check this. A log may contain file paths, design names and entity names.</source>
+        <translation>最新的调试日志，%1。除非您勾选此项，否则它将保留在此计算机上。日志可能包含文件路径、设计名称和实体名称。</translation>
+    </message>
+    <message>
         <source>The latest debug log, %1. It stays on this computer unless you check this: Send then tells you where it is, to drag it into the form. A log may contain file paths, design names and entity names.</source>
         <translation>最新的调试日志 %1。除非您勾选此项，否则它只保留在本计算机上：勾选后，发送会告诉您它的位置，以便您将其拖入表单。日志可能包含文件路径、设计名和对象名称。</translation>
+    </message>
+    <message>
+        <source>Design (a zip of it and the files it refers to)</source>
+        <translation>设计（其本身及其引用文件的 zip）</translation>
     </message>
     <message>
         <source>Design (a zip you attach to the issue or e-mail)</source>
@@ -56746,6 +63253,14 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>无法创建设计的 zip 文件：%1</translation>
     </message>
     <message>
+        <source>%1, %2. It holds the open design as it is now and the designs and files it refers to. Names in it are not masked.</source>
+        <translation>%1，%2。其中包含当前状态的已打开设计及其引用的设计和文件。其中的名称未脱敏。</translation>
+    </message>
+    <message>
+        <source>It is larger than the %1 a report takes: leave it out.</source>
+        <translation>它超过了报告可接受的 %1：请将其排除。</translation>
+    </message>
+    <message>
         <source>%1, %2. It holds the open design as it is now, the designs and files it refers to, this report, the screenshot and the log of this run. Names in it are not masked.</source>
         <translation>%1，%2。其中包含打开的设计的当前状态、它引用的设计和文件、本报告、截图以及本次运行的日志。其中的名称不会被遮蔽。</translation>
     </message>
@@ -56754,8 +63269,44 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>它超过了问题可接收的 25 MB：请通过电子邮件发送至 %1，并在问题中写明其文件名。</translation>
     </message>
     <message>
+        <source>Session logs</source>
+        <translation>会话日志</translation>
+    </message>
+    <message>
+        <source>%1.</source>
+        <translation>%1。</translation>
+    </message>
+    <message>
+        <source>Added files</source>
+        <translation>添加的文件</translation>
+    </message>
+    <message>
+        <source>%1. Sent as they are, not masked.</source>
+        <translation>%1。按原样发送，未脱敏。</translation>
+    </message>
+    <message>
         <source>Duplicate key: mitcad-%1 (the same error gives the same key, so that reports of it can be found together)</source>
         <translation>重复键：mitcad-%1（相同的错误会产生相同的键，以便将其报告归集在一起）</translation>
+    </message>
+    <message>
+        <source>Private parts only you and MitCad&apos;s developers see.</source>
+        <translation>私有部分仅您和 MitCad 的开发人员可见。</translation>
+    </message>
+    <message>
+        <source>Private parts only you, MitCad&apos;s developers and %1&apos;s admins and support contacts see.</source>
+        <translation>私有部分仅您、MitCad 的开发人员以及 %1 的管理员和支持联系人可见。</translation>
+    </message>
+    <message>
+        <source>Send uploads this report and the parts you keep checked to MitCad Cloud without an account. Public parts show on MitCad&apos;s feedback board.</source>
+        <translation>“发送”会将此报告及您保持勾选的部分不使用账户上传到 MitCad Cloud。公开部分会显示在 MitCad 的反馈看板上。</translation>
+    </message>
+    <message>
+        <source>Send uploads this report and the parts you keep checked to MitCad Cloud as %1. Public parts show on MitCad&apos;s feedback board.</source>
+        <translation>“发送”会将此报告及您保持勾选的部分以 %1 身份上传到 MitCad Cloud。公开部分会显示在 MitCad 的反馈看板上。</translation>
+    </message>
+    <message>
+        <source>%1 keeps reports private.</source>
+        <translation>%1 将报告设为私有。</translation>
     </message>
     <message>
         <source>Send opens the issue form of %1 in your web browser with this report filled in. Nothing is sent until you submit the form there. Issues are public. Your design and its files are never attached.</source>
@@ -56768,6 +63319,42 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>&amp;Send</source>
         <translation>发送(&amp;S)</translation>
+    </message>
+    <message>
+        <source>Only MitCad&apos;s team sees it.</source>
+        <translation>仅 MitCad 团队可见。</translation>
+    </message>
+    <message>
+        <source>Who sees it: Private (always)</source>
+        <translation>可见范围：私有（始终）</translation>
+    </message>
+    <message>
+        <source>A design is always private: only you and MitCad&apos;s developers see it</source>
+        <translation>设计始终为私有：仅您和 MitCad 的开发人员可见</translation>
+    </message>
+    <message>
+        <source>A design is always private: only you, MitCad&apos;s developers and %1&apos;s admins and support see it</source>
+        <translation>设计始终为私有：仅您、MitCad 的开发人员以及 %1 的管理员和支持人员可见</translation>
+    </message>
+    <message>
+        <source>Who sees it:</source>
+        <translation>可见范围：</translation>
+    </message>
+    <message>
+        <source>Public: everyone on the feedback board</source>
+        <translation>公开：反馈看板上的所有人</translation>
+    </message>
+    <message>
+        <source>Private: you and MitCad&apos;s developers</source>
+        <translation>私有：您和 MitCad 的开发人员</translation>
+    </message>
+    <message>
+        <source>Private to %1 and MitCad&apos;s developers</source>
+        <translation>仅 %1 和 MitCad 的开发人员可见</translation>
+    </message>
+    <message>
+        <source>The report&apos;s text: private makes the whole report private</source>
+        <translation>报告的文本：设为私有会使整个报告变为私有</translation>
     </message>
     <message>
         <source>Session logs (files you attach to the issue)</source>
@@ -58639,6 +65226,267 @@ Accept keeps the %1 without them; Cancel takes it back.</source>
     <message>
         <source>Turns this sketch into a 3D sketch in place, keeping all its geometry</source>
         <translation>将此草图原位转换为 3D 草图，并保留其全部几何</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::spaces</name>
+    <message>
+        <source>nothing was moved</source>
+        <translation>未移动任何内容</translation>
+    </message>
+    <message>
+        <source>nothing was renamed</source>
+        <translation>未重命名任何内容</translation>
+    </message>
+    <message>
+        <source>nothing was deleted</source>
+        <translation>未删除任何内容</translation>
+    </message>
+    <message>
+        <source>it is still in the trash</source>
+        <translation>它仍在回收站中</translation>
+    </message>
+    <message>
+        <source>nothing was made</source>
+        <translation>未创建任何内容</translation>
+    </message>
+    <message>
+        <source>nothing changed</source>
+        <translation>没有任何更改</translation>
+    </message>
+    <message>
+        <source>Could not read the projects in MitCad Cloud</source>
+        <translation>无法读取 MitCad Cloud 中的项目</translation>
+    </message>
+    <message>
+        <source>Could not open %1</source>
+        <translation>无法打开 %1</translation>
+    </message>
+    <message>
+        <source>Could not move %1</source>
+        <translation>无法移动 %1</translation>
+    </message>
+    <message>
+        <source>Could not rename %1</source>
+        <translation>无法重命名 %1</translation>
+    </message>
+    <message>
+        <source>Could not make the folder %1</source>
+        <translation>无法创建文件夹 %1</translation>
+    </message>
+    <message>
+        <source>Could not delete %1</source>
+        <translation>无法删除 %1</translation>
+    </message>
+    <message>
+        <source>Could not make %1 private</source>
+        <translation>无法将 %1 设为私有</translation>
+    </message>
+    <message>
+        <source>Could not make %1 public</source>
+        <translation>无法将 %1 设为公开</translation>
+    </message>
+    <message>
+        <source>Could not make %1</source>
+        <translation>无法创建 %1</translation>
+    </message>
+    <message>
+        <source>Could not download a copy of %1</source>
+        <translation>无法下载 %1 的副本</translation>
+    </message>
+    <message>
+        <source>Could not publish %1</source>
+        <translation>无法发布 %1</translation>
+    </message>
+    <message>
+        <source>Could not change the tags of %1</source>
+        <translation>无法更改 %1 的标签</translation>
+    </message>
+    <message>
+        <source>Could not change the description of %1</source>
+        <translation>无法更改 %1 的描述</translation>
+    </message>
+    <message>
+        <source>Could not restore %1</source>
+        <translation>无法恢复 %1</translation>
+    </message>
+    <message>
+        <source>Could not do it</source>
+        <translation>无法执行此操作</translation>
+    </message>
+    <message>
+        <source>Projects</source>
+        <translation>项目</translation>
+    </message>
+    <message>
+        <source>Add Project…</source>
+        <translation>添加项目…</translation>
+    </message>
+    <message>
+        <source>My public projects</source>
+        <translation>我的公开项目</translation>
+    </message>
+    <message>
+        <source>New Public Project…</source>
+        <translation>新建公开项目…</translation>
+    </message>
+    <message>
+        <source>My private projects</source>
+        <translation>我的私有项目</translation>
+    </message>
+    <message>
+        <source>New Private Project…</source>
+        <translation>新建私有项目…</translation>
+    </message>
+    <message>
+        <source>New Project…</source>
+        <translation>新建项目…</translation>
+    </message>
+    <message>
+        <source>%1 used</source>
+        <translation>已使用 %1</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 / %2</translation>
+    </message>
+    <message>
+        <source>%1 uses %2</source>
+        <translation>%1 使用了 %2</translation>
+    </message>
+    <message>
+        <source>%1 is full: %2 of %3 used. Saving stops until there is room</source>
+        <translation>%1 已满：已使用 %2（共 %3）。在腾出空间之前无法保存</translation>
+    </message>
+    <message>
+        <source>%1 is nearly full: %2 of %3 used. Saving stops when it is full</source>
+        <translation>%1 即将用满：已使用 %2（共 %3）。用满后将无法保存</translation>
+    </message>
+    <message>
+        <source>%1 uses %2 of %3</source>
+        <translation>%1 使用了 %2（共 %3）</translation>
+    </message>
+    <message>
+        <source>Could not reach MitCad Cloud: %1. Try again when you are online.</source>
+        <translation>无法连接 MitCad Cloud：%1。请在联网后重试。</translation>
+    </message>
+    <message>
+        <source>%1: private projects need MitCad Cloud Pro.</source>
+        <translation>%1：私有项目需要 MitCad Cloud Pro。</translation>
+    </message>
+    <message>
+        <source>%1: every project in My public projects is public, from its first save.</source>
+        <translation>%1：“我的公开项目”中的每个项目自首次保存起即为公开。</translation>
+    </message>
+    <message>
+        <source>%1: in %2 you may open projects but not move, rename or delete them. An admin of the organization can.</source>
+        <translation>%1：在 %2 中，您可以打开项目，但不能移动、重命名或删除它们。组织的管理员可以执行这些操作。</translation>
+    </message>
+    <message>
+        <source>%1: you do not have the right for this.</source>
+        <translation>%1：您没有执行此操作的权限。</translation>
+    </message>
+    <message>
+        <source>%1: that name is taken there. Choose another one.</source>
+        <translation>%1：该名称在那里已被使用。请选择其他名称。</translation>
+    </message>
+    <message>
+        <source>%1: it is no longer in MitCad Cloud, or you no longer have access to it.</source>
+        <translation>%1：它已不在 MitCad Cloud 中，或您已无权访问它。</translation>
+    </message>
+    <message>
+        <source>%1: sign in to MitCad Cloud first.</source>
+        <translation>%1：请先登录 MitCad Cloud。</translation>
+    </message>
+    <message>
+        <source>%1: someone is editing a design in it.</source>
+        <translation>%1：有人正在编辑其中的设计。</translation>
+    </message>
+    <message>
+        <source>%1: the storage is full.</source>
+        <translation>%1：存储空间已满。</translation>
+    </message>
+    <message>
+        <source>%1: too many attempts. Try again in a moment.</source>
+        <translation>%1：尝试次数过多。请稍后再试。</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud refused it</source>
+        <translation>MitCad Cloud 拒绝了此操作</translation>
+    </message>
+    <message>
+        <source>%1 is in %2 already: choose another name.</source>
+        <translation>%1 已存在于 %2 中：请选择其他名称。</translation>
+    </message>
+    <message>
+        <source>Type a name.</source>
+        <translation>请输入名称。</translation>
+    </message>
+    <message>
+        <source>A name cannot hold a slash.</source>
+        <translation>名称不能包含斜杠。</translation>
+    </message>
+    <message>
+        <source>A name has at most 200 characters.</source>
+        <translation>名称最多 200 个字符。</translation>
+    </message>
+    <message>
+        <source>Renamed %1 to %2.</source>
+        <translation>已将 %1 重命名为 %2。</translation>
+    </message>
+    <message>
+        <source>Deleted %1 from MitCad Cloud.</source>
+        <translation>已从 MitCad Cloud 删除 %1。</translation>
+    </message>
+    <message>
+        <source>Moved %1 to %2.</source>
+        <translation>已将 %1 移至 %2。</translation>
+    </message>
+    <message numerus="yes">
+        <source>Moved %n projects to %1.</source>
+        <translation>
+            <numerusform>已将 %n 个项目移至 %1。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Moved %n items to %1.</source>
+        <translation>
+            <numerusform>已将 %n 个项移至 %1。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Renamed %1 back to %2.</source>
+        <translation>已将 %1 重命名回 %2。</translation>
+    </message>
+    <message>
+        <source>Restored %1.</source>
+        <translation>已恢复 %1。</translation>
+    </message>
+    <message>
+        <source>Moved %1 back.</source>
+        <translation>已将 %1 移回。</translation>
+    </message>
+    <message numerus="yes">
+        <source>Moved %n back.</source>
+        <translation>
+            <numerusform>已移回 %n 项。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Versions also in a git remote</source>
+        <translation>版本也在 Git 远程仓库中</translation>
+    </message>
+    <message>
+        <source>Versions also on %1</source>
+        <translation>版本也在 %1 上</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Only on this computer</source>
+        <translation>仅在此计算机上</translation>
     </message>
 </context>
 </TS>

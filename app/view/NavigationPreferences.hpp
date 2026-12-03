@@ -344,11 +344,13 @@ public:
     addFlag(flags, 1, 2, tr("Reverse scroll orbit"), "navigationReverseScrollOrbit",
             &NavigationSettings::reverseScrollOrbit,
             tr("A two-finger trackpad scroll with the orbit key turns the view the other way"));
-    // Turning straight onto a face fits the view or keeps its zoom
-    // (mitcad#2684, GitHub mitcad/Mitcad#794), in the grid's free cell.
-    addFlag(flags, 1, 3, tr("Keep zoom on face views"), "navigationKeepZoomOnFaces",
+    // Turning with the orientation cube or straight onto a face fits the
+    // view or keeps its zoom (mitcad#2684, GitHub mitcad/Mitcad#794; the
+    // cube's edges and corners too since mitcad#3096, GitHub
+    // mitcad/Mitcad#945), in the grid's free cell.
+    addFlag(flags, 1, 3, tr("Keep zoom on cube turns and face views"), "navigationKeepZoomOnFaces",
             &NavigationSettings::keepZoomOnFaces,
-            tr("The cube's faces, the standard face views and Look At turn the view without fitting it"));
+            tr("The cube's faces, edges and corners, the face views and Look At turn the view without fitting it"));
     layout->addLayout(flags);
     m_hint = new QLabel(tr("Constrained orbit keeps Z upright. Zoom follows the cursor when enabled. "
                            "The wheel zooms; pinch zooms, rotation rolls, and a two-finger double tap fits."));

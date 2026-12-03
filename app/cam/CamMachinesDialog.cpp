@@ -2663,7 +2663,12 @@ void CamMachinesDialog::importMachine() {
   QList<QJsonObject> entries;
   for (const QJsonValue& value : library.value(QStringLiteral("machines")).toArray()) {
     const QJsonObject entry = value.toObject();
-    const QString where = text(entry, "library") == QStringLiteral("project") ? tr("This project") : tr("My library");
+    // MitCad's example machines (mitcad#2901) after your library's and the
+    // project's.
+    const QString source = text(entry, "library");
+    const QString where = source == QStringLiteral("project")    ? tr("This project")
+                          : source == QStringLiteral("examples") ? tr("MitCad example")
+                                                                 : tr("My library");
     labels << tr("%1 (%2), %3, version %4")
                   .arg(text(entry, "name"), text(entry, "controller"), where)
                   .arg(entry.value(QStringLiteral("version")).toInt());

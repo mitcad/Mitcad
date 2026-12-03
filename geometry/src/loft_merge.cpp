@@ -280,6 +280,32 @@ std::vector<TopoDS_Edge> turned(const std::vector<TopoDS_Edge>& ring) {
   return other;
 }
 
+// A plane's normal clearly along the way from one section to the next
+// (mitcad#3051): the cosine of their angle at least this.
+constexpr double kAlongTravel = 0.1;
+
+// Whether the next section's plane normal `next` (at `to`) points the other
+// way than the section's before it, `before` (at `from`), so that it is to
+// be reversed. Where both normals run clearly along the way from the one
+// section to the other, the same way along it, as the loft is to run
+// through both (mitcad#3051): two circles on perpendicular planes, whose
+// normals are square to each other and so tell no way by themselves, then
+// pair their points as the turn round the corner between them carries them,
+// never mirrored into a twist (as OCCT's matching of sections' wires turns
+// them). Otherwise, as sections side by side, the normals the same way.
+bool opposed(const gp_Dir& before, const gp_Dir& next, const gp_Pnt& from, const gp_Pnt& to) {
+  const gp_Vec travel(from, to);
+  if (travel.Magnitude() > Precision::Confusion()) {
+    const gp_Dir along(travel);
+    const double a = before.Dot(along);
+    const double b = next.Dot(along);
+    if (std::abs(a) >= kAlongTravel && std::abs(b) >= kAlongTravel) {
+      return (a > 0.0) != (b > 0.0);
+    }
+  }
+  return next.Dot(before) < 0.0;
+}
+
 // The vector `v` (in the plane of normal `from`) carried into the plane of
 // normal `to`: turned as the one normal turns into the other, then laid in
 // that plane.
@@ -529,8 +555,10 @@ bool merge_tangent_edges(std::vector<MergeSection>& sections) {
     if (!w.normal) {
       return;
     }
-    if (from && work[*from].normal && w.normal->Dot(*work[*from].normal) < 0.0) {
-      w.normal = w.normal->Reversed();
+    if (from && work[*from].normal) {
+      if (opposed(*work[*from].normal, *w.normal, work[*from].placed.centre, w.placed.centre)) {
+        w.normal = w.normal->Reversed();
+      }
     }
     w.turn = sense(edges, w.placed.centre, *w.normal);
     if (!w.smooth || !from || !work[*from].normal) {

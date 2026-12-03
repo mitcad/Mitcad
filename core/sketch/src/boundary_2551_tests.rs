@@ -107,6 +107,7 @@ fn def_with(chosen: &[u32]) -> SketchDef {
         outline: true,
         automatic: true,
         boundaries: chosen.iter().map(|id| EntityUid(*id)).collect(),
+        part: None,
     });
     def
 }

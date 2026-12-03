@@ -129,7 +129,7 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
 else()
   set(mitcad_appimage_arch x86_64)
 endif()
-set(mitcad_appimage "Mitcad-${PROJECT_VERSION}-${mitcad_appimage_arch}.AppImage")
+set(mitcad_appimage "Mitcad-${MITCAD_VERSION_TEXT}-${mitcad_appimage_arch}.AppImage")
 add_custom_target(appimage
   COMMAND "${CMAKE_COMMAND}" -E env
           "CMAKE=${CMAKE_COMMAND}"

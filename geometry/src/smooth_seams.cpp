@@ -56,12 +56,28 @@ std::string unsplit_face_name(const std::string& name) {
   return whole;
 }
 
+bool has_surface(const TopoDS_Face& face) {
+  if (face.IsNull()) {
+    return false;
+  }
+  TopLoc_Location location;
+  return !BRep_Tool::Surface(face, location).IsNull();
+}
+
 bool smooth_across(const TopoDS_Edge& edge, const TopoDS_Face& first, const TopoDS_Face& second) {
   if (edge.IsNull() || first.IsNull() || second.IsNull()) {
     return false;
   }
   try {
     if (BRep_Tool::Degenerated(edge) || !BRep_Tool::IsGeometric(edge)) {
+      return false;
+    }
+    // A face without a surface (a mesh face, or one an operation left with
+    // its triangulation only and its edges' p-curves stored on no surface,
+    // mitcad#3047): no smoothness can be worked out, and OCCT's test reads
+    // both surfaces without checking them (a crash, not an exception). The
+    // edge stays drawn.
+    if (!has_surface(first) || !has_surface(second)) {
       return false;
     }
     // A continuity the builder coded (a primitive's seam, a fillet's

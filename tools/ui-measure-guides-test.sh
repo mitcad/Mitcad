@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/InspectCommands.cpp app/framework/ResultRows.cpp app/framework/CommandSession.cpp app/framework/NoticePlaces.cpp app/MainWindowNoticeHover.cpp app/OcctViewer.cpp core/model-api/src/analysis.rs tools/cli
+# check-all sources: app/view/MeasurementWire.cpp app/view/MeasurementWire.hpp
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)

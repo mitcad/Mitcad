@@ -88,8 +88,8 @@ fn export_and_import_round_trip() {
     // A model parameter that uses a later user parameter.
     doc.set_parameter_expression("d1", "width * 2", None)
         .unwrap();
+    // Only a user parameter is published (the favorite column, mitcad#2691).
     doc.set_parameter_favorite("width", true).unwrap();
-    doc.set_parameter_favorite("d3", true).unwrap();
     // Limits (mitcad#665): width's maximum uses a later parameter, count
     // is strict.
     doc.set_parameter_limits(
@@ -166,7 +166,7 @@ fn export_and_import_round_trip() {
         assert!(close(value(&other, name), value(doc, name)), "{name}");
     }
     assert!(close(value(&other, "angle"), PI / 2.0));
-    assert!(other.is_favorite_parameter("width") && other.is_favorite_parameter("d3"));
+    assert!(other.is_favorite_parameter("width") && !other.is_favorite_parameter("d3"));
     assert!(!other.is_favorite_parameter("d1"));
     // The limits came along; the preview's rows show them.
     let params = other.parameters();

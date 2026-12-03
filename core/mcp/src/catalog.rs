@@ -189,8 +189,8 @@ pub(crate) fn tools() -> Vec<Value> {
                 "document": document,
                 "path": {"type": "string", "minLength": 1, "maxLength": PATH_CHARS, "description": "The board's .kicad_pcb file within the configured workspace"},
                 "holes": {"type": "string", "enum": ["all", "mounting", "none"], "default": "all", "description": "Which holes are drilled: all (pads and vias), mounting (holes without copper and those of mounting hole footprints) or none"},
-                "copper": {"type": "boolean", "default": false, "description": "The outer copper (pads, tracks, vias, zone fills) as thin bodies on the board's faces"},
-                "silkscreen": {"type": "boolean", "default": false, "description": "The silkscreen's drawn items as thin bodies (its texts are left out)"},
+                "copper": {"type": "boolean", "default": false, "description": "The outer copper (pads, tracks, vias, zone fills, texts) as thin bodies on the board's faces"},
+                "silkscreen": {"type": "boolean", "default": false, "description": "The silkscreen's drawn items and texts as thin bodies"},
                 "name": {"type": "string", "minLength": 1, "maxLength": NAME_CHARS, "description": "The board component's name; the file's name by default"}
             }),
             &["document", "path"],
@@ -743,8 +743,76 @@ fn ui_tools() -> Vec<Value> {
             false,
             false,
         ),
+        // Suggest with AI in MitCad Cloud's publish forms (mitcad#2609): the
+        // agent fills the open form; the user checks it and publishes.
+        tool(
+            "cloud_publish_suggest",
+            &format!(
+                "Fill MitCad Cloud's open publish form on the Start page (Publish Design to MitCad Cloud's form, else a project's Publish… form) with a suggestion, after the user pressed Suggest with AI there. Steps: look at the part (ui_screenshot, model_render, sizes with model_query; change nothing); ask the user in one short message what it is and what it is used for, unless the name and the look already say it; after the answer call this once. It fills only the fields given: title (in Publish Design's form also the new project's name: no slash), description (a few sentences), tags (up to {MAX_TAGS}, kept as typed ones are: lower case, spaces as hyphens), category (one of the gallery's categories the message lists, by its id; another is refused with the list) and extra_categories (up to {MAX_EXTRA_CATEGORIES} that would fit better but are not in the list), written as the description's last line \"Extra categories: A, B\" (replacing an earlier one). It never publishes, saves or changes the design: the user checks the form and presses Publish. Refused, with nothing changed, when no publish form is open. The result names the fields filled and their values."
+            ),
+            json!({
+                "document": document,
+                "title": {"type": "string", "maxLength": 200, "description": "The publication's title"},
+                "description": {"type": "string", "maxLength": 4000, "description": "What it is and what it is for, a few sentences"},
+                "tags": {"type": "array", "items": {"type": "string", "maxLength": 64}, "maxItems": MAX_TAGS, "description": "Words others find it by"},
+                "category": {"type": "string", "maxLength": NAME_CHARS, "description": "The best of the gallery's categories, by its id"},
+                "extra_categories": {"type": "array", "items": {"type": "string", "maxLength": 64}, "maxItems": MAX_EXTRA_CATEGORIES, "description": "Categories that would fit better but are not in the gallery's list"}
+            }),
+            &[],
+            false,
+            false,
+        ),
+        // Refine with AI in Send Feedback (mitcad#2626): the agent fills the
+        // open form with a refined wish; the user checks it and sends it.
+        tool(
+            "feedback_refine",
+            &format!(
+                "Fill Help › Send Feedback's open form with a refined wish (a feature request), after the user pressed Refine with AI there. First read model_reference {{\"guide\": \"feature-request\"}} and follow it: a wish says what is wanted, why and how it would be used; ask only what is missing, one or two short questions at a time; look for what MitCad already has (ui_command search, model_reference) and ask whether the user tried it and whether it is enough. Then call this with summary (a short title), what, why, how and existing (each related feature: name, where it is in the UI, tried, enough, missing). The form's description becomes \"What: …\", \"Why: …\", \"How it would be used: …\" and \"Existing features: <name> (<where>) — tried: yes/no; enough: no, because …\" (or \"none found\"); the user's own earlier text stays below it unless replaces_user_text is true (your fields hold all of it, with the user's answers). It fills the form only and never sends: the user checks it and sends it, or cancels. Refused, with nothing changed, when no feedback form is open, its kind is not Tweak or Feature, or a text is empty or longer than the form takes (summary {FEEDBACK_SUMMARY_CHARS} characters, the description {FEEDBACK_DESCRIPTION_CHARS})."
+            ),
+            json!({
+                "document": document,
+                "summary": {"type": "string", "minLength": 1, "maxLength": FEEDBACK_SUMMARY_CHARS, "description": "The wish's short title, in the user's terms"},
+                "what": {"type": "string", "minLength": 1, "maxLength": FEEDBACK_FIELD_CHARS, "description": "What is wanted: the feature, in the user's terms"},
+                "why": {"type": "string", "minLength": 1, "maxLength": FEEDBACK_FIELD_CHARS, "description": "Why: the problem it solves, the work it is for"},
+                "how": {"type": "string", "minLength": 1, "maxLength": FEEDBACK_FIELD_CHARS, "description": "How and where in the work it would be used, with an example"},
+                "existing": {
+                    "type": "array",
+                    "maxItems": FEEDBACK_EXISTING,
+                    "description": "Related features MitCad already has; none or empty: \"none found\"",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "name": {"type": "string", "minLength": 1, "maxLength": 100, "description": "The feature's name as the UI shows it"},
+                            "where": {"type": "string", "minLength": 1, "maxLength": 200, "description": "Where it is in the UI, e.g. a menu path or a toolbar group"},
+                            "tried": {"type": "boolean", "description": "Whether the user has tried it"},
+                            "enough": {"type": "boolean", "description": "Whether it is enough for the wish; leave out when not known"},
+                            "missing": {"type": "string", "maxLength": FEEDBACK_FIELD_CHARS, "description": "What is missing from it, when it is not enough"}
+                        },
+                        "required": ["name", "where", "tried"],
+                        "additionalProperties": false
+                    }
+                },
+                "replaces_user_text": {"type": "boolean", "default": false, "description": "True when what, why and how hold everything the user's own text said, with their answers: it is not kept below them"}
+            }),
+            &["summary", "what", "why", "how"],
+            false,
+            false,
+        ),
     ]
 }
+
+/// The limits of `feedback_refine` (mitcad#2626; app/report/FeedbackRefine.hpp
+/// keeps the same): the form's summary and description, each of what, why
+/// and how, and the related features.
+pub(crate) const FEEDBACK_SUMMARY_CHARS: u64 = 200;
+pub(crate) const FEEDBACK_DESCRIPTION_CHARS: u64 = 8000;
+pub(crate) const FEEDBACK_FIELD_CHARS: u64 = 2000;
+pub(crate) const FEEDBACK_EXISTING: u64 = 5;
+
+/// The most tags and extra categories `cloud_publish_suggest` fills
+/// (mitcad#2609; app/cloud/PublishSuggest.hpp keeps the same limits).
+pub(crate) const MAX_TAGS: u64 = 8;
+pub(crate) const MAX_EXTRA_CATEGORIES: u64 = 3;
 
 /// Clicks, keys and dialogs for viewing (mitcad#1735): the live catalogue
 /// lists them only when the application allows them (a run started with

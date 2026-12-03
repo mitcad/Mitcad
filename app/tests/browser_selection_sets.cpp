@@ -12,6 +12,7 @@
 #include "browser/BrowserPanel.hpp"
 #include "browser/SelectionSets.hpp"
 
+#include <algorithm>
 #include <cstdio>
 
 #include <QCoreApplication>
@@ -341,6 +342,16 @@ void deleteTests() {
   CHECK(requested.size() == 1 && !requested.first().isSetMember() &&
         requested.first().type == BrowserNode::Type::Body);
   CHECK(setMemberRemovals(requested).isEmpty());
+  // On a set's own row, selected as a click selects it with its members'
+  // own rows and links (mitcad#3030): the set alone, not the item.
+  QTreeWidgetItem* setRow = rowUnder(tree, QStringLiteral("Selection Sets"), QStringLiteral("Favourites"));
+  CHECK(setRow != nullptr);
+  if (setRow != nullptr) {
+    pressDelete(setRow, {setRow, link, own, otherLink});
+    CHECK(requests == 3);
+    CHECK(requested.size() == 1 && requested.first().type == BrowserNode::Type::SelectionSet &&
+          requested.first().uid == QStringLiteral("Favourites"));
+  }
   // Several member rows of one set, and the menu's row given: one command
   // per set, each member once.
   BrowserNode lid;
@@ -360,6 +371,21 @@ void deleteTests() {
   plain.selectionSet.clear();
   CHECK(BrowserPanel::rowsToDelete({lid, plain, sketch, rail}, sketch).size() == 2);
   CHECK(BrowserPanel::rowsToDelete({lid, plain, sketch, rail}, plain).size() == 1);
+  // On a set's own row (mitcad#3030): the selected sets alone, never the
+  // items' own rows nor the links selected with it.
+  BrowserNode favourites;
+  favourites.type = BrowserNode::Type::SelectionSet;
+  favourites.uid = QStringLiteral("Favourites");
+  favourites.name = favourites.uid;
+  BrowserNode zetaSet = favourites;
+  zetaSet.uid = QStringLiteral("Zeta");
+  zetaSet.name = zetaSet.uid;
+  const QVector<BrowserNode> headers =
+      BrowserPanel::rowsToDelete({favourites, lid, plain, sketch, zetaSet}, favourites);
+  CHECK(headers.size() == 2);
+  CHECK(std::all_of(headers.begin(), headers.end(),
+                    [](const BrowserNode& node) { return node.type == BrowserNode::Type::SelectionSet; }));
+  CHECK(BrowserPanel::rowsToDelete({plain, lid}, favourites).isEmpty());
   const QJsonArray removals = setMemberRemovals({lid, plain, sketch, lid, rail});
   CHECK(removals.size() == 2);
   if (removals.size() == 2) {
@@ -373,6 +399,66 @@ void deleteTests() {
   }
 }
 
+// The item's own row named `name`: not a selection set's link to it.
+QTreeWidgetItem* ownRow(QTreeWidget* tree, const QString& name) {
+  for (QTreeWidgetItem* row : tree->findItems(name, Qt::MatchExactly | Qt::MatchRecursive, 0)) {
+    const QTreeWidgetItem* parent = row->parent();
+    if (parent == nullptr || parent->parent() == nullptr ||
+        parent->parent()->text(0) != QStringLiteral("Selection Sets")) {
+      return row;
+    }
+  }
+  return nullptr;
+}
+
+// Every folded parent of the row is open.
+bool inSight(const QTreeWidgetItem* row) {
+  for (const QTreeWidgetItem* parent = row->parent(); parent != nullptr; parent = parent->parent()) {
+    if (!parent->isExpanded()) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Find All in Browser on a set's row (mitcad#3102): from a collapsed
+// Browser, the own rows of the set's items opened to and selected, never
+// its links; nothing that was open is folded; an empty set finds nothing.
+void revealTests() {
+  DocumentSnapshot snapshot = design(QStringLiteral("Lid"));
+  snapshot.selectionSets = sets(QStringLiteral("Lid"));
+  BrowserPanel panel;
+  panel.rebuild(snapshot, false);
+  auto* tree = panel.findChild<QTreeWidget*>();
+  CHECK(tree != nullptr);
+  if (tree == nullptr) {
+    return;
+  }
+  panel.collapseAll();
+  QTreeWidgetItem* folder = rowUnder(tree, QStringLiteral("Root"), QStringLiteral("Selection Sets"));
+  QTreeWidgetItem* lid = ownRow(tree, QStringLiteral("Lid"));
+  QTreeWidgetItem* sketch = ownRow(tree, QStringLiteral("Sketch1"));
+  QTreeWidgetItem* rail = ownRow(tree, QStringLiteral("Rail:1"));
+  QTreeWidgetItem* link = rowUnder(tree, QStringLiteral("Favourites"), QStringLiteral("Lid"));
+  CHECK(folder != nullptr && lid != nullptr && sketch != nullptr && rail != nullptr && link != nullptr);
+  if (folder == nullptr || lid == nullptr || sketch == nullptr || rail == nullptr || link == nullptr) {
+    return;
+  }
+  folder->setExpanded(true);
+  // Collapsed: the body's and the sketch's own rows are folded away.
+  CHECK(!inSight(lid) && !inSight(sketch));
+  CHECK(panel.revealSetMembers(QStringLiteral("Favourites")));
+  CHECK(lid->isSelected() && sketch->isSelected() && rail->isSelected());
+  CHECK(inSight(lid) && inSight(sketch) && inSight(rail));
+  // The own rows, not the set's links (the controller's showSelection adds
+  // those as for any pick); its folder stays open, its own row folded.
+  CHECK(!link->isSelected());
+  CHECK(folder->isExpanded());
+  QTreeWidgetItem* favourites = rowUnder(tree, QStringLiteral("Selection Sets"), QStringLiteral("Favourites"));
+  CHECK(favourites != nullptr && !favourites->isSelected() && !favourites->isExpanded());
+  CHECK(!panel.revealSetMembers(QStringLiteral("Zeta")));
+}
+
 } // namespace
 
 int browserSelectionSetsTests() {
@@ -380,6 +466,7 @@ int browserSelectionSetsTests() {
   folderTests();
   memberTests();
   deleteTests();
+  revealTests();
   return failures;
 }
 MITCAD_UNIT_TEST(browserSelectionSetsTests);

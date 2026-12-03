@@ -14,7 +14,10 @@
 //   connection the versions wait, the project indicator shows them, and
 //   they go when the remote can be reached again.
 // - The remote is checked for newer versions when a design opens, every
-//   so many minutes, and at the first change after opening; a newer
+//   so many minutes, and at the first change after opening; with "Get
+//   newer versions automatically" (mitcad#2348) they are taken at once
+//   when no open design of the project has unsaved changes and none of
+//   the files they change is open; else a newer
 //   version of the open file shows a notice under the toolbar ("A newer
 //   version of part.mitcad is on the remote, saved by ... Sync now?"), and
 //   Save tells it too.
@@ -39,6 +42,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QString>
+#include <QStringList>
 
 #include "ProjectIndicator.hpp"
 #include "ProjectSettings.hpp"
@@ -93,6 +97,21 @@ public:
     // brought up to date), so no notice shows.
     std::function<bool()> confirmSend;
     std::function<bool(const QString& file, const QJsonObject& incoming)> newerVersion;
+    // Get newer versions automatically (mitcad#2348): why the remote's
+    // newer versions of the project in `root`, which change the files
+    // `changed` (relative to it), are not taken by themselves now: an open
+    // design of the project with unsaved changes ("Lamp.mitcad has unsaved
+    // changes"), or one of those files open; "" when nothing is in the way.
+    std::function<QString(const QString& root, const QStringList& changed)> takeBlocked;
+    // File › Project's Sync and Open in Browser for every project kind
+    // (mitcad#2628, files/MainWindowProjectMenu.cpp): when set, file.sync
+    // and file.remote_browser run these (a Git project's comes back to
+    // sync() and openInBrowser()), enabled while `offered` says so, with
+    // `refusal`'s words otherwise.
+    std::function<void()> syncProject;
+    std::function<void()> openProjectPage;
+    std::function<bool(const QString& id)> offered;
+    std::function<QString(const QString& id)> refusal;
   };
 
   RemoteController(QMainWindow& window, Host host, QObject* parent = nullptr);
@@ -238,6 +257,12 @@ private:
   // A fetch (`Shown`: asked for, its outcome told).
   void startCheck(Mode mode);
   void push();
+  // After a check (mitcad#2348): the remote's newer versions taken by
+  // themselves (`background_sync`, a fast-forward) when the project's
+  // "Get newer versions automatically" is on, it has no versions of its
+  // own to send, and its open designs allow (Host::takeBlocked); else the
+  // notice of a newer version stays as it is.
+  void takeNewerIfFree();
   void runSync(const QString& author, const QJsonObject& resolutions, bool fetch);
   void syncFinished(const QString& author, const QJsonObject& answer);
   // After a sync changed the project: the open file opened again when it

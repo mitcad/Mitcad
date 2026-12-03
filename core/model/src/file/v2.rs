@@ -21,14 +21,15 @@ use crate::document::{
     Analysis, Annotation, BodyAttributes, Comment, DisplayState, DocState, ImageReference,
     NamedView, TimelineGroup, check_components,
 };
-use crate::expr::ParamLimits;
 use crate::expr::{
     DEFAULT_DECIMALS, EvalContext, ParamId, ParamSpec, TableError, Unit, format_number,
     is_newly_reserved, rename_names, value_to_expression,
 };
+use crate::expr::{ParamLimits, ParamType};
 use crate::features::{CheckContext, FeatureDef, FeatureEntry, HelixConstruction, is_false};
 use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use crate::motion::{ContactSet, MotionStudy};
+use crate::parameter_forms::{FieldProperties, GroupProperties, Widget};
 use crate::parameters::{Parameters, default_context, describe, slot_unit};
 use crate::policy::Policy;
 use crate::render_settings::RenderSettings;
@@ -186,6 +187,9 @@ struct FileOut<'a> {
     // group's path, also of those that hold no parameter, in their order.
     #[serde(skip_serializing_if = "<[String]>::is_empty")]
     parameter_groups: &'a [String],
+    // The groups' form properties (mitcad#2691), by path, when any is set.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    parameter_group_properties: BTreeMap<&'a str, GroupPropertiesOut<'a>>,
     // Selection sets (mitcad#2192), when there are any.
     #[serde(skip_serializing_if = "<[crate::document::SelectionSet]>::is_empty")]
     selection_sets: &'a [crate::document::SelectionSet],
@@ -275,6 +279,10 @@ struct ComponentOut<'a> {
     // The referenced file an importer did not find (mitcad#2658).
     #[serde(skip_serializing_if = "Option::is_none")]
     missing_file: Option<&'a str>,
+    // The purchased items of the design it was inserted from without
+    // options (mitcad#2941).
+    #[serde(skip_serializing_if = "<[crate::document::PurchasedRow]>::is_empty")]
+    purchased: &'a [crate::document::PurchasedRow],
 }
 
 #[derive(Serialize)]
@@ -330,9 +338,10 @@ struct ParameterOut<'a> {
     comment: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     owner: Option<FeatureUid>,
-    // Favourite parameters (P9).
-    #[serde(skip_serializing_if = "is_false")]
-    favorite: bool,
+    // Published on the form (mitcad#2691; a favourite of P9 before it),
+    // when its own flag is set.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    published: Option<bool>,
     // A user parameter's group (mitcad#2180), when it is in one.
     #[serde(skip_serializing_if = "str::is_empty")]
     group: &'a str,
@@ -348,6 +357,50 @@ struct ParameterOut<'a> {
     // Allowed values (mitcad#798).
     #[serde(skip_serializing_if = "Option::is_none")]
     values: Option<&'a [String]>,
+    // Its type, when set explicitly (mitcad#2691).
+    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
+    value_type: Option<&'static str>,
+    // Its form properties (mitcad#2691), those set.
+    #[serde(skip_serializing_if = "str::is_empty")]
+    label: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    help: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    widget: Option<&'static str>,
+    #[serde(skip_serializing_if = "no_texts")]
+    value_labels: &'a BTreeMap<String, String>,
+    #[serde(skip_serializing_if = "no_texts")]
+    value_pictures: &'a BTreeMap<String, String>,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    visible_when: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    formula: &'a str,
+    // Kept per occurrence of an inserted component (mitcad#2691).
+    #[serde(skip_serializing_if = "is_false")]
+    per_occurrence: bool,
+}
+
+fn no_texts(map: &&BTreeMap<String, String>) -> bool {
+    map.is_empty()
+}
+
+/// A parameter group's form properties (mitcad#2691), those set.
+#[derive(Serialize)]
+struct GroupPropertiesOut<'a> {
+    #[serde(skip_serializing_if = "str::is_empty")]
+    label: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    help: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    icon: &'a str,
+    #[serde(skip_serializing_if = "is_false")]
+    collapsed: bool,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    visible_when: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    published: Option<bool>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    order: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -439,6 +492,10 @@ pub(super) fn save_with(
         .annotations
         .iter()
         .all(Annotation::is_measurement_form);
+    // A parameter's form properties (mitcad#2691), the defaults for one
+    // without.
+    let no_form = FieldProperties::default();
+    let form_of = |id: ParamId| state.parameter_forms.get(&id).unwrap_or(&no_form);
     let file = FileOut {
         format: FORMAT,
         // Version 3 only when base features refer to a project's B-rep store.
@@ -464,13 +521,22 @@ pub(super) fn save_with(
                 value: p.value(),
                 comment: p.comment(),
                 owner: parameters.owner(p.id()),
-                favorite: state.favorites.contains(&p.id()),
+                published: form_of(p.id()).published,
                 group: state.parameter_groups.group_of(p.id()).unwrap_or_default(),
                 min: p.limits().min.as_deref(),
                 max: p.limits().max.as_deref(),
                 step: p.limits().step.as_deref(),
                 strict: p.limits().strict,
                 values: p.limits().values.as_deref(),
+                value_type: p.limits().value_type.map(ParamType::as_str),
+                label: &form_of(p.id()).label,
+                help: &form_of(p.id()).help,
+                widget: form_of(p.id()).widget.map(Widget::as_str),
+                value_labels: &form_of(p.id()).value_labels,
+                value_pictures: &form_of(p.id()).value_pictures,
+                visible_when: &form_of(p.id()).visible_when,
+                formula: &form_of(p.id()).formula,
+                per_occurrence: form_of(p.id()).per_occurrence,
             })
             .collect(),
         root_component: (assembly.root_name != ROOT_NAME).then_some(assembly.root_name.as_str()),
@@ -487,6 +553,7 @@ pub(super) fn save_with(
                 build: c.build.as_ref(),
                 listed: c.listed.as_ref(),
                 missing_file: c.missing_file.as_deref(),
+                purchased: &c.purchased,
             })
             .collect(),
         occurrences: assembly
@@ -639,6 +706,23 @@ pub(super) fn save_with(
         cam: &state.cam,
         sketch_blocks: &state.sketch_blocks,
         parameter_groups: state.parameter_groups.paths(),
+        parameter_group_properties: state
+            .parameter_groups
+            .all_properties()
+            .iter()
+            .map(|(path, g)| {
+                let out = GroupPropertiesOut {
+                    label: &g.label,
+                    help: &g.help,
+                    icon: &g.icon,
+                    collapsed: g.collapsed,
+                    visible_when: &g.visible_when,
+                    published: g.published,
+                    order: g.order.iter().map(|id| parameters.name(*id)).collect(),
+                };
+                (path.as_str(), out)
+            })
+            .collect(),
         selection_sets: &state.selection_sets,
         point_clouds: &state.point_clouds,
         decals: &state.decals,
@@ -820,8 +904,12 @@ struct ParameterIn {
     comment: String,
     #[serde(default)]
     owner: Option<FeatureUid>,
+    // A favourite (P9): read as `published` (mitcad#2691), never written.
     #[serde(default)]
     favorite: bool,
+    // Published on the form (mitcad#2691); none: as its group.
+    #[serde(default)]
+    published: Option<bool>,
     // A user parameter's group (mitcad#2180); none in older files.
     #[serde(default)]
     group: String,
@@ -838,6 +926,46 @@ struct ParameterIn {
     // entry, also written as the column alone (`"Screws.Size"`, mitcad#806).
     #[serde(default, deserialize_with = "values_list")]
     values: Option<Vec<String>>,
+    // Its type, when set explicitly (mitcad#2691).
+    #[serde(default, rename = "type")]
+    value_type: Option<String>,
+    // Its form properties (mitcad#2691).
+    #[serde(default)]
+    label: String,
+    #[serde(default)]
+    help: String,
+    #[serde(default)]
+    widget: Option<String>,
+    #[serde(default)]
+    value_labels: BTreeMap<String, String>,
+    #[serde(default)]
+    value_pictures: BTreeMap<String, String>,
+    #[serde(default)]
+    visible_when: String,
+    #[serde(default)]
+    formula: String,
+    #[serde(default)]
+    per_occurrence: bool,
+}
+
+/// A parameter group's form properties in the file (mitcad#2691).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GroupPropertiesIn {
+    #[serde(default)]
+    label: String,
+    #[serde(default)]
+    help: String,
+    #[serde(default)]
+    icon: String,
+    #[serde(default)]
+    collapsed: bool,
+    #[serde(default)]
+    visible_when: String,
+    #[serde(default)]
+    published: Option<bool>,
+    #[serde(default)]
+    order: Vec<String>,
 }
 
 /// The allowed values of a parameter in the file: a list of expressions,
@@ -925,6 +1053,8 @@ struct ComponentIn {
     listed: Option<serde_json::Value>,
     #[serde(default)]
     missing_file: Option<String>,
+    #[serde(default)]
+    purchased: Vec<crate::document::PurchasedRow>,
 }
 
 #[derive(Deserialize)]
@@ -979,7 +1109,7 @@ struct FeatureIn {
     shapes: Option<Value>,
 }
 
-const TOP_FIELDS: [&str; 57] = [
+const TOP_FIELDS: [&str; 58] = [
     "format",
     "version",
     "units",
@@ -1058,6 +1188,8 @@ const TOP_FIELDS: [&str; 57] = [
     "sketch_blocks",
     // The user parameters' groups (mitcad#2180).
     "parameter_groups",
+    // The groups' form properties (mitcad#2691).
+    "parameter_group_properties",
     // Selection sets (mitcad#2192).
     "selection_sets",
     // Point clouds (mitcad#2240).
@@ -1261,6 +1393,7 @@ fn assembly_in(
             listed: c.listed,
             missing_file: c.missing_file,
             in_place: false,
+            purchased: c.purchased,
         });
     }
     for (i, o) in array(top, "occurrences", false)?.into_iter().enumerate() {
@@ -1840,6 +1973,14 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
         group_paths.iter().map(String::as_str),
     )
     .map_err(|e| invalid(format!("parameter_groups: {e}")))?;
+    // Their form properties (mitcad#2691), by path; set once the
+    // parameters are there.
+    let group_properties: BTreeMap<String, GroupPropertiesIn> =
+        match top.remove("parameter_group_properties") {
+            None | Some(Value::Null) => BTreeMap::new(),
+            Some(value) => serde_json::from_value(value)
+                .map_err(|e| schema(format!("parameter_group_properties: {e}")))?,
+        };
     // Sketch blocks (mitcad#2110): names unique, nesting without a cycle.
     let sketch_blocks = array(&mut top, "sketch_blocks", false)?
         .into_iter()
@@ -2066,6 +2207,7 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
     };
     let mut warnings = Vec::new();
     let renamed = load_parameters(&mut state, context, &parameters, &features, &mut warnings)?;
+    load_group_properties(&mut state, group_properties, &renamed, &mut warnings)?;
 
     // Uids first, so references can tell a missing feature from a later
     // one. Names may repeat (mitcad#1107): references go by uid.
@@ -2929,12 +3071,19 @@ fn load_parameters(
             .transpose()
             .map_err(|e| at(format!("expression_units: {e}")))?;
         // Limits (mitcad#665).
+        let value_type = match p.value_type.as_deref() {
+            None => None,
+            Some(text) => {
+                Some(ParamType::parse(text).ok_or_else(|| at(format!("type: no type {text}")))?)
+            }
+        };
         let limits = ParamLimits {
             min: p.min.clone(),
             max: p.max.clone(),
             step: p.step.clone(),
             strict: p.strict,
             values: p.values.clone(),
+            value_type,
         };
         specs.push((
             spec.with_comment(&p.comment)
@@ -2973,13 +3122,38 @@ fn load_parameters(
             None => invalid(format!("parameters: {e}")),
         }
     })?;
-    // Favourites (P9).
-    for p in parameters.iter().filter(|p| p.favorite) {
+    // The form properties (mitcad#2691); a favourite of an older file
+    // (P9) is published.
+    for (i, p) in parameters.iter().enumerate() {
+        let widget = match p.widget.as_deref() {
+            None => None,
+            Some(text) => Some(
+                Widget::parse(text)
+                    .ok_or_else(|| invalid(format!("parameters[{i}].widget: no widget {text}")))?,
+            ),
+        };
+        let mut form = FieldProperties {
+            published: p.published.or(p.favorite.then_some(true)),
+            label: p.label.clone(),
+            help: p.help.clone(),
+            widget,
+            value_labels: p.value_labels.clone(),
+            value_pictures: p.value_pictures.clone(),
+            visible_when: p.visible_when.clone(),
+            formula: p.formula.clone(),
+            per_occurrence: p.per_occurrence,
+        };
+        if form.is_empty() {
+            continue;
+        }
+        if !renamed.is_empty() {
+            form.edit_expressions(|text| *text = rename_names(text, &renamed));
+        }
         if let Some(id) = state
             .parameters
             .find(renamed.get(&p.name).unwrap_or(&p.name))
         {
-            state.favorites.insert(id);
+            state.parameter_forms.insert(id, form);
         }
     }
     // The user parameters' groups (mitcad#2180): a model parameter's is
@@ -3002,4 +3176,60 @@ fn load_parameters(
         }
     }
     Ok(renamed)
+}
+
+/// Sets the parameter groups' form properties of the file (mitcad#2691)
+/// once the parameters are there: a group that does not exist, and a name
+/// in an order that is no parameter of the group, are left out with a
+/// warning.
+fn load_group_properties(
+    state: &mut DocState,
+    properties: BTreeMap<String, GroupPropertiesIn>,
+    renamed: &HashMap<String, String>,
+    warnings: &mut Vec<String>,
+) -> Result<(), FileError> {
+    for (path, g) in properties {
+        let path = crate::parameter_groups::group_path(&path)
+            .map_err(|e| invalid(format!("parameter_group_properties: {e}")))?;
+        if !path.is_empty() && !state.parameter_groups.contains(&path) {
+            warnings.push(format!(
+                "the form properties of the parameter group {path} are left out: there is no \
+                 such group"
+            ));
+            continue;
+        }
+        let mut order = Vec::with_capacity(g.order.len());
+        for name in &g.order {
+            let id = state
+                .parameters
+                .find(renamed.get(name).unwrap_or(name))
+                .filter(|id| state.parameter_groups.group_of(*id).unwrap_or_default() == path);
+            match id {
+                Some(id) => order.push(id),
+                None => warnings.push(format!(
+                    "the order of the parameter group {path} leaves out {name}: it is not in \
+                     the group"
+                )),
+            }
+        }
+        let visible_when = if renamed.is_empty() {
+            g.visible_when
+        } else {
+            rename_names(&g.visible_when, renamed)
+        };
+        let published = if path.is_empty() { None } else { g.published };
+        state.parameter_groups.set_properties(
+            &path,
+            GroupProperties {
+                label: g.label,
+                help: g.help,
+                icon: g.icon,
+                collapsed: g.collapsed,
+                visible_when,
+                published,
+                order,
+            },
+        );
+    }
+    Ok(())
 }

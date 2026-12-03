@@ -1,0 +1,153 @@
+# SPDX-License-Identifier: MIT
+# The height of the orientation cube's face names (mitcad#3131, GitHub
+# mitcad/Mitcad#1075), Preferences > Display > Label height, on a new
+# design with the cube's places logged (MITCAD_LOG_ORIENTATION_CUBE=1).
+# The view's pictures go to ${MITCAD_TEST_WORK} as
+# <layout>-<glass>-label-<height>-size-<size>.png (MITCAD_TEST_CHROME is
+# the layout); the unit test view_cube_label.cpp measures the names
+# themselves (taller by the percentage, as wide, centred, within the face).
+#   1. At 100 % (the default) over a white background: the light glass,
+#      the picture taken.
+#   2. 150 % in Preferences, then Cancel: the view takes it at once, and
+#      Cancel puts 100 % back, the view as in 1.
+#   3. 110 %, OK: saved; then 150 %, OK: saved, the cube's names drawn
+#      anew (the view changed).
+#   4. A dark background: the dark glass at 150 %; Size 75 % and 150 %
+#      with the taller names, then Size 100 % again.
+#   5. 100 % again: saved, and over the white background the view is as in
+#      1 (the cube drawn as before the setting).
+#   6. 150 %: a click on the cube's top face still turns the view to Top;
+#      then 100 % again, for the next layout's run.
+# Run by tools/ui-cube-label-height-test.sh (Linux) in the Floating and the
+# Docked layout.
+expect-ever 'View area' 30
+wait-idle
+expect-ever '^Orientation cube corner 100 %: ' 30
+expect-ever '^Orientation cube front at ' 30
+
+# 1. 100 %, the default, the light glass.
+mark
+command view.environment.white
+wait-log '^Background #ffffff #ffffff$'
+wait-idle
+capture-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_CHROME}-light-label-100-size-100.png'
+
+# 2. 150 % at once, Cancel puts 100 % back.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property preferencesCubeLabelHeight currentIndex 0
+qt-choice preferencesCubeLabelHeight '150 %'
+wait-log '^Orientation cube label height 150 %$'
+key Escape
+wait-log '^Orientation cube label height 100 %$'
+focus-main
+wait-idle
+expect-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_CHROME}-light-label-100-size-100.png' same
+
+# 3. 110 %, then 150 %, each saved with OK.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice preferencesCubeLabelHeight '110 %'
+wait-log '^Orientation cube label height 110 %$'
+key Return
+wait-log '^Preferences: orientation cube label height 110 %$'
+focus-main
+wait-idle
+expect-setting view/cubeLabelHeight 110
+capture-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_CHROME}-light-label-110-size-100.png'
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property preferencesCubeLabelHeight currentIndex 1
+qt-choice preferencesCubeLabelHeight '150 %'
+wait-log '^Orientation cube label height 150 %$'
+key Return
+wait-log '^Preferences: orientation cube label height 150 %$'
+focus-main
+wait-idle
+expect-setting view/cubeLabelHeight 150
+expect-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_CHROME}-light-label-100-size-100.png' changed
+capture-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_CHROME}-light-label-150-size-100.png'
+
+# 4. The dark glass at 150 %, and the cube's sizes.
+mark
+command view.environment.dark
+wait-log '^Background #'
+wait-idle
+capture-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_CHROME}-dark-label-150-size-100.png'
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice preferencesCubeSize '75 %'
+wait-log '^Orientation cube size 75 %$'
+key Return
+wait-log '^Preferences: orientation cube size 75 %$'
+focus-main
+wait-idle
+capture-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_CHROME}-dark-label-150-size-75.png'
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice preferencesCubeSize '150 %'
+wait-log '^Orientation cube size 150 %$'
+key Return
+wait-log '^Preferences: orientation cube size 150 %$'
+focus-main
+wait-idle
+expect-setting view/cubeLabelHeight 150
+capture-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_CHROME}-dark-label-150-size-150.png'
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice preferencesCubeSize '100 %'
+wait-log '^Orientation cube size 100 %$'
+key Return
+wait-log '^Preferences: orientation cube size 100 %$'
+focus-main
+wait-idle
+
+# 5. 100 % again: the cube as before the setting.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice preferencesCubeLabelHeight '100 %'
+wait-log '^Orientation cube label height 100 %$'
+key Return
+wait-log '^Preferences: orientation cube label height 100 %$'
+focus-main
+wait-idle
+expect-setting view/cubeLabelHeight 100
+capture-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_CHROME}-dark-label-100-size-100.png'
+mark
+command view.environment.white
+wait-log '^Background #ffffff #ffffff$'
+wait-idle
+expect-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_CHROME}-light-label-100-size-100.png' same
+
+# 6. A face click at 150 % still turns the view.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice preferencesCubeLabelHeight '150 %'
+wait-log '^Orientation cube label height 150 %$'
+key Return
+wait-log '^Preferences: orientation cube label height 150 %$'
+focus-main
+wait-idle
+expect-ever '^Orientation cube top at ' 30
+mark
+click-logged '^Orientation cube top at '
+wait-log '^Camera direction -?0 -?0 -1 up ' 30
+wait-idle
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice preferencesCubeLabelHeight '100 %'
+key Return
+wait-log '^Preferences: orientation cube label height 100 %$'
+focus-main
+wait-idle
+expect-setting view/cubeLabelHeight 100
+expect-never 'OCCT view event failed|TestDriver: FAIL'

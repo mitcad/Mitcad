@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: MIT
 """Builds Mitcad's parts library (mitcad-parts), the one library of the parts
-Mitcad offers: the metric fasteners (make-fastener-library.py, CC0-1.0) and
+Mitcad offers: the metric fasteners (make-fastener-library.py, CC0-1.0),
 the BUILD tab's slot profiles, connectors, nuts, caps, panels and linear
-parts (make-profile-library.py) in one folder with one manifest. The
-library is MIT; the fasteners keep CC0-1.0 as their own licence.
+parts (make-profile-library.py) and the designs kept as command scripts in
+the folders of tools/libraries that have a designs.json (script_designs.py,
+mitcad#2691) in one folder with one manifest. The library is MIT; the
+fasteners keep CC0-1.0 as their own licence.
 
     python3 make-parts-library.py --cli build/dev/tools/cli/mitcad-cli \\
         --source <folder of the supplier's files> --out <clone of the parts repository> \\
-        [--groups tools/libraries/profiles] [--version 2.12.0] [--work <folder>] [--no-render] [--commit] \\
-        [--render-worker build/dev/app/mitcad-render] [--rerender]
+        [--groups tools/libraries/profiles] [--version 2.13.0] [--work <folder>] [--no-render] [--commit] \\
+        [--render-worker build/dev/app/mitcad-render] [--rerender] [--designs <folder>]...
 
 --out is a clone of the parts repository (the fastener library until
 1.0.0), or a new folder. Its earlier versions stay: with --commit the
@@ -18,8 +20,9 @@ already has is refused before anything is made (library_tags.py,
 mitcad#1372). The version is 2.0.0 for the first parts library, since the library's id
 changed (mitcad-fasteners became mitcad-parts); designs that recorded the
 fasteners at 1.0.0 keep reading them from the same repository. The
-default version is the next one to publish: 2.12.0 gives every part cut
-to length a length option with its stock lengths (mitcad#1950; 2.11.0 added
+default version is the next one to publish: 2.13.0 adds the designs kept
+as command scripts, configurable (mitcad#2691; 2.12.0 gave every part cut
+to length a length option with its stock lengths, mitcad#1950; 2.11.0 added
 the square and rectangular steel tubes to ASTM A500 in inch sizes and a square and a
 rectangular steel tube of a typed size, mitcad#1328; 2.10.0 gave the
 fasteners their mount frames, mitcad#1197; 2.9.0 made each
@@ -39,6 +42,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import library_tags  # noqa: E402
+import script_designs  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIBRARY_ID = "mitcad-parts"
@@ -176,6 +180,9 @@ keep reading their parts at the versions they recorded.
 What the recent versions added (Update in MitCad's library browser fetches
 the newest):
 
+- 2.13.0: configurable designs kept as command scripts: the Gridfinity bin,
+  baseplate and drawer baseplate (search Gridfinity), each with its options,
+  rules, rows and mount frames.
 - 2.12.0: a length for every part cut to length (profiles, tubes, timber,
   rails, strips and panels), typed or chosen from its stock lengths.
 - 2.11.0: the square and rectangular steel tubes to ASTM A500 (HSS) in inch
@@ -204,7 +211,10 @@ def main():
     parser.add_argument("--source", required=True, help="the folder of the supplier's files (never copied)")
     parser.add_argument("--out", required=True, help="a clone of the parts repository, or a new folder")
     parser.add_argument("--groups", default=os.path.join(HERE, "profiles"), help="the profile parts' group files")
-    parser.add_argument("--version", default="2.12.0", help="the library's version")
+    parser.add_argument("--version", default="2.13.0", help="the library's version")
+    parser.add_argument("--designs", action="append", default=[],
+                        help="a folder of designs kept as command scripts (default: every folder of "
+                             "tools/libraries with a designs.json)")
     parser.add_argument("--work", help="folder for intermediate files (default: next to --out)")
     parser.add_argument("--no-render", action="store_true", help="passed to both generators")
     parser.add_argument("--render-worker", help="mitcad-render for the previews, passed to both generators")
@@ -237,18 +247,32 @@ def main():
          "--out", out, "--groups", args.groups, "--version", args.version, "--merge"]
         + work + render, "make-profile-library.py")
     profiles = read(os.path.join(out, "SOURCES.md"))
-    # 3. One licence note, README and sources for both.
+    # 3. The designs kept as command scripts (mitcad#2691), each folder's
+    # sources a section of the library's.
+    scripted = ""
+    cli = os.path.abspath(args.cli) if os.path.exists(args.cli) else args.cli
+    worker = os.path.abspath(args.render_worker) if args.render_worker else None
+    scratch = os.path.abspath(args.work) if args.work else os.path.dirname(out)
+    try:
+        for folder in [os.path.abspath(f) for f in args.designs] or script_designs.folders(HERE):
+            added, sources = script_designs.build(cli, folder, out, scratch, worker, not args.no_render)
+            print(f"{os.path.basename(folder)}: {', '.join(added)}")
+            if sources:
+                scripted += "\n" + section(sources, f"Designs of {os.path.basename(folder)}")
+    except script_designs.DesignError as e:
+        fail(str(e))
+    # 4. One licence note, README and sources for all.
     write(os.path.join(out, "LICENSE"), LICENSE_TEXT)
     write(os.path.join(out, "README.md"), README_TEXT)
     write(os.path.join(out, "SOURCES.md"),
           "# Sources of the parts\n\n" + section(fasteners, "Fasteners") + "\n"
-          + section(profiles, "BUILD parts") + "\n"
+          + section(profiles, "BUILD parts") + scripted + "\n"
           + section(read(os.path.join(PRINT_LIBRARY, "SOURCES.md")), "Materials and print profiles"))
     with open(os.path.join(out, "mitcad-library.json"), encoding="utf-8") as f:
         manifest = json.load(f)
     if manifest.get("id") != LIBRARY_ID:
         fail(f"the manifest's id is {manifest.get('id')}, not {LIBRARY_ID}")
-    # 4. The materials and print profiles (mitcad#640), listed in the
+    # 5. The materials and print profiles (mitcad#640), listed in the
     # manifest.
     manifest = add_print_library(out, manifest)
     # The fastener library this repository was up to 1.0.0 (mitcad#949): an

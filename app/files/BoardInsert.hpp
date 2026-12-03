@@ -37,12 +37,33 @@ std::optional<BoardChoice> askBoardInsert(QWidget* parent, const QString& file);
 // `base` the design file's folder, or empty for a design not saved yet.
 QJsonObject boardCommand(const QString& file, const BoardChoice& choice, const QString& base);
 
+// Board Options (mitcad#2847): the dialog of the linked board `name`,
+// read from `file` (its name), starting from its options `current`
+// (object name `boardOptions`: Holes, Copper, Silkscreen, OK); the
+// choices made, or none when canceled. Not remembered: Insert Board's
+// choices stay.
+std::optional<BoardChoice> askBoardOptions(QWidget* parent, const QString& name, const QString& file,
+                                           const BoardChoice& current);
+
+// The choices of the `board_options` query's answer, or of the
+// `components` query's `board` (the defaults where it says nothing).
+BoardChoice boardChoiceOf(const QJsonObject& options);
+
+// The set_board_options command of the linked board `component` with
+// `choice`; `base` the design file's folder, or empty.
+QJsonObject boardOptionsCommand(const QString& component, const BoardChoice& choice, const QString& base);
+
 // The log line of insert_board's answer: `Inserted board <file> as <name>:
 // <n> component(s), <h> hole(s), <b> box(es)`.
 QString boardInsertedLine(const QString& file, const QJsonObject& result);
 
-// The status bar's line about it: what came in, and how many footprints a
-// box stands for.
+// The status bar's line about it: what came in, how many footprints a box
+// stands for, and the copper or silkscreen layers that could not be built
+// and are left out (mitcad#3009).
 QString boardInsertedHint(const QString& file, const QJsonObject& result);
+
+// Its log: the line above, each of its messages, and a warning for each
+// layer left out.
+void logBoardInserted(const QString& file, const QJsonObject& result);
 
 } // namespace mitcad

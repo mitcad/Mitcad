@@ -396,6 +396,9 @@ pub struct SyncHere {
     pub send_at_once: Option<bool>,
     /// Minutes between checks of the remote for newer versions; 0: never.
     pub check_minutes: Option<u32>,
+    /// The remote's newer versions taken by themselves when nothing local
+    /// is in the way (mitcad#2348, "Get newer versions automatically").
+    pub take_newer: Option<bool>,
 }
 
 /// What is set for a project on this computer only.
@@ -411,7 +414,8 @@ pub struct LocalSettings {
 
 impl LocalSettings {
     /// `{"live": {"mode": "project" | "off" | "broker", "broker",
-    /// "prefix"}, "sync": {"send_at_once", "check_minutes"}, "name"}`.
+    /// "prefix"}, "sync": {"send_at_once", "check_minutes", "take_newer"},
+    /// "name"}`.
     pub fn to_json(&self) -> Value {
         let live = match &self.live {
             LiveHere::Project => json!({"mode": "project"}),
@@ -427,6 +431,7 @@ impl LocalSettings {
             "sync": {
                 "send_at_once": self.sync.send_at_once,
                 "check_minutes": self.sync.check_minutes,
+                "take_newer": self.sync.take_newer,
             },
             "name": self.name,
         })
@@ -512,6 +517,11 @@ fn sync_here(value: &Value, strict: bool, problems: &mut Vec<String>) -> Result<
         None | Some(Value::Null) => {}
         Some(Value::Bool(send)) => sync.send_at_once = Some(*send),
         Some(_) => return Err("\"send_at_once\" must be true, false or null".to_owned()),
+    }
+    match value.get("take_newer") {
+        None | Some(Value::Null) => {}
+        Some(Value::Bool(take)) => sync.take_newer = Some(*take),
+        Some(_) => return Err("\"take_newer\" must be true, false or null".to_owned()),
     }
     match value.get("check_minutes") {
         None | Some(Value::Null) => {}
@@ -846,6 +856,7 @@ mod tests {
             sync: SyncHere {
                 send_at_once: Some(false),
                 check_minutes: Some(0),
+                take_newer: Some(false),
             },
             name: Some("acme/gripper (old)".to_owned()),
         };

@@ -1,0 +1,213 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Booleans whose tool touches a seam or a closing vertex (mitcad#3037): three
+steps that measured a parameter as if it were a length.
+
+1. IntWalk_IWalking::TestArretPassage (an open line's stop at a start
+   point) takes the walk as having passed a start point when the vectors
+   from it to the previous and the current point make an obtuse angle in
+   the parameter plane. On a torus 1000 mm across with a tube 1 mm across,
+   u (about the axis) is a thousand times longer than v (about the tube): a
+   notch 0.12 mm across whose side is tangent to the seam's half plane cut
+   the torus along a line that, after one step of 0.0016 mm up, counted as
+   passing the start point on the seam 0.12 mm away, and stopped there. The
+   section came out as two curves at a tolerance of 0.034 mm and the cut
+   kept the material. The angle must now be obtuse on the surface too (each
+   parameter divided by its resolution of the 3D tolerance).
+
+2. IntStart_SearchOnBoundaries (BoundedArc): a root of the arc function
+   no better than the nearer end of the arc, with nothing between them
+   where the function rises above its value at the root, is a root at that
+   end. A hole tangent inside a half torus's outer edge at the seam's vertex
+   gives the function along the seam a double root at the vertex; the
+   minimum stopped 1.4e-6 mm up the seam, past the vertex's tolerance, the
+   touch was found twice, the two halves of the section ended at different
+   points, and the cut removed nothing.
+
+3. BOPAlgo_PaveFiller::PerformEE: a crossing of two edges on a pave of one
+   edge only is that pave's vertex only within the edge's own parameter
+   tolerance (Precision::Confusion() and the fuzzy value as a length, never
+   more than before, never less than Precision::PConfusion(), the floor of
+   patch 2979's test, which this one follows in the chain and narrows only
+   where a crossing lies on a pave of one edge alone; without the floor a
+   crossing 8e-6 mm from a closed outline's vertex, 1e-6 mm from a boss's
+   seam vertex, became a vertex of its own, the three were merged into one
+   moved off the closing point, and the join was invalid). Taken as a
+   parameter, Precision::Confusion() spans
+   1e-4 mm of a spline outline 2100 mm long over [0, 1]: a boss's circle
+   crossing the outline 1e-4 mm before its closing vertex was put on that
+   vertex, the outline split there ended 1e-4 mm short of the seam of its
+   side face, and the side face's wire did not close (an invalid join). A
+   crossing on paves of both edges stays the touch of their vertices.
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx
+index 8d2bcab5..efe0ebfd 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx
+@@ -339,11 +339,25 @@ void BOPAlgo_PaveFiller::PerformEE(const Message_ProgressRange& theRange)
+     IntTools_Range aR11(aT11, aTS11), aR12(aTS12, aT12), aR21(aT21, aTS21), aR22(aTS22, aT22);
+     //
+     bool bAnalytical = false;
++    // mitcad#3037: the parameter tolerances of the two edges, within which
++    // an intersection point lies on a pave of its edge: Precision::Confusion()
++    // and the fuzzy value as a length along the edge, never more than
++    // Precision::Confusion() as a parameter, never less than
++    // Precision::PConfusion() (the floor of mitcad#2979's test above: without
++    // it a crossing 8e-6 mm from a closed outline's vertex, 1e-6 mm from a
++    // boss's seam vertex, became a vertex of its own, the three were merged
++    // into one moved off the closing point, and the side face's wire did not
++    // close).
++    double aTolOnPave1 = Precision::Confusion(), aTolOnPave2 = Precision::Confusion();
+     {
+       const TopoDS_Edge& aOE1 = *(TopoDS_Edge*)&myDS->Shape(nE1);
+       const TopoDS_Edge& aOE2 = *(TopoDS_Edge*)&myDS->Shape(nE2);
+       //
+       BRepAdaptor_Curve aBAC1(aOE1), aBAC2(aOE2);
++      aTolOnPave1 = std::max(std::min(aTolOnPave1, aBAC1.Resolution(Precision::Confusion() + myFuzzyValue)),
++                             Precision::PConfusion());
++      aTolOnPave2 = std::max(std::min(aTolOnPave2, aBAC2.Resolution(Precision::Confusion() + myFuzzyValue)),
++                             Precision::PConfusion());
+       //
+       GeomAbs_CurveType aType1 = aBAC1.GetType();
+       GeomAbs_CurveType aType2 = aBAC2.GetType();
+@@ -413,6 +427,32 @@ void BOPAlgo_PaveFiller::PerformEE(const Message_ProgressRange& theRange)
+           aPB1->Indices(nV[0], nV[1]);
+           aPB2->Indices(nV[2], nV[3]);
+           //
++          // mitcad#3037: a point on a pave of one edge only is that pave's
++          // vertex, grown to cover it (below), only within the edge's own
++          // parameter tolerance. Taken as a parameter, Precision::Confusion()
++          // spans 1e-4 mm of a spline outline 2100 mm long over [0, 1]: a
++          // boss's circle crossing the outline 1e-4 mm before its closing
++          // vertex was put on that vertex, the outline split there kept the
++          // vertex 1e-4 mm short of its end, and the side face's wire did not
++          // close. A point on paves of both edges stays the touch of their
++          // vertices (the test below), as before.
++          if (!((bIsOnPave[0] && bIsOnPave[2]) || (bIsOnPave[0] && bIsOnPave[3])
++                || (bIsOnPave[1] && bIsOnPave[2]) || (bIsOnPave[1] && bIsOnPave[3])))
++          {
++            bIsOnPave[0] = bIsOnPave[0]
++                           && (IntTools_Tools::IsOnPave1(aT1, aR11, aTolOnPave1)
++                               || IntTools_Tools::IsOnPave1(aR11.First(), aCR1, aTolOnPave1));
++            bIsOnPave[1] = bIsOnPave[1]
++                           && (IntTools_Tools::IsOnPave1(aT1, aR12, aTolOnPave1)
++                               || IntTools_Tools::IsOnPave1(aR12.Last(), aCR1, aTolOnPave1));
++            bIsOnPave[2] = bIsOnPave[2]
++                           && (IntTools_Tools::IsOnPave1(aT2, aR21, aTolOnPave2)
++                               || IntTools_Tools::IsOnPave1(aR21.First(), aCR2, aTolOnPave2));
++            bIsOnPave[3] = bIsOnPave[3]
++                           && (IntTools_Tools::IsOnPave1(aT2, aR22, aTolOnPave2)
++                               || IntTools_Tools::IsOnPave1(aR22.Last(), aCR2, aTolOnPave2));
++          }
++          //
+           if ((bIsOnPave[0] && bIsOnPave[2]) || (bIsOnPave[0] && bIsOnPave[3])
+               || (bIsOnPave[1] && bIsOnPave[2]) || (bIsOnPave[1] && bIsOnPave[3]))
+           {
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntStart/IntStart_SearchOnBoundaries.gxx b/src/ModelingAlgorithms/TKGeomAlgo/IntStart/IntStart_SearchOnBoundaries.gxx
+index 0b115ea5..43a4e806 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntStart/IntStart_SearchOnBoundaries.gxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntStart/IntStart_SearchOnBoundaries.gxx
+@@ -853,6 +853,40 @@ static void BoundedArc(const TheArc&                    A,
+             }
+           }
+ 
++          // mitcad#3037: a root no better than the nearer end of the arc, with
++          // nothing between them where the function rises above its value at
++          // the root, is a root at that end. Where a face touches the surface
++          // at a vertex of its boundary, the function has a double root there,
++          // so flat that the minimum above stops anywhere its value is lost
++          // in the rounding (1.4e-6 mm along a torus's seam from the vertex,
++          // beyond the vertex's tolerance): the touch came out twice, once at
++          // the vertex and once beside it, the lines walked from the two did
++          // not meet, and the cut removed nothing.
++          double aFPara = 0.;
++          if (Func.Value(para, aFPara))
++          {
++            aFPara             = std::abs(aFPara);
++            const double aPEnd = (para - Pdeb <= Pfin - para) ? Pdeb : Pfin;
++            if (para != aPEnd && !Precision::IsInfinite(aPEnd)
++                && aFPara <= 0.1 * Precision::Confusion())
++            {
++              const int aNbSpan = 8;
++              bool      isFlat  = true;
++              for (int k = 0; k < aNbSpan && isFlat; ++k)
++              {
++                double aF = 0.;
++                isFlat    = Func.Value(aPEnd + (para - aPEnd) * k / aNbSpan, aF)
++                         && std::abs(aF) <= aFPara;
++              }
++              if (isFlat)
++              {
++                para = aPEnd;
++                const gp_Pnt2d aP2d(A->Value(para));
++                aPnt = Func.Surface()->Value(aP2d.X(), aP2d.Y());
++              }
++            }
++          }
++
+           PointProcess(aPnt, para, A, Domain, pnt, TolBoundary, range);
+         }
+       } // end of if(ip)
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_IWalking.gxx b/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_IWalking.gxx
+index dcc6e625..41ee94f1 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_IWalking.gxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_IWalking.gxx
+@@ -405,6 +405,34 @@ static void CutVectorByTolerances(gp_Vec2d& theVector, const math_Vector& theTol
+     theVector.SetY(0.);
+ }
+ 
++// mitcad#3037: whether the walk passed by a start point between its previous
++// point and the current one: the vectors from the start point to the two
++// points (du1, dv1) and (du2, dv2) make an obtuse angle. The angle is taken
++// in the parameter plane, as always, and also on the surface: the
++// tolerances are the parameter resolutions of one 3D tolerance, so dividing
++// by them gives each parameter the length it spans there. Where one
++// parameter is far longer than the other (a torus's u runs about the major
++// radius, its v about the minor one), a start point a long way off across
++// the long parameter otherwise counts as passed by a short step along the
++// short one, and the line stops there, cutting off all it has not walked.
++static bool PassedBy(const double theDu1,
++                     const double theDv1,
++                     const double theDu2,
++                     const double theDv2,
++                     const double theTolU,
++                     const double theTolV)
++{
++  if (theDu1 * theDu2 + theDv1 * theDv2 >= 0.)
++  {
++    return false;
++  }
++  if (theTolU <= 0. || theTolV <= 0.)
++  {
++    return true;
++  }
++  return (theDu1 / theTolU) * (theDu2 / theTolU) + (theDv1 / theTolV) * (theDv2 / theTolV) < 0.;
++}
++
+ // _______________________________________________
+ //
+ // Location of point (u, v) in the natural domain of a surface AND update
+@@ -714,7 +742,7 @@ bool IntWalk_IWalking::TestArretPassage(const NCollection_Sequence<double>& Umul
+         {
+           double UV1mUtest = UV(1) - Utest;
+           double UV2mVtest = UV(2) - Vtest;
+-          if (((Dup * UV1mUtest + Dvp * UV2mVtest) < 0)
++          if (PassedBy(Dup, Dvp, UV1mUtest, UV2mVtest, tolu, tolv)
+               || (std::abs(UV1mUtest) < tolu && std::abs(UV2mVtest) < tolv))
+           {
+             i_candidates.Append((int)i);
+@@ -735,7 +763,12 @@ bool IntWalk_IWalking::TestArretPassage(const NCollection_Sequence<double>& Umul
+             }
+             for (j = N + 1; j <= N + nbMultiplicities[i]; j++)
+             {
+-              if (((Up - Umult(j)) * (UV(1) - Umult(j)) + (Vp - Vmult(j)) * (UV(2) - Vmult(j)) < 0)
++              if (PassedBy(Up - Umult(j),
++                           Vp - Vmult(j),
++                           UV(1) - Umult(j),
++                           UV(2) - Vmult(j),
++                           tolu,
++                           tolv)
+                   || (std::abs(UV(1) - Umult(j)) < tolu && std::abs(UV(2) - Vmult(j)) < tolv))
+               {
+                 Irang  = (int)i;

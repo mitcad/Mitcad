@@ -32,7 +32,8 @@
 #
 # Other variables: MITCAD_CONFIG (the configuration for a multi-config
 # generator, passed to cmake --install), MITCAD_PACKAGE_DIR (output directory,
-# default <build dir>/package).
+# default <build dir>/package), MITCAD_VERSION_SUFFIX (an internal test
+# build's mark in the disk image's name, tools/cloud-test-build.md).
 #
 # Runs on macOS only, where Mitcad was built (the macOS build environment,
 # see docs/development.md). Bash 3.2 compatible.
@@ -99,8 +100,20 @@ app="$stage/$app_name.app"
 mv "$stage/mitcad.app.tmp" "$app"
 
 version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app/Contents/Info.plist")
+# An internal test build's mark in the disk image's name (MITCAD_VERSION_SUFFIX,
+# as configured; tools/cloud-test-build.md). The bundle's own version stays
+# numeric, as macOS wants it.
+version="$version${MITCAD_VERSION_SUFFIX:-}"
 executable=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$app/Contents/Info.plist")
 archs=$(lipo -archs "$app/Contents/MacOS/$executable" | tr ' ' '+')
+# The disk image is named as the release's update asset (docs/updates.md):
+# macos-arm64 for Apple Silicon, macos-x64 for the separate Intel Mac build
+# (mitcad#2994), which the updater of each build downloads by that name.
+case "$archs" in
+  arm64) asset=macos-arm64 ;;
+  x86_64) asset=macos-x64 ;;
+  *) echo "package-macos.sh: the executable is for '$archs', not one architecture (arm64 or x86_64)" >&2; exit 1 ;;
+esac
 
 # --- Remove build paths from the rpaths ---------------------------------------
 # macdeployqt leaves absolute rpaths (of Qt's or vcpkg's build) in some
@@ -166,7 +179,7 @@ echo "== Checking the bundle"
 "$repo/tools/check-bundle-macos.sh" "$app"
 
 # --- Disk image -----------------------------------------------------------------
-dmg="$out_dir/$dmg_name-$version-macos-$archs.dmg"
+dmg="$out_dir/$dmg_name-$version-$asset.dmg"
 rm -f "$dmg"
 echo "== Creating $dmg"
 ditto "$app" "$dmg_root/$app_name.app"

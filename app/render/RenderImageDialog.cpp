@@ -31,7 +31,9 @@ RenderImageDialog::RenderImageDialog(DocumentHost& host, OcctViewer& viewer, QWi
   m_close = new QPushButton(tr("Close"));
   buttons->addButton(m_close, QDialogButtonBox::RejectRole);
   mac::styleDialogButtons(buttons, m_panel->renderButton());
-  connect(buttons, &QDialogButtonBox::rejected, this, &RenderImageDialog::reject);
+  // Close only: the panel's Cancel, also in the reject role (mitcad#3027),
+  // stops the render and leaves the window open.
+  connect(m_close, &QPushButton::clicked, this, &RenderImageDialog::reject);
   mac::styleDialog(this);
 }
 

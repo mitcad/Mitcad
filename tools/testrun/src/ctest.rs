@@ -26,6 +26,28 @@ pub struct TestDef {
     pub environment: Vec<String>,
 }
 
+/// The label of a test that measures its own time (mitcad#2953): its
+/// RUN_SERIAL keeps the processors to itself, not the build tree.
+pub const TIMING_LABEL: &str = "timing";
+
+impl TestDef {
+    /// A timed test: RUN_SERIAL with the `timing` label (the CLI's
+    /// recompute and meshing timings). The runner counts it as
+    /// timing-sensitive and runs it alone on its own host (a node below
+    /// the sensitive threshold, or the machine of the run) rather than
+    /// alone across every host of the run: under plain `ctest -j` its
+    /// RUN_SERIAL holds as before.
+    pub fn timed(&self) -> bool {
+        self.run_serial && self.labels.iter().any(|l| l == TIMING_LABEL)
+    }
+
+    /// RUN_SERIAL across all the hosts of the run (the build tree is
+    /// shared): every RUN_SERIAL test but a timed one.
+    pub fn serial_across(&self) -> bool {
+        self.run_serial && !self.timed()
+    }
+}
+
 /// A property's value as a list of strings: a JSON list, or one string
 /// (ctest writes lists as arrays; a single value may come as a string).
 fn strings(value: &Value) -> Vec<String> {
@@ -478,6 +500,27 @@ mod tests {
         assert_eq!(tests[3].depends, ["core.model"]);
         assert!(!tests[3].disabled);
         assert!(parse_tests("{}").is_err());
+    }
+
+    #[test]
+    fn a_timed_test_is_serial_only_on_its_own_host() {
+        let timed = TestDef {
+            run_serial: true,
+            labels: vec!["cli".to_owned(), TIMING_LABEL.to_owned()],
+            ..TestDef::default()
+        };
+        assert!(timed.timed() && !timed.serial_across());
+        let serial = TestDef {
+            run_serial: true,
+            ..TestDef::default()
+        };
+        assert!(!serial.timed() && serial.serial_across());
+        // The label alone does not make a test timed.
+        let labelled = TestDef {
+            labels: vec![TIMING_LABEL.to_owned()],
+            ..TestDef::default()
+        };
+        assert!(!labelled.timed() && !labelled.serial_across());
     }
 
     #[test]

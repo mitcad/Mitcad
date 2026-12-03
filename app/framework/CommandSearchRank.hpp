@@ -26,6 +26,11 @@ struct Candidate {
   // there: "Open a sketch first: Create Sketch (Alt+S)". Empty when it can
   // run, or when something else keeps it from running.
   QString modeHint;
+  // A command of the mode open now (a sketch's own command in a sketch):
+  // ahead of another command of the same name that matches as well, which
+  // runs the same (Edit Parameters of the Manage tab and of SKETCH >
+  // MODIFY, mitcad#2951).
+  bool ofOpenMode = false;
 };
 
 // The text typed as the search compares it: trimmed, in lower case, without
@@ -54,7 +59,8 @@ struct Listing {
   // can run, then those that can run, then the other matches that cannot;
   // without one, those that can run, then the others. Within each, the
   // better match first; among equal matches the commands run last first
-  // (the recent list, mitcad#1690), then by the shown name.
+  // (the recent list, mitcad#1690), then by the shown name, of the same
+  // name the open mode's own first (ofOpenMode).
   std::vector<int> rows;
   // The position in `rows` of the row selected at first (Enter runs it):
   // the first if it can run and no hint is shown; -1 for none, so that

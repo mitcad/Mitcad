@@ -11,10 +11,18 @@
 //! of them recomputes. Model parameters have no group: a parameter that
 //! stops being a user parameter (a feature adopts it) or is deleted leaves
 //! its group ([`ParameterGroups::retain_users`]).
+//!
+//! A group is also a section of the design's form (mitcad#2691,
+//! `docs/parameter-forms.md`): its [`GroupProperties`] (label, help, icon,
+//! start state, condition, published flag and the order of its own
+//! parameters) are kept by path, the top level's order under `""`; the
+//! order of a group's subgroups is the order of their paths. Renaming a
+//! group keeps its properties, deleting it drops them.
 
 use std::collections::BTreeMap;
 
 use crate::expr::ParamKind;
+use crate::parameter_forms::GroupProperties;
 use crate::parameters::{ParamId, Parameters};
 
 /// The separator of a group path's names.
@@ -76,6 +84,9 @@ pub struct ParameterGroups {
     paths: Vec<String>,
     /// The group of each grouped user parameter.
     members: BTreeMap<ParamId, String>,
+    /// The form properties of groups (mitcad#2691) that have any, by
+    /// path; `""` holds the top level's order.
+    properties: BTreeMap<String, GroupProperties>,
 }
 
 impl ParameterGroups {
@@ -135,6 +146,89 @@ impl ParameterGroups {
             .collect()
     }
 
+    /// A group's form properties (mitcad#2691); None when it has none.
+    /// `""` is the top level, which has only an order.
+    pub fn properties(&self, path: &str) -> Option<&GroupProperties> {
+        self.properties.get(path)
+    }
+
+    /// Every group's form properties that are set, by path.
+    pub fn all_properties(&self) -> &BTreeMap<String, GroupProperties> {
+        &self.properties
+    }
+
+    /// A group's own subgroups (`""`: the groups at the top), in their
+    /// order.
+    pub fn subgroups(&self, path: &str) -> Vec<&str> {
+        self.paths
+            .iter()
+            .filter(|p| parent_path(p) == path)
+            .map(String::as_str)
+            .collect()
+    }
+
+    /// Sets a group's form properties (`""`: the top level's order); empty
+    /// ones are removed. The group exists (the caller checks).
+    pub(crate) fn set_properties(&mut self, path: &str, properties: GroupProperties) {
+        if properties.is_empty() {
+            self.properties.remove(path);
+        } else {
+            self.properties.insert(path.to_owned(), properties);
+        }
+        self.settle_properties();
+    }
+
+    /// Puts a group's own subgroups (`""`: the groups at the top) in the
+    /// order of `names`, their own names; those not listed follow in their
+    /// order. Refused: a name that is no subgroup of it, and one listed
+    /// twice.
+    pub(crate) fn order_subgroups(&mut self, path: &str, names: &[String]) -> Result<(), String> {
+        let children: Vec<String> = self
+            .subgroups(path)
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        let mut wanted: Vec<String> = Vec::with_capacity(children.len());
+        for name in names {
+            let name = name.trim();
+            let child = if path.is_empty() {
+                name.to_owned()
+            } else {
+                format!("{path}{SEPARATOR}{name}")
+            };
+            if !children.contains(&child) {
+                return Err(if path.is_empty() {
+                    format!("there is no parameter group {name} at the top")
+                } else {
+                    format!("the parameter group {path} has no subgroup {name}")
+                });
+            }
+            if wanted.contains(&child) {
+                return Err(format!("the subgroup {name} is listed twice"));
+            }
+            wanted.push(child);
+        }
+        for child in children {
+            if !wanted.contains(&child) {
+                wanted.push(child);
+            }
+        }
+        // Into the places the subgroups had; their own subgroups follow
+        // them again.
+        let places: Vec<usize> = self
+            .paths
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| parent_path(p) == path)
+            .map(|(at, _)| at)
+            .collect();
+        for (at, child) in places.into_iter().zip(wanted) {
+            self.paths[at] = child;
+        }
+        self.settle();
+        Ok(())
+    }
+
     /// Makes a group and the parents it lacks; false when it exists.
     pub(crate) fn add(&mut self, path: &str) -> bool {
         if path.is_empty() || self.contains(path) {
@@ -154,6 +248,14 @@ impl ParameterGroups {
             self.add(path);
             self.members.insert(id, path.to_owned());
         }
+        // It leaves the order of the group it was in (mitcad#2691).
+        for (group, properties) in &mut self.properties {
+            if group != path {
+                properties.order.retain(|other| *other != id);
+            }
+        }
+        self.properties
+            .retain(|_, properties| !properties.is_empty());
     }
 
     /// Renames a group: its path and its subgroups' paths, and the group
@@ -183,6 +285,17 @@ impl ParameterGroups {
                 *group = moved(group, from, to);
             }
         }
+        // Its form properties and its subgroups' go with them (mitcad#2691).
+        self.properties = std::mem::take(&mut self.properties)
+            .into_iter()
+            .map(|(path, properties)| {
+                if within(&path, from) {
+                    (moved(&path, from, to), properties)
+                } else {
+                    (path, properties)
+                }
+            })
+            .collect();
         self.settle();
         Ok(())
     }
@@ -197,6 +310,21 @@ impl ParameterGroups {
         }
         let parent = parent_path(path).to_owned();
         let own = self.members_of(path);
+        // Its own form properties go; its subgroups' move up with them,
+        // a group of the same path there keeping its own (mitcad#2691).
+        self.properties.remove(path);
+        let below: Vec<String> = self
+            .properties
+            .keys()
+            .filter(|p| within(p, path))
+            .cloned()
+            .collect();
+        for from in below {
+            let properties = self.properties.remove(&from).expect("listed");
+            self.properties
+                .entry(moved(&from, path, &parent))
+                .or_insert(properties);
+        }
         self.paths.retain(|p| p != path);
         for p in &mut self.paths {
             if within(p, path) {
@@ -212,17 +340,44 @@ impl ParameterGroups {
             }
         }
         self.settle();
+        self.settle_properties();
         Ok(own)
     }
 
     /// Keeps the groups of user parameters only: a deleted parameter, or
     /// one a feature adopted, leaves its group.
     pub(crate) fn retain_users(&mut self, parameters: &Parameters) {
-        self.members.retain(|id, _| {
+        let user = |id: &ParamId| {
             parameters
                 .get(*id)
                 .is_some_and(|p| p.kind() == ParamKind::User)
-        });
+        };
+        self.members.retain(|id, _| user(id));
+        for properties in self.properties.values_mut() {
+            properties.order.retain(user);
+        }
+        self.settle_properties();
+    }
+
+    /// Keeps the form properties of groups that exist, and in each order
+    /// only the group's own parameters, each once; empty ones go.
+    fn settle_properties(&mut self) {
+        let paths = &self.paths;
+        self.properties
+            .retain(|path, _| path.is_empty() || paths.contains(path));
+        let members = &self.members;
+        for (path, properties) in &mut self.properties {
+            let mut kept: Vec<ParamId> = Vec::with_capacity(properties.order.len());
+            for id in &properties.order {
+                let group = members.get(id).map_or("", String::as_str);
+                if group == path && !kept.contains(id) {
+                    kept.push(*id);
+                }
+            }
+            properties.order = kept;
+        }
+        self.properties
+            .retain(|_, properties| !properties.is_empty());
     }
 
     /// Every path once, each after its parents (which are made where
@@ -326,6 +481,64 @@ mod tests {
         assert_eq!(groups.delete("Doors/Hinges").unwrap(), vec![id(3)]);
         assert_eq!(groups.group_of(id(3)), Some("Doors"));
         assert!(groups.delete("Hinges").is_err());
+    }
+
+    #[test]
+    fn form_properties_follow_renames_and_go_with_a_delete() {
+        let mut groups = ParameterGroups::default();
+        groups.set(id(1), "Size");
+        groups.set(id(2), "Size");
+        groups.set(id(3), "Size/Holes");
+        groups.set_properties(
+            "Size",
+            GroupProperties {
+                label: "Overall size".to_owned(),
+                order: vec![id(2), id(1), id(3)],
+                ..GroupProperties::default()
+            },
+        );
+        // Only its own parameters stay in its order.
+        assert_eq!(groups.properties("Size").unwrap().order, [id(2), id(1)]);
+        groups.set_properties(
+            "Size/Holes",
+            GroupProperties {
+                collapsed: true,
+                ..GroupProperties::default()
+            },
+        );
+        groups.rename("Size", "Body").unwrap();
+        assert_eq!(groups.properties("Body").unwrap().label, "Overall size");
+        assert!(groups.properties("Body/Holes").unwrap().collapsed);
+        assert_eq!(groups.properties("Size"), None);
+        // A parameter that moves out leaves the order.
+        groups.set(id(2), "");
+        assert_eq!(groups.properties("Body").unwrap().order, [id(1)]);
+        groups.delete("Body").unwrap();
+        assert_eq!(groups.properties("Body"), None);
+        assert!(groups.properties("Holes").unwrap().collapsed);
+        // Empty properties are none.
+        groups.set_properties("Holes", GroupProperties::default());
+        assert!(groups.all_properties().is_empty());
+    }
+
+    #[test]
+    fn subgroups_take_a_new_order() {
+        let mut groups =
+            ParameterGroups::from_paths(["Size", "Size/Depth", "Holes", "Finish"]).unwrap();
+        assert_eq!(groups.subgroups(""), ["Size", "Holes", "Finish"]);
+        groups
+            .order_subgroups("", &["Finish".to_owned(), "Size".to_owned()])
+            .unwrap();
+        assert_eq!(groups.subgroups(""), ["Finish", "Size", "Holes"]);
+        // A subgroup still comes after its parent.
+        assert_eq!(groups.paths(), ["Finish", "Size", "Size/Depth", "Holes"]);
+        assert_eq!(groups.subgroups("Size"), ["Size/Depth"]);
+        assert!(groups.order_subgroups("", &["Depth".to_owned()]).is_err());
+        assert!(
+            groups
+                .order_subgroups("", &["Size".to_owned(), "Size".to_owned()])
+                .is_err()
+        );
     }
 
     #[test]

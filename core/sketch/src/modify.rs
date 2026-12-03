@@ -920,6 +920,10 @@ impl SketchEdit<'_> {
     /// its value by the turn (also a circle turned about its own centre);
     /// held elsewhere, the value moves by the point's offset. Other edits
     /// only translate values.
+    ///
+    /// A linear diameter to a point goes by its span instead of its points
+    /// (mitcad#2999, [`SketchEdit::linear_diameter_span`]): the point and
+    /// its mirror image across the axis.
     fn carry_dimension_texts(
         &mut self,
         placed: &[(usize, Vec<(EntityUid, P2)>)],
@@ -931,13 +935,19 @@ impl SketchEdit<'_> {
         // below what the view shows.
         const TOGETHER: f64 = 1e-5;
         'dimensions: for (i, points) in placed {
-            let mut pairs = Vec::with_capacity(points.len());
-            for &(p, was) in points {
-                match self.at(p) {
-                    Ok(now) => pairs.push((was, now)),
-                    Err(_) => continue 'dimensions,
+            let pairs = match self.linear_diameter_span(*i, points) {
+                Some(span) => span,
+                None => {
+                    let mut pairs = Vec::with_capacity(points.len());
+                    for &(p, was) in points {
+                        match self.at(p) {
+                            Ok(now) => pairs.push((was, now)),
+                            Err(_) => continue 'dimensions,
+                        }
+                    }
+                    pairs
                 }
-            }
+            };
             let Some(motion) = (match turn {
                 Some((map, moved)) => {
                     let selected = points.iter().all(|(p, _)| moved.contains(p));
@@ -956,6 +966,47 @@ impl SketchEdit<'_> {
                 *text = motion.apply(*text);
             }
         }
+    }
+
+    /// The span a linear diameter to a point measures (mitcad#2999, GitHub
+    /// mitcad/Mitcad#1002): the point (a circle's centre) and its mirror
+    /// image across the axis, between which the view draws its arrows,
+    /// each where it was before the edit (from `points`, the dimension's
+    /// points then) and where it is now. The axis and the point may move
+    /// by different offsets while the span moves as one (a circle slid
+    /// along its centre line, a centre line pulled aslant), or the axis
+    /// may slide along itself while the span stays: the placed value
+    /// follows the span, not the points. None for other dimensions, a
+    /// linear diameter to a line, and an axis without a length.
+    fn linear_diameter_span(&self, i: usize, points: &[(EntityUid, P2)]) -> Option<Vec<(P2, P2)>> {
+        let DimensionKind::LinearDiameter {
+            axis,
+            entity: Ref::Point(point),
+        } = &self.def.dimensions.get(i)?.kind
+        else {
+            return None;
+        };
+        let EntityKind::Line { start, end, .. } = &self.def.entity(*axis)?.kind else {
+            return None;
+        };
+        let (start, end, point) = (*start, *end, *point);
+        let was = |p: EntityUid| points.iter().find(|(q, _)| *q == p).map(|(_, at)| *at);
+        let span = |a: P2, b: P2, p: P2| -> Option<[P2; 2]> {
+            let along = sub(b, a);
+            let length = dot(along, along);
+            if length <= 1e-24 {
+                return None;
+            }
+            let foot = add(a, scale(along, dot(sub(p, a), along) / length));
+            Some([p, sub(scale(foot, 2.0), p)])
+        };
+        let before = span(was(start)?, was(end)?, was(point)?)?;
+        let after = span(
+            self.at(start).ok()?,
+            self.at(end).ok()?,
+            self.at(point).ok()?,
+        )?;
+        Some(vec![(before[0], after[0]), (before[1], after[1])])
     }
 
     /// The points of entities: points themselves and the points of curves.
@@ -1956,6 +2007,13 @@ impl SketchEdit<'_> {
         self.free_patterns_of(&[id]);
         self.shape_editable(id)?;
         let solved = self.solved()?;
+        // The positions as they are shown, which the stored ones may not be
+        // after parameter changes (mitcad#2788): the solve after the trim
+        // starts from them. From the stored ones, a circle made an arc (its
+        // radius now its ends' distance from the centre) could solve to
+        // another of the sketch's solutions: a chord's end held on the
+        // circle went across to its other end, the piece clicked stayed.
+        solved.store(&mut self.def.entities);
         let (curve, cuts) = self.crossings(id, &solved)?;
         let kind = self.curve(id)?.kind.clone();
         let (t_at, _) = curve.closest(at);
@@ -2209,6 +2267,9 @@ impl SketchEdit<'_> {
         self.free_patterns_of(&[id]);
         self.shape_editable(id)?;
         let solved = self.solved()?;
+        // The solve after the extension starts where the sketch is shown,
+        // as Trim's does (mitcad#2788).
+        solved.store(&mut self.def.entities);
         let curve = solved
             .curves
             .get(&id)

@@ -117,6 +117,37 @@
     </message>
 </context>
 <context>
+    <name>BackgroundSync</name>
+    <message>
+        <source>Left as it is: the server refused the sign-in</source>
+        <translation>Jätetty ennalleen: palvelin hylkäsi kirjautumisen</translation>
+    </message>
+    <message>
+        <source>Not checked: the server could not be reached; tried again later</source>
+        <translation>Ei tarkistettu: palvelimeen ei saatu yhteyttä; yritetään myöhemmin uudelleen</translation>
+    </message>
+    <message>
+        <source>Left as it is: %1</source>
+        <translation>Jätetty ennalleen: %1</translation>
+    </message>
+    <message>
+        <source>Left as it is: local changes not recorded as versions. Sync asks to record them first</source>
+        <translation>Jätetty ennalleen: paikallisia muutoksia ei ole kirjattu versioiksi. Synkronoi pyytää kirjaamaan ne ensin</translation>
+    </message>
+    <message>
+        <source>Left as it is: files changed here and on the server. Sync asks what to keep</source>
+        <translation>Jätetty ennalleen: tiedostoja on muutettu täällä ja palvelimella. Synkronoi kysyy, mitkä säilytetään</translation>
+    </message>
+    <message>
+        <source>Left as it is: versions here and on the server. Sync combines them</source>
+        <translation>Jätetty ennalleen: versioita täällä ja palvelimella. Synkronoi yhdistää ne</translation>
+    </message>
+    <message>
+        <source>Get newer versions automatically is off: Sync takes them</source>
+        <translation>Hae uudemmat versiot automaattisesti on pois päältä: Synkronoi hakee ne</translation>
+    </message>
+</context>
+<context>
     <name>BindingList</name>
     <message>
         <source>Appearance</source>
@@ -321,6 +352,16 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     </message>
 </context>
 <context>
+    <name>BrowserVariants</name>
+    <message numerus="yes">
+        <source>%1 · %n</source>
+        <translation>
+            <numerusform>%1 · %n</numerusform>
+            <numerusform>%1 · %n</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>Choice</name>
     <message>
         <source>Wood - Pine</source>
@@ -413,6 +454,18 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>Air Blast</source>
         <translation>Ilmapuhallus</translation>
+    </message>
+    <message>
+        <source>Z axis and X axis</source>
+        <translation>Z-akseli ja X-akseli</translation>
+    </message>
+    <message>
+        <source>Z axis and Y axis</source>
+        <translation>Z-akseli ja Y-akseli</translation>
+    </message>
+    <message>
+        <source>X axis and Y axis</source>
+        <translation>X-akseli ja Y-akseli</translation>
     </message>
     <message>
         <source>All systems</source>
@@ -1095,6 +1148,22 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>PP-kennolevy 5 mm</translation>
     </message>
     <message>
+        <source>Metric</source>
+        <translation>Metrinen</translation>
+    </message>
+    <message>
+        <source>Inch</source>
+        <translation>Tuuma</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Tiukka</translation>
+    </message>
+    <message>
+        <source>Loose</source>
+        <translation>Väljä</translation>
+    </message>
+    <message>
         <source>New Body</source>
         <translation>Uusi kappale</translation>
     </message>
@@ -1729,6 +1798,10 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>Carrier</source>
         <translation>Planeettakannatin</translation>
+    </message>
+    <message>
+        <source>Crown Drive</source>
+        <translation>Kruunupyörävaihde</translation>
     </message>
     <message>
         <source>Thread</source>
@@ -2671,12 +2744,64 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Tason alapuolella</translation>
     </message>
     <message>
+        <source>Cabinet</source>
+        <translation>Kaappi</translation>
+    </message>
+    <message>
+        <source>Drawer</source>
+        <translation>Vetolaatikko</translation>
+    </message>
+    <message>
+        <source>Birch Plywood</source>
+        <translation>Koivuvaneri</translation>
+    </message>
+    <message>
+        <source>Birch</source>
+        <translation>Koivu</translation>
+    </message>
+    <message>
+        <source>Oak</source>
+        <translation>Tammi</translation>
+    </message>
+    <message>
+        <source>Pine</source>
+        <translation>Mänty</translation>
+    </message>
+    <message>
         <source>Dado</source>
         <translation>Poikkiura</translation>
     </message>
     <message>
+        <source>MDF</source>
+        <translation>MDF</translation>
+    </message>
+    <message>
+        <source>Shelf Pins</source>
+        <translation>Hyllytapit</translation>
+    </message>
+    <message>
+        <source>In a Rabbet</source>
+        <translation>Huullokseen</translation>
+    </message>
+    <message>
         <source>Rabbet</source>
         <translation>Huullos</translation>
+    </message>
+    <message>
+        <source>In a Groove</source>
+        <translation>Uraan</translation>
+    </message>
+    <message>
+        <source>Lift-Off</source>
+        <translation>Irtonostettava</translation>
+    </message>
+    <message>
+        <source>Hinged</source>
+        <translation>Saranoitu</translation>
+    </message>
+    <message>
+        <source>Sliding</source>
+        <translation>Liukuva</translation>
     </message>
     <message>
         <source>Tongue and Groove</source>
@@ -2705,6 +2830,14 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>Dogbone</source>
         <translation>Koiranluu</translation>
+    </message>
+    <message>
+        <source>Pins</source>
+        <translation>Tapit</translation>
+    </message>
+    <message>
+        <source>Dovetail</source>
+        <translation>Lohenpyrstö</translation>
     </message>
     <message>
         <source>Through Dovetail</source>
@@ -3011,8 +3144,80 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Kruunupyörä</translation>
     </message>
     <message>
+        <source>Lantern</source>
+        <translation>Lyhtypyörä</translation>
+    </message>
+    <message>
+        <source>Lantern Driver</source>
+        <translation>Lyhtypyörän käyttöpyörä</translation>
+    </message>
+    <message>
         <source>Nylon</source>
         <translation>Nailon</translation>
+    </message>
+    <message>
+        <source>In Longer Board</source>
+        <translation>Pidemmässä laudassa</translation>
+    </message>
+    <message>
+        <source>End to End</source>
+        <translation>Päästä päähän</translation>
+    </message>
+    <message>
+        <source>Curve Start</source>
+        <translation>Taivutuksen alku</translation>
+    </message>
+    <message>
+        <source>Curve Middle</source>
+        <translation>Taivutuksen keskikohta</translation>
+    </message>
+    <message>
+        <source>Radius + Angle</source>
+        <translation>Säde + kulma</translation>
+    </message>
+    <message>
+        <source>Width + Height</source>
+        <translation>Leveys + korkeus</translation>
+    </message>
+    <message>
+        <source>Radius</source>
+        <translation>Säde</translation>
+    </message>
+    <message>
+        <source>Width</source>
+        <translation>Leveys</translation>
+    </message>
+    <message>
+        <source>Height</source>
+        <translation>Korkeus</translation>
+    </message>
+    <message>
+        <source>Saw / Straight Bit</source>
+        <translation>Saha / suora terä</translation>
+    </message>
+    <message>
+        <source>V-Bit / Tapered, Flat Tip</source>
+        <translation>V-terä / kartiomainen, tasakärki</translation>
+    </message>
+    <message>
+        <source>Tapered, Ball Tip</source>
+        <translation>Kartiomainen, pallokärki</translation>
+    </message>
+    <message>
+        <source>Included Angle</source>
+        <translation>Kärkikulma</translation>
+    </message>
+    <message>
+        <source>Flute Length</source>
+        <translation>Leikkuupituus</translation>
+    </message>
+    <message>
+        <source>Touching</source>
+        <translation>Kosketus</translation>
+    </message>
+    <message>
+        <source>Glue Gap</source>
+        <translation>Liimarako</translation>
     </message>
 </context>
 <context>
@@ -3028,6 +3233,435 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>This is not a valid repository address: %1</source>
         <translation>Tämä ei ole kelvollinen repositorion osoite: %1</translation>
+    </message>
+</context>
+<context>
+    <name>CloudClient</name>
+    <message>
+        <source>Sign in to MitCad Cloud first.</source>
+        <translation>Kirjaudu ensin MitCad Cloudiin.</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud sign-in has ended. Sign in again; your saves are kept on this computer.</source>
+        <translation>MitCad Cloud -kirjautumisesi on päättynyt. Kirjaudu uudelleen; tallennuksesi säilyvät tällä tietokoneella.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not reachable. Saves stay on this computer and upload later.</source>
+        <translation>MitCad Cloudiin ei saada yhteyttä. Tallennukset pysyvät tällä tietokoneella ja lähetetään myöhemmin.</translation>
+    </message>
+    <message>
+        <source>It is no longer in MitCad Cloud, or you no longer have access to it.</source>
+        <translation>Se ei ole enää MitCad Cloudissa, tai sinulla ei ole enää käyttöoikeutta siihen.</translation>
+    </message>
+    <message>
+        <source>You do not have the right for this.</source>
+        <translation>Sinulla ei ole oikeutta tähän.</translation>
+    </message>
+    <message>
+        <source>Someone else is editing it.</source>
+        <translation>Joku muu muokkaa sitä.</translation>
+    </message>
+    <message>
+        <source>Someone else saved a newer version first.</source>
+        <translation>Joku muu tallensi ensin uudemman version.</translation>
+    </message>
+    <message>
+        <source>The storage is full. Your save is kept on this computer and uploads when there is space.</source>
+        <translation>Tallennustila on täynnä. Tallennuksesi säilyy tällä tietokoneella ja lähetetään, kun tilaa on.</translation>
+    </message>
+    <message>
+        <source>That name is taken. Choose another one.</source>
+        <translation>Nimi on jo käytössä. Valitse toinen.</translation>
+    </message>
+    <message>
+        <source>Too many attempts. Try again in a moment.</source>
+        <translation>Liian monta yritystä. Yritä hetken kuluttua uudelleen.</translation>
+    </message>
+    <message>
+        <source>Could not sign in: the browser did not answer within 5 minutes.</source>
+        <translation>Kirjautuminen epäonnistui: verkkoselain ei vastannut 5 minuutin kuluessa.</translation>
+    </message>
+    <message>
+        <source>Canceled.</source>
+        <translation>Peruutettu.</translation>
+    </message>
+    <message>
+        <source>Viewer</source>
+        <translation>Katselija</translation>
+    </message>
+    <message>
+        <source>Reader</source>
+        <translation>Lukija</translation>
+    </message>
+    <message>
+        <source>Commenter</source>
+        <translation>Kommentoija</translation>
+    </message>
+    <message>
+        <source>Editor</source>
+        <translation>Muokkaaja</translation>
+    </message>
+    <message>
+        <source>Manager</source>
+        <translation>Hallinnoija</translation>
+    </message>
+</context>
+<context>
+    <name>CloudController</name>
+    <message>
+        <source>MitCad Cloud notice</source>
+        <translation>MitCad Cloud -ilmoitus</translation>
+    </message>
+</context>
+<context>
+    <name>CloudDialogs</name>
+    <message>
+        <source>Sign In to MitCad Cloud</source>
+        <translation>Kirjaudu MitCad Cloudiin</translation>
+    </message>
+    <message>
+        <source>MitCad opens your browser to sign in. Come back here after.</source>
+        <translation>MitCad avaa verkkoselaimesi kirjautumista varten. Palaa sen jälkeen tänne.</translation>
+    </message>
+    <message>
+        <source>Open Browser to Sign In</source>
+        <translation>Avaa verkkoselain ja kirjaudu</translation>
+    </message>
+    <message>
+        <source>Waiting for the browser…</source>
+        <translation>Odotetaan verkkoselainta…</translation>
+    </message>
+    <message>
+        <source>No browser? Copy this address into one:</source>
+        <translation>Ei verkkoselainta? Kopioi tämä osoite sellaiseen:</translation>
+    </message>
+    <message>
+        <source>Sign-in address</source>
+        <translation>Kirjautumisosoite</translation>
+    </message>
+    <message>
+        <source>Try Again</source>
+        <translation>Yritä uudelleen</translation>
+    </message>
+    <message>
+        <source>Could not sign in: the sign-in was not finished in the browser.</source>
+        <translation>Kirjautuminen epäonnistui: kirjautumista ei viety loppuun verkkoselaimessa.</translation>
+    </message>
+    <message>
+        <source>Could not sign in: %1</source>
+        <translation>Kirjautuminen epäonnistui: %1</translation>
+    </message>
+    <message>
+        <source>MitCad could not open a browser. Copy the address above into one.</source>
+        <translation>MitCad ei voinut avata verkkoselainta. Kopioi yllä oleva osoite sellaiseen.</translation>
+    </message>
+    <message>
+        <source>Open from MitCad Cloud</source>
+        <translation>Avaa MitCad Cloudista</translation>
+    </message>
+    <message>
+        <source>Search this list</source>
+        <translation>Hae tästä luettelosta</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>Hae</translation>
+    </message>
+    <message>
+        <source>Spaces</source>
+        <translation>Tilat</translation>
+    </message>
+    <message>
+        <source>Projects and folders</source>
+        <translation>Projektit ja kansiot</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Avaa</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Takaisin</translation>
+    </message>
+    <message>
+        <source>My projects</source>
+        <translation>Omat projektit</translation>
+    </message>
+    <message>
+        <source>Shared with you (%1)</source>
+        <translation>Jaettu kanssasi (%1)</translation>
+    </message>
+    <message>
+        <source>Shared with you</source>
+        <translation>Jaettu kanssasi</translation>
+    </message>
+    <message>
+        <source>You are signed in as %1 but have no projects. Make one with New Project, its Storage MitCad Cloud, or ask your organization&apos;s admin for access.</source>
+        <translation>Olet kirjautunut käyttäjänä %1, mutta sinulla ei ole projekteja. Luo sellainen komennolla Uusi projekti ja Tallennus-valinnalla MitCad Cloud, tai pyydä käyttöoikeutta organisaatiosi ylläpitäjältä.</translation>
+    </message>
+    <message>
+        <source>%1 — No access</source>
+        <translation>%1 — Ei käyttöoikeutta</translation>
+    </message>
+    <message>
+        <source>%1 — %2 · in %3</source>
+        <translation>%1 — %2 · sijainti %3</translation>
+    </message>
+    <message>
+        <source>%1 — %2</source>
+        <translation>%1 — %2</translation>
+    </message>
+    <message>
+        <source>You cannot open it: ask its owner for access.</source>
+        <translation>Et voi avata sitä: pyydä käyttöoikeutta sen omistajalta.</translation>
+    </message>
+    <message>
+        <source>Nothing is shared with you yet.</source>
+        <translation>Kanssasi ei ole vielä jaettu mitään.</translation>
+    </message>
+    <message>
+        <source>Nothing here yet.</source>
+        <translation>Täällä ei ole vielä mitään.</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Näytä</translation>
+    </message>
+    <message>
+        <source>Anyone may use, change and sell it, if they name you.</source>
+        <translation>Kuka tahansa saa käyttää, muuttaa ja myydä sitä, kunhan mainitsee sinut.</translation>
+    </message>
+    <message>
+        <source>Anyone may use, change and sell it, if they name you and share changes alike.</source>
+        <translation>Kuka tahansa saa käyttää, muuttaa ja myydä sitä, kunhan mainitsee sinut ja jakaa muutokset samoin ehdoin.</translation>
+    </message>
+    <message>
+        <source>Anyone may use and change it, not sell it, if they name you.</source>
+        <translation>Kuka tahansa saa käyttää ja muuttaa sitä mutta ei myydä, kunhan mainitsee sinut.</translation>
+    </message>
+    <message>
+        <source>Anyone may use and change it, not sell it, if they name you and share changes alike.</source>
+        <translation>Kuka tahansa saa käyttää ja muuttaa sitä mutta ei myydä, kunhan mainitsee sinut ja jakaa muutokset samoin ehdoin.</translation>
+    </message>
+    <message>
+        <source>Anyone may do anything with it; no credit needed.</source>
+        <translation>Kuka tahansa saa tehdä sillä mitä tahansa; mainintaa ei tarvita.</translation>
+    </message>
+    <message>
+        <source>Anyone may do anything with it if they keep your notice.</source>
+        <translation>Kuka tahansa saa tehdä sillä mitä tahansa, kunhan säilyttää ilmoituksesi.</translation>
+    </message>
+    <message>
+        <source>Anyone may do anything with it if they keep your notices; patents granted.</source>
+        <translation>Kuka tahansa saa tehdä sillä mitä tahansa, kunhan säilyttää ilmoituksesi; patenttioikeudet myönnetään.</translation>
+    </message>
+    <message>
+        <source>Open hardware: anyone may make and change it if they keep your notice.</source>
+        <translation>Avoin laitteisto: kuka tahansa saa valmistaa ja muuttaa sitä, kunhan säilyttää ilmoituksesi.</translation>
+    </message>
+    <message>
+        <source>Open hardware: changes to your design itself are shared alike.</source>
+        <translation>Avoin laitteisto: itse malliisi tehdyt muutokset jaetaan samoin ehdoin.</translation>
+    </message>
+    <message>
+        <source>Open hardware: changed designs and what is built on them are shared alike.</source>
+        <translation>Avoin laitteisto: muutetut mallit ja niiden pohjalta rakennettu jaetaan samoin ehdoin.</translation>
+    </message>
+    <message>
+        <source>New Project in MitCad Cloud</source>
+        <translation>Uusi projekti MitCad Cloudissa</translation>
+    </message>
+    <message>
+        <source>Group</source>
+        <translation>Ryhmä</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>Kansio</translation>
+    </message>
+    <message>
+        <source>New folder</source>
+        <translation>Uusi kansio</translation>
+    </message>
+    <message>
+        <source>Name of the new folder</source>
+        <translation>Uuden kansion nimi</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Nimi</translation>
+    </message>
+    <message>
+        <source>License</source>
+        <translation>Lisenssi</translation>
+    </message>
+    <message>
+        <source>Public from the first save: everyone can see every version you save. Free projects are public; MitCad Cloud Pro keeps projects private.</source>
+        <translation>Julkinen ensimmäisestä tallennuksesta alkaen: kaikki näkevät jokaisen tallentamasi version. Ilmaiset projektit ovat julkisia; MitCad Cloud Pro pitää projektit yksityisinä.</translation>
+    </message>
+    <message>
+        <source>Projects in an organization&apos;s space are private to the organization.</source>
+        <translation>Organisaation tilassa olevat projektit näkyvät vain organisaatiolle.</translation>
+    </message>
+    <message>
+        <source>Create Project</source>
+        <translation>Luo projekti</translation>
+    </message>
+    <message>
+        <source>My public projects</source>
+        <translation>Omat julkiset projektit</translation>
+    </message>
+    <message>
+        <source>(Chosen once; later versions can only move to a license this one allows.)</source>
+        <translation>(Valitaan kerran; myöhemmät versiot voivat siirtyä vain lisenssiin, jonka tämä sallii.)</translation>
+    </message>
+    <message>
+        <source>New Folder…</source>
+        <translation>Uusi kansio…</translation>
+    </message>
+    <message>
+        <source>You cannot make projects in any space. Ask your organization&apos;s admin for access.</source>
+        <translation>Et voi luoda projekteja mihinkään tilaan. Pyydä käyttöoikeutta organisaatiosi ylläpitäjältä.</translation>
+    </message>
+    <message>
+        <source>%1 was saved by %2 at %3</source>
+        <translation>%2 tallensi kohteen %1 (%3)</translation>
+    </message>
+    <message>
+        <source>Your changes since %1 are not in that version.</source>
+        <translation>Muutoksesi ajankohdan %1 jälkeen eivät ole siinä versiossa.</translation>
+    </message>
+    <message>
+        <source>Keep mine as the newest version (%1&apos;s stays in history)</source>
+        <translation>Pidä omani uusimpana versiona (käyttäjän %1 versio jää historiaan)</translation>
+    </message>
+    <message>
+        <source>Take %1&apos;s version (yours is kept as a copy on this computer)</source>
+        <translation>Ota käyttäjän %1 versio (omasi säilytetään kopiona tällä tietokoneella)</translation>
+    </message>
+    <message>
+        <source>Save mine as a new file “%1”</source>
+        <translation>Tallenna omani uutena tiedostona “%1”</translation>
+    </message>
+    <message>
+        <source>%1 is no longer in MitCad Cloud for you</source>
+        <translation>%1 ei ole enää saatavillasi MitCad Cloudissa</translation>
+    </message>
+    <message>
+        <source>It was deleted, or your access to it was removed. Your copy is not saved there.</source>
+        <translation>Se on poistettu, tai käyttöoikeutesi siihen on poistettu. Kopiotasi ei ole tallennettu sinne.</translation>
+    </message>
+    <message>
+        <source>Keep mine on this computer only</source>
+        <translation>Pidä omani vain tällä tietokoneella</translation>
+    </message>
+    <message>
+        <source>You can read %1 but not change it</source>
+        <translation>Voit lukea kohdetta %1 mutta et muuttaa sitä</translation>
+    </message>
+    <message>
+        <source>Your save is kept on this computer. Ask for edit access, or keep your changes as a new file.</source>
+        <translation>Tallennuksesi säilyy tällä tietokoneella. Pyydä muokkausoikeutta tai säilytä muutoksesi uutena tiedostona.</translation>
+    </message>
+    <message>
+        <source>Whole files: MitCad does not merge two versions of a design.</source>
+        <translation>Kokonaiset tiedostot: MitCad ei yhdistä mallin kahta versiota.</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>Jatka</translation>
+    </message>
+    <message>
+        <source>admin of %1</source>
+        <translation>kohteen %1 ylläpitäjä</translation>
+    </message>
+    <message>
+        <source>owner of %1</source>
+        <translation>kohteen %1 omistaja</translation>
+    </message>
+    <message>
+        <source>given on this file</source>
+        <translation>annettu tälle tiedostolle</translation>
+    </message>
+    <message>
+        <source>from %1</source>
+        <translation>kohteesta %1</translation>
+    </message>
+    <message>
+        <source>Who has access and why</source>
+        <translation>Kenellä on käyttöoikeus ja miksi</translation>
+    </message>
+    <message>
+        <source>Person</source>
+        <translation>Henkilö</translation>
+    </message>
+    <message>
+        <source>Role</source>
+        <translation>Rooli</translation>
+    </message>
+    <message>
+        <source>Why</source>
+        <translation>Syy</translation>
+    </message>
+    <message>
+        <source>Who has access</source>
+        <translation>Kenellä on käyttöoikeus</translation>
+    </message>
+    <message>
+        <source>Person&apos;s e-mail address</source>
+        <translation>Henkilön sähköpostiosoite</translation>
+    </message>
+    <message>
+        <source>E-mail address</source>
+        <translation>Sähköpostiosoite</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Lisää</translation>
+    </message>
+    <message>
+        <source>Remove Access</source>
+        <translation>Poista käyttöoikeus</translation>
+    </message>
+    <message>
+        <source>Only a Manager can change who has access.</source>
+        <translation>Vain Hallinnoija voi muuttaa, kenellä on käyttöoikeus.</translation>
+    </message>
+    <message>
+        <source>Rights of %1</source>
+        <translation>Kohteen %1 oikeudet</translation>
+    </message>
+    <message>
+        <source>Restricted: only the people listed here and the organization&apos;s admins have access.</source>
+        <translation>Rajoitettu: käyttöoikeus on vain tässä luetelluilla henkilöillä ja organisaation ylläpitäjillä.</translation>
+    </message>
+    <message>
+        <source>Everyone</source>
+        <translation>Kaikki</translation>
+    </message>
+    <message>
+        <source>Choose a person whose access was given on this file or project.</source>
+        <translation>Valitse henkilö, jonka käyttöoikeus on annettu tälle tiedostolle tai projektille.</translation>
+    </message>
+    <message>
+        <source>Make Public</source>
+        <translation>Tee julkiseksi</translation>
+    </message>
+    <message>
+        <source>Make %1 a public project?</source>
+        <translation>Tehdäänkö kohteesta %1 julkinen projekti?</translation>
+    </message>
+    <message>
+        <source>Versions you save keep this license even if you choose another one later for new versions. It is not in the Community gallery until you publish it.</source>
+        <translation>Tallentamasi versiot säilyttävät tämän lisenssin, vaikka valitsisit myöhemmin uusille versioille toisen. Se ei ole Yhteisö-galleriassa ennen kuin julkaiset sen.</translation>
+    </message>
+    <message>
+        <source>Everyone will be able to see and download %1 under the license %2. It moves to My public projects, in the same folder.</source>
+        <translation>Kaikki voivat nähdä ja ladata kohteen %1 lisenssillä %2. Se siirtyy kohtaan Omat julkiset projektit, samaan kansioon.</translation>
+    </message>
+    <message>
+        <source>Keep It Private</source>
+        <translation>Pidä yksityisenä</translation>
     </message>
 </context>
 <context>
@@ -3071,6 +3705,39 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>This computer knows another key of the server: it changed its keys, or someone is between you and it. Ask its administrator before you trust it.</source>
         <translation>Tämä tietokone tuntee palvelimelle toisen avaimen: palvelin vaihtoi avaimensa, tai joku on sinun ja sen välissä. Kysy sen ylläpitäjältä ennen kuin luotat siihen.</translation>
+    </message>
+</context>
+<context>
+    <name>CloudService</name>
+    <message>
+        <source>MitCad Cloud: %1</source>
+        <translation>MitCad Cloud: %1</translation>
+    </message>
+</context>
+<context>
+    <name>ComponentForm</name>
+    <message numerus="yes">
+        <source>All %n occurrences</source>
+        <translation>
+            <numerusform>Kaikki %n esiintymä</numerusform>
+            <numerusform>Kaikki %n esiintymää</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Only this occurrence</source>
+        <translation>Vain tämä esiintymä</translation>
+    </message>
+    <message>
+        <source>Only %1</source>
+        <translation>Vain %1</translation>
+    </message>
+    <message>
+        <source>This occurrence</source>
+        <translation>Tämä esiintymä</translation>
+    </message>
+    <message>
+        <source>This occurrence (%1)</source>
+        <translation>Tämä esiintymä (%1)</translation>
     </message>
 </context>
 <context>
@@ -3201,6 +3868,37 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     </message>
 </context>
 <context>
+    <name>ConfigurationRows</name>
+    <message>
+        <source>Preset</source>
+        <translation>Esiasetus</translation>
+    </message>
+    <message>
+        <source>Row</source>
+        <translation>Rivi</translation>
+    </message>
+    <message>
+        <source>Choose a preset: it fills in the options&apos; values, which can still be changed</source>
+        <translation>Valitse esiasetus: se täyttää vaihtoehtojen arvot, joita voi yhä muuttaa</translation>
+    </message>
+    <message>
+        <source>Choose a row: a saved combination of the options&apos; values</source>
+        <translation>Valitse rivi: vaihtoehtojen arvojen tallennettu yhdistelmä</translation>
+    </message>
+    <message>
+        <source>Custom</source>
+        <translation>Mukautettu</translation>
+    </message>
+    <message>
+        <source>No row</source>
+        <translation>Ei riviä</translation>
+    </message>
+    <message>
+        <source>The row these option values choose: %1</source>
+        <translation>Rivi, jonka nämä vaihtoehtojen arvot valitsevat: %1</translation>
+    </message>
+</context>
+<context>
     <name>ConvertToFeatures</name>
     <message>
         <source>Convert to Features</source>
@@ -3240,6 +3938,13 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>Reading the bodies&apos; display meshes</source>
         <translation>Luetaan kappaleiden näyttöverkkoja</translation>
+    </message>
+</context>
+<context>
+    <name>DocumentSession</name>
+    <message>
+        <source>A face of the result could not be drawn in time and is left out of the preview; the shape may be malformed. Try a smaller size.</source>
+        <translation>Tuloksen pintaa ei saatu piirrettyä ajoissa, joten se jätetään pois esikatselusta; muoto voi olla virheellinen. Kokeile pienempää kokoa.</translation>
     </message>
 </context>
 <context>
@@ -4274,8 +4979,8 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Avaa…</translation>
     </message>
     <message>
-        <source>Opens a MitCad design, or a file Import takes as a new design</source>
-        <translation>Avaa MitCad-mallin tai tiedoston, jonka Tuo ottaa uutena mallina</translation>
+        <source>Opens a design from this computer, a project, MitCad Cloud or a git address</source>
+        <translation>Avaa mallin tältä tietokoneelta, projektista, MitCad Cloudista tai git-osoitteesta</translation>
     </message>
     <message>
         <source>Close</source>
@@ -4302,8 +5007,8 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Tallenna nimellä…</translation>
     </message>
     <message>
-        <source>Writes the design to another file or project</source>
-        <translation>Kirjoittaa mallin toiseen tiedostoon tai projektiin</translation>
+        <source>Saves the design in another file, a project or MitCad Cloud</source>
+        <translation>Tallentaa mallin toiseen tiedostoon, projektiin tai MitCad Cloudiin</translation>
     </message>
     <message>
         <source>Exit</source>
@@ -4922,6 +5627,77 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     </message>
 </context>
 <context>
+    <name>MyReports</name>
+    <message>
+        <source>New</source>
+        <translation>Uusi</translation>
+    </message>
+    <message>
+        <source>Needs info</source>
+        <translation>Tarvitsee lisätietoja</translation>
+    </message>
+    <message>
+        <source>Confirmed</source>
+        <translation>Vahvistettu</translation>
+    </message>
+    <message>
+        <source>Planned</source>
+        <translation>Suunniteltu</translation>
+    </message>
+    <message>
+        <source>In progress</source>
+        <translation>Työn alla</translation>
+    </message>
+    <message>
+        <source>Fixed</source>
+        <translation>Korjattu</translation>
+    </message>
+    <message>
+        <source>Fixed in %1</source>
+        <translation>Korjattu versiossa %1</translation>
+    </message>
+    <message>
+        <source>Won&apos;t do</source>
+        <translation>Ei tehdä</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>Kaksoiskappale</translation>
+    </message>
+    <message>
+        <source>Answered</source>
+        <translation>Vastattu</translation>
+    </message>
+    <message>
+        <source>Public</source>
+        <translation>Julkinen</translation>
+    </message>
+    <message>
+        <source>Private</source>
+        <translation>Yksityinen</translation>
+    </message>
+    <message>
+        <source>Private to %1</source>
+        <translation>Yksityinen: %1</translation>
+    </message>
+    <message>
+        <source>MitCad&apos;s team replied to “%1”.</source>
+        <translation>MitCadin tiimi vastasi raporttiin “%1”.</translation>
+    </message>
+    <message>
+        <source>MitCad&apos;s team replied to “%1”: %2</source>
+        <translation>MitCadin tiimi vastasi raporttiin “%1”: %2</translation>
+    </message>
+    <message>
+        <source>“%1” is now %2.</source>
+        <translation>Raportin “%1” tila on nyt %2.</translation>
+    </message>
+    <message>
+        <source>“%1” was joined to another issue.</source>
+        <translation>Raportti “%1” yhdistettiin toiseen ilmoitukseen.</translation>
+    </message>
+</context>
+<context>
     <name>NestFlatPatterns</name>
     <message>
         <source>Nest Flat Patterns</source>
@@ -5075,6 +5851,121 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     </message>
 </context>
 <context>
+    <name>PlaceDialogs</name>
+    <message>
+        <source>A project</source>
+        <translation>Projekti</translation>
+    </message>
+    <message>
+        <source>Projects</source>
+        <translation>Projektit</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Git address</source>
+        <translation>Git-osoite</translation>
+    </message>
+    <message>
+        <source>This computer</source>
+        <translation>Tämä tietokone</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Avaa</translation>
+    </message>
+    <message>
+        <source>A design, or a file Open imports as a new design:</source>
+        <translation>Malli tai tiedosto, jonka Avaa tuo uutena mallina:</translation>
+    </message>
+    <message>
+        <source>Type a path, or choose Browse…</source>
+        <translation>Kirjoita polku tai valitse Selaa…</translation>
+    </message>
+    <message>
+        <source>&amp;Browse…</source>
+        <translation>&amp;Selaa…</translation>
+    </message>
+    <message>
+        <source>Recent on this computer:</source>
+        <translation>Viimeisimmät tällä tietokoneella:</translation>
+    </message>
+    <message>
+        <source>Reading the projects…</source>
+        <translation>Luetaan projekteja…</translation>
+    </message>
+    <message>
+        <source>Browse and &amp;Search…</source>
+        <translation>Selaa ja &amp;hae…</translation>
+    </message>
+    <message>
+        <source>The projects&apos; folders and designs, with their versions and a search</source>
+        <translation>Projektien kansiot ja mallit versioineen sekä haku</translation>
+    </message>
+    <message>
+        <source>A&amp;nother Folder…</source>
+        <translation>&amp;Toinen kansio…</translation>
+    </message>
+    <message>
+        <source>A project&apos;s folder not listed, or a folder of designs to make a project</source>
+        <translation>Projektin kansio, jota ei ole luettelossa, tai mallikansio, josta tehdään projekti</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud projects and the files shared with you. Continue lists them; the one you choose is downloaded to this computer and opens.</source>
+        <translation>MitCad Cloud -projektisi ja kanssasi jaetut tiedostot. Jatka luettelee ne; valitsemasi ladataan tälle tietokoneelle ja avautuu.</translation>
+    </message>
+    <message>
+        <source>The address of a project&apos;s git repository, as https://… or git@…. Its folder on this computer is asked next.</source>
+        <translation>Projektin git-repositorion osoite muodossa https://… tai git@…. Sen kansio tällä tietokoneella kysytään seuraavaksi.</translation>
+    </message>
+    <message>
+        <source>&amp;Read-only</source>
+        <translation>&amp;Vain luku</translation>
+    </message>
+    <message>
+        <source>Opens a design without its edit lock, to look at it while someone else edits it</source>
+        <translation>Avaa mallin ilman sen muokkauslukkoa, katsottavaksi, kun joku muu muokkaa sitä</translation>
+    </message>
+    <message>
+        <source>&amp;Open</source>
+        <translation>&amp;Avaa</translation>
+    </message>
+    <message>
+        <source>No projects yet: Another Folder… opens a folder as a project.</source>
+        <translation>Ei vielä projekteja: Toinen kansio… avaa kansion projektina.</translation>
+    </message>
+    <message>
+        <source>The projects on this computer and their designs:</source>
+        <translation>Tämän tietokoneen projektit ja niiden mallit:</translation>
+    </message>
+    <message>
+        <source>&amp;Continue</source>
+        <translation>&amp;Jatka</translation>
+    </message>
+    <message>
+        <source>Save As</source>
+        <translation>Tallenna nimellä</translation>
+    </message>
+    <message>
+        <source>The file of %1 on this computer:</source>
+        <translation>Kohteen %1 tiedosto tällä tietokoneella:</translation>
+    </message>
+    <message>
+        <source>%1 is saved in a project, which keeps its versions. The project, the folder in it and the name are chosen next, or a new project.</source>
+        <translation>%1 tallennetaan projektiin, joka säilyttää sen versiot. Projekti, sen kansio ja nimi tai uusi projekti valitaan seuraavaksi.</translation>
+    </message>
+    <message>
+        <source>%1 is saved in MitCad Cloud as a project of its own; every save of it goes there. Its name and place are chosen next.</source>
+        <translation>%1 tallennetaan MitCad Cloudiin omaksi projektikseen; jokainen sen tallennus menee sinne. Sen nimi ja paikka valitaan seuraavaksi.</translation>
+    </message>
+    <message>
+        <source>&amp;Save</source>
+        <translation>&amp;Tallenna</translation>
+    </message>
+</context>
+<context>
     <name>ProjectBrowser</name>
     <message>
         <source>Editing</source>
@@ -5161,8 +6052,8 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Peruuta</translation>
     </message>
     <message>
-        <source>Cloud project</source>
-        <translation>Pilviprojekti</translation>
+        <source>Versions also in a git remote</source>
+        <translation>Versiot myös git-etärepositoriossa</translation>
     </message>
     <message>
         <source>Local project</source>
@@ -5211,10 +6102,6 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <source>✓ MitCad adds the project beside the repository&apos;s files (%1).</source>
         <translation>✓ MitCad lisää projektin repositorion tiedostojen viereen (%1).</translation>
     </message>
-    <message>
-        <source>An empty repository is made in this folder: Create Project Here makes a Cloud project in it.</source>
-        <translation>Tähän kansioon tehdään tyhjä repositorio: Luo projekti tähän -toiminto tekee siihen pilviprojektin.</translation>
-    </message>
     <message numerus="yes">
         <source>✓ Project &quot;%1&quot;: %n version(s)</source>
         <translation>
@@ -5227,24 +6114,12 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>, viimeisin %1, tekijä %2</translation>
     </message>
     <message>
-        <source>The repository is empty: Create Project Here makes a Cloud project in it.</source>
-        <translation>Repositorio on tyhjä: Luo projekti tähän -toiminto tekee siihen pilviprojektin.</translation>
-    </message>
-    <message>
         <source>The repository has files but no MitCad project (%1): Make It a Project adds one beside them.</source>
         <translation>Repositoriossa on tiedostoja mutta ei MitCad-projektia (%1): Tee siitä projekti -toiminto lisää projektin niiden viereen.</translation>
     </message>
     <message>
-        <source>Cloud projects need the installed git program, which was not found: &lt;a href=&quot;https://git-scm.com/downloads&quot;&gt;install git&lt;/a&gt; and start MitCad again. Component libraries over https:// work without it.</source>
-        <translation>Pilviprojektit tarvitsevat asennetun git-ohjelman, jota ei löytynyt: &lt;a href=&quot;https://git-scm.com/downloads&quot;&gt;asenna git&lt;/a&gt; ja käynnistä MitCad uudelleen. Komponenttikirjastot https://-osoitteista toimivat ilman sitä.</translation>
-    </message>
-    <message>
         <source>New Project</source>
         <translation>Uusi projekti</translation>
-    </message>
-    <message>
-        <source>A project is a folder whose designs keep their versions: Local on this computer, or Cloud in a git repository that others share.</source>
-        <translation>Projekti on kansio, jonka mallit säilyttävät versionsa: paikallinen tällä tietokoneella tai pilvi git-repositoriossa, jonka muut jakavat.</translation>
     </message>
     <message>
         <source>Brow&amp;se…</source>
@@ -5259,20 +6134,8 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>&amp;Paikallinen – versiot tällä tietokoneella</translation>
     </message>
     <message>
-        <source>Cl&amp;oud (git) – versions also in a git repository, shared</source>
-        <translation>Pil&amp;vi (git) – versiot myös jaetussa git-repositoriossa</translation>
-    </message>
-    <message>
         <source>Storage:</source>
         <translation>Tallennus:</translation>
-    </message>
-    <message>
-        <source>Cloud</source>
-        <translation>Pilvi</translation>
-    </message>
-    <message>
-        <source>With Cloud, the name and email go into every version: anyone who can read the repository sees them.</source>
-        <translation>Pilvessä nimi ja sähköposti tulevat jokaiseen versioon: jokainen, joka voi lukea repositoriota, näkee ne.</translation>
     </message>
     <message>
         <source>Open It &amp;Instead</source>
@@ -5365,12 +6228,16 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Projektia ei voitu luoda.</translation>
     </message>
     <message>
-        <source>Open from Cloud</source>
-        <translation>Avaa pilvestä</translation>
+        <source>Open from Git</source>
+        <translation>Avaa Gitistä</translation>
     </message>
     <message>
-        <source>Opens a Cloud project from its git repository into a new folder on this computer; each version saved there is sent back. Signing in is git&apos;s: an SSH key or a credential helper.</source>
-        <translation>Avaa pilviprojektin sen git-repositoriosta uuteen kansioon tällä tietokoneella; jokainen sinne tallennettu versio lähetetään takaisin. Kirjautumisesta huolehtii git: SSH-avain tai tunnistetietojen apuohjelma.</translation>
+        <source>Opens a Git project from its git repository into a new folder on this computer; each version saved there is sent back. Signing in is git&apos;s: an SSH key or a credential helper.</source>
+        <translation>Avaa Git-projektin sen git-repositoriosta uuteen kansioon tällä tietokoneella; jokainen sinne tallennettu versio lähetetään takaisin. Kirjautumisesta huolehtii git: SSH-avain tai tunnistetietojen apuohjelma.</translation>
+    </message>
+    <message>
+        <source>This repository has another history: Change… only takes a new address of the same repository. Choose an empty repository with Stop Syncing and Share, or open that project with Open from Git.</source>
+        <translation>Tällä repositoriolla on eri historia: Muuta… hyväksyy vain saman repositorion uuden osoitteen. Valitse tyhjä repositorio komennolla Lopeta synkronointi ja jaa, tai avaa se projekti komennolla Avaa Gitistä.</translation>
     </message>
     <message>
         <source>Your Name</source>
@@ -5445,16 +6312,52 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>✓ Sama repositorio: siinä on projektin historia.</translation>
     </message>
     <message>
-        <source>This repository has another history: Change… only takes a new address of the same repository. Choose an empty repository with Stop Syncing and Share, or open that project with Open from Cloud.</source>
-        <translation>Tällä repositoriolla on toinen historia: Vaihda… hyväksyy vain saman repositorion uuden osoitteen. Valitse tyhjä repositorio toiminnoilla Lopeta synkronointi ja Jaa, tai avaa tuo projekti toiminnolla Avaa pilvestä.</translation>
-    </message>
-    <message>
         <source>&amp;Change</source>
         <translation>&amp;Vaihda</translation>
     </message>
     <message>
         <source>New subfolder:</source>
         <translation>Uusi alikansio:</translation>
+    </message>
+    <message>
+        <source>An empty repository is made in this folder: Create Project Here makes a Git project in it.</source>
+        <translation>Tähän kansioon luodaan tyhjä repositorio: Luo projekti tähän tekee siihen Git-projektin.</translation>
+    </message>
+    <message>
+        <source>The repository is empty: Create Project Here makes a Git project in it.</source>
+        <translation>Repositorio on tyhjä: Luo projekti tähän tekee siihen Git-projektin.</translation>
+    </message>
+    <message>
+        <source>Git projects need the installed git program, which was not found: &lt;a href=&quot;https://git-scm.com/downloads&quot;&gt;install git&lt;/a&gt; and start MitCad again. Component libraries over https:// work without it.</source>
+        <translation>Git-projektit tarvitsevat asennetun git-ohjelman, jota ei löytynyt: &lt;a href=&quot;https://git-scm.com/downloads&quot;&gt;asenna git&lt;/a&gt; ja käynnistä MitCad uudelleen. Komponenttikirjastot https://-osoitteista toimivat ilman sitä.</translation>
+    </message>
+    <message>
+        <source>A project is a folder whose designs keep their versions: Local on this computer, Git also in a git repository that others share, or MitCad Cloud in MitCad Cloud.</source>
+        <translation>Projekti on kansio, jonka mallit säilyttävät versionsa: Paikallinen tällä tietokoneella, Git myös git-repositoriossa, jonka muut jakavat, tai MitCad Cloud MitCad Cloudissa.</translation>
+    </message>
+    <message>
+        <source>A project is a folder whose designs keep their versions: Local on this computer, or Git also in a git repository that others share.</source>
+        <translation>Projekti on kansio, jonka mallit säilyttävät versionsa: Paikallinen tällä tietokoneella tai Git myös git-repositoriossa, jonka muut jakavat.</translation>
+    </message>
+    <message>
+        <source>&amp;Git – versions also in a git repository, shared</source>
+        <translation>&amp;Git – versiot myös git-repositoriossa, jaettu</translation>
+    </message>
+    <message>
+        <source>MitCad Cl&amp;oud – versions in MitCad Cloud, shared</source>
+        <translation>MitCad Cl&amp;oud – versiot MitCad Cloudissa, jaettu</translation>
+    </message>
+    <message>
+        <source>Create asks for the project&apos;s name, group and license in MitCad Cloud next.</source>
+        <translation>Luo kysyy seuraavaksi projektin nimen, ryhmän ja lisenssin MitCad Cloudissa.</translation>
+    </message>
+    <message>
+        <source>Git Remote</source>
+        <translation>Git-etärepositorio</translation>
+    </message>
+    <message>
+        <source>With Git, the name and email go into every version: anyone who can read the repository sees them.</source>
+        <translation>Gitissä nimi ja sähköpostiosoite tallentuvat jokaiseen versioon: kaikki, jotka voivat lukea repositoriota, näkevät ne.</translation>
     </message>
     <message>
         <source>The name of the folder Create in a New Subfolder makes for the project</source>
@@ -5488,6 +6391,10 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>&amp;Nimi:</translation>
     </message>
     <message>
+        <source>Publications shared in the MitCad Cloud community, on the Start page</source>
+        <translation>MitCad Cloud -yhteisössä jaetut julkaisut aloitussivulla</translation>
+    </message>
+    <message>
         <source>Type the design&apos;s name.</source>
         <translation>Kirjoita mallin nimi.</translation>
     </message>
@@ -5498,10 +6405,6 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>%1 is in %2 already: choose another name or folder.</source>
         <translation>%1 on jo kansiossa %2: valitse toinen nimi tai kansio.</translation>
-    </message>
-    <message>
-        <source>Cloud project</source>
-        <translation>Pilviprojekti</translation>
     </message>
     <message>
         <source>Local project</source>
@@ -5534,6 +6437,10 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>A new folder in the selected project or folder, named here</source>
         <translation>Uusi kansio valittuun projektiin tai kansioon, nimetään tässä</translation>
+    </message>
+    <message>
+        <source>Versions also in a git remote</source>
+        <translation>Versiot myös git-etärepositoriossa</translation>
     </message>
     <message>
         <source>New Folder</source>
@@ -5587,6 +6494,26 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>%1 minuutin välein</translation>
     </message>
     <message>
+        <source>&amp;Git</source>
+        <translation>&amp;Git</translation>
+    </message>
+    <message>
+        <source>MitCad Cl&amp;oud</source>
+        <translation>MitCad Cl&amp;oud</translation>
+    </message>
+    <message>
+        <source>Versions on this computer</source>
+        <translation>Versiot tällä tietokoneella</translation>
+    </message>
+    <message>
+        <source>Versions also in a git repository that others share</source>
+        <translation>Versiot myös git-repositoriossa, jonka muut jakavat</translation>
+    </message>
+    <message>
+        <source>Versions kept by MitCad Cloud, shared by its rights</source>
+        <translation>MitCad Cloud säilyttää versiot, jaettu sen oikeuksien mukaan</translation>
+    </message>
+    <message>
         <source>✓ An empty repository is made in this folder: the project&apos;s versions go there.</source>
         <translation>✓ Tähän kansioon tehdään tyhjä repositorio: projektin versiot menevät sinne.</translation>
     </message>
@@ -5597,10 +6524,6 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>✓ The repository has this project&apos;s history: they are brought together.</source>
         <translation>✓ Repositoriossa on tämän projektin historia: ne yhdistetään.</translation>
-    </message>
-    <message>
-        <source>The repository holds another project, or another history of this one. Choose an empty repository, or open that project with Open from Cloud.</source>
-        <translation>Repositoriossa on toinen projekti tai tämän projektin toinen historia. Valitse tyhjä repositorio, tai avaa tuo projekti toiminnolla Avaa pilvestä.</translation>
     </message>
     <message>
         <source>✓ The project&apos;s versions go after the repository&apos;s files (%1).</source>
@@ -5621,10 +6544,6 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>&amp;Local</source>
         <translation>&amp;Paikallinen</translation>
-    </message>
-    <message>
-        <source>Cl&amp;oud (git)</source>
-        <translation>Pil&amp;vi (git)</translation>
     </message>
     <message>
         <source>Storage:</source>
@@ -5683,8 +6602,8 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Sen sivut ovat projektin web-kansiossa: avaa web/index.html selaimessa tai anna staattisen verkkopalvelimen jakaa repositorio.</translation>
     </message>
     <message>
-        <source>Not turned on: File › Project › Web Viewer writes a page per design into the project&apos;s web folder.</source>
-        <translation>Ei käytössä: Tiedosto › Projekti › Verkkokatselin kirjoittaa sivun kustakin mallista projektin web-kansioon.</translation>
+        <source>Not turned on: File › Share › Web Viewer… writes a page per design into the project&apos;s web folder.</source>
+        <translation>Ei käytössä: Tiedosto › Jaa › Verkkokatselin… kirjoittaa sivun kustakin mallista projektin web-kansioon.</translation>
     </message>
     <message>
         <source>The name the Projects panel shows for this project on this computer; empty: %1</source>
@@ -5863,6 +6782,14 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Lähetä jokainen versio heti</translation>
     </message>
     <message>
+        <source>Get newer versions automatically</source>
+        <translation>Hae uudemmat versiot automaattisesti</translation>
+    </message>
+    <message>
+        <source>While the project, or the files they change, are not open. Off: only Sync takes them</source>
+        <translation>Kun projekti tai tiedostot, joita ne muuttavat, eivät ole auki. Pois: vain Synkronoi hakee ne</translation>
+    </message>
+    <message>
         <source>as in Preferences (%1)</source>
         <translation>kuten asetuksissa (%1)</translation>
     </message>
@@ -5899,12 +6826,59 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Nimi näkyy vain tällä tietokoneella. Tyhjänä käytetään repositorion osoitetta tai kansion nimeä.</translation>
     </message>
     <message>
+        <source>A MitCad Cloud project stays in MitCad Cloud</source>
+        <translation>MitCad Cloud -projekti pysyy MitCad Cloudissa</translation>
+    </message>
+    <message>
+        <source>In MitCad Cloud:</source>
+        <translation>MitCad Cloudissa:</translation>
+    </message>
+    <message>
+        <source>Sharing</source>
+        <translation>Jakaminen</translation>
+    </message>
+    <message>
+        <source>Who has access to the project and why. A Manager adds people by their e-mail address or removes their access.</source>
+        <translation>Kenellä on käyttöoikeus projektiin ja miksi. Hallinnoija lisää henkilöitä sähköpostiosoitteen perusteella tai poistaa heidän käyttöoikeutensa.</translation>
+    </message>
+    <message>
+        <source>&amp;Rights…</source>
+        <translation>&amp;Oikeudet…</translation>
+    </message>
+    <message>
+        <source>Who has access to the project, with which role, and why</source>
+        <translation>Kenellä on käyttöoikeus projektiin, millä roolilla ja miksi</translation>
+    </message>
+    <message>
         <source>Remove Project…</source>
         <translation>Poista projekti…</translation>
     </message>
     <message>
+        <source>The repository holds another project, or another history of this one. Choose an empty repository, or open that project with Open from Git.</source>
+        <translation>Repositoriossa on toinen projekti tai tämän projektin toinen historia. Valitse tyhjä repositorio tai avaa se projekti komennolla Avaa Gitistä.</translation>
+    </message>
+    <message>
         <source>The folder stops being a project and keeps its designs; you confirm what goes first</source>
         <translation>Kansio lakkaa olemasta projekti ja sen mallit säilyvät; vahvistat ensin, mitä poistetaan</translation>
+    </message>
+</context>
+<context>
+    <name>ProjectStorage</name>
+    <message>
+        <source>Local</source>
+        <translation>Paikallinen</translation>
+    </message>
+    <message>
+        <source>Git</source>
+        <translation>Git</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>No versions</source>
+        <translation>Ei versioita</translation>
     </message>
 </context>
 <context>
@@ -5950,20 +6924,19 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Ei voi lukea</translation>
     </message>
     <message>
-        <source>No versions</source>
-        <translation>Ei versioita</translation>
+        <source>A save needs your choice</source>
+        <translation>Tallennus odottaa valintaasi</translation>
     </message>
-    <message>
-        <source>Cloud</source>
-        <translation>Pilvi</translation>
+    <message numerus="yes">
+        <source>%n saves wait</source>
+        <translation>
+            <numerusform>%n tallennus odottaa</numerusform>
+            <numerusform>%n tallennusta odottaa</numerusform>
+        </translation>
     </message>
     <message>
         <source>No remote chosen</source>
         <translation>Etärepositoriota ei valittu</translation>
-    </message>
-    <message>
-        <source>Local</source>
-        <translation>Paikallinen</translation>
     </message>
     <message>
         <source>Conflict</source>
@@ -9491,6 +10464,10 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <source>Type the teeth of the wheel.</source>
         <translation>Kirjoita kierukkapyörän hammasluku.</translation>
     </message>
+    <message>
+        <source>Type the teeth of the crown gear.</source>
+        <translation>Kirjoita kruunupyörän hammasluku.</translation>
+    </message>
     <message numerus="yes">
         <source>Ring of %n teeth, center distance %1</source>
         <translation>
@@ -9554,8 +10531,24 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Keskiöetäisyys %1, nousukulma %2</translation>
     </message>
     <message>
+        <source>Ratio %1 : 1, the pinion driving the crown gear</source>
+        <translation>Välityssuhde %1 : 1, pikkupyörä käyttää kruunupyörää</translation>
+    </message>
+    <message>
+        <source>Pinion axis %1 above the crown gear&apos;s back, face width at most %2</source>
+        <translation>Pikkupyörän akseli %1 kruunupyörän selän yläpuolella, hammasleveys enintään %2</translation>
+    </message>
+    <message>
         <source>Places gears that turn together, on joints with motion links</source>
         <translation>Sijoittaa yhdessä pyörivät hammaspyörät liitoksiin, joilla on liikelinkit</translation>
+    </message>
+    <message>
+        <source>Crown Teeth</source>
+        <translation>Kruunupyörän hampaat</translation>
+    </message>
+    <message>
+        <source>More than the pinion has</source>
+        <translation>Enemmän kuin pikkupyörässä</translation>
     </message>
     <message>
         <source>Left-handed</source>
@@ -9564,6 +10557,10 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>The worm and the wheel left-handed</source>
         <translation>Kierukka ja kierukkapyörä vasenkätisinä</translation>
+    </message>
+    <message>
+        <source>Crown Bore</source>
+        <translation>Kruunupyörän reikä</translation>
     </message>
     <message>
         <source>%1: OK changes it in place</source>
@@ -10903,10 +11900,6 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Hammaspyörä</translation>
     </message>
     <message>
-        <source>Spur, helical, ring, rack, bevel, crown, cycloidal gears, worms and worm wheels</source>
-        <translation>Suora- ja vinohampaiset, sisä-, kartio-, kruunu- ja sykloidihammaspyörät, hammastangot, kierukat ja kierukkapyörät</translation>
-    </message>
-    <message>
         <source>Mesh With</source>
         <translation>Vastapyörä</translation>
     </message>
@@ -10955,8 +11948,20 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Nousukulma</translation>
     </message>
     <message>
+        <source>Spur, helical, ring, rack, bevel, crown, cycloidal, lantern gears and worms</source>
+        <translation>Suora- ja vinohampaiset, sisä-, kartio-, kruunu-, sykloidi- ja lyhtyhammaspyörät, hammastangot ja kierukat</translation>
+    </message>
+    <message>
+        <source>Pins</source>
+        <translation>Tapit</translation>
+    </message>
+    <message>
         <source>Mesh Angle</source>
         <translation>Rynnön kulma</translation>
+    </message>
+    <message>
+        <source>Disc Thickness</source>
+        <translation>Kiekon paksuus</translation>
     </message>
     <message>
         <source>Wheel Width</source>
@@ -10979,7 +11984,7 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Tyven vierintäympyrä</translation>
     </message>
     <message>
-        <source>Bore and Hub</source>
+        <source>Bore and hub</source>
         <translation>Akselireikä ja napa</translation>
     </message>
     <message>
@@ -11053,6 +12058,10 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>ratio %1</source>
         <translation>välityssuhde %1</translation>
+    </message>
+    <message>
+        <source>contact ratio %1</source>
+        <translation>ryntösuhde %1</translation>
     </message>
     <message>
         <source>undercut</source>
@@ -11263,20 +12272,20 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Porankärki</translation>
     </message>
     <message>
+        <source>Screw Standard</source>
+        <translation>Ruuvistandardi</translation>
+    </message>
+    <message>
+        <source>Metric or inch screws; an inch flat head&apos;s countersink is 82 degrees</source>
+        <translation>Metriset ruuvit tai tuumaruuvit; tuumamitoitetun uppokannan kartioupotus on 82 astetta</translation>
+    </message>
+    <message>
         <source>Screw Size</source>
         <translation>Ruuvikoko</translation>
     </message>
     <message>
-        <source>The ISO metric screw the hole is for; it sizes the hole and its recesses</source>
-        <translation>ISO-metrinen ruuvi, jota varten reikä on; se määrää reiän ja upotusten koon</translation>
-    </message>
-    <message>
         <source>Fit</source>
         <translation>Sovite</translation>
-    </message>
-    <message>
-        <source>ISO 273&apos;s clearance: Fine, Normal (the medium series) or Coarse</source>
-        <translation>ISO 273:n välys: hieno, normaali (keskisarja) tai karkea</translation>
     </message>
     <message>
         <source>Hole diameter; a tapered pipe thread&apos;s tap drill; the screw&apos;s (Clearance) or pin&apos;s (Press Fit)</source>
@@ -11391,6 +12400,14 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Kuinka paljon reiän ympyrän yläpuolelle tasakatto tulostetaan, jotta sen silta painuu ympyrän tasolle</translation>
     </message>
     <message>
+        <source>The screw the hole is for; it sizes the hole and its recesses</source>
+        <translation>Ruuvi, jota varten reikä on; se määrää reiän ja sen upotusten mitat</translation>
+    </message>
+    <message>
+        <source>Metric: ISO 273&apos;s Fine, Normal or Coarse; inch: Close, Normal or Loose</source>
+        <translation>Metrinen: ISO 273:n Hieno, Normaali tai Karkea; tuuma: Tiukka, Normaali tai Väljä</translation>
+    </message>
+    <message>
         <source>Threads on cylindrical faces: cosmetic, or modeled into the geometry</source>
         <translation>Kierteet sylinteritahkoilla: kosmeettisina tai geometriaan mallinnettuina</translation>
     </message>
@@ -11445,6 +12462,18 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>Position: %1</source>
         <translation>Sijainti: %1</translation>
+    </message>
+    <message>
+        <source>Inner diameter</source>
+        <translation>Sisähalkaisija</translation>
+    </message>
+    <message>
+        <source>Outer diameter</source>
+        <translation>Ulkohalkaisija</translation>
+    </message>
+    <message>
+        <source>Tube radius</source>
+        <translation>Putken säde</translation>
     </message>
     <message>
         <source>Axis: through %1, direction %2</source>
@@ -12922,12 +13951,52 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Valitse geometria komponentin %1 sisältä; rajoite lisätään siihen komponenttiin.</translation>
     </message>
     <message>
+        <source>That is on the component of origin A: pick origin B on another component.</source>
+        <translation>Se on origo A:n komponentissa: valitse origo B toisesta komponentista.</translation>
+    </message>
+    <message>
         <source>Return on Release</source>
         <translation>Palautus vapautettaessa</translation>
     </message>
     <message>
+        <source>That is on the component of geometry 2: pick geometry on another component.</source>
+        <translation>Se on geometria 2:n komponentissa: valitse geometria toisesta komponentista.</translation>
+    </message>
+    <message>
+        <source>That is on the component of geometry 1: pick geometry on another component.</source>
+        <translation>Se on geometria 1:n komponentissa: valitse geometria toisesta komponentista.</translation>
+    </message>
+    <message>
         <source>After a drag, the motion springs back to its rest value</source>
         <translation>Vedon jälkeen liike palautuu lepoarvoonsa</translation>
+    </message>
+    <message>
+        <source>That is on the component of origin B: pick origin A on another component.</source>
+        <translation>Se on origo B:n komponentissa: valitse origo A toisesta komponentista.</translation>
+    </message>
+    <message>
+        <source>That is component B: pick another component as component A.</source>
+        <translation>Se on komponentti B: valitse komponentiksi A jokin toinen komponentti.</translation>
+    </message>
+    <message>
+        <source>That is component A: pick another component as component B.</source>
+        <translation>Se on komponentti A: valitse komponentiksi B jokin toinen komponentti.</translation>
+    </message>
+    <message>
+        <source>The height is a length of 0 or more.</source>
+        <translation>Korkeus on pituus, 0 tai suurempi.</translation>
+    </message>
+    <message>
+        <source>Free Height</source>
+        <translation>Vapaa korkeus</translation>
+    </message>
+    <message>
+        <source>The room above the grid for the components on it; 0: no limit</source>
+        <translation>Tila ruudukon yllä sen päällä oleville komponenteille; 0: ei rajaa</translation>
+    </message>
+    <message>
+        <source>The component&apos;s height above its foot when its size gives a wrong one; 0: from its size</source>
+        <translation>Komponentin korkeus jalkansa yllä, kun sen koko antaa väärän; 0: koosta</translation>
     </message>
     <message>
         <source>No constraint holds this geometry: choose another.</source>
@@ -13826,12 +14895,16 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Valitse ensin kiinnityskehyksellinen komponentti kohdassa Lisää kirjastosta.</translation>
     </message>
     <message>
-        <source>Click where %1 mounts: a face, a hole or a grid; Enter drops it in; Shift+click places at once</source>
-        <translation>Napsauta, mihin %1 kiinnittyy: tahko, reikä tai ruudukko; Enter pudottaa sen paikalleen; Shift+napsautus sijoittaa heti</translation>
+        <source>Click where %1 mounts: a face, a plane, a hole or a baseplate grid; Enter drops it in at the origin</source>
+        <translation>Napsauta kohtaa, johon %1 kiinnittyy: tahkoa, tasoa, reikää tai pohjalevyn ruudukkoa; Enter lisää sen origoon</translation>
     </message>
     <message>
-        <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Click where it mounts, or press Enter to drop it in at the origin and join it later with Joint.</source>
-        <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Napsauta kiinnityskohtaa, tai pudota se origoon painamalla Enter ja liitä se myöhemmin Liitos-toiminnolla.</translation>
+        <source>Click where %1 mounts: a hole or a shaft; Enter drops it in at the origin</source>
+        <translation>Napsauta kohtaa, johon %1 kiinnittyy: reikää tai akselia; Enter lisää sen origoon</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Shown where Enter drops it in, at the origin. Click where it mounts to place it there; dropped in, it is joined later with Joint.</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Näytetään kohdassa, johon Enter sen lisää, origossa. Sijoita se kiinnityskohtaan napsauttamalla sitä; origoon lisätty liitetään myöhemmin Liitos-komennolla.</translation>
     </message>
     <message>
         <source>By its frame %1, %2</source>
@@ -13846,8 +14919,16 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Sijoituksen jälkeen: %1</translation>
     </message>
     <message>
+        <source>Placed another occurrence of %1, which has these options already, on %2.</source>
+        <translation>Kohteeseen %2 sijoitettiin toinen esiintymä kohteesta %1, jolla on jo nämä vaihtoehdot.</translation>
+    </message>
+    <message>
         <source>Placed %1 on %2.</source>
         <translation>%1 sijoitettu kohteeseen %2.</translation>
+    </message>
+    <message>
+        <source>Inserted another occurrence of %1, which has these options already; join it with Joint, its mount frames are joint origins.</source>
+        <translation>Lisättiin toinen esiintymä kohteesta %1, jolla on jo nämä vaihtoehdot; liitä se Liitos-komennolla, sen kiinnityskehykset ovat liitosten origoja.</translation>
     </message>
     <message>
         <source>Inserted %1; join it with Joint, its mount frames are joint origins.</source>
@@ -13858,12 +14939,12 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Sijoita komponentti</translation>
     </message>
     <message>
-        <source>Places a library component by its mount frame on a face, a hole or a grid</source>
-        <translation>Sijoittaa kirjastokomponentin kiinnityskehyksensä avulla tahkolle, reikään tai ruudukkoon</translation>
+        <source>Places a library component on a face, a plane, a hole or a baseplate grid</source>
+        <translation>Sijoittaa kirjastokomponentin tahkolle, tasolle, reikään tai pohjalevyn ruudukkoon</translation>
     </message>
     <message>
-        <source>A face, a hole&apos;s round face or rim, or a grid; none drops the component in</source>
-        <translation>Tahko, reiän pyöreä tahko tai reuna tai ruudukko; ei mitään pudottaa komponentin paikalleen</translation>
+        <source>A face, a plane, a hole or a baseplate grid; none drops it in</source>
+        <translation>Tahko, taso, reikä tai pohjalevyn ruudukko; ei mitään: lisätään origoon</translation>
     </message>
     <message>
         <source>The component&apos;s frame that goes on the pick (a lamp&apos;s ceiling or wall frame)</source>
@@ -15596,6 +16677,10 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Kuinka moneen kolmioon tahkot levitetään: enemmän, lähempänä tahkoja</translation>
     </message>
     <message>
+        <source>Sharp edges between flat faces where the sheet bends; none: a plate, or the body&apos;s own round bends</source>
+        <translation>Terävät särmät tasomaisten tahkojen välillä, joista levy taipuu; ei yhtään: tasolevy tai kappaleen omat pyöreät taivutukset</translation>
+    </message>
+    <message>
         <source>The gap between two faces at a rip, or at the seam of a closed curved face</source>
         <translation>Kahden tahkon väli repäisyssä tai suljetun kaarevan tahkon saumassa</translation>
     </message>
@@ -15858,10 +16943,6 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>Bend Edges</source>
         <translation>Taivutussärmät</translation>
-    </message>
-    <message>
-        <source>Straight edges between flat faces where the sheet bends; none: a plate</source>
-        <translation>Suorat särmät tasotahkojen välissä, joissa levy taipuu; ei yhtään: tasolevy</translation>
     </message>
     <message>
         <source>Rip Edges</source>
@@ -17720,10 +18801,6 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Yhdistä: poikkileikkauksen sileästi liittyvät käyrät muodostavat yhden tahkon; Säilytä: oma tahko kullekin käyrälle</translation>
     </message>
     <message>
-        <source>Rails guide a loft of profiles or faces: select those as sections, or remove the rails.</source>
-        <translation>Kiskot ohjaavat profiilien tai tahkojen siirtymäpiirrettä: valitse ne poikkileikkauksiksi tai poista kiskot.</translation>
-    </message>
-    <message>
         <source>Whole Opening</source>
         <translation>Koko aukko</translation>
     </message>
@@ -18560,10 +19637,6 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Elävä sarana: levy taivutetaan luonnosviivaa pitkin ja sen levitykseen tehdään viillot</translation>
     </message>
     <message>
-        <source>Slit Lattice</source>
-        <translation>Viiltokuvio</translation>
-    </message>
-    <message>
         <source>Slit Width</source>
         <translation>Viillon leveys</translation>
     </message>
@@ -18601,6 +19674,14 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     </message>
     <message>
         <source>Cut Sheet</source>
+        <translation>Leikkuuarkki</translation>
+    </message>
+    <message>
+        <source>Slit lattice</source>
+        <translation>Viiltokuvio</translation>
+    </message>
+    <message>
+        <source>Cut sheet</source>
         <translation>Leikkuuarkki</translation>
     </message>
     <message>
@@ -18692,8 +19773,128 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Pois: tasainen aihio nuutteineen</translation>
     </message>
     <message>
+        <source>Casework</source>
+        <translation>Kaluste</translation>
+    </message>
+    <message>
+        <source>A cabinet, a box or a drawer of wooden panels joined by wood joints</source>
+        <translation>Kaappi, laatikko tai vetolaatikko puulevyistä, jotka on yhdistetty puuliitoksin</translation>
+    </message>
+    <message>
+        <source>Outside, from side to side</source>
+        <translation>Ulkomitta sivulta sivulle</translation>
+    </message>
+    <message>
+        <source>Outside, from the front to the back</source>
+        <translation>Ulkomitta edestä taakse</translation>
+    </message>
+    <message>
+        <source>Outside</source>
+        <translation>Ulkomitta</translation>
+    </message>
+    <message>
+        <source>The panels&apos; thickness; empty: the type&apos;s</source>
+        <translation>Levyjen paksuus; tyhjä: tyypin oma</translation>
+    </message>
+    <message>
+        <source>Joint Depth</source>
+        <translation>Liitoksen syvyys</translation>
+    </message>
+    <message>
+        <source>How deep the dados, rabbets and grooves are; empty: a third of the thickness</source>
+        <translation>Poikkiurien, huullosten ja urien syvyys; tyhjä: kolmannes paksuudesta</translation>
+    </message>
+    <message>
+        <source>Shelves</source>
+        <translation>Hyllyt</translation>
+    </message>
+    <message>
+        <source>Spaced evenly between the bottom and the top</source>
+        <translation>Tasavälein pohjan ja katon välissä</translation>
+    </message>
+    <message>
+        <source>Shelf Joint</source>
+        <translation>Hyllyliitos</translation>
+    </message>
+    <message>
+        <source>Fixed shelves in dados, or loose ones on pins in rows of holes</source>
+        <translation>Kiinteät hyllyt poikkiurissa tai irtohyllyt tappien varassa reikäriveissä</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Takaseinä</translation>
+    </message>
+    <message>
+        <source>Back Thickness</source>
+        <translation>Takaseinän paksuus</translation>
+    </message>
+    <message>
+        <source>Doors</source>
+        <translation>Ovet</translation>
+    </message>
+    <message>
+        <source>Door Gap</source>
+        <translation>Oven rako</translation>
+    </message>
+    <message>
+        <source>Round each door</source>
+        <translation>Jokaisen oven ympärillä</translation>
+    </message>
+    <message>
+        <source>Corner Joint</source>
+        <translation>Nurkkaliitos</translation>
+    </message>
+    <message>
+        <source>How the front and the back meet the sides</source>
+        <translation>Miten etu- ja takapääty liittyvät sivuihin</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>Pohja</translation>
+    </message>
+    <message>
+        <source>Bottom Thickness</source>
+        <translation>Pohjan paksuus</translation>
+    </message>
+    <message>
+        <source>Lid</source>
+        <translation>Kansi</translation>
+    </message>
+    <message>
+        <source>Lid Thickness</source>
+        <translation>Kannen paksuus</translation>
+    </message>
+    <message>
+        <source>Empty: 6 mm for a sliding lid, else the panels&apos; thickness</source>
+        <translation>Tyhjä: liukukannelle 6 mm, muuten levyjen paksuus</translation>
+    </message>
+    <message>
+        <source>Front Overlay</source>
+        <translation>Etulevyn ylitys</translation>
+    </message>
+    <message>
+        <source>How far the front reaches past the box on each side</source>
+        <translation>Kuinka paljon etulevy ulottuu laatikon yli kullakin sivulla</translation>
+    </message>
+    <message>
+        <source>Slide Clearance</source>
+        <translation>Liukukiskon tila</translation>
+    </message>
+    <message>
+        <source>The room for a drawer slide on each side</source>
+        <translation>Tila vetolaatikon liukukiskolle kummallakin sivulla</translation>
+    </message>
+    <message>
         <source>As a Component</source>
         <translation>Komponenttina</translation>
+    </message>
+    <message>
+        <source>In a component of its own; off: in the active component</source>
+        <translation>Omaan komponenttiinsa; pois: aktiiviseen komponenttiin</translation>
+    </message>
+    <message>
+        <source>Shelves must be a whole number, 0 or more.</source>
+        <translation>Hyllyjen määrän on oltava kokonaisluku, 0 tai enemmän.</translation>
     </message>
     <message>
         <source>In a component of its own, a part to save into a library</source>
@@ -19423,12 +20624,24 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Mallista historioineen tulee tämän mallin komponentti</translation>
     </message>
     <message>
+        <source>The next window asks where the file goes.</source>
+        <translation>Seuraava ikkuna kysyy, minne tiedosto tallennetaan.</translation>
+    </message>
+    <message>
+        <source>The preset the design is linked in</source>
+        <translation>Esiasetus, jolla malli on linkitetty</translation>
+    </message>
+    <message>
         <source>The configuration row the design is linked in</source>
         <translation>Konfiguraation rivi, jolla malli on linkitetty</translation>
     </message>
     <message>
         <source>Configuration &amp;row:</source>
         <translation>Konfiguraation &amp;rivi:</translation>
+    </message>
+    <message>
+        <source>&amp;Preset:</source>
+        <translation>&amp;Esiasetus:</translation>
     </message>
     <message>
         <source>Link only the occurrences and bodies you tick of the copy</source>
@@ -19582,6 +20795,18 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>; asiakirjan %1 lausekkeesta %2 muunnettiin, %3 säilytti FreeCADin arvon ja %4 ei ohjaa mitään, mitä tuonti siirtää.</translation>
     </message>
     <message>
+        <source>%1 of the file&apos;s %2 solids match by volume.</source>
+        <translation>Tiedoston %2 solidista %1 vastaa tilavuudeltaan.</translation>
+    </message>
+    <message>
+        <source>%1 of the %2 solids stored in its linked documents match by volume.</source>
+        <translation>Sen linkitettyihin asiakirjoihin tallennetuista %2 solidista %1 vastaa tilavuudeltaan.</translation>
+    </message>
+    <message>
+        <source>The file stores no solids to compare them with.</source>
+        <translation>Tiedostoon ei ole tallennettu solideja, joihin niitä voisi verrata.</translation>
+    </message>
+    <message>
         <source>Import Report</source>
         <translation>Tuontiraportti</translation>
     </message>
@@ -19640,10 +20865,6 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (FreeCAD %2)&lt;br&gt;%3 objects: %4.&lt;br&gt;%5</source>
         <translation>&lt;b&gt;%1&lt;/b&gt; (FreeCAD %2)&lt;br&gt;%3 objektia: %4.&lt;br&gt;%5</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;%1&lt;/b&gt; (%2)&lt;br&gt;%3 timeline items: %4.&lt;br&gt;%5 bodies; %6 of the file&apos;s %7 solids match by volume.</source>
-        <translation>&lt;b&gt;%1&lt;/b&gt; (%2)&lt;br&gt;%3 aikajanan kohdetta: %4.&lt;br&gt;%5 kappaletta; tiedoston %7 solidista %6 vastaa tilavuudeltaan.</translation>
     </message>
     <message>
         <source>&lt;br&gt;Components with their design history: %1 replayed, %2 as their stored bodies.</source>
@@ -19740,6 +20961,10 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>Where the design shows bodies, each in its own component&apos;s coordinates, or in a coordinate system</source>
         <translation>Kappaleet siellä, missä suunnitelma ne näyttää, kukin oman komponenttinsa koordinaateissa, tai koordinaatistossa</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt; (%2)&lt;br&gt;%3 timeline items: %4.&lt;br&gt;%5 bodies. %6</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt; (%2)&lt;br&gt;%3 aikajanan kohdetta: %4.&lt;br&gt;%5 kappaletta. %6</translation>
     </message>
     <message>
         <source>base feature %1</source>
@@ -23463,12 +24688,16 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>Avaa lähdemalli</translation>
     </message>
     <message>
-        <source>Configuration</source>
-        <translation>Konfiguraatio</translation>
+        <source>Row</source>
+        <translation>Rivi</translation>
     </message>
     <message>
-        <source>The source&apos;s configuration row the component is made in</source>
-        <translation>Lähteen konfiguraation rivi, jonka mukaan komponentti tehdään</translation>
+        <source>Preset</source>
+        <translation>Esiasetus</translation>
+    </message>
+    <message>
+        <source>The source&apos;s preset or configuration row the component is made in</source>
+        <translation>Lähteen esiasetus tai konfiguraation rivi, jolla komponentti on tehty</translation>
     </message>
     <message>
         <source>The component&apos;s length; a length bound to another component becomes this number</source>
@@ -25019,20 +26248,44 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>&amp;Kupari ohuina kappaleina</translation>
     </message>
     <message>
-        <source>The pads, tracks, vias and filled zones of the outer layers on the board&apos;s faces</source>
-        <translation>Ulkokerrosten juotospinnat, johdinvedot, läpiviennit ja täytetyt alueet piirilevyn tahkoilla</translation>
-    </message>
-    <message>
         <source>&amp;Silkscreen as thin bodies</source>
         <translation>&amp;Silkkipaino ohuina kappaleina</translation>
     </message>
     <message>
-        <source>The silkscreen&apos;s lines and shapes on the board&apos;s faces; its texts are left out</source>
-        <translation>Silkkipainon viivat ja muodot piirilevyn tahkoilla; sen tekstit jätetään pois</translation>
+        <source>The pads, tracks, vias, filled zones and texts of the outer layers on the board&apos;s faces</source>
+        <translation>Ulkokerrosten juotospinnat, johdinvedot, läpiviennit, täytetyt alueet ja tekstit piirilevyn pinnoilla</translation>
+    </message>
+    <message>
+        <source>The silkscreen&apos;s lines, shapes and texts on the board&apos;s faces</source>
+        <translation>Silkkipainon viivat, muodot ja tekstit piirilevyn pinnoilla</translation>
     </message>
     <message>
         <source>&amp;Insert</source>
         <translation>&amp;Lisää</translation>
+    </message>
+    <message>
+        <source>Board Options</source>
+        <translation>Piirilevyasetukset</translation>
+    </message>
+    <message>
+        <source>Read %1 again from %2 with these options. Its components and their placements stay.</source>
+        <translation>Lue %1 uudelleen tiedostosta %2 näillä asetuksilla. Sen komponentit ja niiden sijoitukset säilyvät.</translation>
+    </message>
+    <message>
+        <source>the top copper</source>
+        <translation>yläpuolen kupari</translation>
+    </message>
+    <message>
+        <source>the bottom copper</source>
+        <translation>alapuolen kupari</translation>
+    </message>
+    <message>
+        <source>the top silkscreen</source>
+        <translation>yläpuolen silkkipaino</translation>
+    </message>
+    <message>
+        <source>the bottom silkscreen</source>
+        <translation>alapuolen silkkipaino</translation>
     </message>
     <message numerus="yes">
         <source>Inserted %1 with %n component(s).</source>
@@ -25047,6 +26300,415 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
             <numerusform>Lisätty %1, jossa on %n komponentti; niistä %2, joilla ei ole luettavaa 3D-mallia, näytetään laatikoina (loki kertoo syyn).</numerusform>
             <numerusform>Lisätty %1, jossa on %n komponenttia; niistä %2, joilla ei ole luettavaa 3D-mallia, näytetään laatikoina (loki kertoo syyn).</numerusform>
         </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n layer(s) could not be built and are left out: %1 (the log says why).</source>
+        <translation>
+            <numerusform>%n kerros jätetään pois, koska sitä ei voitu rakentaa: %1 (loki kertoo syyn).</numerusform>
+            <numerusform>%n kerrosta jätetään pois, koska niitä ei voitu rakentaa: %1 (loki kertoo syyn).</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Edit Options</source>
+        <translation>Muokkaa vaihtoehtoja</translation>
+    </message>
+    <message>
+        <source>Changes an inserted component&apos;s options, shown in the view as they are chosen</source>
+        <translation>Muuttaa lisätyn komponentin vaihtoehtoja ja näyttää ne näkymässä sitä mukaa kuin ne valitaan</translation>
+    </message>
+    <message>
+        <source>Change Options of %1</source>
+        <translation>Muuta kohteen %1 vaihtoehtoja</translation>
+    </message>
+    <message>
+        <source>The occurrence now uses %1, which has these options already.</source>
+        <translation>Esiintymä käyttää nyt kohdetta %1, jolla on jo nämä vaihtoehdot.</translation>
+    </message>
+    <message>
+        <source>1 cut of %1, %2 open at %3°</source>
+        <translation>1 ura, leveys %1, %2 auki %3°:ssa</translation>
+    </message>
+    <message>
+        <source>1 cut of %1, closed at %2°</source>
+        <translation>1 ura, leveys %1, suljettu %2°:ssa</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n cut(s) of %1 at %2 centers · %3 wood between · kerfs %4 open at %5°</source>
+        <translation>
+            <numerusform>%n ura, leveys %1, jako %2 · puuta välissä %3 · urat %4 auki %5°:ssa</numerusform>
+            <numerusform>%n uraa, leveys %1, jako %2 · puuta välissä %3 · urat %4 auki %5°:ssa</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Radius %1 outside, %2 inside · arc %3 · cut %4 deep in %5</source>
+        <translation>Säde ulkoa %1, sisältä %2 · kaari %3 · ura %4 syvä, lauta %5</translation>
+    </message>
+    <message>
+        <source>Bit %1° included (%2° per side)</source>
+        <translation>Terän kärkikulma %1° (%2° kummallekin puolelle)</translation>
+    </message>
+    <message>
+        <source>Centers from the end (%1): %2</source>
+        <translation>Urien keskikohdat päästä (%1): %2</translation>
+    </message>
+    <message>
+        <source>Kerf Cuts</source>
+        <translation>Taivutusurat</translation>
+    </message>
+    <message>
+        <source>Kerfs cut into a board so that it bends to a radius</source>
+        <translation>Lautaan leikatut urat, joiden ansiosta se taipuu säteelle</translation>
+    </message>
+    <message>
+        <source>The planar face to cut into: the side inside the bend</source>
+        <translation>Tasomainen tahko, johon urat leikataan: taivutuksen sisäpuoli</translation>
+    </message>
+    <message>
+        <source>The board&apos;s end the bend is measured from: an end face, or an edge of the face</source>
+        <translation>Laudan pää, josta taivutus mitataan: päätytahko tai tahkon särmä</translation>
+    </message>
+    <message>
+        <source>In Longer Board: the bend along a stretch of the board. End to End: the whole board</source>
+        <translation>Pidemmässä laudassa: taivutus laudan osalla. Päästä päähän: koko lauta</translation>
+    </message>
+    <message>
+        <source>Measure To</source>
+        <translation>Mittaus kohtaan</translation>
+    </message>
+    <message>
+        <source>From the board&apos;s end to the bend&apos;s start or middle</source>
+        <translation>Laudan päästä taivutuksen alkuun tai keskikohtaan</translation>
+    </message>
+    <message>
+        <source>Specify By</source>
+        <translation>Määritystapa</translation>
+    </message>
+    <message>
+        <source>The bend&apos;s span, from end to end of its arc</source>
+        <translation>Taivutuksen jänneväli kaaren päästä päähän</translation>
+    </message>
+    <message>
+        <source>How high the bend rises over its span</source>
+        <translation>Kuinka korkealle taivutus nousee jännevälinsä yli</translation>
+    </message>
+    <message>
+        <source>Measured On</source>
+        <translation>Mitattu puolelta</translation>
+    </message>
+    <message>
+        <source>Whether Radius, Width and Height are of the bend&apos;s outside or inside</source>
+        <translation>Ovatko Säde, Leveys ja Korkeus taivutuksen ulko- vai sisäpuolen mittoja</translation>
+    </message>
+    <message>
+        <source>Tool</source>
+        <translation>Työkalu</translation>
+    </message>
+    <message>
+        <source>From Library</source>
+        <translation>Kirjastosta</translation>
+    </message>
+    <message>
+        <source>Fills the tool&apos;s sizes from a tool of your CAM machine library (copied, not linked)</source>
+        <translation>Täyttää työkalun mitat CAM-konekirjastosi työkalusta (kopioituina, ei linkitettyinä)</translation>
+    </message>
+    <message>
+        <source>Kerf Width</source>
+        <translation>Uran leveys</translation>
+    </message>
+    <message>
+        <source>Tip Width</source>
+        <translation>Kärjen leveys</translation>
+    </message>
+    <message>
+        <source>The flat tip&apos;s width; 0 for a sharp V</source>
+        <translation>Tasaisen kärjen leveys; 0 terävälle V:lle</translation>
+    </message>
+    <message>
+        <source>Ball Radius</source>
+        <translation>Pallon säde</translation>
+    </message>
+    <message>
+        <source>The tip&apos;s radius, R in a vendor&apos;s R0.5-15-D3.175</source>
+        <translation>Kärjen säde, R valmistajan merkinnässä R0.5-15-D3.175</translation>
+    </message>
+    <message>
+        <source>The bit&apos;s widest cutting diameter</source>
+        <translation>Terän suurin leikkaava halkaisija</translation>
+    </message>
+    <message>
+        <source>Taper By</source>
+        <translation>Kartion määritys</translation>
+    </message>
+    <message>
+        <source>Included Angle</source>
+        <translation>Kärkikulma</translation>
+    </message>
+    <message>
+        <source>Flute Length</source>
+        <translation>Leikkuupituus</translation>
+    </message>
+    <message>
+        <source>How deep the bit cuts; for a tapered bit, where it reaches its diameter</source>
+        <translation>Kuinka syvälle terä leikkaa; kartioterällä kohta, jossa se saavuttaa halkaisijansa</translation>
+    </message>
+    <message>
+        <source>no limit</source>
+        <translation>ei rajaa</translation>
+    </message>
+    <message>
+        <source>Min Thickness</source>
+        <translation>Vähimmäispaksuus</translation>
+    </message>
+    <message>
+        <source>The wood left under the kerfs</source>
+        <translation>Urien alle jäävä puu</translation>
+    </message>
+    <message>
+        <source>Kerfs Close</source>
+        <translation>Urien sulkeutuminen</translation>
+    </message>
+    <message>
+        <source>Touching: the kerfs close at the bend. Glue Gap: they stay a little open for glue</source>
+        <translation>Kosketus: urat sulkeutuvat taivutuksessa. Liimarako: ne jäävät hieman auki liimaa varten</translation>
+    </message>
+    <message>
+        <source>Glue Gap</source>
+        <translation>Liimarako</translation>
+    </message>
+    <message>
+        <source>How open the kerfs stay at the bend; empty or 0 spaces them as blocklayer does</source>
+        <translation>Kuinka auki urat jäävät taivutuksessa; tyhjä tai 0 jakaa ne kuten blocklayer</translation>
+    </message>
+    <message>
+        <source>blocklayer</source>
+        <translation>blocklayer</translation>
+    </message>
+    <message>
+        <source>From must be on the board the face is on.</source>
+        <translation>Lähtökohdan on oltava samassa laudassa kuin tahko.</translation>
+    </message>
+    <message>
+        <source>%1 (no printer chosen)</source>
+        <translation>%1 (tulostinta ei valittu)</translation>
+    </message>
+    <message>
+        <source>%1 (no printer chosen), margin %2</source>
+        <translation>%1 (tulostinta ei valittu), reunavara %2</translation>
+    </message>
+    <message>
+        <source>%1, margin %2</source>
+        <translation>%1, reunavara %2</translation>
+    </message>
+    <message>
+        <source>Split for Print Bed</source>
+        <translation>Jaa tulostusalustan kokoon</translation>
+    </message>
+    <message>
+        <source>Cuts a body too large for the printer&apos;s bed into pieces joined by connectors</source>
+        <translation>Leikkaa tulostimen alustalle liian suuren kappaleen paloiksi, jotka liittimet yhdistävät</translation>
+    </message>
+    <message>
+        <source>The body to split; its pieces and pins become bodies</source>
+        <translation>Jaettava kappale; sen palat ja tapit muuttuvat kappaleiksi</translation>
+    </message>
+    <message>
+        <source>What joins the pieces at each cut</source>
+        <translation>Mikä yhdistää palat kussakin leikkauksessa</translation>
+    </message>
+    <message>
+        <source>Pins per Cut</source>
+        <translation>Tappeja leikkausta kohden</translation>
+    </message>
+    <message>
+        <source>Dovetails per Cut</source>
+        <translation>Lohenpyrstöjä leikkausta kohden</translation>
+    </message>
+    <message>
+        <source>How many connectors join two pieces at a cut; empty: by the cut&apos;s length</source>
+        <translation>Montako liitintä yhdistää kaksi palaa leikkauksessa; tyhjä: leikkauksen pituuden mukaan</translation>
+    </message>
+    <message>
+        <source>Pin Diameter</source>
+        <translation>Tapin halkaisija</translation>
+    </message>
+    <message>
+        <source>Dovetail Depth</source>
+        <translation>Lohenpyrstön syvyys</translation>
+    </message>
+    <message>
+        <source>A pin&apos;s diameter or a dovetail&apos;s depth; empty: from the cut face</source>
+        <translation>Tapin halkaisija tai lohenpyrstön syvyys; tyhjä: leikkaustahkon mukaan</translation>
+    </message>
+    <message>
+        <source>Pin Length</source>
+        <translation>Tapin pituus</translation>
+    </message>
+    <message>
+        <source>Half in each piece; empty: three times the pin&apos;s diameter</source>
+        <translation>Puolet kummassakin palassa; tyhjä: kolme kertaa tapin halkaisija</translation>
+    </message>
+    <message>
+        <source>How much wider a hole or socket is on each side</source>
+        <translation>Kuinka paljon leveämpi reikä tai vastake on kummaltakin puolelta</translation>
+    </message>
+    <message>
+        <source>Bed X</source>
+        <translation>Alusta X</translation>
+    </message>
+    <message>
+        <source>The bed&apos;s size along X; empty: the printer&apos;s</source>
+        <translation>Alustan koko X:n suunnassa; tyhjä: tulostimen</translation>
+    </message>
+    <message>
+        <source>Print bed</source>
+        <translation>Tulostusalusta</translation>
+    </message>
+    <message>
+        <source>Bed Y</source>
+        <translation>Alusta Y</translation>
+    </message>
+    <message>
+        <source>The bed&apos;s size along Y; empty: the printer&apos;s</source>
+        <translation>Alustan koko Y:n suunnassa; tyhjä: tulostimen</translation>
+    </message>
+    <message>
+        <source>The highest print; empty: the printer&apos;s, else no limit</source>
+        <translation>Korkein tuloste; tyhjä: tulostimen, muuten ei rajaa</translation>
+    </message>
+    <message>
+        <source>Kept free on every side of the bed</source>
+        <translation>Jätetään vapaaksi alustan joka reunalla</translation>
+    </message>
+    <message>
+        <source>Select the body to split.</source>
+        <translation>Valitse jaettava kappale.</translation>
+    </message>
+    <message>
+        <source>Give the bed&apos;s X and Y, or leave both empty for the printer&apos;s.</source>
+        <translation>Anna alustan X ja Y tai jätä molemmat tyhjiksi, jolloin käytetään tulostimen arvoja.</translation>
+    </message>
+    <message>
+        <source>XY plane</source>
+        <translation>XY-taso</translation>
+    </message>
+    <message>
+        <source>No place columns · %1</source>
+        <translation>Ei sijaintisarakkeita · %1</translation>
+    </message>
+    <message>
+        <source>Table Pattern</source>
+        <translation>Taulukkokuvio</translation>
+    </message>
+    <message>
+        <source>Copies features to each row of a table, with the row&apos;s sizes</source>
+        <translation>Kopioi piirteet taulukon jokaiselle riville rivin mitoilla</translation>
+    </message>
+    <message>
+        <source>Table</source>
+        <translation>Taulukko</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 (%n row(s))</source>
+        <translation>
+            <numerusform>%1 (%n rivi)</numerusform>
+            <numerusform>%1 (%n riviä)</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>One copy for each row of this table</source>
+        <translation>Yksi kopio tämän taulukon kutakin riviä kohden</translation>
+    </message>
+    <message>
+        <source>Rows left out, by number (2, 5): click the dots in the view</source>
+        <translation>Pois jätetyt rivit numeroittain (2, 5): napsauta pisteitä näkymässä</translation>
+    </message>
+    <message>
+        <source>None (click a dot)</source>
+        <translation>Ei mitään (napsauta pistettä)</translation>
+    </message>
+    <message>
+        <source>X Column</source>
+        <translation>X-sarake</translation>
+    </message>
+    <message>
+        <source>Where each copy goes along the plane&apos;s x axis</source>
+        <translation>Mihin kukin kopio sijoittuu tason x-akselin suunnassa</translation>
+    </message>
+    <message>
+        <source>Y Column</source>
+        <translation>Y-sarake</translation>
+    </message>
+    <message>
+        <source>Where each copy goes along the plane&apos;s y axis</source>
+        <translation>Mihin kukin kopio sijoittuu tason y-akselin suunnassa</translation>
+    </message>
+    <message>
+        <source>Angle Column</source>
+        <translation>Kulmasarake</translation>
+    </message>
+    <message>
+        <source>How far each copy turns about the plane&apos;s normal</source>
+        <translation>Kuinka paljon kukin kopio kiertyy tason normaalin ympäri</translation>
+    </message>
+    <message>
+        <source>The plane the places are measured on; none: the XY plane</source>
+        <translation>Taso, jolla sijainnit mitataan; ei mitään: XY-taso</translation>
+    </message>
+    <message>
+        <source>Plane origin</source>
+        <translation>Tason origo</translation>
+    </message>
+    <message>
+        <source>The point put on each row&apos;s place; none: the plane&apos;s origin</source>
+        <translation>Piste, joka asetetaan kunkin rivin sijaintiin; ei mitään: tason origo</translation>
+    </message>
+    <message>
+        <source>Row Values</source>
+        <translation>Rivin arvot</translation>
+    </message>
+    <message>
+        <source>Column</source>
+        <translation>Sarake</translation>
+    </message>
+    <message>
+        <source>The column whose cells set the parameter</source>
+        <translation>Sarake, jonka solut asettavat parametrin</translation>
+    </message>
+    <message>
+        <source>Parameter</source>
+        <translation>Parametri</translation>
+    </message>
+    <message>
+        <source>The parameter each copy is built with</source>
+        <translation>Parametri, jolla kukin kopio rakennetaan</translation>
+    </message>
+    <message>
+        <source>Add Parameter</source>
+        <translation>Lisää parametri</translation>
+    </message>
+    <message>
+        <source>Parameter %1</source>
+        <translation>Parametri %1</translation>
+    </message>
+    <message>
+        <source>Row values</source>
+        <translation>Rivin arvot</translation>
+    </message>
+    <message>
+        <source>Parameters each copy takes from its row</source>
+        <translation>Parametrit, jotka kukin kopio ottaa riviltään</translation>
+    </message>
+    <message>
+        <source>The design has no table: add one in Edit Parameters.</source>
+        <translation>Mallissa ei ole taulukkoa: lisää sellainen kohdassa Muokkaa parametreja.</translation>
+    </message>
+    <message>
+        <source>Choose the column and the parameter of each row value.</source>
+        <translation>Valitse kunkin rivin arvon sarake ja parametri.</translation>
+    </message>
+    <message>
+        <source>Column %1 sets one parameter only.</source>
+        <translation>Sarake %1 asettaa vain yhden parametrin.</translation>
     </message>
 </context>
 <context>
@@ -25094,6 +26756,25 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
     <message>
         <source>%1 days ago</source>
         <translation>%1 päivää sitten</translation>
+    </message>
+</context>
+<context>
+    <name>RecentEntries</name>
+    <message>
+        <source>Design</source>
+        <translation>Malli</translation>
+    </message>
+    <message>
+        <source>Local project</source>
+        <translation>Paikallinen projekti</translation>
+    </message>
+    <message>
+        <source>Git project</source>
+        <translation>Git-projekti</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud project</source>
+        <translation>MitCad Cloud -projekti</translation>
     </message>
 </context>
 <context>
@@ -25297,6 +26978,10 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>Tahko DXF</translation>
     </message>
     <message>
+        <source>Split</source>
+        <translation>Jaa</translation>
+    </message>
+    <message>
         <source>Parameters</source>
         <translation>Parametrit</translation>
     </message>
@@ -25313,8 +26998,8 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>Muovi</translation>
     </message>
     <message>
-        <source>Favorites</source>
-        <translation>Suosikit</translation>
+        <source>Published</source>
+        <translation>Julkaistut</translation>
     </message>
     <message>
         <source>Rectangle</source>
@@ -25419,6 +27104,14 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
     <message>
         <source>Publish</source>
         <translation>Julkaise</translation>
+    </message>
+    <message>
+        <source>Manager</source>
+        <translation>Hallinta</translation>
+    </message>
+    <message>
+        <source>Cloud</source>
+        <translation>Pilvi</translation>
     </message>
     <message>
         <source>As-Built</source>
@@ -25700,6 +27393,10 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>Kirjastot</translation>
     </message>
     <message>
+        <source>Share</source>
+        <translation>Jaa</translation>
+    </message>
+    <message>
         <source>Project / Include</source>
         <translation>Projisoi / sisällytä</translation>
     </message>
@@ -25809,6 +27506,18 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
     <message>
         <source>Diameter</source>
         <translation>Halkaisija</translation>
+    </message>
+    <message>
+        <source>Inner diameter</source>
+        <translation>Sisähalkaisija</translation>
+    </message>
+    <message>
+        <source>Outer diameter</source>
+        <translation>Ulkohalkaisija</translation>
+    </message>
+    <message>
+        <source>Tube radius</source>
+        <translation>Putken säde</translation>
     </message>
     <message>
         <source>Items under the pointer</source>
@@ -27072,6 +28781,59 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
     </message>
 </context>
 <context>
+    <name>StartAddCard</name>
+    <message numerus="yes">
+        <source>✓ Project %1: %n versions</source>
+        <translation>
+            <numerusform>✓ Projekti %1: %n versio</numerusform>
+            <numerusform>✓ Projekti %1: %n versiota</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>✓ %1 is a MitCad project: %n designs</source>
+        <translation>
+            <numerusform>✓ %1 on MitCad-projekti: %n malli</numerusform>
+            <numerusform>✓ %1 on MitCad-projekti: %n mallia</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>StartCommunity</name>
+    <message>
+        <source>MitCad Cloud could not answer this just now.</source>
+        <translation>MitCad Cloud ei pystynyt vastaamaan tähän juuri nyt.</translation>
+    </message>
+    <message>
+        <source>Shows the publications tagged %1</source>
+        <translation>Näyttää julkaisut, joilla on tunniste %1</translation>
+    </message>
+    <message>
+        <source>By %1, %2</source>
+        <translation>Tekijä %1, %2</translation>
+    </message>
+    <message>
+        <source>More tags: %1</source>
+        <translation>Lisää tunnisteita: %1</translation>
+    </message>
+</context>
+<context>
+    <name>StartGroups</name>
+    <message numerus="yes">
+        <source>%n projects</source>
+        <translation>
+            <numerusform>%n projekti</numerusform>
+            <numerusform>%n projektia</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete the folder %1 and its %n projects?</source>
+        <translation>
+            <numerusform>Poistetaanko kansio %1 ja sen %n projekti?</numerusform>
+            <numerusform>Poistetaanko kansio %1 ja sen %n projektia?</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>StartPage</name>
     <message>
         <source>Drop a CAD file here to open it</source>
@@ -27084,6 +28846,18 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
     <message>
         <source>Takes the missing file off the list</source>
         <translation>Poistaa puuttuvan tiedoston luettelosta</translation>
+    </message>
+    <message>
+        <source>Tags</source>
+        <translation>Tunnisteet</translation>
+    </message>
+    <message>
+        <source>Tags, separated by commas</source>
+        <translation>Tunnisteet pilkuilla erotettuina</translation>
+    </message>
+    <message>
+        <source>Words others find the design by, separated by commas: lower case, spaces become hyphens, at most 12</source>
+        <translation>Sanat, joilla muut löytävät mallin, pilkuilla erotettuina: pienillä kirjaimilla, välilyönnit muuttuvat yhdysmerkeiksi, enintään 12</translation>
     </message>
     <message>
         <source>Missing: the file is not there</source>
@@ -27260,6 +29034,257 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
     </message>
 </context>
 <context>
+    <name>VersionComparison</name>
+    <message>
+        <source>Document:</source>
+        <translation>Dokumentti:</translation>
+    </message>
+    <message>
+        <source>Parameters:</source>
+        <translation>Parametrit:</translation>
+    </message>
+    <message>
+        <source>Timeline:</source>
+        <translation>Aikajana:</translation>
+    </message>
+    <message>
+        <source>Components:</source>
+        <translation>Komponentit:</translation>
+    </message>
+    <message>
+        <source>Occurrences:</source>
+        <translation>Esiintymät:</translation>
+    </message>
+    <message>
+        <source>Bodies:</source>
+        <translation>Kappaleet:</translation>
+    </message>
+    <message>
+        <source>Timeline groups:</source>
+        <translation>Aikajanan ryhmät:</translation>
+    </message>
+    <message>
+        <source>Named views:</source>
+        <translation>Nimetyt näkymät:</translation>
+    </message>
+    <message>
+        <source>Analyses:</source>
+        <translation>Analyysit:</translation>
+    </message>
+    <message>
+        <source>Appearances:</source>
+        <translation>Ulkoasut:</translation>
+    </message>
+    <message>
+        <source>Flat Patterns:</source>
+        <translation>Levitykset:</translation>
+    </message>
+    <message>
+        <source>Materials:</source>
+        <translation>Materiaalit:</translation>
+    </message>
+    <message>
+        <source>Print profiles:</source>
+        <translation>Tulostusprofiilit:</translation>
+    </message>
+    <message>
+        <source>Annotations:</source>
+        <translation>Merkinnät:</translation>
+    </message>
+    <message>
+        <source>Drawings:</source>
+        <translation>Piirustukset:</translation>
+    </message>
+    <message>
+        <source>Tables:</source>
+        <translation>Taulukot:</translation>
+    </message>
+    <message>
+        <source>Geometry:</source>
+        <translation>Geometria:</translation>
+    </message>
+    <message>
+        <source>added</source>
+        <translation>lisätty</translation>
+    </message>
+    <message>
+        <source>deleted</source>
+        <translation>poistettu</translation>
+    </message>
+    <message>
+        <source>changed</source>
+        <translation>muutettu</translation>
+    </message>
+    <message>
+        <source>suppressed</source>
+        <translation>estetty</translation>
+    </message>
+    <message>
+        <source>unsuppressed</source>
+        <translation>esto poistettu</translation>
+    </message>
+    <message>
+        <source>hidden</source>
+        <translation>piilotettu</translation>
+    </message>
+    <message>
+        <source>shown</source>
+        <translation>näkyvissä</translation>
+    </message>
+    <message>
+        <source>shown as the application decides</source>
+        <translation>näytetään sovelluksen päättämällä tavalla</translation>
+    </message>
+    <message>
+        <source>grounded</source>
+        <translation>kiinnitetty</translation>
+    </message>
+    <message>
+        <source>no longer grounded</source>
+        <translation>ei enää kiinnitetty</translation>
+    </message>
+    <message>
+        <source>transparent</source>
+        <translation>läpinäkyvä</translation>
+    </message>
+    <message>
+        <source>opaque</source>
+        <translation>peittävä</translation>
+    </message>
+    <message>
+        <source>added at the start</source>
+        <translation>lisätty alkuun</translation>
+    </message>
+    <message>
+        <source>moved to the start</source>
+        <translation>siirretty alkuun</translation>
+    </message>
+    <message>
+        <source>now a model parameter</source>
+        <translation>nyt malliparametri</translation>
+    </message>
+    <message>
+        <source>now a user parameter</source>
+        <translation>nyt käyttäjäparametri</translation>
+    </message>
+    <message>
+        <source>published on the form</source>
+        <translation>julkaistu lomakkeessa</translation>
+    </message>
+    <message>
+        <source>no longer published on the form</source>
+        <translation>ei enää julkaistu lomakkeessa</translation>
+    </message>
+    <message>
+        <source>its form properties changed</source>
+        <translation>sen lomakeominaisuudet muuttuivat</translation>
+    </message>
+    <message>
+        <source>placement changed</source>
+        <translation>sijoitus muuttui</translation>
+    </message>
+    <message>
+        <source>no changes</source>
+        <translation>ei muutoksia</translation>
+    </message>
+    <message>
+        <source>(not measured)</source>
+        <translation>(ei mitattu)</translation>
+    </message>
+    <message>
+        <source>volume %1, area %2 (the same)</source>
+        <translation>tilavuus %1, pinta-ala %2 (samat)</translation>
+    </message>
+    <message>
+        <source>placement moved by %1 mm and turned %2°</source>
+        <translation>sijoitus siirtyi %1 mm ja kääntyi %2°</translation>
+    </message>
+    <message>
+        <source>placement moved by %1 mm</source>
+        <translation>sijoitus siirtyi %1 mm</translation>
+    </message>
+    <message>
+        <source>placement turned %1°</source>
+        <translation>sijoitus kääntyi %1°</translation>
+    </message>
+    <message>
+        <source>added after %1</source>
+        <translation>lisätty kohteen %1 jälkeen</translation>
+    </message>
+    <message>
+        <source>moved after %1</source>
+        <translation>siirretty kohteen %1 jälkeen</translation>
+    </message>
+    <message>
+        <source>renamed from %1</source>
+        <translation>nimetty uudelleen, aiempi nimi %1</translation>
+    </message>
+    <message>
+        <source>now a dimension of %1</source>
+        <translation>nyt kohteen %1 mitta</translation>
+    </message>
+    <message>
+        <source>in the group %1</source>
+        <translation>ryhmässä %1</translation>
+    </message>
+    <message>
+        <source>out of the group %1</source>
+        <translation>pois ryhmästä %1</translation>
+    </message>
+    <message>
+        <source>unit %1</source>
+        <translation>yksikkö %1</translation>
+    </message>
+    <message>
+        <source>comment %1</source>
+        <translation>kommentti %1</translation>
+    </message>
+    <message>
+        <source>owner %1</source>
+        <translation>omistaja %1</translation>
+    </message>
+    <message>
+        <source>type %1</source>
+        <translation>tyyppi %1</translation>
+    </message>
+    <message>
+        <source>volume %1</source>
+        <translation>tilavuus %1</translation>
+    </message>
+    <message>
+        <source>area %1</source>
+        <translation>pinta-ala %1</translation>
+    </message>
+    <message>
+        <source>%1 changed</source>
+        <translation>%1 muuttui</translation>
+    </message>
+    <message>
+        <source>%1 added</source>
+        <translation>%1 lisätty</translation>
+    </message>
+    <message>
+        <source>%1 deleted</source>
+        <translation>%1 poistettu</translation>
+    </message>
+    <message>
+        <source>Total: %1</source>
+        <translation>Yhteensä: %1</translation>
+    </message>
+    <message>
+        <source>warning: %1</source>
+        <translation>varoitus: %1</translation>
+    </message>
+    <message>
+        <source>No differences</source>
+        <translation>Ei eroja</translation>
+    </message>
+    <message>
+        <source>Summary: %1</source>
+        <translation>Yhteenveto: %1</translation>
+    </message>
+</context>
+<context>
     <name>View</name>
     <message>
         <source>Shaded</source>
@@ -27418,8 +29443,16 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>Välimuisti</translation>
     </message>
     <message>
-        <source>Cloud</source>
-        <translation>Pilvi</translation>
+        <source>Git</source>
+        <translation>Git</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Links</source>
+        <translation>Linkit</translation>
     </message>
     <message>
         <source>Updates</source>
@@ -27514,6 +29547,61 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
     <message>
         <source>%1: %2</source>
         <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>Turn on MitCad Cloud and sign in first.</source>
+        <translation>Ota MitCad Cloud käyttöön ja kirjaudu ensin.</translation>
+    </message>
+    <message>
+        <source>New folder</source>
+        <translation>Uusi kansio</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::AccountIndicator</name>
+    <message>
+        <source>MitCad Cloud off</source>
+        <translation>MitCad Cloud pois päältä</translation>
+    </message>
+    <message>
+        <source>Not signed in</source>
+        <translation>Ei kirjautunut</translation>
+    </message>
+    <message>
+        <source>&amp;Turn on MitCad Cloud…</source>
+        <translation>&amp;Ota MitCad Cloud käyttöön…</translation>
+    </message>
+    <message>
+        <source>Sign &amp;In to MitCad Cloud…</source>
+        <translation>K&amp;irjaudu MitCad Cloudiin…</translation>
+    </message>
+    <message>
+        <source>Sign &amp;Out of MitCad Cloud</source>
+        <translation>Kirjaudu &amp;ulos MitCad Cloudista</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud &amp;Preferences…</source>
+        <translation>MitCad Cloudin &amp;asetukset…</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off: Turn on MitCad Cloud connects it</source>
+        <translation>MitCad Cloud on pois päältä: Ota MitCad Cloud käyttöön yhdistää sen</translation>
+    </message>
+    <message>
+        <source>Signed in to MitCad Cloud as %1</source>
+        <translation>Kirjautunut MitCad Cloudiin käyttäjänä %1</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is on; no account is signed in</source>
+        <translation>MitCad Cloud on käytössä; mitään tiliä ei ole kirjautunut</translation>
+    </message>
+    <message>
+        <source>Click for the account&apos;s menu</source>
+        <translation>Avaa tilin valikko napsauttamalla</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud account: %1</source>
+        <translation>MitCad Cloud -tili: %1</translation>
     </message>
 </context>
 <context>
@@ -28277,6 +30365,49 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
     <message>
         <source>All bindings of the design</source>
         <translation>Kaikki mallin sidonnat</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::BoardModelFoldersBox</name>
+    <message>
+        <source>3D model folders of circuit boards</source>
+        <translation>Piirilevyjen 3D-mallien kansiot</translation>
+    </message>
+    <message>
+        <source>Folders for the variables of circuit boards&apos; 3D model paths</source>
+        <translation>Kansiot piirilevyjen 3D-mallipolkujen muuttujille</translation>
+    </message>
+    <message>
+        <source>Variable</source>
+        <translation>Muuttuja</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>Kansio</translation>
+    </message>
+    <message>
+        <source>Add…</source>
+        <translation>Lisää…</translation>
+    </message>
+    <message>
+        <source>Chooses a folder and then its variable&apos;s name</source>
+        <translation>Valitsee kansion ja sitten sen muuttujan nimen</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Poista</translation>
+    </message>
+    <message>
+        <source>Removes the selected rows from the table; the files stay</source>
+        <translation>Poistaa valitut rivit taulukosta; tiedostot säilyvät</translation>
+    </message>
+    <message>
+        <source>3D Model Folder</source>
+        <translation>3D-mallien kansio</translation>
+    </message>
+    <message>
+        <source>The folder is not there now</source>
+        <translation>Kansiota ei nyt ole</translation>
     </message>
 </context>
 <context>
@@ -29087,6 +31218,10 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>Siirrä %1</translation>
     </message>
     <message>
+        <source>The items of this set have nothing in the browser.</source>
+        <translation>Tämän joukon kohteilla ei ole mitään selaimessa.</translation>
+    </message>
+    <message>
         <source>%1 has nothing in the browser.</source>
         <translation>Kohteella %1 ei ole mitään selaimessa.</translation>
     </message>
@@ -29109,6 +31244,10 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
     <message>
         <source>Edit in Place</source>
         <translation>Muokkaa paikallaan</translation>
+    </message>
+    <message>
+        <source>Board Options…</source>
+        <translation>Piirilevyasetukset…</translation>
     </message>
     <message>
         <source>Locate Missing File…</source>
@@ -29255,6 +31394,30 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>Muokkaa räjäytyskuvantoa</translation>
     </message>
     <message>
+        <source>Duplicate</source>
+        <translation>Monista</translation>
+    </message>
+    <message>
+        <source>The set is empty</source>
+        <translation>Joukko on tyhjä</translation>
+    </message>
+    <message>
+        <source>Adds the rows selected in the Browser to the set</source>
+        <translation>Lisää Selaimessa valitut rivit joukkoon</translation>
+    </message>
+    <message>
+        <source>Puts the rows selected in the Browser in place of the set&apos;s items</source>
+        <translation>Korvaa joukon kohteet Selaimessa valituilla riveillä</translation>
+    </message>
+    <message>
+        <source>Find All in Browser</source>
+        <translation>Etsi kaikki selaimesta</translation>
+    </message>
+    <message>
+        <source>Clear Selection Set</source>
+        <translation>Tyhjennä valintajoukko</translation>
+    </message>
+    <message>
         <source>Select</source>
         <translation>Valitse</translation>
     </message>
@@ -29265,6 +31428,14 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
     <message>
         <source>Replace with Selection</source>
         <translation>Korvaa valinnalla</translation>
+    </message>
+    <message>
+        <source>Rename Selection Set</source>
+        <translation>Nimeä valintajoukko uudelleen</translation>
+    </message>
+    <message>
+        <source>Delete Selection Set</source>
+        <translation>Poista valintajoukko</translation>
     </message>
     <message>
         <source>Deactivate</source>
@@ -29618,6 +31789,10 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>Piilossa kohteen %1 mukana: näytä napsauttamalla</translation>
     </message>
     <message>
+        <source>Edit Options</source>
+        <translation>Muokkaa vaihtoehtoja</translation>
+    </message>
+    <message>
         <source>%1 of %2, construction: click to pick it</source>
         <translation>%2: %1, apugeometria: valitse napsauttamalla</translation>
     </message>
@@ -29837,6 +32012,21 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
     <message>
         <source>Configuration row: %1</source>
         <translation>Konfiguraation rivi: %1</translation>
+    </message>
+    <message>
+        <source>Preset: Custom, options of its own</source>
+        <translation>Esiasetus: Mukautettu, omat vaihtoehdot</translation>
+    </message>
+    <message>
+        <source>Preset: %1</source>
+        <translation>Esiasetus: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: one component, %n occurrence(s), each with the values it keeps of its own</source>
+        <translation>
+            <numerusform>%1: yksi komponentti, %n esiintymä, jolla on omat arvonsa</numerusform>
+            <numerusform>%1: yksi komponentti, %n esiintymää, joista kullakin on omat arvonsa</numerusform>
+        </translation>
     </message>
     <message>
         <source>Analysis</source>
@@ -31603,6 +33793,10 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
 %1</translation>
     </message>
     <message>
+        <source>MitCad example</source>
+        <translation>MitCad-esimerkki</translation>
+    </message>
+    <message>
         <source>%1 (%2), %3, version %4</source>
         <translation>%1 (%2), %3, versio %4</translation>
     </message>
@@ -32219,6 +34413,378 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
     </message>
 </context>
 <context>
+    <name>mitcad::CloudController</name>
+    <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off. Turn it on first.</source>
+        <translation>MitCad Cloud on pois päältä. Ota se ensin käyttöön.</translation>
+    </message>
+    <message>
+        <source>Could not store the sign-in in the system keychain. MitCad will ask again next time.</source>
+        <translation>Kirjautumista ei voitu tallentaa järjestelmän avainnippuun. MitCad kysyy uudelleen ensi kerralla.</translation>
+    </message>
+    <message>
+        <source>Could not keep this computer&apos;s MitCad Cloud key in the system keychain. Your reports are sent; after a restart MitCad makes a new identity.</source>
+        <translation>Tämän tietokoneen MitCad Cloud -avainta ei voitu säilyttää järjestelmän avainnipussa. Raporttisi lähetetään; uudelleenkäynnistyksen jälkeen MitCad luo uuden identiteetin.</translation>
+    </message>
+    <message>
+        <source>Could not open the browser.</source>
+        <translation>Verkkoselainta ei voitu avata.</translation>
+    </message>
+    <message>
+        <source>Signed in to MitCad Cloud as %1.</source>
+        <translation>Kirjautunut MitCad Cloudiin käyttäjänä %1.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off. Saves stay on this computer until you turn it on again.</source>
+        <translation>MitCad Cloud on pois päältä. Tallennukset pysyvät tällä tietokoneella, kunnes otat sen uudelleen käyttöön.</translation>
+    </message>
+    <message>
+        <source>Signed out of MitCad Cloud; it is off now. Saves stay on this computer until you turn it on again.</source>
+        <translation>Kirjauduttu ulos MitCad Cloudista; se on nyt pois päältä. Tallennukset pysyvät tällä tietokoneella, kunnes otat sen uudelleen käyttöön.</translation>
+    </message>
+    <message>
+        <source>You were signed out of MitCad Cloud, so it is off now. Your saves stay on this computer; turn it on to connect again.</source>
+        <translation>Sinut kirjattiin ulos MitCad Cloudista, joten se on nyt pois päältä. Tallennuksesi pysyvät tällä tietokoneella; ota se käyttöön yhdistääksesi uudelleen.</translation>
+    </message>
+    <message>
+        <source>Getting %1 from MitCad Cloud…</source>
+        <translation>Haetaan kohdetta %1 MitCad Cloudista…</translation>
+    </message>
+    <message>
+        <source>Could not open %1: %2</source>
+        <translation>Kohdetta %1 ei voitu avata: %2</translation>
+    </message>
+    <message>
+        <source>Opened %1 from MitCad Cloud.</source>
+        <translation>%1 avattiin MitCad Cloudista.</translation>
+    </message>
+    <message>
+        <source>Making %1 in MitCad Cloud…</source>
+        <translation>Luodaan kohdetta %1 MitCad Cloudiin…</translation>
+    </message>
+    <message>
+        <source>Could not make %1 in MitCad Cloud: %2</source>
+        <translation>Kohdetta %1 ei voitu luoda MitCad Cloudiin: %2</translation>
+    </message>
+    <message>
+        <source>%1 is in MitCad Cloud.</source>
+        <translation>%1 on MitCad Cloudissa.</translation>
+    </message>
+    <message>
+        <source>Their tags were not kept: %1</source>
+        <translation>Niiden tunnisteita ei säilytetty: %1</translation>
+    </message>
+    <message>
+        <source>%1 is in MitCad Cloud; MitCad works in its MitCad Cloud copy from now on.</source>
+        <translation>%1 on MitCad Cloudissa; MitCad työskentelee tästä lähtien sen MitCad Cloud -kopiossa.</translation>
+    </message>
+    <message>
+        <source>%1 is in MitCad Cloud without its tags: %2</source>
+        <translation>%1 on MitCad Cloudissa ilman tunnisteitaan: %2</translation>
+    </message>
+    <message>
+        <source>%1 is saved in MitCad Cloud as %2, without its tags: %3</source>
+        <translation>%1 on tallennettu MitCad Cloudiin nimellä %2 ilman tunnisteitaan: %3</translation>
+    </message>
+    <message>
+        <source>%1 is saved in MitCad Cloud as %2 and published in the Community gallery.</source>
+        <translation>%1 on tallennettu MitCad Cloudiin nimellä %2 ja julkaistu Yhteisö-galleriassa.</translation>
+    </message>
+    <message>
+        <source>%1 is saved in MitCad Cloud as %2.</source>
+        <translation>%1 on tallennettu MitCad Cloudiin nimellä %2.</translation>
+    </message>
+    <message>
+        <source>A copy of %1 is in MitCad Cloud as %2, without its tags: %3</source>
+        <translation>Kohteen %1 kopio on MitCad Cloudissa nimellä %2 ilman tunnisteitaan: %3</translation>
+    </message>
+    <message>
+        <source>A copy of %1 is published in the Community gallery as %2; the design here stays as it is.</source>
+        <translation>Kohteen %1 kopio on julkaistu Yhteisö-galleriassa nimellä %2; tämä malli pysyy ennallaan.</translation>
+    </message>
+    <message>
+        <source>A copy of %1 is in MitCad Cloud as %2; the design here stays as it is.</source>
+        <translation>Kohteen %1 kopio on MitCad Cloudissa nimellä %2; tämä malli pysyy ennallaan.</translation>
+    </message>
+    <message>
+        <source>Rights… is for a MitCad Cloud project: open one first.</source>
+        <translation>Oikeudet… on MitCad Cloud -projektia varten: avaa ensin sellainen.</translation>
+    </message>
+    <message>
+        <source>%1 was deleted in MitCad Cloud. Your open copy is not saved there: Save As keeps it.</source>
+        <translation>%1 poistettiin MitCad Cloudissa. Avointa kopiotasi ei ole tallennettu sinne: Tallenna nimellä säilyttää sen.</translation>
+    </message>
+    <message>
+        <source>This project&apos;s page in MitCad Cloud is not known yet: try again once it is synced.</source>
+        <translation>Tämän projektin sivua MitCad Cloudissa ei vielä tunneta: yritä uudelleen, kun se on synkronoitu.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off: this project&apos;s saves stay on this computer until you turn it on.</source>
+        <translation>MitCad Cloud on pois päältä: tämän projektin tallennukset pysyvät tällä tietokoneella, kunnes otat sen käyttöön.</translation>
+    </message>
+    <message>
+        <source>Saved on this computer; MitCad Cloud cannot take it: %1</source>
+        <translation>Tallennettu tälle tietokoneelle; MitCad Cloud ei voi ottaa sitä vastaan: %1</translation>
+    </message>
+    <message>
+        <source>Saved to MitCad Cloud.</source>
+        <translation>Tallennettu MitCad Cloudiin.</translation>
+    </message>
+    <message>
+        <source>Your changes are saved as %1.</source>
+        <translation>Muutoksesi on tallennettu nimellä %1.</translation>
+    </message>
+    <message>
+        <source>Your version is kept on this computer in the project&apos;s folder %1.</source>
+        <translation>Versiosi säilytetään tällä tietokoneella projektin kansiossa %1.</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Pois</translation>
+    </message>
+    <message>
+        <source>%1 (%2 KB)</source>
+        <translation>%1 (%2 kt)</translation>
+    </message>
+    <message numerus="yes">
+        <source>Signed out: %n saves wait</source>
+        <translation>
+            <numerusform>Kirjauduttu ulos: %n tallennus odottaa</numerusform>
+            <numerusform>Kirjauduttu ulos: %n tallennusta odottaa</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Signed out</source>
+        <translation>Kirjauduttu ulos</translation>
+    </message>
+    <message numerus="yes">
+        <source>Uploading %n versions… %1%</source>
+        <translation>
+            <numerusform>Lähetetään %n versio… %1%</numerusform>
+            <numerusform>Lähetetään %n versiota… %1%</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Uploading %n versions…</source>
+        <translation>
+            <numerusform>Lähetetään %n versio…</numerusform>
+            <numerusform>Lähetetään %n versiota…</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>A save needs your choice</source>
+        <translation>Tallennus odottaa valintaasi</translation>
+    </message>
+    <message numerus="yes">
+        <source>Offline copy: %n saves wait (storage full)</source>
+        <translation>
+            <numerusform>Kopio tällä tietokoneella: %n tallennus odottaa (tallennustila täynnä)</numerusform>
+            <numerusform>Kopio tällä tietokoneella: %n tallennusta odottaa (tallennustila täynnä)</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Offline: %n saves wait</source>
+        <translation>
+            <numerusform>Ei yhteyttä: %n tallennus odottaa</numerusform>
+            <numerusform>Ei yhteyttä: %n tallennusta odottaa</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Saved to MitCad Cloud %1</source>
+        <translation>Tallennettu MitCad Cloudiin %1</translation>
+    </message>
+    <message>
+        <source>Up to date</source>
+        <translation>Ajan tasalla</translation>
+    </message>
+    <message>
+        <source>Saves stay on this computer until they are uploaded:</source>
+        <translation>Tallennukset pysyvät tällä tietokoneella, kunnes ne on lähetetty:</translation>
+    </message>
+    <message>
+        <source>You can read this design but not change it (%1).</source>
+        <translation>Voit lukea tätä mallia mutta et muuttaa sitä (%1).</translation>
+    </message>
+    <message>
+        <source>%1 is editing this design.</source>
+        <translation>%1 muokkaa tätä mallia.</translation>
+    </message>
+    <message>
+        <source>Dismiss</source>
+        <translation>Ohita</translation>
+    </message>
+    <message>
+        <source>View on the Web</source>
+        <translation>Näytä verkossa</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud sign-in has ended. Your saves are kept on this computer.</source>
+        <translation>MitCad Cloud -kirjautumisesi on päättynyt. Tallennuksesi säilyvät tällä tietokoneella.</translation>
+    </message>
+    <message>
+        <source>Sign in Again</source>
+        <translation>Kirjaudu uudelleen</translation>
+    </message>
+    <message>
+        <source>Could not upload: your storage is full. Your save is kept on this computer and uploads when there is space.</source>
+        <translation>Lähetys epäonnistui: tallennustilasi on täynnä. Tallennuksesi säilyy tällä tietokoneella ja lähetetään, kun tilaa on.</translation>
+    </message>
+    <message>
+        <source>Could not upload: %1&apos;s storage is full. Your save is kept on this computer and uploads when there is space.</source>
+        <translation>Lähetys epäonnistui: kohteen %1 tallennustila on täynnä. Tallennuksesi säilyy tällä tietokoneella ja lähetetään, kun tilaa on.</translation>
+    </message>
+    <message>
+        <source>Retry Now</source>
+        <translation>Yritä nyt uudelleen</translation>
+    </message>
+    <message>
+        <source>Let %1 Edit</source>
+        <translation>Anna käyttäjän %1 muokata</translation>
+    </message>
+    <message>
+        <source>%1 asked to edit %2.</source>
+        <translation>%1 pyysi saada muokata kohdetta %2.</translation>
+    </message>
+    <message>
+        <source>Not Now</source>
+        <translation>Ei nyt</translation>
+    </message>
+    <message>
+        <source>Who Has Access</source>
+        <translation>Kenellä on käyttöoikeus</translation>
+    </message>
+    <message>
+        <source>%1 has not been active for a while and still holds the edit lock.</source>
+        <translation>%1 ei ole ollut aktiivinen vähään aikaan ja pitää yhä muokkauslukkoa.</translation>
+    </message>
+    <message>
+        <source>Take Over Editing…</source>
+        <translation>Ota muokkaus itsellesi…</translation>
+    </message>
+    <message>
+        <source>Open a Copy</source>
+        <translation>Avaa kopio</translation>
+    </message>
+    <message>
+        <source>%1 is editing this design. Waiting for %1&apos;s answer; you can look and measure.</source>
+        <translation>%1 muokkaa tätä mallia. Odotetaan käyttäjän %1 vastausta; voit katsoa ja mitata.</translation>
+    </message>
+    <message>
+        <source>%1 is editing this design. You can look and measure.</source>
+        <translation>%1 muokkaa tätä mallia. Voit katsoa ja mitata.</translation>
+    </message>
+    <message>
+        <source>Ask to Edit</source>
+        <translation>Pyydä muokkausoikeutta</translation>
+    </message>
+    <message>
+        <source>%1 finished editing.</source>
+        <translation>%1 lopetti muokkaamisen.</translation>
+    </message>
+    <message>
+        <source>Start Editing</source>
+        <translation>Aloita muokkaus</translation>
+    </message>
+    <message>
+        <source>Some components come from files you cannot open. MitCad shows them as they were saved; you cannot update or open them.</source>
+        <translation>Jotkin komponentit tulevat tiedostoista, joita et voi avata. MitCad näyttää ne sellaisina kuin ne tallennettiin; et voi päivittää tai avata niitä.</translation>
+    </message>
+    <message>
+        <source>You can edit %1 now.</source>
+        <translation>Voit nyt muokata kohdetta %1.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::CloudLinkPanel</name>
+    <message>
+        <source>Designs</source>
+        <translation>Mallit</translation>
+    </message>
+    <message>
+        <source>Open as Copy</source>
+        <translation>Avaa kopiona</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Peruuta</translation>
+    </message>
+    <message>
+        <source>Opens the selected design as a copy in a new tab; its license and attribution stay with it.</source>
+        <translation>Avaa valitun mallin kopiona uudessa välilehdessä; sen lisenssi ja tekijätiedot säilyvät sen mukana.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::CloudPreferencesBox</name>
+    <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>&amp;Connect to MitCad Cloud</source>
+        <translation>&amp;Yhdistä MitCad Cloudiin</translation>
+    </message>
+    <message>
+        <source>Signs in to MitCad Cloud in your browser; while this is off, MitCad does not contact it</source>
+        <translation>Kirjautuu MitCad Cloudiin verkkoselaimessasi; kun tämä on pois päältä, MitCad ei ota siihen yhteyttä</translation>
+    </message>
+    <message>
+        <source>For feedback with files, cloud projects, libraries and settings sync. While this is off, MitCad does not contact MitCad Cloud.</source>
+        <translation>Palautteeseen tiedostoineen, pilviprojekteihin, kirjastoihin ja asetusten synkronointiin. Kun tämä on pois päältä, MitCad ei ota yhteyttä MitCad Cloudiin.</translation>
+    </message>
+    <message>
+        <source>Sign &amp;In…</source>
+        <translation>K&amp;irjaudu…</translation>
+    </message>
+    <message>
+        <source>Signs in to MitCad Cloud in your browser</source>
+        <translation>Kirjautuu MitCad Cloudiin verkkoselaimessasi</translation>
+    </message>
+    <message>
+        <source>Account:</source>
+        <translation>Tili:</translation>
+    </message>
+    <message>
+        <source>%1 (not the default)</source>
+        <translation>%1 (ei oletus)</translation>
+    </message>
+    <message>
+        <source>Service:</source>
+        <translation>Palvelu:</translation>
+    </message>
+    <message>
+        <source>Terms:</source>
+        <translation>Ehdot:</translation>
+    </message>
+    <message>
+        <source>Turning it off signs this computer out and stops every upload. Your cloud projects stay on the service; their working copies stay on this computer.</source>
+        <translation>Poistaminen käytöstä kirjaa tämän tietokoneen ulos ja pysäyttää kaikki lähetykset. Pilviprojektisi pysyvät palvelussa; niiden työkopiot pysyvät tällä tietokoneella.</translation>
+    </message>
+    <message>
+        <source>Not signed in</source>
+        <translation>Ei kirjautunut</translation>
+    </message>
+    <message>
+        <source>Terms of Service</source>
+        <translation>Käyttöehdot</translation>
+    </message>
+    <message>
+        <source>Privacy Notice</source>
+        <translation>Tietosuojailmoitus</translation>
+    </message>
+    <message>
+        <source>Accepted %1 when you connected · %2 · %3</source>
+        <translation>Hyväksytty %1 yhdistettäessä · %2 · %3</translation>
+    </message>
+    <message>
+        <source>Connecting accepts the %1; see the %2.</source>
+        <translation>Yhdistäminen hyväksyy asiakirjan %1; katso myös %2.</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::CloudSection</name>
     <message>
         <source>https://… or git@…:owner/repo.git</source>
@@ -32337,8 +34903,8 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>Osoitteessa %1 ei ole repositoriota. Tee sellainen (Luo repositorio selaimessa) ja palaa sitten.</translation>
     </message>
     <message>
-        <source>Cloud projects need the installed git program, which was not found: install git (https://git-scm.com/downloads) and start MitCad again. Component libraries over https:// work without it.</source>
-        <translation>Pilviprojektit tarvitsevat asennetun git-ohjelman, jota ei löytynyt: asenna git (https://git-scm.com/downloads) ja käynnistä MitCad uudelleen. Komponenttikirjastot https://-osoitteista toimivat ilman sitä.</translation>
+        <source>Git projects need the installed git program, which was not found: install git (https://git-scm.com/downloads) and start MitCad again. Component libraries over https:// work without it.</source>
+        <translation>Git-projektit tarvitsevat asennetun git-ohjelman, jota ei löytynyt: asenna git (https://git-scm.com/downloads) ja käynnistä MitCad uudelleen. Komponenttikirjastot https://-osoitteista toimivat ilman sitä.</translation>
     </message>
     <message>
         <source>MitCad signs in with your SSH key: add its public key to your own user account on the service (also for an organization&apos;s repository), then come back.</source>
@@ -32359,6 +34925,37 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
     <message>
         <source>The public key %1 is on the clipboard: paste it on the service&apos;s SSH keys page.</source>
         <translation>Julkinen avain %1 on leikepöydällä: liitä se palvelun SSH-avainten sivulle.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::CloudSpaces</name>
+    <message>
+        <source>My public projects</source>
+        <translation>Omat julkiset projektit</translation>
+    </message>
+    <message>
+        <source>My private projects</source>
+        <translation>Omat yksityiset projektit</translation>
+    </message>
+    <message>
+        <source>It is no longer listed.</source>
+        <translation>Sitä ei enää ole luettelossa.</translation>
+    </message>
+    <message>
+        <source>Could not move %1: a folder cannot go into itself.</source>
+        <translation>Kohdetta %1 ei voitu siirtää: kansiota ei voi siirtää itsensä sisään.</translation>
+    </message>
+    <message>
+        <source>%1 is private now: it moved to My private projects, in the same folder.</source>
+        <translation>%1 on nyt yksityinen: se siirtyi kohtaan Omat yksityiset projektit, samaan kansioon.</translation>
+    </message>
+    <message>
+        <source>%1 is public now: it moved to My public projects, in the same folder.</source>
+        <translation>%1 on nyt julkinen: se siirtyi kohtaan Omat julkiset projektit, samaan kansioon.</translation>
+    </message>
+    <message>
+        <source>Could not make %1: there is no folder for it on this computer.</source>
+        <translation>Kohdetta %1 ei voitu luoda: sille ei ole kansiota tällä tietokoneella.</translation>
     </message>
 </context>
 <context>
@@ -32434,14 +35031,6 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>Sulje muuttamatta (Esc)</translation>
     </message>
     <message>
-        <source>Apply</source>
-        <translation>Käytä</translation>
-    </message>
-    <message>
-        <source>Add it and keep the panel open for the next one</source>
-        <translation>Lisää se ja pidä paneeli auki seuraavaa varten</translation>
-    </message>
-    <message>
         <source>Click to pick %1</source>
         <translation>Poimi %1 napsauttamalla</translation>
     </message>
@@ -32468,6 +35057,10 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
     <message>
         <source>Enter starts a new line; %1 is OK</source>
         <translation>Enter aloittaa uuden rivin; %1 on OK</translation>
+    </message>
+    <message>
+        <source>Shows or hides %1</source>
+        <translation>Näyttää tai piilottaa kohteen %1</translation>
     </message>
     <message>
         <source>A value or an expression, such as 20, 2 in or d1 * 2</source>
@@ -33049,6 +35642,129 @@ Napsautus: %2</translation>
     </message>
 </context>
 <context>
+    <name>mitcad::CommunityPicker</name>
+    <message>
+        <source>Search the Community: title, tag, category</source>
+        <translation>Hae yhteisöstä: otsikko, tunniste, luokka</translation>
+    </message>
+    <message>
+        <source>Search the Community</source>
+        <translation>Hae yhteisöstä</translation>
+    </message>
+    <message>
+        <source>Category</source>
+        <translation>Luokka</translation>
+    </message>
+    <message>
+        <source>All categories</source>
+        <translation>Kaikki luokat</translation>
+    </message>
+    <message>
+        <source>Show d&amp;rafts</source>
+        <translation>Näytä &amp;luonnokset</translation>
+    </message>
+    <message>
+        <source>Also list projects their makers have not published yet</source>
+        <translation>Luettele myös projektit, joita niiden tekijät eivät ole vielä julkaisseet</translation>
+    </message>
+    <message>
+        <source>Parts in the Community</source>
+        <translation>Osat yhteisössä</translation>
+    </message>
+    <message>
+        <source>Show &amp;More</source>
+        <translation>Näytä &amp;lisää</translation>
+    </message>
+    <message>
+        <source>The design of the publication to insert</source>
+        <translation>Lisättävän julkaisun malli</translation>
+    </message>
+    <message>
+        <source>Desi&amp;gn:</source>
+        <translation>&amp;Malli:</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;Choose a part to see its license and details.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;Valitse osa nähdäksesi sen lisenssin ja tiedot.&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off.</source>
+        <translation>MitCad Cloud on pois päältä.</translation>
+    </message>
+    <message>
+        <source>Draft</source>
+        <translation>Luonnos</translation>
+    </message>
+    <message>
+        <source>%1 by %2</source>
+        <translation>%1, tekijä %2</translation>
+    </message>
+    <message>
+        <source>Nothing is in the Community yet.</source>
+        <translation>Yhteisössä ei ole vielä mitään.</translation>
+    </message>
+    <message>
+        <source>Nothing found. Try other words, another category or Show drafts.</source>
+        <translation>Mitään ei löytynyt. Kokeile muita sanoja, toista luokkaa tai Näytä luonnokset.</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1/%2</translation>
+    </message>
+    <message>
+        <source>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;%2&lt;/p&gt;</source>
+        <translation>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;%2&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>Reading its details…</source>
+        <translation>Luetaan tietoja…</translation>
+    </message>
+    <message>
+        <source>by %1</source>
+        <translation>tekijä %1</translation>
+    </message>
+    <message>
+        <source>an unknown maker</source>
+        <translation>tuntematon tekijä</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;b&gt;License:&lt;/b&gt; %1&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;Lisenssi:&lt;/b&gt; %1&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;b&gt;Attribution:&lt;/b&gt; %1&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;Tekijätiedot:&lt;/b&gt; %1&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;b&gt;Tags:&lt;/b&gt; %1&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;Tunnisteet:&lt;/b&gt; %1&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;b&gt;Category:&lt;/b&gt; %1&lt;/p&gt;</source>
+        <translation>&lt;p&gt;&lt;b&gt;Luokka:&lt;/b&gt; %1&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;Inserted as a linked component; it keeps its license and attribution in the component&apos;s properties.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;Lisätään linkitettynä komponenttina; sen lisenssi ja tekijätiedot säilyvät komponentin ominaisuuksissa.&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>It has no MitCad design to insert.</source>
+        <translation>Siinä ei ole lisättävää MitCad-mallia.</translation>
+    </message>
+    <message>
+        <source>Insert copies it into your MitCad Cloud projects first, as the Community asks.</source>
+        <translation>Lisää kopioi sen ensin MitCad Cloud -projekteihisi, kuten yhteisö edellyttää.</translation>
+    </message>
+    <message>
+        <source>Inserting it needs a MitCad Cloud account.</source>
+        <translation>Sen lisääminen vaatii MitCad Cloud -tilin.</translation>
+    </message>
+    <message>
+        <source>Reading the Community&apos;s licenses…</source>
+        <translation>Luetaan yhteisön lisenssejä…</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::ComponentBrowser</name>
     <message>
         <source>Component from Web</source>
@@ -33278,18 +35994,6 @@ Napsautus: %2</translation>
     <message>
         <source>Configuration</source>
         <translation>Konfiguraatio</translation>
-    </message>
-    <message>
-        <source>Choose a row: a saved combination of the options&apos; values</source>
-        <translation>Valitse rivi: tallennettu vaihtoehtojen arvojen yhdistelmä</translation>
-    </message>
-    <message>
-        <source>Row</source>
-        <translation>Rivi</translation>
-    </message>
-    <message>
-        <source>No row</source>
-        <translation>Ei riviä</translation>
     </message>
     <message>
         <source>Allowed values: %1</source>
@@ -33590,8 +36294,16 @@ Napsautus: %2</translation>
         <translation>Mallissa ei ole taulukoita (Muokkaa parametreja, Taulukot)</translation>
     </message>
     <message>
+        <source>the rows&apos; values (%1)</source>
+        <translation>rivien arvot (%1)</translation>
+    </message>
+    <message>
         <source>Allowed values now: %1 (restricted by %2)</source>
         <translation>Sallitut arvot nyt: %1 (rajoittaa %2)</translation>
+    </message>
+    <message>
+        <source>Only these rows: the values of the rows, %1. Double-click to edit the possible values</source>
+        <translation>Vain nämä rivit: rivien arvot, %1. Muokkaa mahdollisia arvoja kaksoisnapsauttamalla</translation>
     </message>
     <message>
         <source>Double-click to edit the possible values</source>
@@ -33965,10 +36677,6 @@ Napsautus: %2</translation>
 <context>
     <name>mitcad::DocumentFrame</name>
     <message>
-        <source>Untitled</source>
-        <translation>Nimetön</translation>
-    </message>
-    <message>
         <source>Close</source>
         <translation>Sulje</translation>
     </message>
@@ -34092,14 +36800,10 @@ Napsautus: %2</translation>
     </message>
 </context>
 <context>
-    <name>mitcad::EditOptionsDialog</name>
-    <message>
-        <source>Edit Options - %1</source>
-        <translation>Muokkaa vaihtoehtoja - %1</translation>
-    </message>
+    <name>mitcad::EditOptionsPanel</name>
     <message>
         <source>The options of %1, shared by all of its occurrences. Choose a value, or give an expression of this design&apos;s parameters: the component then follows them.</source>
-        <translation>Komponentin %1 vaihtoehdot, yhteiset sen kaikille esiintymille. Valitse arvo tai anna lauseke tämän mallin parametreista: komponentti seuraa silloin niitä.</translation>
+        <translation>Kohteen %1 vaihtoehdot, jotka ovat yhteiset sen kaikille esiintymille. Valitse arvo tai anna lauseke tämän mallin parametreista: komponentti seuraa silloin niitä.</translation>
     </message>
     <message>
         <source>&lt;b&gt;Expressions&lt;/b&gt;</source>
@@ -34118,16 +36822,44 @@ Napsautus: %2</translation>
         <translation>Vaihtoehto %1</translation>
     </message>
     <message>
+        <source>Apply to</source>
+        <translation>Käytä kohteeseen</translation>
+    </message>
+    <message>
+        <source>The component changes, with all of its occurrences</source>
+        <translation>Komponentti muuttuu kaikkine esiintymineen</translation>
+    </message>
+    <message>
+        <source>This occurrence gets a component with these values; the others stay as they are</source>
+        <translation>Tämä esiintymä saa komponentin näillä arvoilla; muut pysyvät ennallaan</translation>
+    </message>
+    <message>
         <source>Set by the component&apos;s own formula</source>
         <translation>Asetettu komponentin omalla kaavalla</translation>
     </message>
     <message>
+        <source>The preset the component&apos;s options start from</source>
+        <translation>Esiasetus, josta komponentin vaihtoehdot alkavat</translation>
+    </message>
+    <message>
         <source>The configuration row the design starts from</source>
-        <translation>Konfiguraation rivi, josta malli lähtee</translation>
+        <translation>Konfiguraation rivi, josta malli alkaa</translation>
+    </message>
+    <message>
+        <source>&amp;Preset:</source>
+        <translation>&amp;Esiasetus:</translation>
     </message>
     <message>
         <source>&amp;Row:</source>
         <translation>&amp;Rivi:</translation>
+    </message>
+    <message>
+        <source>The options take the values of the preset %1.</source>
+        <translation>Vaihtoehdot saavat esiasetuksen %1 arvot.</translation>
+    </message>
+    <message>
+        <source>The options take the values of the preset %1, but for those bound to this design&apos;s parameters.</source>
+        <translation>Vaihtoehdot saavat esiasetuksen %1 arvot, paitsi ne, jotka on sidottu tämän mallin parametreihin.</translation>
     </message>
     <message>
         <source>The options take the values of row %1.</source>
@@ -34407,44 +37139,16 @@ Napsautus: %2</translation>
 <context>
     <name>mitcad::FavoriteParametersCard</name>
     <message>
-        <source>Star parameters in the Parameters window to edit them here.</source>
-        <translation>Merkitse parametreja tähdellä Parametrit-ikkunassa, niin voit muokata niitä tässä.</translation>
+        <source>Publish parameters with the ★ of the Parameters window to edit them here.</source>
+        <translation>Julkaise parametreja Parametrit-ikkunan ★-merkillä, niin voit muokata niitä tässä.</translation>
     </message>
     <message>
         <source>Open Parameters…</source>
         <translation>Avaa parametrit…</translation>
     </message>
     <message>
-        <source>Opens the Parameters window, whose star column marks the favorites</source>
-        <translation>Avaa Parametrit-ikkunan, jonka tähtisarake merkitsee suosikit</translation>
-    </message>
-    <message>
-        <source>%1 value</source>
-        <translation>%1, arvo</translation>
-    </message>
-    <message>
-        <source>%1 slider</source>
-        <translation>%1, liukusäädin</translation>
-    </message>
-    <message>
-        <source>Measured by a driven dimension; make it driving to set it</source>
-        <translation>Ohjatun mitan mittaama; tee siitä ohjaava asettaaksesi sen</translation>
-    </message>
-    <message>
-        <source>Enter sends the value; Esc restores it</source>
-        <translation>Enter lähettää arvon; Esc palauttaa sen</translation>
-    </message>
-    <message>
-        <source>%1 = %2</source>
-        <translation>%1 = %2</translation>
-    </message>
-    <message>
-        <source>= %1</source>
-        <translation>= %1</translation>
-    </message>
-    <message>
-        <source>%1 to %2</source>
-        <translation>%1–%2</translation>
+        <source>Opens the Parameters window, whose ★ column publishes parameters</source>
+        <translation>Avaa Parametrit-ikkunan, jonka ★-sarake julkaisee parametreja</translation>
     </message>
 </context>
 <context>
@@ -34656,6 +37360,233 @@ Napsautus: %2</translation>
     </message>
 </context>
 <context>
+    <name>mitcad::FormPropertiesDialog</name>
+    <message>
+        <source>Form Properties of %1</source>
+        <translation>Kohteen %1 lomakeominaisuudet</translation>
+    </message>
+    <message>
+        <source>Number</source>
+        <translation>Luku</translation>
+    </message>
+    <message>
+        <source>Integer</source>
+        <translation>Kokonaisluku</translation>
+    </message>
+    <message>
+        <source>Boolean</source>
+        <translation>Totuusarvo</translation>
+    </message>
+    <message>
+        <source>Choice</source>
+        <translation>Valinta</translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <translation>Teksti</translation>
+    </message>
+    <message>
+        <source>Field</source>
+        <translation>Kenttä</translation>
+    </message>
+    <message>
+        <source>Slider</source>
+        <translation>Liukusäädin</translation>
+    </message>
+    <message>
+        <source>Check box</source>
+        <translation>Valintaruutu</translation>
+    </message>
+    <message>
+        <source>Drop-down</source>
+        <translation>Pudotusvalikko</translation>
+    </message>
+    <message>
+        <source>Pictures</source>
+        <translation>Kuvat</translation>
+    </message>
+    <message>
+        <source>The name the form shows</source>
+        <translation>Nimi, jonka lomake näyttää</translation>
+    </message>
+    <message>
+        <source>Label</source>
+        <translation>Nimike</translation>
+    </message>
+    <message>
+        <source>A sentence or two the form shows as the field&apos;s help</source>
+        <translation>Lause tai kaksi, jotka lomake näyttää kentän ohjeena</translation>
+    </message>
+    <message>
+        <source>Help</source>
+        <translation>Ohje</translation>
+    </message>
+    <message>
+        <source>Automatic (%1)</source>
+        <translation>Automaattinen (%1)</translation>
+    </message>
+    <message>
+        <source>The control the form shows; a slider needs a minimum and a maximum</source>
+        <translation>Ohjain, jonka lomake näyttää; liukusäädin tarvitsee minimin ja maksimin</translation>
+    </message>
+    <message>
+        <source>Widget</source>
+        <translation>Ohjain</translation>
+    </message>
+    <message>
+        <source>Always shown</source>
+        <translation>Näytetään aina</translation>
+    </message>
+    <message>
+        <source>A condition: the field is shown only while it is true</source>
+        <translation>Ehto: kenttä näytetään vain, kun se on tosi</translation>
+    </message>
+    <message>
+        <source>Visible when</source>
+        <translation>Näkyy, kun</translation>
+    </message>
+    <message>
+        <source>Edit the condition in the Formula Editor</source>
+        <translation>Muokkaa ehtoa Kaavaeditorissa</translation>
+    </message>
+    <message>
+        <source>What the value is; Automatic takes it from the unit and the limits</source>
+        <translation>Mikä arvo on; Automaattinen päättelee sen yksiköstä ja rajoista</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>Tyyppi</translation>
+    </message>
+    <message>
+        <source>The default value as a formula; a value typed on the form overrides it</source>
+        <translation>Oletusarvo kaavana; lomakkeelle syötetty arvo ohittaa sen</translation>
+    </message>
+    <message>
+        <source>Formula</source>
+        <translation>Kaava</translation>
+    </message>
+    <message>
+        <source>Edit the formula in the Formula Editor</source>
+        <translation>Muokkaa kaavaa Kaavaeditorissa</translation>
+    </message>
+    <message>
+        <source>By formula</source>
+        <translation>Kaavalla</translation>
+    </message>
+    <message>
+        <source>The value is the formula&apos;s; off keeps the value it has now</source>
+        <translation>Arvo on kaavan antama; pois: säilyttää nykyisen arvon</translation>
+    </message>
+    <message>
+        <source>As its group (published)</source>
+        <translation>Kuten ryhmänsä (julkaistu)</translation>
+    </message>
+    <message>
+        <source>As its group (not published)</source>
+        <translation>Kuten ryhmänsä (ei julkaistu)</translation>
+    </message>
+    <message>
+        <source>Published</source>
+        <translation>Julkaistu</translation>
+    </message>
+    <message>
+        <source>Not published</source>
+        <translation>Ei julkaistu</translation>
+    </message>
+    <message>
+        <source>Whether the parameter is on the design&apos;s form</source>
+        <translation>Onko parametri mallin lomakkeella</translation>
+    </message>
+    <message>
+        <source>Per occurrence</source>
+        <translation>Esiintymäkohtainen</translation>
+    </message>
+    <message>
+        <source>Where the design is inserted, each occurrence keeps its own value, such as a label&apos;s text</source>
+        <translation>Kun malli lisätään, kukin esiintymä säilyttää oman arvonsa, kuten tarran tekstin</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>Arvo</translation>
+    </message>
+    <message>
+        <source>Picture</source>
+        <translation>Kuva</translation>
+    </message>
+    <message>
+        <source>An image file beside the design, or the name of an icon of MitCad</source>
+        <translation>Kuvatiedosto mallin vieressä tai MitCadin kuvakkeen nimi</translation>
+    </message>
+    <message>
+        <source>Values</source>
+        <translation>Arvot</translation>
+    </message>
+    <message>
+        <source>The section&apos;s title on the form</source>
+        <translation>Osion otsikko lomakkeella</translation>
+    </message>
+    <message>
+        <source>A sentence the form shows under the section&apos;s title</source>
+        <translation>Lause, jonka lomake näyttää osion otsikon alla</translation>
+    </message>
+    <message>
+        <source>No icon</source>
+        <translation>Ei kuvaketta</translation>
+    </message>
+    <message>
+        <source>The icon beside the section&apos;s title</source>
+        <translation>Kuvake osion otsikon vieressä</translation>
+    </message>
+    <message>
+        <source>Icon</source>
+        <translation>Kuvake</translation>
+    </message>
+    <message>
+        <source>Starts collapsed</source>
+        <translation>Alkaa suljettuna</translation>
+    </message>
+    <message>
+        <source>A condition: the section is shown only while it is true</source>
+        <translation>Ehto: osio näytetään vain, kun se on tosi</translation>
+    </message>
+    <message>
+        <source>As its parent group (published)</source>
+        <translation>Kuten yläryhmänsä (julkaistu)</translation>
+    </message>
+    <message>
+        <source>As its parent group (not published)</source>
+        <translation>Kuten yläryhmänsä (ei julkaistu)</translation>
+    </message>
+    <message>
+        <source>Whether the group&apos;s parameters are on the design&apos;s form; a parameter&apos;s own choice wins</source>
+        <translation>Ovatko ryhmän parametrit mallin lomakkeella; parametrin oma valinta voittaa</translation>
+    </message>
+    <message>
+        <source>Move Up</source>
+        <translation>Siirrä ylös</translation>
+    </message>
+    <message>
+        <source>Move Down</source>
+        <translation>Siirrä alas</translation>
+    </message>
+    <message>
+        <source>Parameters</source>
+        <translation>Parametrit</translation>
+    </message>
+    <message>
+        <source>The group&apos;s parameters in their order on the form</source>
+        <translation>Ryhmän parametrit niiden järjestyksessä lomakkeella</translation>
+    </message>
+    <message>
+        <source>Subgroups</source>
+        <translation>Aliryhmät</translation>
+    </message>
+    <message>
+        <source>The group&apos;s subgroups in their order on the form</source>
+        <translation>Ryhmän aliryhmät niiden järjestyksessä lomakkeella</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::FormulaEditor</name>
     <message>
         <source>Formula Editor</source>
@@ -34841,6 +37772,101 @@ Napsautus: %2</translation>
     <message>
         <source>Give the group a name.</source>
         <translation>Anna ryhmälle nimi.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::GroupPicker</name>
+    <message>
+        <source>Choose Group</source>
+        <translation>Valitse ryhmä</translation>
+    </message>
+    <message>
+        <source>Where the component is listed in the tree of groups. The tree joins the groups of your libraries and the installed ones with the Community tree of MitCad Cloud.</source>
+        <translation>Mihin komponentti luetellaan ryhmäpuussa. Puu yhdistää kirjastojesi ja asennettujen kirjastojen ryhmät MitCad Cloudin yhteisön puuhun.</translation>
+    </message>
+    <message>
+        <source>Search groups</source>
+        <translation>Hae ryhmiä</translation>
+    </message>
+    <message>
+        <source>Group</source>
+        <translation>Ryhmä</translation>
+    </message>
+    <message>
+        <source>Where from</source>
+        <translation>Mistä</translation>
+    </message>
+    <message>
+        <source>&amp;New Group…</source>
+        <translation>&amp;Uusi ryhmä…</translation>
+    </message>
+    <message>
+        <source>Proposes a new group under the chosen one</source>
+        <translation>Ehdottaa uutta ryhmää valitun alle</translation>
+    </message>
+    <message>
+        <source>&amp;Choose</source>
+        <translation>&amp;Valitse</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Peruuta</translation>
+    </message>
+    <message>
+        <source>A new group: it is proposed to the curators with the library&apos;s next version, and marked as proposed until they approve it.</source>
+        <translation>Uusi ryhmä: se ehdotetaan kuraattoreille kirjaston seuraavan version mukana, ja se merkitään ehdotetuksi, kunnes he hyväksyvät sen.</translation>
+    </message>
+    <message>
+        <source>Getting the Community tree from MitCad Cloud…</source>
+        <translation>Haetaan yhteisön puuta MitCad Cloudista…</translation>
+    </message>
+    <message>
+        <source>The Community tree is not here: %1</source>
+        <translation>Yhteisön puu ei ole saatavilla: %1</translation>
+    </message>
+    <message>
+        <source>Turn on MitCad Cloud to see the Community tree beside your groups.</source>
+        <translation>Ota MitCad Cloud käyttöön, niin näet yhteisön puun ryhmiesi vieressä.</translation>
+    </message>
+    <message>
+        <source>Proposed</source>
+        <translation>Ehdotettu</translation>
+    </message>
+    <message>
+        <source>Community</source>
+        <translation>Yhteisö</translation>
+    </message>
+    <message>
+        <source>Your libraries</source>
+        <translation>Omat kirjastosi</translation>
+    </message>
+    <message>
+        <source>New Group</source>
+        <translation>Uusi ryhmä</translation>
+    </message>
+    <message>
+        <source>The top of the tree</source>
+        <translation>Puun ylin taso</translation>
+    </message>
+    <message>
+        <source>Under:</source>
+        <translation>Alle:</translation>
+    </message>
+    <message>
+        <source>&amp;Name:</source>
+        <translation>&amp;Nimi:</translation>
+    </message>
+    <message>
+        <source>Similar groups that exist already; choose one instead of a new group when it fits:</source>
+        <translation>Samankaltaiset jo olemassa olevat ryhmät; valitse jokin niistä uuden ryhmän sijaan, kun se sopii:</translation>
+    </message>
+    <message>
+        <source>&amp;Propose Group</source>
+        <translation>&amp;Ehdota ryhmää</translation>
+    </message>
+    <message>
+        <source>&amp;Use Similar Group</source>
+        <translation>&amp;Käytä samankaltaista ryhmää</translation>
     </message>
 </context>
 <context>
@@ -35056,6 +38082,10 @@ Napsautus: %2</translation>
         <translation>Suosikit</translation>
     </message>
     <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
         <source>Browse Components</source>
         <translation>Selaa komponentteja</translation>
     </message>
@@ -35088,6 +38118,14 @@ Napsautus: %2</translation>
         <translation>Tähdellä merkitsemäsi komponentit</translation>
     </message>
     <message>
+        <source>MitCad Clou&amp;d</source>
+        <translation>MitCad Clou&amp;d</translation>
+    </message>
+    <message>
+        <source>Parts others published in the MitCad Cloud Community</source>
+        <translation>Osat, jotka muut ovat julkaisseet MitCad Cloudin yhteisössä</translation>
+    </message>
+    <message>
         <source>Search: name, standard, size, tag (e.g. 4762, washer, M5)</source>
         <translation>Haku: nimi, standardi, koko, tunniste (esim. 4762, aluslevy, M5)</translation>
     </message>
@@ -35108,12 +38146,36 @@ Napsautus: %2</translation>
         <translation>Näytä &amp;kohteet ilman lisenssiä</translation>
     </message>
     <message>
+        <source>Source</source>
+        <translation>Lähde</translation>
+    </message>
+    <message>
+        <source>Where the components shown come from</source>
+        <translation>Mistä näytetyt komponentit tulevat</translation>
+    </message>
+    <message>
+        <source>All sources</source>
+        <translation>Kaikki lähteet</translation>
+    </message>
+    <message>
+        <source>My own</source>
+        <translation>Omat</translation>
+    </message>
+    <message>
         <source>The component keeps this version; it changes only with Components in This Design › Update</source>
         <translation>Komponentti säilyttää tämän version; se muuttuu vain toiminnolla Tämän mallin komponentit › Päivitä</translation>
     </message>
     <message>
         <source>&amp;Version:</source>
         <translation>&amp;Versio:</translation>
+    </message>
+    <message>
+        <source>Pa&amp;rt:</source>
+        <translation>&amp;Osa:</translation>
+    </message>
+    <message>
+        <source>Version</source>
+        <translation>Versio</translation>
     </message>
     <message>
         <source>&amp;Linked</source>
@@ -35156,6 +38218,18 @@ Napsautus: %2</translation>
         <translation>Sulje</translation>
     </message>
     <message>
+        <source>&amp;Sign In…</source>
+        <translation>K&amp;irjaudu…</translation>
+    </message>
+    <message>
+        <source>Sign in to MitCad Cloud with your account in the browser</source>
+        <translation>Kirjaudu MitCad Cloudiin tililläsi verkkoselaimessa</translation>
+    </message>
+    <message>
+        <source>Copy the part into your MitCad Cloud projects and place it in the design, linked</source>
+        <translation>Kopioi osa MitCad Cloud -projekteihisi ja sijoita se malliin linkitettynä</translation>
+    </message>
+    <message>
         <source>&amp;Get Library</source>
         <translation>&amp;Hae kirjasto</translation>
     </message>
@@ -35166,6 +38240,10 @@ Napsautus: %2</translation>
     <message>
         <source>Place the component in the design</source>
         <translation>Sijoita komponentti malliin</translation>
+    </message>
+    <message>
+        <source>Community · Verified</source>
+        <translation>Yhteisö · Tarkistettu</translation>
     </message>
     <message>
         <source>&lt;p&gt;%1 Choose another group, or change the search or the filters.&lt;/p&gt;</source>
@@ -35182,6 +38260,18 @@ Napsautus: %2</translation>
     <message>
         <source>&lt;p&gt;Nothing found. Fetch newer versions with &lt;b&gt;Update&lt;/b&gt; or add sources in &lt;b&gt;Library Sources…&lt;/b&gt;; items without an accepted license are hidden unless asked for.&lt;/p&gt;</source>
         <translation>&lt;p&gt;Mitään ei löytynyt. Hae uudemmat versiot painikkeella &lt;b&gt;Päivitä&lt;/b&gt; tai lisää lähteitä kohdassa &lt;b&gt;Kirjastolähteet…&lt;/b&gt;; kohteet ilman hyväksyttyä lisenssiä piilotetaan, ellei niitä pyydetä.&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>Verified</source>
+        <translation>Tarkistettu</translation>
+    </message>
+    <message>
+        <source>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;&lt;b&gt;%2&lt;/b&gt;&lt;/p&gt;&lt;p&gt;&lt;b&gt;Library:&lt;/b&gt; %3, version %4 in the MitCad Cloud Community library&lt;br&gt;&lt;b&gt;Group:&lt;/b&gt; %5&lt;/p&gt;&lt;p&gt;&lt;b&gt;Standard:&lt;/b&gt; %6&lt;/p&gt;&lt;p&gt;&lt;b&gt;License:&lt;/b&gt; %7 %8&lt;/p&gt;%9&lt;p&gt;&lt;b&gt;Insert&lt;/b&gt; gets the library&apos;s version from MitCad Cloud and places the component; the design keeps that version.&lt;/p&gt;</source>
+        <translation>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;&lt;b&gt;%2&lt;/b&gt;&lt;/p&gt;&lt;p&gt;&lt;b&gt;Kirjasto:&lt;/b&gt; %3, versio %4 MitCad Cloudin yhteisökirjastossa&lt;br&gt;&lt;b&gt;Ryhmä:&lt;/b&gt; %5&lt;/p&gt;&lt;p&gt;&lt;b&gt;Standardi:&lt;/b&gt; %6&lt;/p&gt;&lt;p&gt;&lt;b&gt;Lisenssi:&lt;/b&gt; %7 %8&lt;/p&gt;%9&lt;p&gt;&lt;b&gt;Lisää&lt;/b&gt; hakee kirjaston version MitCad Cloudista ja sijoittaa komponentin; malli säilyttää sen version.&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>the library&apos;s</source>
+        <translation>kirjaston</translation>
     </message>
     <message>
         <source>&lt;h3&gt;%1&lt;/h3&gt;&lt;p&gt;&lt;b&gt;Library:&lt;/b&gt; %2 (%3), not fetched yet&lt;br&gt;%4&lt;/p&gt;&lt;p&gt;&lt;b&gt;License:&lt;/b&gt; %5 %6&lt;/p&gt;%7&lt;p&gt;Press &lt;b&gt;Get Library&lt;/b&gt; to fetch the library; then &lt;b&gt;Insert&lt;/b&gt; places the component.&lt;/p&gt;</source>
@@ -35252,6 +38342,18 @@ Napsautus: %2</translation>
         <translation>&lt;b&gt;Merkintä:&lt;/b&gt; %1</translation>
     </message>
     <message>
+        <source>All parts</source>
+        <translation>Kaikki osat</translation>
+    </message>
+    <message>
+        <source>Insert every part of the design, or one part alone</source>
+        <translation>Lisää mallin kaikki osat tai vain yksi osa</translation>
+    </message>
+    <message>
+        <source>A copy takes the whole design; choose Linked to insert one part</source>
+        <translation>Kopio ottaa koko mallin; valitse Linkitettynä, jos haluat lisätä yhden osan</translation>
+    </message>
+    <message>
         <source>Get Library</source>
         <translation>Hae kirjasto</translation>
     </message>
@@ -35279,14 +38381,253 @@ Sen mallit ovat tuon repositorion dataa; mitään siinä olevaa ei suoriteta.</t
     </message>
 </context>
 <context>
+    <name>mitcad::LibraryManagerDialog</name>
+    <message>
+        <source>Library Manager</source>
+        <translation>Kirjaston hallinta</translation>
+    </message>
+    <message>
+        <source>&amp;Library:</source>
+        <translation>&amp;Kirjasto:</translation>
+    </message>
+    <message>
+        <source>Library</source>
+        <translation>Kirjasto</translation>
+    </message>
+    <message>
+        <source>&amp;Add Library Folder…</source>
+        <translation>&amp;Lisää kirjastokansio…</translation>
+    </message>
+    <message>
+        <source>Adds a folder with a library of your own to this list</source>
+        <translation>Lisää tähän luetteloon kansion, jossa on oma kirjastosi</translation>
+    </message>
+    <message>
+        <source>Components</source>
+        <translation>Komponentit</translation>
+    </message>
+    <message>
+        <source>Tags, separated by commas</source>
+        <translation>Tunnisteet pilkuilla erotettuina</translation>
+    </message>
+    <message>
+        <source>The library&apos;s license</source>
+        <translation>Kirjaston lisenssi</translation>
+    </message>
+    <message>
+        <source>Places in the tree of groups</source>
+        <translation>Sijainnit ryhmäpuussa</translation>
+    </message>
+    <message>
+        <source>Add &amp;Place…</source>
+        <translation>Lisää &amp;sijainti…</translation>
+    </message>
+    <message>
+        <source>Lists the component in another group of the tree</source>
+        <translation>Luettelee komponentin myös toisessa puun ryhmässä</translation>
+    </message>
+    <message>
+        <source>Make &amp;Home</source>
+        <translation>Tee &amp;kotiryhmäksi</translation>
+    </message>
+    <message>
+        <source>The chosen place becomes the component&apos;s home group</source>
+        <translation>Valitusta sijainnista tulee komponentin kotiryhmä</translation>
+    </message>
+    <message>
+        <source>&amp;Remove Place</source>
+        <translation>&amp;Poista sijainti</translation>
+    </message>
+    <message>
+        <source>Lists the component no longer in the chosen group</source>
+        <translation>Komponenttia ei enää luetella valitussa ryhmässä</translation>
+    </message>
+    <message>
+        <source>&amp;Name:</source>
+        <translation>&amp;Nimi:</translation>
+    </message>
+    <message>
+        <source>&amp;Description:</source>
+        <translation>&amp;Kuvaus:</translation>
+    </message>
+    <message>
+        <source>&amp;Standard:</source>
+        <translation>&amp;Standardi:</translation>
+    </message>
+    <message>
+        <source>Sizes:</source>
+        <translation>Koot:</translation>
+    </message>
+    <message>
+        <source>&amp;Tags:</source>
+        <translation>&amp;Tunnisteet:</translation>
+    </message>
+    <message>
+        <source>Li&amp;cense:</source>
+        <translation>&amp;Lisenssi:</translation>
+    </message>
+    <message>
+        <source>Places:</source>
+        <translation>Sijainnit:</translation>
+    </message>
+    <message>
+        <source>https://… (optional)</source>
+        <translation>https://… (valinnainen)</translation>
+    </message>
+    <message>
+        <source>1.0.0</source>
+        <translation>1.0.0</translation>
+    </message>
+    <message>
+        <source>Names, separated by commas</source>
+        <translation>Nimet pilkuilla erotettuina</translation>
+    </message>
+    <message>
+        <source>Where the data came from, one source per line</source>
+        <translation>Mistä tiedot ovat peräisin, yksi lähde riville</translation>
+    </message>
+    <message>
+        <source>Na&amp;me:</source>
+        <translation>Ni&amp;mi:</translation>
+    </message>
+    <message>
+        <source>Descr&amp;iption:</source>
+        <translation>K&amp;uvaus:</translation>
+    </message>
+    <message>
+        <source>Lic&amp;ense:</source>
+        <translation>Lis&amp;enssi:</translation>
+    </message>
+    <message>
+        <source>Home&amp;page:</source>
+        <translation>Koti&amp;sivu:</translation>
+    </message>
+    <message>
+        <source>&amp;Version:</source>
+        <translation>&amp;Versio:</translation>
+    </message>
+    <message>
+        <source>A&amp;uthors:</source>
+        <translation>&amp;Tekijät:</translation>
+    </message>
+    <message>
+        <source>S&amp;ources:</source>
+        <translation>Lä&amp;hteet:</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <translation>Tarkistus</translation>
+    </message>
+    <message>
+        <source>What the library still needs</source>
+        <translation>Mitä kirjasto vielä tarvitsee</translation>
+    </message>
+    <message>
+        <source>Community library</source>
+        <translation>Yhteisökirjasto</translation>
+    </message>
+    <message>
+        <source>&amp;Submit to Community Library…</source>
+        <translation>Lähetä &amp;yhteisökirjastoon…</translation>
+    </message>
+    <message>
+        <source>Sends the library&apos;s new version to the MitCad Cloud Community library for review</source>
+        <translation>Lähettää kirjaston uuden version MitCad Cloudin yhteisökirjastoon tarkistettavaksi</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Sulje</translation>
+    </message>
+    <message>
+        <source>You have no library of your own yet. Publish to Library adds the open design to a new library; Add Library Folder… lists one you have.</source>
+        <translation>Sinulla ei ole vielä omaa kirjastoa. Julkaise kirjastoon lisää avoimen mallin uuteen kirjastoon; Lisää kirjastokansio… lisää luetteloon olemassa olevan.</translation>
+    </message>
+    <message>
+        <source>The libraries of this design: the ones it was published to and those of its components that are your own.</source>
+        <translation>Tämän mallin kirjastot: ne, joihin se on julkaistu, ja ne sen komponenttien kirjastot, jotka ovat omiasi.</translation>
+    </message>
+    <message>
+        <source>This design is in none of your libraries yet; Publish to Library adds it. Your libraries:</source>
+        <translation>Tämä malli ei ole vielä missään kirjastossasi; Julkaise kirjastoon lisää sen. Kirjastosi:</translation>
+    </message>
+    <message>
+        <source>Your own libraries.</source>
+        <translation>Omat kirjastosi.</translation>
+    </message>
+    <message>
+        <source>Its other components come from installed libraries: %1.</source>
+        <translation>Sen muut komponentit tulevat asennetuista kirjastoista: %1.</translation>
+    </message>
+    <message>
+        <source>Library Folder</source>
+        <translation>Kirjastokansio</translation>
+    </message>
+    <message>
+        <source>Could not add the folder: it has no library. Publish to Library makes one.</source>
+        <translation>Kansiota ei voitu lisätä: siinä ei ole kirjastoa. Julkaise kirjastoon luo sellaisen.</translation>
+    </message>
+    <message>
+        <source>Could not read the library: %1</source>
+        <translation>Kirjastoa ei voitu lukea: %1</translation>
+    </message>
+    <message>
+        <source>(no name)</source>
+        <translation>(ei nimeä)</translation>
+    </message>
+    <message>
+        <source>One size (no configuration table)</source>
+        <translation>Yksi koko (ei konfiguraatiotaulukkoa)</translation>
+    </message>
+    <message>
+        <source>home</source>
+        <translation>koti</translation>
+    </message>
+    <message>
+        <source>proposed</source>
+        <translation>ehdotettu</translation>
+    </message>
+    <message>
+        <source>Needed for the Community library: %1</source>
+        <translation>Tarvitaan yhteisökirjastoa varten: %1</translation>
+    </message>
+    <message>
+        <source>Error: %1</source>
+        <translation>Virhe: %1</translation>
+    </message>
+    <message>
+        <source>Warning: %1</source>
+        <translation>Varoitus: %1</translation>
+    </message>
+    <message>
+        <source>Nothing is missing: the library can be sent to the Community library.</source>
+        <translation>Mitään ei puutu: kirjaston voi lähettää yhteisökirjastoon.</translation>
+    </message>
+    <message>
+        <source>Could not change the library: %1</source>
+        <translation>Kirjastoa ei voitu muuttaa: %1</translation>
+    </message>
+    <message>
+        <source>Turn on MitCad Cloud in Tools › Preferences to send the library to the Community library.</source>
+        <translation>Ota MitCad Cloud käyttöön kohdassa Työkalut › Asetukset, jotta voit lähettää kirjaston yhteisökirjastoon.</translation>
+    </message>
+    <message>
+        <source>Asking MitCad Cloud for the library&apos;s versions…</source>
+        <translation>Kysytään kirjaston versioita MitCad Cloudista…</translation>
+    </message>
+    <message>
+        <source>Not sent to the Community library yet. Submit to Community Library… sends it for review.</source>
+        <translation>Ei vielä lähetetty yhteisökirjastoon. Lähetä yhteisökirjastoon… lähettää sen tarkistettavaksi.</translation>
+    </message>
+    <message>
+        <source>Components the curator named:</source>
+        <translation>Kuraattorin nimeämät komponentit:</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::LibraryPartsDialog</name>
     <message>
         <source>Components in This Design</source>
         <translation>Tämän mallin komponentit</translation>
-    </message>
-    <message>
-        <source>Each component keeps the library version chosen for it, also when the library has moved on. Choose another version or size and Update; nothing changes on its own.</source>
-        <translation>Jokainen komponentti säilyttää sille valitun kirjastoversion, myös kun kirjasto on muuttunut. Valitse toinen versio tai koko ja Päivitä; mikään ei muutu itsestään.</translation>
     </message>
     <message>
         <source>Component</source>
@@ -35301,8 +38642,8 @@ Sen mallit ovat tuon repositorion dataa; mitään siinä olevaa ei suoriteta.</t
         <translation>Versio</translation>
     </message>
     <message>
-        <source>Size</source>
-        <translation>Koko</translation>
+        <source>Each component keeps the library version chosen for it, also when the library has moved on. Choose another version or configuration row and Update; nothing changes on its own.</source>
+        <translation>Kukin komponentti säilyttää sille valitun kirjastoversion, myös kun kirjasto on edennyt. Valitse toinen versio tai konfiguraation rivi ja Päivitä; mikään ei muutu itsestään.</translation>
     </message>
     <message>
         <source>License</source>
@@ -35311,6 +38652,10 @@ Sen mallit ovat tuon repositorion dataa; mitään siinä olevaa ei suoriteta.</t
     <message>
         <source>Status</source>
         <translation>Tila</translation>
+    </message>
+    <message>
+        <source>Configuration Row</source>
+        <translation>Konfiguraation rivi</translation>
     </message>
     <message>
         <source>&amp;Version:</source>
@@ -35393,8 +38738,8 @@ Sen mallit ovat tuon repositorion dataa; mitään siinä olevaa ei suoriteta.</t
         <translation>%1 (kirjattu)</translation>
     </message>
     <message>
-        <source>%1: size %2 -&gt; %3</source>
-        <translation>%1: koko %2 -&gt; %3</translation>
+        <source>%1: configuration row %2 -&gt; %3</source>
+        <translation>%1: konfiguraation rivi %2 -&gt; %3</translation>
     </message>
     <message>
         <source>%1: %2</source>
@@ -35428,6 +38773,41 @@ Haetaanko ne?</translation>
     <message>
         <source>Search</source>
         <translation>Haku</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::LinkPreferencesBox</name>
+    <message>
+        <source>Links</source>
+        <translation>Linkit</translation>
+    </message>
+    <message>
+        <source>&amp;Open MitCad Cloud links</source>
+        <translation>&amp;Avaa MitCad Cloud -linkit</translation>
+    </message>
+    <message>
+        <source>Opens the projects and designs that Open in MitCad links on MitCad Cloud name</source>
+        <translation>Avaa projektit ja mallit, jotka MitCad Cloudin Avaa MitCadissa -linkit nimeävät</translation>
+    </message>
+    <message>
+        <source>&amp;Ask before opening a MitCad Cloud link</source>
+        <translation>&amp;Kysy ennen MitCad Cloud -linkin avaamista</translation>
+    </message>
+    <message>
+        <source>Asks before anything a link names is fetched</source>
+        <translation>Kysyy ennen kuin mitään linkin nimeämää haetaan</translation>
+    </message>
+    <message>
+        <source>A link opens only while MitCad Cloud is on, and only from the MitCad Cloud service set in Preferences › MitCad Cloud. It never changes a setting or runs a command.</source>
+        <translation>Linkki avautuu vain, kun MitCad Cloud on käytössä, ja vain kohdassa Asetukset › MitCad Cloud asetetusta MitCad Cloud -palvelusta. Se ei koskaan muuta asetusta eikä suorita komentoa.</translation>
+    </message>
+    <message>
+        <source>&amp;Make This MitCad Open Links</source>
+        <translation>Avaa linkit &amp;tällä MitCadilla</translation>
+    </message>
+    <message>
+        <source>Makes this MitCad open MitCad Cloud links, for your user account only</source>
+        <translation>Asettaa tämän MitCadin avaamaan MitCad Cloud -linkit, vain omalle käyttäjätilillesi</translation>
     </message>
 </context>
 <context>
@@ -36534,16 +39914,8 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
         <translation>&amp;Projekti</translation>
     </message>
     <message>
-        <source>&amp;New Project…</source>
-        <translation>&amp;Uusi projekti…</translation>
-    </message>
-    <message>
         <source>&amp;Open Project…</source>
         <translation>&amp;Avaa projekti…</translation>
-    </message>
-    <message>
-        <source>Open from C&amp;loud…</source>
-        <translation>Avaa &amp;pilvestä…</translation>
     </message>
     <message>
         <source>&amp;Sync</source>
@@ -36694,6 +40066,22 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
         <translation>Lisää muovisäännön: muovipiirteiden käyttämät seinämä, päästö ja välys</translation>
     </message>
     <message>
+        <source>New Pro&amp;ject…</source>
+        <translation>Uusi pro&amp;jekti…</translation>
+    </message>
+    <message>
+        <source>Open from &amp;Git…</source>
+        <translation>Avaa &amp;Gitistä…</translation>
+    </message>
+    <message>
+        <source>&amp;Close Project</source>
+        <translation>&amp;Sulje projekti</translation>
+    </message>
+    <message>
+        <source>&amp;Publish Design to MitCad Cloud…</source>
+        <translation>&amp;Julkaise malli MitCad Cloudiin…</translation>
+    </message>
+    <message>
         <source>Export Ti&amp;meline as Script…</source>
         <translation>Vie aikajana &amp;komentosarjana…</translation>
     </message>
@@ -36770,6 +40158,22 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
 %2</source>
         <translation>Tiedostoa %1 ei voitu lisätä:
 %2</translation>
+    </message>
+    <message>
+        <source>Save the design first: a linked board is read again from the design&apos;s folder.</source>
+        <translation>Tallenna malli ensin: linkitetty piirilevy luetaan uudelleen mallin kansiosta.</translation>
+    </message>
+    <message>
+        <source>Could not read the options of %1: %2</source>
+        <translation>Kohteen %1 asetuksia ei voitu lukea: %2</translation>
+    </message>
+    <message>
+        <source>Read %1 again with the new options.</source>
+        <translation>%1 luettiin uudelleen uusilla asetuksilla.</translation>
+    </message>
+    <message>
+        <source>%1 is read with these options already.</source>
+        <translation>%1 on jo luettu näillä asetuksilla.</translation>
     </message>
     <message>
         <source>Inserted %1: %2</source>
@@ -37086,6 +40490,14 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
         <translation>&amp;Julkaise kirjastoon…</translation>
     </message>
     <message>
+        <source>Library Ma&amp;nager…</source>
+        <translation>Kirjaston &amp;hallinta…</translation>
+    </message>
+    <message>
+        <source>Submit to &amp;Community Library…</source>
+        <translation>Lähetä &amp;yhteisökirjastoon…</translation>
+    </message>
+    <message>
         <source>&amp;Material Library…</source>
         <translation>&amp;Materiaalikirjasto…</translation>
     </message>
@@ -37104,6 +40516,10 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
     <message>
         <source>Library &amp;Sources…</source>
         <translation>Kirjasto&amp;lähteet…</translation>
+    </message>
+    <message>
+        <source>Inserted another occurrence of %1, which has these options already, at the origin; join it with Joint.</source>
+        <translation>Lisättiin origoon toinen esiintymä kohteesta %1, jolla on jo nämä vaihtoehdot; liitä se Liitos-komennolla.</translation>
     </message>
     <message>
         <source>Inserted %1 at the origin: no mount frame; join it with Joint.</source>
@@ -37173,8 +40589,64 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
         <translation>%1 Sitä ei voi muokata paikallaan.</translation>
     </message>
     <message>
+        <source>Reading the link from MitCad Cloud…</source>
+        <translation>Luetaan linkkiä MitCad Cloudista…</translation>
+    </message>
+    <message>
+        <source>Could not open the link: %1</source>
+        <translation>Linkkiä ei voitu avata: %1</translation>
+    </message>
+    <message>
+        <source>&amp;Don&apos;t ask again for MitCad Cloud links</source>
+        <translation>&amp;Älä kysy uudelleen MitCad Cloud -linkeistä</translation>
+    </message>
+    <message>
+        <source>The link was not opened.</source>
+        <translation>Linkkiä ei avattu.</translation>
+    </message>
+    <message>
+        <source>Choose the design to open as a copy.</source>
+        <translation>Valitse kopiona avattava malli.</translation>
+    </message>
+    <message>
+        <source>Getting %1 from MitCad Cloud…</source>
+        <translation>Haetaan kohdetta %1 MitCad Cloudista…</translation>
+    </message>
+    <message>
         <source>Could not open %1: %2</source>
         <translation>Tiedostoa %1 ei voitu avata: %2</translation>
+    </message>
+    <message>
+        <source>%1 is open, but the link&apos;s design is not in it on this computer: you may not be able to read it.</source>
+        <translation>%1 on auki, mutta linkin mallia ei ole siinä tällä tietokoneella: et ehkä voi lukea sitä.</translation>
+    </message>
+    <message>
+        <source>Opened %1 from MitCad Cloud.</source>
+        <translation>%1 avattiin MitCad Cloudista.</translation>
+    </message>
+    <message>
+        <source>Could not open version %1: this computer gives no folder for it.</source>
+        <translation>Versiota %1 ei voitu avata: tämä tietokone ei anna sille kansiota.</translation>
+    </message>
+    <message>
+        <source>Could not open version %1: %2</source>
+        <translation>Versiota %1 ei voitu avata: %2</translation>
+    </message>
+    <message>
+        <source>Getting %1 from the Community…</source>
+        <translation>Haetaan kohdetta %1 yhteisöstä…</translation>
+    </message>
+    <message>
+        <source>Could not open %1: it has no MitCad design.</source>
+        <translation>Kohdetta %1 ei voitu avata: siinä ei ole MitCad-mallia.</translation>
+    </message>
+    <message>
+        <source>No window could be made for it.</source>
+        <translation>Sille ei voitu luoda ikkunaa.</translation>
+    </message>
+    <message>
+        <source>its license could not be kept with it</source>
+        <translation>sen lisenssiä ei voitu säilyttää sen mukana</translation>
     </message>
     <message>
         <source>Showing the assembly around %1</source>
@@ -37315,6 +40787,10 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
     <message>
         <source>Reading %1</source>
         <translation>Luetaan %1</translation>
+    </message>
+    <message>
+        <source>%1 is a Community publication, open read-only: Copy to My Projects makes a copy you can change.</source>
+        <translation>%1 on yhteisön julkaisu, avattu vain luku -tilassa: Kopioi omiin projekteihin tekee kopion, jota voit muuttaa.</translation>
     </message>
     <message>
         <source>Saved %1 as a new version; someone else holds its edit lock, so Sync asks which version to keep.</source>
@@ -37956,6 +41432,38 @@ Lisää tallennetun mallin.</translation>
         <translation>Ajokaaren säde</translation>
     </message>
     <message>
+        <source>Tangential Extension</source>
+        <translation>Tangentiaalinen jatke</translation>
+    </message>
+    <message>
+        <source>Number of Finishing Passes</source>
+        <translation>Viimeistelykierrosten määrä</translation>
+    </message>
+    <message>
+        <source>Finish Feedrate</source>
+        <translation>Viimeistelysyöttö</translation>
+    </message>
+    <message>
+        <source>Finishing Overlap</source>
+        <translation>Viimeistelyn limitys</translation>
+    </message>
+    <message>
+        <source>Ramping Angle</source>
+        <translation>Ramppauskulma</translation>
+    </message>
+    <message>
+        <source>Ramping Angle must be more than 0° and less than 90°.</source>
+        <translation>Ramppauskulman on oltava yli 0° ja alle 90°.</translation>
+    </message>
+    <message>
+        <source>Maximum Ramp Stepdown</source>
+        <translation>Ramppauksen suurin askelsyvyys</translation>
+    </message>
+    <message>
+        <source>Ramp Feedrate</source>
+        <translation>Ramppauksen syöttö</translation>
+    </message>
+    <message>
         <source>C Angle</source>
         <translation>C-kulma</translation>
     </message>
@@ -38154,6 +41662,14 @@ Lisää tallennetun mallin.</translation>
     <message>
         <source>Manual tool change</source>
         <translation>Käsin tehtävä työkalunvaihto</translation>
+    </message>
+    <message>
+        <source>The next tool selected after a change by the changer: {tool}; empty: none</source>
+        <translation>Seuraava työkalu, joka valitaan vaihtajan tekemän vaihdon jälkeen: {tool}; tyhjä: ei mitään</translation>
+    </message>
+    <message>
+        <source>Next tool</source>
+        <translation>Seuraava työkalu</translation>
     </message>
     <message>
         <source>G28</source>
@@ -38602,6 +42118,62 @@ Lisää tallennetun mallin.</translation>
         <translation>Tämä tallennettu työstövaihe käyttää aihion pohjaa, kun Pohja on tyhjä.</translation>
     </message>
     <message>
+        <source>Goes down all the way along each outline, then once round level at the bottom</source>
+        <translation>Laskeutuu koko syvyyden kunkin ääriviivan mukaisesti ja kiertää sitten kerran tasaisesti pohjalla</translation>
+    </message>
+    <message>
+        <source>How steeply the tool goes down along the outline</source>
+        <translation>Kuinka jyrkästi työkalu laskeutuu ääriviivaa pitkin</translation>
+    </message>
+    <message>
+        <source>The most it goes down in one lap; empty: the Step Down</source>
+        <translation>Suurin laskeutuminen yhdellä kierroksella; tyhjä: Askelsyvyys</translation>
+    </message>
+    <message>
+        <source>The feed of the laps going down; empty: the cutting feed</source>
+        <translation>Laskeutuvien kierrosten syöttö; tyhjä: työstösyöttö</translation>
+    </message>
+    <message>
+        <source>How far the tool runs on past each end of an open outline, to start and end clear of the part</source>
+        <translation>Kuinka pitkälle työkalu jatkaa avoimen ääriviivan kummankin pään ohi, jotta se aloittaa ja lopettaa irti kappaleesta</translation>
+    </message>
+    <message>
+        <source>Multiple Finishing Passes</source>
+        <translation>Useita viimeistelykierroksia</translation>
+    </message>
+    <message>
+        <source>Passes</source>
+        <translation>Kierrokset</translation>
+    </message>
+    <message>
+        <source>Steps in to the wall in several passes, the last at the wall</source>
+        <translation>Etenee seinämään usealla kierroksella, viimeinen seinämällä</translation>
+    </message>
+    <message>
+        <source>The passes in all, the last at the wall</source>
+        <translation>Kierrokset yhteensä, viimeinen seinämällä</translation>
+    </message>
+    <message>
+        <source>The distance between the finishing passes</source>
+        <translation>Viimeistelykierrosten välinen etäisyys</translation>
+    </message>
+    <message>
+        <source>The last pass&apos;s feed per minute; empty: the cutting feed</source>
+        <translation>Viimeisen kierroksen syöttö minuutissa; tyhjä: työstösyöttö</translation>
+    </message>
+    <message>
+        <source>Repeat Finishing Pass</source>
+        <translation>Toista viimeistelykierros</translation>
+    </message>
+    <message>
+        <source>Runs the last pass round a closed outline twice (a spring pass)</source>
+        <translation>Ajaa viimeisen kierroksen suljetun ääriviivan ympäri kahdesti (lisäkierros samalla asetuksella)</translation>
+    </message>
+    <message>
+        <source>How far the last pass runs on past its start round a closed outline; empty: none</source>
+        <translation>Kuinka pitkälle viimeinen kierros jatkuu alkukohtansa ohi suljetun ääriviivan ympäri; tyhjä: ei lainkaan</translation>
+    </message>
+    <message>
         <source>Could not generate every toolpath.</source>
         <translation>Kaikkia työstöratoja ei voitu laskea.</translation>
     </message>
@@ -38618,6 +42190,10 @@ Lisää tallennetun mallin.</translation>
             <numerusform>%n kiinnitystä ei voitu laskea.</numerusform>
             <numerusform>%n kiinnitystä ei voitu laskea.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Operations</source>
+        <translation>Työstövaiheet</translation>
     </message>
     <message>
         <source>Save as My Post…</source>
@@ -38658,6 +42234,10 @@ Lisää tallennetun mallin.</translation>
     <message>
         <source>The diameter of the stock&apos;s hole: a tube or a drilled hole</source>
         <translation>Aihion reiän halkaisija: putki tai porattu reikä</translation>
+    </message>
+    <message>
+        <source>Work zero</source>
+        <translation>Nollapiste</translation>
     </message>
     <message>
         <source>The number the lathe&apos;s control keeps the program under</source>
@@ -38884,12 +42464,56 @@ Lisää tallennetun mallin.</translation>
         <translation>Nollapisteen kohdan Z: 0 tekee siitä kohdan Z 0; -50 sijoittaa kohdan Z 0 50 mm sen eteen</translation>
     </message>
     <message>
+        <source>Orientation</source>
+        <translation>Suunta</translation>
+    </message>
+    <message>
+        <source>Work Axes</source>
+        <translation>Työakselit</translation>
+    </message>
+    <message>
+        <source>Which two axes you give, picked or the design&apos;s own; the third follows from them</source>
+        <translation>Mitkä kaksi akselia annetaan, valittuina tai mallin omina; kolmas seuraa niistä</translation>
+    </message>
+    <message>
+        <source>Flip Z</source>
+        <translation>Käännä Z</translation>
+    </message>
+    <message>
+        <source>Z the other way; the axis that follows turns with it</source>
+        <translation>Z toiseen suuntaan; kolmas akseli kääntyy sen mukana</translation>
+    </message>
+    <message>
         <source>Reverse Z</source>
         <translation>Käänteinen Z</translation>
     </message>
     <message>
         <source>Turns the part from its other end, as after turning it round in the chuck</source>
         <translation>Sorvaa työkappaletta sen toisesta päästä, kuin se olisi käännetty istukassa ympäri</translation>
+    </message>
+    <message>
+        <source>Flip X</source>
+        <translation>Käännä X</translation>
+    </message>
+    <message>
+        <source>X the other way; the axis that follows turns with it</source>
+        <translation>X toiseen suuntaan; kolmas akseli kääntyy sen mukana</translation>
+    </message>
+    <message>
+        <source>Y Axis</source>
+        <translation>Y-akseli</translation>
+    </message>
+    <message>
+        <source>A straight edge or an axis along Y; none: the design&apos;s own</source>
+        <translation>Suora särmä tai Y:n suuntainen akseli; ei mitään: mallin oma</translation>
+    </message>
+    <message>
+        <source>Flip Y</source>
+        <translation>Käännä Y</translation>
+    </message>
+    <message>
+        <source>Y the other way; the axis that follows turns with it</source>
+        <translation>Y toiseen suuntaan; kolmas akseli kääntyy sen mukana</translation>
     </message>
     <message>
         <source>Set the work zero&apos;s machine position</source>
@@ -38960,6 +42584,14 @@ Lisää tallennetun mallin.</translation>
         <translation>Valittu luonnoksen teksti jätettiin pois. %1</translation>
     </message>
     <message>
+        <source>Flipped Outlines</source>
+        <translation>Käännetyt ääriviivat</translation>
+    </message>
+    <message>
+        <source>The outlines cut on the other side, by number: click their arrows in the view</source>
+        <translation>Toiselta puolelta työstettävät ääriviivat numeroina: napsauta niiden nuolia näkymässä</translation>
+    </message>
+    <message>
         <source>A tool of the setup&apos;s machine that this operation cuts with</source>
         <translation>Kiinnityksen koneen työkalu, jolla tämä työstövaihe työstää</translation>
     </message>
@@ -39004,7 +42636,7 @@ Lisää tallennetun mallin.</translation>
         <translation>Mihin pikaliikkeet päättyvät ennen työstöä; tyhjä: hieman yläpinnan yläpuolelle</translation>
     </message>
     <message>
-        <source>Feeds and Speeds</source>
+        <source>Feeds and speeds</source>
         <translation>Syötöt ja nopeudet</translation>
     </message>
     <message>
@@ -39050,6 +42682,10 @@ Lisää tallennetun mallin.</translation>
     <message>
         <source>Coolant</source>
         <translation>Jäähdytys</translation>
+    </message>
+    <message>
+        <source>Ramp down the contour</source>
+        <translation>Ramppaa ääriviivaa pitkin alas</translation>
     </message>
     <message>
         <source>Entry</source>
@@ -39184,6 +42820,17 @@ Lisää tallennetun mallin.</translation>
         <source>MitCad CAM is highly experimental: treat the machine code with caution. Check every toolpath in a simulator, then run it first without stock, at a low feed, with a hand on the emergency stop, before cutting.</source>
         <translation>MitCadin CAM on hyvin kokeellinen: suhtaudu koneen koodiin varoen. Tarkista jokainen työstörata simulaattorissa ja aja se ensin ilman aihiota, pienellä syötöllä ja käsi hätäseis-painikkeella, ennen kuin leikkaat.</translation>
     </message>
+    <message numerus="yes">
+        <source>Only these operations, after %n earlier operation(s) of the setup left out: their toolpaths follow what the earlier operations cut. Run those first, or post the whole setup.</source>
+        <translation>
+            <numerusform>Vain nämä työstövaiheet, kun kiinnityksen %n aiempi työstövaihe jätetään pois: niiden työstöradat seuraavat sitä, mitä aiempi työstövaihe leikkasi. Aja se ensin tai jälkikäsittele koko kiinnitys.</numerusform>
+            <numerusform>Vain nämä työstövaiheet, kun kiinnityksen %n aiempaa työstövaihetta jätetään pois: niiden työstöradat seuraavat sitä, mitä aiemmat työstövaiheet leikkasivat. Aja ne ensin tai jälkikäsittele koko kiinnitys.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%2: %1</translation>
+    </message>
     <message>
         <source>Could not write the program of %1:
 %2</source>
@@ -39193,6 +42840,13 @@ Lisää tallennetun mallin.</translation>
     <message>
         <source>Did not write the program of %1.</source>
         <translation>Kohteen %1 ohjelmaa ei kirjoitettu.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n operation(s)</source>
+        <translation>
+            <numerusform>%n työstövaihe</numerusform>
+            <numerusform>%n työstövaihetta</numerusform>
+        </translation>
     </message>
     <message>
         <source>G-code for %1 (*.%2)</source>
@@ -39376,10 +43030,6 @@ Lisää tallennetun mallin.</translation>
         <translation>Uusi projekti…</translation>
     </message>
     <message>
-        <source>A folder whose designs keep their versions, on this computer or shared</source>
-        <translation>Kansio, jonka mallit säilyttävät versionsa, tällä tietokoneella tai jaettuna</translation>
-    </message>
-    <message>
         <source>Open Project…</source>
         <translation>Avaa projekti…</translation>
     </message>
@@ -39404,20 +43054,8 @@ Lisää tallennetun mallin.</translation>
         <translation>Avaa projektin mallin: kansioita selaamalla tai nimellä hakemalla</translation>
     </message>
     <message>
-        <source>Open from Cloud…</source>
-        <translation>Avaa pilvestä…</translation>
-    </message>
-    <message>
-        <source>Opens a Cloud project from its git repository into a new folder</source>
-        <translation>Avaa pilviprojektin sen git-repositoriosta uuteen kansioon</translation>
-    </message>
-    <message>
         <source>Project Settings…</source>
         <translation>Projektin asetukset…</translation>
-    </message>
-    <message>
-        <source>The current project&apos;s storage, sharing, edit locks and syncing</source>
-        <translation>Nykyisen projektin tallennus, jakaminen, muokkauslukot ja synkronointi</translation>
     </message>
     <message>
         <source>Save to Project…</source>
@@ -39434,14 +43072,6 @@ Lisää tallennetun mallin.</translation>
     <message>
         <source>The project %1 is made, but its versions could not be sent: %2 They are sent when the repository can be reached.</source>
         <translation>Projekti %1 on luotu, mutta sen versioita ei voitu lähettää: %2 Ne lähetetään, kun repositorio on tavoitettavissa.</translation>
-    </message>
-    <message>
-        <source>Cloud project %1 is in %2: New Design adds a design; every save records a version and sends it.</source>
-        <translation>Pilviprojekti %1 on kansiossa %2: Uusi malli lisää mallin; jokainen tallennus kirjaa version ja lähettää sen.</translation>
-    </message>
-    <message>
-        <source>Cloud project %1 is in %2: New Design adds a design; Sync Now sends recorded versions.</source>
-        <translation>Pilviprojekti %1 on kansiossa %2: Uusi malli lisää mallin; Synkronoi nyt lähettää kirjatut versiot.</translation>
     </message>
     <message>
         <source>Local project %1 is in %2: New Design adds a design; every save records a version.</source>
@@ -39466,6 +43096,50 @@ Lisää tallennetun mallin.</translation>
     <message>
         <source>Open Project</source>
         <translation>Avaa projekti</translation>
+    </message>
+    <message>
+        <source>The folder %1 does not exist.</source>
+        <translation>Kansiota %1 ei ole olemassa.</translation>
+    </message>
+    <message>
+        <source>%1 already exists. Replace it?</source>
+        <translation>%1 on jo olemassa. Korvataanko se?</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off: turn it on in Preferences › MitCad Cloud.</source>
+        <translation>MitCad Cloud on pois päältä: ota se käyttöön kohdassa Asetukset › MitCad Cloud.</translation>
+    </message>
+    <message>
+        <source>Save As to MitCad Cloud needs the Start page, which this window does not have.</source>
+        <translation>Tallenna nimellä MitCad Cloudiin tarvitsee aloitussivun, jota tässä ikkunassa ei ole.</translation>
+    </message>
+    <message>
+        <source>A folder whose designs keep their versions: Local, Git or MitCad Cloud</source>
+        <translation>Kansio, jonka mallit säilyttävät versionsa: Paikallinen, Git tai MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Open from Git…</source>
+        <translation>Avaa Gitistä…</translation>
+    </message>
+    <message>
+        <source>Opens a Git project from its git repository into a new folder</source>
+        <translation>Avaa Git-projektin sen git-repositoriosta uuteen kansioon</translation>
+    </message>
+    <message>
+        <source>The project&apos;s storage (Local, Git, MitCad Cloud), sharing, locks and syncing</source>
+        <translation>Projektin tallennus (Paikallinen, Git, MitCad Cloud), jakaminen, lukot ja synkronointi</translation>
+    </message>
+    <message>
+        <source>Git project %1 is in %2: New Design adds a design; every save records a version and sends it.</source>
+        <translation>Git-projekti %1 on kohteessa %2: Uusi malli lisää mallin; jokainen tallennus kirjaa version ja lähettää sen.</translation>
+    </message>
+    <message>
+        <source>Git project %1 is in %2: New Design adds a design; Sync Now sends recorded versions.</source>
+        <translation>Git-projekti %1 on kohteessa %2: Uusi malli lisää mallin; Synkronoi nyt lähettää kirjatut versiot.</translation>
+    </message>
+    <message>
+        <source>Browse &amp;Community…</source>
+        <translation>Selaa &amp;yhteisöä…</translation>
     </message>
     <message>
         <source>%1 does not exist.</source>
@@ -39648,6 +43322,10 @@ Lisää tallennetun mallin.</translation>
         <translation>Tallentaa mallin ja kirjaa siitä version kirjoittamallasi kuvauksella</translation>
     </message>
     <message>
+        <source>Save with Description records a version, which a project keeps</source>
+        <translation>Tallenna kuvauksen kanssa kirjaa version, jonka projekti säilyttää</translation>
+    </message>
+    <message>
         <source>Version History…</source>
         <translation>Versiohistoria…</translation>
     </message>
@@ -39734,6 +43412,10 @@ Lisää tallennetun mallin.</translation>
     <message>
         <source>%1, but: %2</source>
         <translation>%1, mutta: %2</translation>
+    </message>
+    <message>
+        <source>the project has no web page: its versions are on this computer</source>
+        <translation>projektilla ei ole verkkosivua: sen versiot ovat tällä tietokoneella</translation>
     </message>
     <message>
         <source>Version History</source>
@@ -40244,6 +43926,10 @@ Lisää tallennetun mallin.</translation>
         <translation>Valitse linkitetyt osat…</translation>
     </message>
     <message>
+        <source>Board Options…</source>
+        <translation>Piirilevyasetukset…</translation>
+    </message>
+    <message>
         <source>Edit Options…</source>
         <translation>Muokkaa vaihtoehtoja…</translation>
     </message>
@@ -40548,6 +44234,10 @@ Lisää tallennetun mallin.</translation>
         <translation>&amp;Makro</translation>
     </message>
     <message>
+        <source>S&amp;hare</source>
+        <translation>&amp;Jaa</translation>
+    </message>
+    <message>
         <source>Minimize</source>
         <translation>Pienennä</translation>
     </message>
@@ -40776,6 +44466,10 @@ Lisää tallennetun mallin.</translation>
     <message>
         <source>&lt;br&gt;&lt;br&gt;Showing the first 8 items.</source>
         <translation>&lt;br&gt;&lt;br&gt;Näytetään ensimmäiset 8 kohdetta.</translation>
+    </message>
+    <message>
+        <source>Select Chain</source>
+        <translation>Valitse ketju</translation>
     </message>
     <message>
         <source>Fill Hole</source>
@@ -42027,8 +45721,8 @@ Lisää tallennetun mallin.</translation>
         <translation>Luo hybridi-, kokoonpano- tai komponenttimallin</translation>
     </message>
     <message>
-        <source>%1 is no longer in the Projects panel; its folder stays as it is. Open Project or Add Existing Project Folder brings it back.</source>
-        <translation>%1 ei ole enää Projektit-paneelissa; sen kansio pysyy ennallaan. Avaa projekti tai Lisää olemassa oleva projektikansio tuo sen takaisin.</translation>
+        <source>%1 is deleted from MitCad Cloud; its folder stays on this computer.</source>
+        <translation>%1 on poistettu MitCad Cloudista; sen kansio säilyy tällä tietokoneella.</translation>
     </message>
     <message>
         <source>Choose a design preset.</source>
@@ -42134,8 +45828,8 @@ Poistetaanko silti? Nuo muutokset menetetään.</translation>
         <translation>Tiedostoa %1 ei voitu avata: järjestelmässä ei ole sovellusta tämän tyyppisille tiedostoille, tai sovellus ei käynnistynyt.</translation>
     </message>
     <message>
-        <source>Hosting services such as GitHub refuse files over 100 MiB, so a Cloud project may not be able to send this version, and the project&apos;s history keeps every copy of a file for good. Record it anyway?</source>
-        <translation>GitHubin kaltaiset palvelut hylkäävät yli 100 MiB:n tiedostot, joten pilviprojekti ei ehkä pysty lähettämään tätä versiota, ja projektin historia säilyttää jokaisen tiedoston kopion pysyvästi. Kirjataanko se silti?</translation>
+        <source>Hosting services such as GitHub refuse files over 100 MiB, so a Git project may not be able to send this version, and the project&apos;s history keeps every copy of a file for good. Record it anyway?</source>
+        <translation>GitHubin kaltaiset palvelut hylkäävät yli 100 MiB:n tiedostot, joten Git-projekti ei ehkä pysty lähettämään tätä versiota, ja projektin historia säilyttää tiedoston jokaisen kopion pysyvästi. Kirjataanko se silti?</translation>
     </message>
     <message>
         <source>Record Anyway</source>
@@ -42208,8 +45902,8 @@ Poistetaanko silti? Nuo muutokset menetetään.</translation>
         <translation>Verkkokatselin kuuluu projektille: avaa versioita säilyttävän projektin malli.</translation>
     </message>
     <message>
-        <source>The web viewer of %1 is not turned on: File › Project › Web Viewer turns it on.</source>
-        <translation>Projektin %1 verkkokatselinta ei ole otettu käyttöön: Tiedosto › Projekti › Verkkokatselin ottaa sen käyttöön.</translation>
+        <source>The web viewer of %1 is not turned on: File › Share › Web Viewer turns it on.</source>
+        <translation>Kohteen %1 verkkokatselin ei ole käytössä: Tiedosto › Jaa › Verkkokatselin ottaa sen käyttöön.</translation>
     </message>
     <message>
         <source>Could not make the folder %1.</source>
@@ -42435,6 +46129,34 @@ Poistetaanko silti? Nuo muutokset menetetään.</translation>
         <translation>Tutoriaalit</translation>
     </message>
     <message>
+        <source>Getting the course %1 from MitCad Cloud…</source>
+        <translation>Haetaan kurssia %1 MitCad Cloudista…</translation>
+    </message>
+    <message>
+        <source>The course could not be installed: %1</source>
+        <translation>Kurssia ei voitu asentaa: %1</translation>
+    </message>
+    <message>
+        <source>The lesson is not in its course as MitCad Cloud gave it.</source>
+        <translation>Oppitunti ei ole kurssissaan sellaisena kuin MitCad Cloud sen antoi.</translation>
+    </message>
+    <message>
+        <source>The courses from MitCad Cloud could not be updated: %1</source>
+        <translation>MitCad Cloudin kursseja ei voitu päivittää: %1</translation>
+    </message>
+    <message>
+        <source>No longer in MitCad Cloud, so removed: %1</source>
+        <translation>Ei enää MitCad Cloudissa, joten poistettu: %1</translation>
+    </message>
+    <message>
+        <source>Sign in to MitCad Cloud to update: %1</source>
+        <translation>Kirjaudu MitCad Cloudiin päivittääksesi: %1</translation>
+    </message>
+    <message>
+        <source>Could not be updated from MitCad Cloud: %1</source>
+        <translation>Ei voitu päivittää MitCad Cloudista: %1</translation>
+    </message>
+    <message>
         <source>%1 needs MitCad %2 or newer.</source>
         <translation>%1 vaatii MitCad %2:n tai uudemman.</translation>
     </message>
@@ -42473,6 +46195,18 @@ Poistetaanko silti? Nuo muutokset menetetään.</translation>
     <message>
         <source>The web browser could not be started.</source>
         <translation>Verkkoselainta ei voitu käynnistää.</translation>
+    </message>
+    <message>
+        <source>From MitCad Cloud</source>
+        <translation>MitCad Cloudista</translation>
+    </message>
+    <message>
+        <source>From MitCad Cloud at %1</source>
+        <translation>MitCad Cloudista %1</translation>
+    </message>
+    <message>
+        <source>By %1, from MitCad Cloud at %2</source>
+        <translation>Tekijä %1, MitCad Cloudista %2</translation>
     </message>
     <message>
         <source>From %1</source>
@@ -42859,14 +46593,6 @@ Poistetaanko silti? Nuo muutokset menetetään.</translation>
         <translation>Jätettävä työvara Z-suunnassa</translation>
     </message>
     <message>
-        <source>Limit from Z</source>
-        <translation>Alkuraja Z</translation>
-    </message>
-    <message>
-        <source>Limit to Z</source>
-        <translation>Loppuraja Z</translation>
-    </message>
-    <message>
         <source>Limit X</source>
         <translation>Raja X</translation>
     </message>
@@ -43035,6 +46761,14 @@ Poistetaanko silti? Nuo muutokset menetetään.</translation>
         <translation>Kierteitettävä tahko: se täyttää kentät Z-alku, Z-loppu ja X1</translation>
     </message>
     <message>
+        <source>The end of the cut towards the face (the Z+ side), in the work&apos;s Z</source>
+        <translation>Leikkauksen otsapään puoleinen pää (puoli Z+), työkoordinaatiston Z-arvona</translation>
+    </message>
+    <message>
+        <source>The end of the cut towards the chuck (the Z- side), in the work&apos;s Z</source>
+        <translation>Leikkauksen istukan puoleinen pää (puoli Z-), työkoordinaatiston Z-arvona</translation>
+    </message>
+    <message>
         <source>How deep the thread is cut on its radius; empty: from its standard or the pitch</source>
         <translation>Kuinka syvälle kierre leikataan säteellä; tyhjä: sen standardin tai nousun mukaan</translation>
     </message>
@@ -43051,16 +46785,8 @@ Poistetaanko silti? Nuo muutokset menetetään.</translation>
         <translation>Otsapää</translation>
     </message>
     <message>
-        <source>Where the cut starts towards the face, in the work&apos;s Z</source>
-        <translation>Missä lastuaminen alkaa otsapään puolella, työkappaleen Z-koordinaatissa</translation>
-    </message>
-    <message>
         <source>The part&apos;s end</source>
         <translation>Kappaleen pää</translation>
-    </message>
-    <message>
-        <source>Where the cut ends towards the chuck, in the work&apos;s Z</source>
-        <translation>Missä lastuaminen päättyy istukan puolella, työkappaleen Z-koordinaatissa</translation>
     </message>
     <message>
         <source>No limit</source>
@@ -43133,6 +46859,14 @@ Poistetaanko silti? Nuo muutokset menetetään.</translation>
     <message>
         <source>Where the thread starts, towards the face; empty: from the face</source>
         <translation>Kohta, josta kierre alkaa, otsapään puolella; tyhjä: tahkon mukaan</translation>
+    </message>
+    <message>
+        <source>Limit Z+</source>
+        <translation>Raja Z+</translation>
+    </message>
+    <message>
+        <source>Limit Z-</source>
+        <translation>Raja Z-</translation>
     </message>
     <message>
         <source>Where the thread ends, towards the chuck; empty: from the face</source>
@@ -43471,12 +47205,12 @@ Poistetaanko silti? Nuo muutokset menetetään.</translation>
         <translation>Luonnos peruttu: luonnoksen %1 muutokset peruttiin; Tee uudelleen palauttaa ne.</translation>
     </message>
     <message>
-        <source>Favorite Parameters</source>
-        <translation>Suosikkiparametrit</translation>
+        <source>Published Parameters</source>
+        <translation>Julkaistut parametrit</translation>
     </message>
     <message>
-        <source>Shows or hides a card that edits the starred parameters&apos; values</source>
-        <translation>Näyttää tai piilottaa kortin, jolla muokataan tähdellä merkittyjen parametrien arvoja</translation>
+        <source>Shows or hides a card that edits the published parameters&apos; values</source>
+        <translation>Näyttää tai piilottaa kortin, jolla muokataan julkaistujen parametrien arvoja</translation>
     </message>
     <message>
         <source>Open the Parameters window</source>
@@ -43485,6 +47219,10 @@ Poistetaanko silti? Nuo muutokset menetetään.</translation>
     <message>
         <source>Hide the card</source>
         <translation>Piilota kortti</translation>
+    </message>
+    <message>
+        <source>The published parameters are in the Configuration panel</source>
+        <translation>Julkaistut parametrit ovat Konfiguraatio-paneelissa</translation>
     </message>
     <message>
         <source>Explode…</source>
@@ -43634,6 +47372,325 @@ Poistetaanko silti? Nuo muutokset menetetään.</translation>
     <message>
         <source>Measures the design as it is, without the preview of %1.</source>
         <translation>Mittaa mallin sellaisenaan, ilman komennon %1 esikatselua.</translation>
+    </message>
+    <message>
+        <source>Edit Options opens once the open panel is closed.</source>
+        <translation>Muokkaa vaihtoehtoja avautuu, kun avoin paneeli on suljettu.</translation>
+    </message>
+    <message>
+        <source>%1 is no longer listed; its folder stays as it is. Open Project brings it back.</source>
+        <translation>%1 ei ole enää luettelossa; sen kansio säilyy ennallaan. Avaa projekti tuo sen takaisin.</translation>
+    </message>
+    <message>
+        <source>%1 is open in this window: open another project first, then remove its working copy.</source>
+        <translation>%1 on auki tässä ikkunassa: avaa ensin toinen projekti ja poista sitten sen työkopio.</translation>
+    </message>
+    <message>
+        <source>Remove the working copy of %1 from this computer? It stays in MitCad Cloud; opening it there downloads it again.</source>
+        <translation>Poistetaanko kohteen %1 työkopio tältä tietokoneelta? Se säilyy MitCad Cloudissa; sen avaaminen sieltä lataa sen uudelleen.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n saves were not uploaded yet: they are lost.</source>
+        <translation>
+            <numerusform>%n tallennus on vielä lähettämättä: se menetetään.</numerusform>
+            <numerusform>%n tallennusta on vielä lähettämättä: ne menetetään.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Remove from This Computer</source>
+        <translation>Poista tältä tietokoneelta</translation>
+    </message>
+    <message>
+        <source>Could not remove %1: the folder is not a MitCad Cloud working copy.</source>
+        <translation>Kohdetta %1 ei voitu poistaa: kansio ei ole MitCad Cloud -työkopio.</translation>
+    </message>
+    <message>
+        <source>Could not remove all of %1 from this computer: a file in it may be open elsewhere.</source>
+        <translation>Kohdetta %1 ei voitu poistaa kokonaan tältä tietokoneelta: jokin sen tiedosto voi olla auki muualla.</translation>
+    </message>
+    <message>
+        <source>Could not read %1 again: %2</source>
+        <translation>Kohdetta %1 ei voitu lukea uudelleen: %2</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off: the account indicator&apos;s Turn on MitCad Cloud… connects it</source>
+        <translation>MitCad Cloud on pois päältä: tilin ilmaisimen Ota MitCad Cloud käyttöön… yhdistää sen</translation>
+    </message>
+    <message>
+        <source>Sign In to MitCad Cloud…</source>
+        <translation>Kirjaudu MitCad Cloudiin…</translation>
+    </message>
+    <message>
+        <source>Signs in to MitCad Cloud in your browser; kept in the system keychain</source>
+        <translation>Kirjautuu MitCad Cloudiin verkkoselaimessasi; säilytetään järjestelmän avainnipussa</translation>
+    </message>
+    <message>
+        <source>Signed in to MitCad Cloud as %1.</source>
+        <translation>Kirjautunut MitCad Cloudiin käyttäjänä %1.</translation>
+    </message>
+    <message>
+        <source>Sign Out of MitCad Cloud</source>
+        <translation>Kirjaudu ulos MitCad Cloudista</translation>
+    </message>
+    <message>
+        <source>Signs out of MitCad Cloud and turns it off; saves stay on this computer</source>
+        <translation>Kirjautuu ulos MitCad Cloudista ja poistaa sen käytöstä; tallennukset pysyvät tällä tietokoneella</translation>
+    </message>
+    <message>
+        <source>Open from MitCad Cloud…</source>
+        <translation>Avaa MitCad Cloudista…</translation>
+    </message>
+    <message>
+        <source>Opens a project or a file shared with you from MitCad Cloud</source>
+        <translation>Avaa MitCad Cloudista projektin tai kanssasi jaetun tiedoston</translation>
+    </message>
+    <message>
+        <source>New Project in MitCad Cloud…</source>
+        <translation>Uusi projekti MitCad Cloudissa…</translation>
+    </message>
+    <message>
+        <source>Makes a project in MitCad Cloud: in your own space or an organization&apos;s</source>
+        <translation>Luo projektin MitCad Cloudiin: omaan tilaasi tai organisaation tilaan</translation>
+    </message>
+    <message>
+        <source>Move Project to MitCad Cloud…</source>
+        <translation>Siirrä projekti MitCad Cloudiin…</translation>
+    </message>
+    <message>
+        <source>Uploads the project&apos;s designs as a new MitCad Cloud project</source>
+        <translation>Lähettää projektin mallit uutena MitCad Cloud -projektina</translation>
+    </message>
+    <message>
+        <source>Move Project to MitCad Cloud is for a project on this computer: open one first.</source>
+        <translation>Siirrä projekti MitCad Cloudiin on tämän tietokoneen projektille: avaa ensin sellainen.</translation>
+    </message>
+    <message>
+        <source>Publish Design to MitCad Cloud…</source>
+        <translation>Julkaise malli MitCad Cloudiin…</translation>
+    </message>
+    <message>
+        <source>Publishes the open design as a MitCad Cloud project of its own</source>
+        <translation>Julkaisee avoimen mallin omana MitCad Cloud -projektinaan</translation>
+    </message>
+    <message>
+        <source>Rights…</source>
+        <translation>Oikeudet…</translation>
+    </message>
+    <message>
+        <source>Who has access to the design or the MitCad Cloud project, and why</source>
+        <translation>Kenellä on käyttöoikeus malliin tai MitCad Cloud -projektiin ja miksi</translation>
+    </message>
+    <message>
+        <source>Retry Uploads Now</source>
+        <translation>Yritä lähetyksiä nyt uudelleen</translation>
+    </message>
+    <message>
+        <source>Uploads the saves that wait for MitCad Cloud now</source>
+        <translation>Lähettää nyt tallennukset, jotka odottavat MitCad Cloudia</translation>
+    </message>
+    <message>
+        <source>Get Newer Versions</source>
+        <translation>Hae uudemmat versiot</translation>
+    </message>
+    <message>
+        <source>Takes the newer versions others saved in MitCad Cloud</source>
+        <translation>Hakee uudemmat versiot, jotka muut ovat tallentaneet MitCad Cloudiin</translation>
+    </message>
+    <message>
+        <source>Turn on MitCad Cloud…</source>
+        <translation>Ota MitCad Cloud käyttöön…</translation>
+    </message>
+    <message>
+        <source>Signs in to MitCad Cloud in your browser and accepts its Terms of Service</source>
+        <translation>Kirjautuu MitCad Cloudiin verkkoselaimessasi ja hyväksyy sen käyttöehdot</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is on</source>
+        <translation>MitCad Cloud on käytössä</translation>
+    </message>
+    <message>
+        <source>Insert from Community…</source>
+        <translation>Lisää yhteisöstä…</translation>
+    </message>
+    <message>
+        <source>Places a component from the MitCad Cloud Community in the design, linked</source>
+        <translation>Sijoittaa malliin komponentin MitCad Cloudin yhteisöstä linkitettynä</translation>
+    </message>
+    <message>
+        <source>Move Project to MitCad Cloud needs the Start page, which this window does not have.</source>
+        <translation>Siirrä projekti MitCad Cloudiin tarvitsee aloitussivun, jota tässä ikkunassa ei ole.</translation>
+    </message>
+    <message>
+        <source>Publish Design to MitCad Cloud is for a saved design: save it first.</source>
+        <translation>Julkaise malli MitCad Cloudiin on tallennetulle mallille: tallenna se ensin.</translation>
+    </message>
+    <message>
+        <source>Publish Design to MitCad Cloud needs the Start page, which this window does not have.</source>
+        <translation>Julkaise malli MitCad Cloudiin tarvitsee aloitussivun, jota tässä ikkunassa ei ole.</translation>
+    </message>
+    <message>
+        <source>the folder %1 could not be made</source>
+        <translation>kansiota %1 ei voitu luoda</translation>
+    </message>
+    <message>
+        <source>Could not prepare %1 for MitCad Cloud: %2</source>
+        <translation>Kohdetta %1 ei voitu valmistella MitCad Cloudia varten: %2</translation>
+    </message>
+    <message>
+        <source>Could not insert %1 from the Community: %2</source>
+        <translation>Kohdetta %1 ei voitu lisätä yhteisöstä: %2</translation>
+    </message>
+    <message>
+        <source>%1 is ready on this computer; the design changed meanwhile, so insert it again.</source>
+        <translation>%1 on valmiina tällä tietokoneella; malli muuttui sillä välin, joten lisää se uudelleen.</translation>
+    </message>
+    <message>
+        <source>Could not keep the license of %1 with it, so it is not inserted: %2</source>
+        <translation>Kohteen %1 lisenssiä ei voitu säilyttää sen mukana, joten sitä ei lisätty: %2</translation>
+    </message>
+    <message>
+        <source>Inserted %1 from the Community, linked; its license and attribution are in the component&apos;s properties.</source>
+        <translation>%1 lisättiin yhteisöstä linkitettynä; sen lisenssi ja tekijätiedot ovat komponentin ominaisuuksissa.</translation>
+    </message>
+    <message>
+        <source>It has no design to open.</source>
+        <translation>Siinä ei ole avattavaa mallia.</translation>
+    </message>
+    <message>
+        <source>It was not opened.</source>
+        <translation>Sitä ei avattu.</translation>
+    </message>
+    <message>
+        <source>%1 is open read-only. Copy to My Projects makes a copy you can change.</source>
+        <translation>%1 on auki vain luku -tilassa. Kopioi omiin projekteihin tekee kopion, jota voit muuttaa.</translation>
+    </message>
+    <message>
+        <source>%1 (Community, read-only)</source>
+        <translation>%1 (yhteisö, vain luku)</translation>
+    </message>
+    <message>
+        <source>Copy to My Projects</source>
+        <translation>Kopioi omiin projekteihin</translation>
+    </message>
+    <message>
+        <source>Makes a copy of it in your MitCad Cloud projects and opens it</source>
+        <translation>Tekee siitä kopion MitCad Cloud -projekteihisi ja avaa sen</translation>
+    </message>
+    <message>
+        <source>Copying needs a MitCad Cloud account: sign in, then Copy to My Projects again.</source>
+        <translation>Kopiointi vaatii MitCad Cloud -tilin: kirjaudu ja valitse sitten uudelleen Kopioi omiin projekteihin.</translation>
+    </message>
+    <message>
+        <source>Copying %1 into your projects…</source>
+        <translation>Kopioidaan kohdetta %1 projekteihisi…</translation>
+    </message>
+    <message>
+        <source>Could not copy %1 into your projects: %2</source>
+        <translation>Kohdetta %1 ei voitu kopioida projekteihisi: %2</translation>
+    </message>
+    <message>
+        <source>&amp;Register</source>
+        <translation>&amp;Rekisteröi</translation>
+    </message>
+    <message>
+        <source>&amp;Not Now</source>
+        <translation>&amp;Ei nyt</translation>
+    </message>
+    <message>
+        <source>&amp;Don&apos;t ask again</source>
+        <translation>&amp;Älä kysy uudelleen</translation>
+    </message>
+    <message>
+        <source>Library Manager…</source>
+        <translation>Kirjaston hallinta…</translation>
+    </message>
+    <message>
+        <source>Puts your own libraries together: components, their groups and details</source>
+        <translation>Kokoaa omat kirjastosi: komponentit, niiden ryhmät ja tiedot</translation>
+    </message>
+    <message>
+        <source>Submit to Community Library…</source>
+        <translation>Lähetä yhteisökirjastoon…</translation>
+    </message>
+    <message>
+        <source>Sends a library of your own to the MitCad Cloud Community library for review</source>
+        <translation>Lähettää oman kirjastosi MitCad Cloudin yhteisökirjastoon tarkistettavaksi</translation>
+    </message>
+    <message>
+        <source>Could not insert %1: MitCad Cloud is off.</source>
+        <translation>Kohdetta %1 ei voitu lisätä: MitCad Cloud on pois päältä.</translation>
+    </message>
+    <message>
+        <source>Getting %1 from the Community library…</source>
+        <translation>Haetaan kohdetta %1 yhteisökirjastosta…</translation>
+    </message>
+    <message>
+        <source>Could not get %1 from the Community library: %2</source>
+        <translation>Kohdetta %1 ei voitu hakea yhteisökirjastosta: %2</translation>
+    </message>
+    <message>
+        <source>Close Project</source>
+        <translation>Sulje projekti</translation>
+    </message>
+    <message>
+        <source>Closes the project&apos;s designs; the Projects panel no longer lists it</source>
+        <translation>Sulkee projektin mallit; Projektit-paneeli ei enää luettele sitä</translation>
+    </message>
+    <message>
+        <source>no project is open</source>
+        <translation>yhtään projektia ei ole auki</translation>
+    </message>
+    <message>
+        <source>Nothing to sync: %1.</source>
+        <translation>Ei synkronoitavaa: %1.</translation>
+    </message>
+    <message>
+        <source>A Local project has no web page: its versions are on this computer.</source>
+        <translation>Paikallisella projektilla ei ole verkkosivua: sen versiot ovat tällä tietokoneella.</translation>
+    </message>
+    <message>
+        <source>Close Project is for an open project.</source>
+        <translation>Sulje projekti on avoimelle projektille.</translation>
+    </message>
+    <message>
+        <source>The project %1 is closed.</source>
+        <translation>Projekti %1 on suljettu.</translation>
+    </message>
+    <message>
+        <source>Drawing as PDF (*.pdf)</source>
+        <translation>Piirustus PDF-muodossa (*.pdf)</translation>
+    </message>
+    <message>
+        <source>Drawing as SVG (*.svg)</source>
+        <translation>Piirustus SVG-muodossa (*.svg)</translation>
+    </message>
+    <message>
+        <source>Drawing as DXF (*.dxf)</source>
+        <translation>Piirustus DXF-muodossa (*.dxf)</translation>
+    </message>
+    <message>
+        <source>Drawing as DWG (*.dwg)</source>
+        <translation>Piirustus DWG-muodossa (*.dwg)</translation>
+    </message>
+    <message>
+        <source>Snapshot of the view (*.png)</source>
+        <translation>Näkymän tilannekuva (*.png)</translation>
+    </message>
+    <message>
+        <source>Turntable of the view (*.mp4 *.webm *.png)</source>
+        <translation>Näkymän kääntöpöytä (*.mp4 *.webm *.png)</translation>
+    </message>
+    <message>
+        <source>Timeline as a script (*.json)</source>
+        <translation>Aikajana komentosarjana (*.json)</translation>
+    </message>
+    <message>
+        <source>Full Screen</source>
+        <translation>Koko näyttö</translation>
+    </message>
+    <message>
+        <source>Shows the window over the whole screen without its frame, or back as it was</source>
+        <translation>Näyttää ikkunan koko näytöllä ilman kehystä tai palauttaa sen ennalleen</translation>
     </message>
 </context>
 <context>
@@ -44800,12 +48857,12 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
         <translation>Kahden sormen vieritys kosketuslevyllä kiertonäppäimen kanssa kääntää näkymää päinvastaiseen suuntaan</translation>
     </message>
     <message>
-        <source>Keep zoom on face views</source>
-        <translation>Säilytä zoomaus suorissa näkymissä</translation>
+        <source>Keep zoom on cube turns and face views</source>
+        <translation>Säilytä zoomaus suuntakuution käännöissä ja suorissa näkymissä</translation>
     </message>
     <message>
-        <source>The cube&apos;s faces, the standard face views and Look At turn the view without fitting it</source>
-        <translation>Suuntakuution tahkot, suorat vakionäkymät ja Katso kohtisuoraan kääntävät näkymää sovittamatta sitä</translation>
+        <source>The cube&apos;s faces, edges and corners, the face views and Look At turn the view without fitting it</source>
+        <translation>Suuntakuution tahkot, särmät ja kulmat, suorat näkymät ja Katso kohtisuoraan kääntävät näkymää sovittamatta sitä</translation>
     </message>
     <message>
         <source>Constrained orbit keeps Z upright. Zoom follows the cursor when enabled. The wheel zooms; pinch zooms, rotation rolls, and a two-finger double tap fits.</source>
@@ -45597,6 +49654,69 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
     </message>
 </context>
 <context>
+    <name>mitcad::ParameterForm</name>
+    <message>
+        <source>Reset %1 to its formula</source>
+        <translation>Palauta %1 kaavaansa</translation>
+    </message>
+    <message>
+        <source>Bind %1 to a formula</source>
+        <translation>Sido %1 kaavaan</translation>
+    </message>
+    <message>
+        <source>Help on %1</source>
+        <translation>Ohje: %1</translation>
+    </message>
+    <message>
+        <source>Bind to a formula</source>
+        <translation>Sido kaavaan</translation>
+    </message>
+    <message>
+        <source>Bound to %1</source>
+        <translation>Sidottu: %1</translation>
+    </message>
+    <message>
+        <source>Back to the formula: %1</source>
+        <translation>Takaisin kaavaan: %1</translation>
+    </message>
+    <message>
+        <source>Bound to a formula</source>
+        <translation>Sidottu kaavaan</translation>
+    </message>
+    <message>
+        <source>By formula: %1</source>
+        <translation>Kaavalla: %1</translation>
+    </message>
+    <message>
+        <source>%1 to %2</source>
+        <translation>%1–%2</translation>
+    </message>
+    <message>
+        <source>Collapse</source>
+        <translation>Supista</translation>
+    </message>
+    <message>
+        <source>Expand</source>
+        <translation>Laajenna</translation>
+    </message>
+    <message>
+        <source>No published parameters yet.</source>
+        <translation>Ei vielä julkaistuja parametreja.</translation>
+    </message>
+    <message>
+        <source>on</source>
+        <translation>päällä</translation>
+    </message>
+    <message>
+        <source>off</source>
+        <translation>pois</translation>
+    </message>
+    <message>
+        <source>%1 is refused: %2</source>
+        <translation>%1 hylätään: %2</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::ParameterUnits</name>
     <message>
         <source>Number</source>
@@ -45698,8 +49818,8 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
         <translation>Luku yksiköttömälle luvulle; Teksti tekstille</translation>
     </message>
     <message>
-        <source>Favorites: listed first</source>
-        <translation>Suosikit: listataan ensin</translation>
+        <source>Edit Parameter Group %1</source>
+        <translation>Muokkaa parametriryhmää %1</translation>
     </message>
     <message>
         <source>The smallest value: an expression, may use other parameters</source>
@@ -45734,12 +49854,32 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
         <translation>&amp;Parametrit</translation>
     </message>
     <message>
+        <source>Published: on the design&apos;s form and listed first</source>
+        <translation>Julkaistu: mallin lomakkeella ja luetteloitu ensimmäisenä</translation>
+    </message>
+    <message>
+        <source>Published</source>
+        <translation>Julkaistu</translation>
+    </message>
+    <message>
+        <source>No published parameters yet. Click a parameter&apos;s ★ in the Parameters tab to put it on the form.</source>
+        <translation>Ei vielä julkaistuja parametreja. Lisää parametri lomakkeelle napsauttamalla sen ★-merkkiä Parametrit-välilehdellä.</translation>
+    </message>
+    <message>
+        <source>For&amp;m</source>
+        <translation>Lo&amp;make</translation>
+    </message>
+    <message>
         <source>&amp;Tables</source>
         <translation>&amp;Taulukot</translation>
     </message>
     <message>
         <source>OK</source>
         <translation>OK</translation>
+    </message>
+    <message>
+        <source>Published: on the design&apos;s form</source>
+        <translation>Julkaistu: mallin lomakkeella</translation>
     </message>
     <message>
         <source>Group %1: double-click or F2 renames it</source>
@@ -45769,6 +49909,10 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
         <translation>Nimeä uudelleen</translation>
     </message>
     <message>
+        <source>Form Properties…</source>
+        <translation>Lomakeominaisuudet…</translation>
+    </message>
+    <message>
         <source>Add Comment…</source>
         <translation>Lisää kommentti…</translation>
     </message>
@@ -45787,10 +49931,6 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
     <message>
         <source>Delete a user parameter (when nothing uses it)</source>
         <translation>Poista käyttäjäparametri (kun mikään ei käytä sitä)</translation>
-    </message>
-    <message>
-        <source>Favorite</source>
-        <translation>Suosikki</translation>
     </message>
     <message>
         <source>Uses %1</source>
@@ -45843,10 +49983,6 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
     <message>
         <source>Restricted to %1 by %2</source>
         <translation>Rajoitettu arvoon %1 (rajoittaa %2)</translation>
-    </message>
-    <message>
-        <source>Favorites</source>
-        <translation>Suosikit</translation>
     </message>
     <message>
         <source>User Parameters</source>
@@ -46470,20 +50606,12 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
         <translation>Malli ei ole missään projektissa: sen versioita ei säilytetä. Napsauta: Tallenna projektiin.</translation>
     </message>
     <message>
-        <source>No versions</source>
-        <translation>Ei versioita</translation>
-    </message>
-    <message>
         <source>No versions: inside the git repository %1</source>
         <translation>Ei versioita: git-repositorion %1 sisällä</translation>
     </message>
     <message>
         <source>The project %1 keeps no versions: it has no repository of its own</source>
         <translation>Projekti %1 ei säilytä versioita: sillä ei ole omaa repositoriota</translation>
-    </message>
-    <message>
-        <source>Cloud</source>
-        <translation>Pilvi</translation>
     </message>
     <message>
         <source>No remote chosen</source>
@@ -46494,10 +50622,6 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
         <translation>Tiedoston %1 repositoriolla on etärepositoriot %2, eikä se seuraa mitään niistä: valitse yksi projektin asetuksista</translation>
     </message>
     <message>
-        <source>Local</source>
-        <translation>Paikallinen</translation>
-    </message>
-    <message>
         <source>v%1</source>
         <translation>v%1</translation>
     </message>
@@ -46506,8 +50630,12 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
         <translation>Paikallinen projekti %1: versiot tällä tietokoneella</translation>
     </message>
     <message>
-        <source>Cloud project %1, shared through %2</source>
-        <translation>Pilviprojekti %1, jaettu kohteen %2 kautta</translation>
+        <source>MitCad Cloud project %1 in %2</source>
+        <translation>MitCad Cloud -projekti %1 tilassa %2</translation>
+    </message>
+    <message>
+        <source>Git project %1, shared through %2</source>
+        <translation>Git-projekti %1, jaettu kohteen %2 kautta</translation>
     </message>
     <message>
         <source>Syncing</source>
@@ -46596,10 +50724,6 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
         <translation>S&amp;ynkronoi nyt</translation>
     </message>
     <message>
-        <source>&amp;Check for Newer Versions</source>
-        <translation>&amp;Tarkista uudemmat versiot</translation>
-    </message>
-    <message>
         <source>Version &amp;History…</source>
         <translation>Versio&amp;historia…</translation>
     </message>
@@ -46616,12 +50740,44 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
         <translation>Uusi &amp;malli…</translation>
     </message>
     <message>
+        <source>&amp;Turn on MitCad Cloud…</source>
+        <translation>&amp;Ota MitCad Cloud käyttöön…</translation>
+    </message>
+    <message>
+        <source>&amp;Retry Uploads Now</source>
+        <translation>&amp;Yritä lähetyksiä nyt uudelleen</translation>
+    </message>
+    <message>
         <source>&amp;Save to Project…</source>
         <translation>&amp;Tallenna projektiin…</translation>
     </message>
     <message>
         <source>Waiting</source>
         <translation>Odottaa</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::ProjectMenu</name>
+    <message>
+        <source>no project is open</source>
+        <translation>yhtään projektia ei ole auki</translation>
+    </message>
+    <message>
+        <source>a Local project&apos;s versions are on this computer only: Project Settings shares it</source>
+        <translation>paikallisen projektin versiot ovat vain tällä tietokoneella: Projektin asetukset jakaa sen</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off: the project&apos;s saves stay on this computer</source>
+        <translation>MitCad Cloud on pois päältä: projektin tallennukset pysyvät tällä tietokoneella</translation>
+    </message>
+    <message>
+        <source>&amp;Project</source>
+        <translation>&amp;Projekti</translation>
+    </message>
+    <message>
+        <source>&amp;Project: %1 (%2)</source>
+        <extracomment>The File menu&apos;s Project submenu: %1 the project&apos;s name, %2 its kind (Local, Git, MitCad Cloud, No versions).</extracomment>
+        <translation>&amp;Projekti: %1 (%2)</translation>
     </message>
 </context>
 <context>
@@ -46671,8 +50827,8 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
         <translation>Uusi projekti</translation>
     </message>
     <message>
-        <source>New Project: create a Local or Cloud project</source>
-        <translation>Uusi projekti: luo paikallinen tai pilviprojekti</translation>
+        <source>New Project: Local, Git or MitCad Cloud</source>
+        <translation>Uusi projekti: Paikallinen, Git tai MitCad Cloud</translation>
     </message>
     <message>
         <source>New Design</source>
@@ -46727,8 +50883,28 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
         <translation>Uusi projekti…</translation>
     </message>
     <message>
-        <source>Open from Cloud…</source>
-        <translation>Avaa pilvestä…</translation>
+        <source>Open from Git…</source>
+        <translation>Avaa Gitistä…</translation>
+    </message>
+    <message>
+        <source>New, open or add a project; Add Files, Record Changes, Show in Folder, Remove Project</source>
+        <translation>Uusi, avaa tai lisää projekti; Lisää tiedostoja, Kirjaa muutokset, Näytä kansiossa, Poista projekti</translation>
+    </message>
+    <message>
+        <source>No project is open. Open a project&apos;s design, or a project with Open Project or from the Start page, and it is listed here.</source>
+        <translation>Yhtään projektia ei ole auki. Avaa projektin malli tai projekti komennolla Avaa projekti tai aloitussivulta, niin se luetellaan tässä.</translation>
+    </message>
+    <message>
+        <source>Git: its versions are also in a git repository</source>
+        <translation>Git: sen versiot ovat myös git-repositoriossa</translation>
+    </message>
+    <message>
+        <source>Git: no remote chosen</source>
+        <translation>Git: etärepositoriota ei ole valittu</translation>
+    </message>
+    <message>
+        <source>The folder is not there any more</source>
+        <translation>Kansiota ei ole enää olemassa</translation>
     </message>
     <message>
         <source>Add Existing Project Folder…</source>
@@ -46743,12 +50919,12 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
         <translation>Kirjaa muutokset</translation>
     </message>
     <message>
-        <source>New, open or add a project; Add Files, Record Changes, Show in Folder, Remove from List or Project</source>
-        <translation>Uusi, avaa tai lisää projekti; Lisää tiedostoja, Kirjaa muutokset, Näytä kansiossa, Poista luettelosta tai Poista projekti</translation>
-    </message>
-    <message>
         <source>Collapse All</source>
         <translation>Sulje kaikki</translation>
+    </message>
+    <message>
+        <source>Delete from MitCad Cloud…</source>
+        <translation>Poista MitCad Cloudista…</translation>
     </message>
     <message>
         <source>Designs, files and folders move only within their project.</source>
@@ -46759,24 +50935,12 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
         <translation>Näytä kansiossa</translation>
     </message>
     <message>
-        <source>Remove from List</source>
-        <translation>Poista luettelosta</translation>
-    </message>
-    <message>
         <source>Remove Project…</source>
         <translation>Poista projekti…</translation>
     </message>
     <message>
         <source>Projects</source>
         <translation>Projektit</translation>
-    </message>
-    <message>
-        <source>Cloud project: its versions are also in a remote repository</source>
-        <translation>Pilviprojekti: sen versiot ovat myös etärepositoriossa</translation>
-    </message>
-    <message>
-        <source>Cloud project: no remote chosen</source>
-        <translation>Pilviprojekti: etärepositoriota ei valittu</translation>
     </message>
     <message>
         <source>Local project: its versions are on this computer</source>
@@ -46797,10 +50961,6 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
     <message>
         <source>The project keeps no versions: it is inside the git repository %1</source>
         <translation>Projekti ei säilytä versioita: se on git-repositorion %1 sisällä</translation>
-    </message>
-    <message>
-        <source>The folder is not there any more: Remove from List takes it out of the list</source>
-        <translation>Kansiota ei ole enää olemassa: Poista luettelosta poistaa sen luettelosta</translation>
     </message>
     <message>
         <source>Only the first designs and folders are listed</source>
@@ -46829,6 +50989,10 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
     <message>
         <source>Version History…</source>
         <translation>Versiohistoria…</translation>
+    </message>
+    <message>
+        <source>Publish Design to MitCad Cloud…</source>
+        <translation>Julkaise malli MitCad Cloudiin…</translation>
     </message>
     <message>
         <source>Open Project</source>
@@ -47036,28 +51200,12 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
         <translation>Julkaise kirjastoon</translation>
     </message>
     <message>
-        <source>Adds this design to a library of your own: a folder that is a MitCad project with version history. Push it to a git host, then others add its URL in Libraries; a community index lists it when its maintainers take the entry.</source>
-        <translation>Lisää tämän mallin omaan kirjastoosi: kansioon, joka on versiohistoriallinen MitCad-projekti. Lähetä se git-palveluun, jolloin muut voivat lisätä sen URL-osoitteen Kirjastoihin; yhteisöhakemisto luettelee sen, kun hakemiston ylläpitäjät hyväksyvät merkinnän.</translation>
-    </message>
-    <message>
         <source>Bro&amp;wse…</source>
         <translation>&amp;Selaa…</translation>
     </message>
     <message>
         <source>Library &amp;folder:</source>
         <translation>Kirjasto&amp;kansio:</translation>
-    </message>
-    <message>
-        <source>New library</source>
-        <translation>Uusi kirjasto</translation>
-    </message>
-    <message>
-        <source>my-parts (a-z, 0-9, -)</source>
-        <translation>omat-osat (a-z, 0-9, -)</translation>
-    </message>
-    <message>
-        <source>Library &amp;id:</source>
-        <translation>Kirjaston &amp;tunnus:</translation>
     </message>
     <message>
         <source>Library &amp;name:</source>
@@ -47068,22 +51216,6 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
         <translation>&amp;Lisenssi:</translation>
     </message>
     <message>
-        <source>&amp;Author:</source>
-        <translation>&amp;Tekijä:</translation>
-    </message>
-    <message>
-        <source>Library component</source>
-        <translation>Kirjastokomponentti</translation>
-    </message>
-    <message>
-        <source>bracket-20 (a-z, 0-9, -)</source>
-        <translation>kiinnike-20 (a-z, 0-9, -)</translation>
-    </message>
-    <message>
-        <source>brackets</source>
-        <translation>kiinnikkeet</translation>
-    </message>
-    <message>
         <source>tags, separated by commas</source>
         <translation>tunnisteet pilkuilla erotettuina</translation>
     </message>
@@ -47092,16 +51224,8 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
         <translation>&amp;Näkymän kuva esikatselukuvana</translation>
     </message>
     <message>
-        <source>Component i&amp;d:</source>
-        <translation>Komponentin t&amp;unnus:</translation>
-    </message>
-    <message>
         <source>Na&amp;me:</source>
         <translation>Ni&amp;mi:</translation>
-    </message>
-    <message>
-        <source>Cate&amp;gory:</source>
-        <translation>Ka&amp;tegoria:</translation>
     </message>
     <message>
         <source>&amp;Standard:</source>
@@ -47118,14 +51242,6 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
     <message>
         <source>&amp;Remote:</source>
         <translation>&amp;Etärepositorio:</translation>
-    </message>
-    <message>
-        <source>Add to &amp;Library</source>
-        <translation>Lisää &amp;kirjastoon</translation>
-    </message>
-    <message>
-        <source>&amp;Push</source>
-        <translation>&amp;Lähetä</translation>
     </message>
     <message>
         <source>Inde&amp;x Entry</source>
@@ -47146,14 +51262,6 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
     <message>
         <source>Library %1 with %2 components</source>
         <translation>Kirjasto %1, %2 komponenttia</translation>
-    </message>
-    <message>
-        <source>A new library is made there.</source>
-        <translation>Sinne tehdään uusi kirjasto.</translation>
-    </message>
-    <message>
-        <source>Give the library folder and the component&apos;s id.</source>
-        <translation>Anna kirjastokansio ja komponentin tunnus.</translation>
     </message>
     <message>
         <source>The library could not be made: %1</source>
@@ -47180,12 +51288,193 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
         <translation>Lisää %1</translation>
     </message>
     <message>
+        <source>Adds this design to a library of your own and sends the library to the Community library of MitCad Cloud, where a curator reviews it before it is public.</source>
+        <translation>Lisää tämän mallin omaan kirjastoosi ja lähettää kirjaston MitCad Cloudin yhteisökirjastoon, jossa kuraattori tarkistaa sen ennen kuin se on julkinen.</translation>
+    </message>
+    <message>
+        <source>Library</source>
+        <translation>Kirjasto</translation>
+    </message>
+    <message>
+        <source>&amp;Library:</source>
+        <translation>&amp;Kirjasto:</translation>
+    </message>
+    <message>
+        <source>My parts</source>
+        <translation>Omat osat</translation>
+    </message>
+    <message>
+        <source>Component</source>
+        <translation>Komponentti</translation>
+    </message>
+    <message>
+        <source>Fasteners/Screws</source>
+        <translation>Kiinnikkeet/Ruuvit</translation>
+    </message>
+    <message>
+        <source>C&amp;hoose…</source>
+        <translation>&amp;Valitse…</translation>
+    </message>
+    <message>
+        <source>Chooses the group in the tree of groups, or proposes a new one</source>
+        <translation>Valitsee ryhmän ryhmäpuusta tai ehdottaa uutta</translation>
+    </message>
+    <message>
+        <source>&amp;Group:</source>
+        <translation>&amp;Ryhmä:</translation>
+    </message>
+    <message>
+        <source>N&amp;otes for the reviewers (optional):</source>
+        <translation>&amp;Huomautuksia tarkistajille (valinnainen):</translation>
+    </message>
+    <message>
+        <source>What the component is for, where its data came from</source>
+        <translation>Mihin komponentti on tarkoitettu ja mistä sen tiedot ovat peräisin</translation>
+    </message>
+    <message>
+        <source>Save to Li&amp;brary Only</source>
+        <translation>Tallenna vain &amp;kirjastoon</translation>
+    </message>
+    <message>
+        <source>Adds the design to the library on this computer and sends nothing; Publish sends it later</source>
+        <translation>Lisää mallin tämän tietokoneen kirjastoon eikä lähetä mitään; Julkaise lähettää sen myöhemmin</translation>
+    </message>
+    <message>
+        <source>Git library (a&amp;dvanced)</source>
+        <translation>Git-kirjasto (&amp;edistynyt)</translation>
+    </message>
+    <message>
+        <source>A library folder of your own choosing, pushed to a git host, with an entry for a community index</source>
+        <translation>Itse valitsemasi kirjastokansio, joka lähetetään git-palveluun, sekä merkintä yhteisön hakemistoon</translation>
+    </message>
+    <message>
+        <source>Adds the design to a library folder you choose: a MitCad project with version history. Push it to a git host; others add its address in Library Sources, and a community index lists it when its maintainers take the entry. A new library there takes the name and license given for New library.</source>
+        <translation>Lisää mallin valitsemaasi kirjastokansioon: MitCad-projektiin, jolla on versiohistoria. Lähetä se git-palveluun; muut lisäävät sen osoitteen kohdassa Kirjastolähteet, ja yhteisön hakemisto luettelee sen, kun sen ylläpitäjät hyväksyvät merkinnän. Uusi kirjasto saa siellä nimen ja lisenssin, jotka on annettu kohdassa Uusi kirjasto.</translation>
+    </message>
+    <message>
+        <source>Add to Fold&amp;er</source>
+        <translation>Lisää &amp;kansioon</translation>
+    </message>
+    <message>
+        <source>P&amp;ush</source>
+        <translation>&amp;Lähetä</translation>
+    </message>
+    <message>
+        <source>&amp;Publish</source>
+        <translation>&amp;Julkaise</translation>
+    </message>
+    <message>
+        <source>Adds the design to the library and sends the library to MitCad Cloud for review</source>
+        <translation>Lisää mallin kirjastoon ja lähettää kirjaston MitCad Cloudiin tarkistettavaksi</translation>
+    </message>
+    <message>
+        <source>Librar&amp;y Manager</source>
+        <translation>Kirjaston &amp;hallinta</translation>
+    </message>
+    <message>
+        <source>Opens the Library Manager on this library: its components, groups and details</source>
+        <translation>Avaa Kirjaston hallinnan tälle kirjastolle: sen komponentit, ryhmät ja tiedot</translation>
+    </message>
+    <message>
+        <source>%1 (in MitCad Cloud, not on this computer)</source>
+        <translation>%1 (MitCad Cloudissa, ei tällä tietokoneella)</translation>
+    </message>
+    <message>
+        <source>New library…</source>
+        <translation>Uusi kirjasto…</translation>
+    </message>
+    <message>
+        <source>MitCad makes the library&apos;s folder in your MitCad documents folder.</source>
+        <translation>MitCad luo kirjaston kansion MitCad-asiakirjakansioosi.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n component(s); its id is %1.</source>
+        <translation>
+            <numerusform>%n komponentti; kirjaston tunnus on %1.</numerusform>
+            <numerusform>%n komponenttia; kirjaston tunnus on %1.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Id: %1</source>
+        <translation>Tunnus: %1</translation>
+    </message>
+    <message>
         <source>Added %1 to the library, recorded as version %2</source>
         <translation>%1 lisättiin kirjastoon ja kirjattiin versiona %2</translation>
     </message>
     <message>
         <source>Added %1 to the library; not recorded as a version: %2</source>
         <translation>%1 lisättiin kirjastoon; ei kirjattu versiona: %2</translation>
+    </message>
+    <message>
+        <source>Give the component a name.</source>
+        <translation>Anna komponentille nimi.</translation>
+    </message>
+    <message>
+        <source>Give the new library a name.</source>
+        <translation>Anna uudelle kirjastolle nimi.</translation>
+    </message>
+    <message>
+        <source>This computer has no documents folder for MitCad&apos;s libraries.</source>
+        <translation>Tällä tietokoneella ei ole asiakirjakansiota MitCadin kirjastoille.</translation>
+    </message>
+    <message>
+        <source>The library&apos;s folder could not be made in your MitCad documents folder.</source>
+        <translation>Kirjaston kansiota ei voitu luoda MitCad-asiakirjakansioosi.</translation>
+    </message>
+    <message>
+        <source>Choose one of your libraries on this computer, or New library….</source>
+        <translation>Valitse jokin tämän tietokoneen kirjastoistasi tai Uusi kirjasto….</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not available in this window. Save to Library Only keeps the component in your library on this computer.</source>
+        <translation>MitCad Cloud ei ole käytettävissä tässä ikkunassa. Tallenna vain kirjastoon säilyttää komponentin kirjastossasi tällä tietokoneella.</translation>
+    </message>
+    <message>
+        <source>Nothing was sent: publishing needs you signed in to MitCad Cloud. Save to Library Only keeps the component in your library on this computer.</source>
+        <translation>Mitään ei lähetetty: julkaiseminen edellyttää, että olet kirjautunut MitCad Cloudiin. Tallenna vain kirjastoon säilyttää komponentin kirjastossasi tällä tietokoneella.</translation>
+    </message>
+    <message>
+        <source>Choose the component&apos;s group: the Community library lists every component in one.</source>
+        <translation>Valitse komponentin ryhmä: yhteisökirjasto luettelee jokaisen komponentin jossakin ryhmässä.</translation>
+    </message>
+    <message>
+        <source>Added %1 to %2 on this computer. Publish sends the library to MitCad Cloud when you are ready.</source>
+        <translation>%1 lisättiin kirjastoon %2 tällä tietokoneella. Julkaise lähettää kirjaston MitCad Cloudiin, kun olet valmis.</translation>
+    </message>
+    <message>
+        <source>Sending %1 to MitCad Cloud…</source>
+        <translation>Lähetetään kohdetta %1 MitCad Cloudiin…</translation>
+    </message>
+    <message>
+        <source>%1 is in your library on this computer but was not sent: %2</source>
+        <translation>%1 on kirjastossasi tällä tietokoneella, mutta sitä ei lähetetty: %2</translation>
+    </message>
+    <message>
+        <source>The library&apos;s version could not be raised: %1</source>
+        <translation>Kirjaston versiota ei voitu nostaa: %1</translation>
+    </message>
+    <message>
+        <source>%1 is in your library on this computer. Before it can be sent, the Community library needs this (the Library Manager fills it in):
+%2</source>
+        <translation>%1 on kirjastossasi tällä tietokoneella. Ennen kuin sen voi lähettää, yhteisökirjasto tarvitsee nämä (Kirjaston hallinta täyttää ne):
+%2</translation>
+    </message>
+    <message>
+        <source>A new library is made there, with the name and license given for New library.</source>
+        <translation>Sinne luodaan uusi kirjasto nimellä ja lisenssillä, jotka on annettu kohdassa Uusi kirjasto.</translation>
+    </message>
+    <message>
+        <source>Give the library folder and the component&apos;s name.</source>
+        <translation>Anna kirjastokansio ja komponentin nimi.</translation>
+    </message>
+    <message>
+        <source>Choose New library… under Library and give its name: the new library in the folder takes it.</source>
+        <translation>Valitse Uusi kirjasto… kohdassa Kirjasto ja anna sen nimi: kansion uusi kirjasto saa sen.</translation>
+    </message>
+    <message>
+        <source>%1 is a new group: it is proposed to the curators when the library goes to the Community library.</source>
+        <translation>%1 on uusi ryhmä: se ehdotetaan kuraattoreille, kun kirjasto lähetetään yhteisökirjastoon.</translation>
     </message>
     <message>
         <source>Pushing %1…</source>
@@ -47295,10 +51584,6 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
         <translation>Synkronoi</translation>
     </message>
     <message>
-        <source>Takes the remote&apos;s newer versions and sends yours</source>
-        <translation>Hakee etärepositorion uudemmat versiot ja lähettää omasi</translation>
-    </message>
-    <message>
         <source>Check for Newer Versions</source>
         <translation>Tarkista uudemmat versiot</translation>
     </message>
@@ -47309,10 +51594,6 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
     <message>
         <source>Open in Browser</source>
         <translation>Avaa selaimessa</translation>
-    </message>
-    <message>
-        <source>The Cloud project&apos;s repository on its service&apos;s web page</source>
-        <translation>Pilviprojektin repositorio sen palvelun verkkosivulla</translation>
     </message>
     <message>
         <source>Remote</source>
@@ -47377,10 +51658,6 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
         <translation>Pysäytä synkronointi</translation>
     </message>
     <message>
-        <source>The project is not a Cloud project: its versions are on this computer only.</source>
-        <translation>Projekti ei ole pilviprojekti: sen versiot ovat vain tällä tietokoneella.</translation>
-    </message>
-    <message>
         <source>Project Settings shares it through a git repository.</source>
         <translation>Projektin asetukset jakaa sen git-repositorion kautta.</translation>
     </message>
@@ -47418,10 +51695,6 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
     <message>
         <source>Sync takes it.</source>
         <translation>Synkronoi hakee sen.</translation>
-    </message>
-    <message>
-        <source>Sync shares the versions of a Cloud project&apos;s designs: make one with File › Project › New Project, or share a Local project in its Project Settings.</source>
-        <translation>Synkronoi jakaa pilviprojektin mallien versiot: tee sellainen toiminnolla Tiedosto › Projekti › Uusi projekti tai jaa paikallinen projekti sen projektin asetuksista.</translation>
     </message>
     <message>
         <source>%1 is a Local project: its versions are on this computer only.</source>
@@ -47529,12 +51802,32 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
             <numerusform>%n versiota lähetettiin kohteeseen %1.</numerusform>
         </translation>
     </message>
+    <message>
+        <source>The project is not a Git project: it has no repository to show.</source>
+        <translation>Projekti ei ole Git-projekti: sillä ei ole näytettävää repositoriota.</translation>
+    </message>
     <message numerus="yes">
         <source>Took %n newer version(s) from %1.</source>
         <translation>
             <numerusform>Haettiin %n uudempi versio kohteesta %1.</numerusform>
             <numerusform>Haettiin %n uudempaa versiota kohteesta %1.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Gets the project&apos;s newer versions and sends yours</source>
+        <translation>Hakee projektin uudemmat versiot ja lähettää omasi</translation>
+    </message>
+    <message>
+        <source>The project&apos;s page: its Git repository&apos;s or its MitCad Cloud page</source>
+        <translation>Projektin sivu: sen Git-repositorion tai MitCad Cloudin sivu</translation>
+    </message>
+    <message>
+        <source>The project is not a Git project: its versions are on this computer only.</source>
+        <translation>Projekti ei ole Git-projekti: sen versiot ovat vain tällä tietokoneella.</translation>
+    </message>
+    <message>
+        <source>Sync shares the versions of a Git project&apos;s designs: make one with New Project, or share a Local project in its Project Settings.</source>
+        <translation>Synkronoi jakaa Git-projektin mallien versiot: luo sellainen komennolla Uusi projekti tai jaa paikallinen projekti sen projektin asetuksissa.</translation>
     </message>
     <message numerus="yes">
         <source>Took %n newer version(s) from %1</source>
@@ -47589,10 +51882,6 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
         <translation>Niitä ei voitu verrata: %1</translation>
     </message>
     <message>
-        <source>The project is not a Cloud project: it has no repository to show.</source>
-        <translation>Projekti ei ole pilviprojekti: sillä ei ole näytettävää repositoriota.</translation>
-    </message>
-    <message>
         <source>%1 has no web page MitCad knows of.</source>
         <translation>Kohteella %1 ei ole MitCadin tuntemaa verkkosivua.</translation>
     </message>
@@ -47614,16 +51903,16 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
 <context>
     <name>mitcad::RemotePreferencesBox</name>
     <message>
-        <source>Cloud</source>
-        <translation>Pilvi</translation>
-    </message>
-    <message>
         <source>Found automatically</source>
         <translation>Löydetty automaattisesti</translation>
     </message>
     <message>
-        <source>The git program that sends and gets the versions of Cloud projects</source>
-        <translation>Git-ohjelma, joka lähettää ja hakee pilviprojektien versiot</translation>
+        <source>Git</source>
+        <translation>Git</translation>
+    </message>
+    <message>
+        <source>The git program that sends and gets the versions of git projects</source>
+        <translation>Git-ohjelma, joka lähettää ja hakee git-projektien versiot</translation>
     </message>
     <message>
         <source>Bro&amp;wse…</source>
@@ -47658,6 +51947,14 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
         <translation>Pois: vain Synkronoi lähettää versiot</translation>
     </message>
     <message>
+        <source>Get &amp;newer versions automatically (default for projects)</source>
+        <translation>Hae &amp;uudemmat versiot automaattisesti (projektien oletus)</translation>
+    </message>
+    <message>
+        <source>Projects take them while they, or the files they change, are not open. Off: only Sync takes them</source>
+        <translation>Projektit hakevat ne, kun projektit tai tiedostot, joita ne muuttavat, eivät ole auki. Pois: vain Synkronoi hakee ne</translation>
+    </message>
+    <message>
         <source> min</source>
         <translation> min</translation>
     </message>
@@ -47686,8 +51983,8 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
         <translation>Muokkauslukot ja uudet versiot välittyvät muille heti välityspalvelimen kautta</translation>
     </message>
     <message>
-        <source>Default b&amp;roker for new Cloud projects:</source>
-        <translation>Uusien pilviprojektien oletus&amp;välityspalvelin:</translation>
+        <source>Default b&amp;roker for new git projects:</source>
+        <translation>Uusien git-projektien oletus&amp;välityspalvelin:</translation>
     </message>
     <message>
         <source>Broker</source>
@@ -49276,6 +53573,14 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
         <translation>Ilmoita ongelmasta tai ehdota parannusta</translation>
     </message>
     <message>
+        <source>My Reports…</source>
+        <translation>Omat raportit…</translation>
+    </message>
+    <message>
+        <source>The reports you sent to MitCad Cloud, their status and the replies</source>
+        <translation>MitCad Cloudiin lähettämäsi raportit, niiden tila ja vastaukset</translation>
+    </message>
+    <message>
         <source>Send Feedback on a Region…</source>
         <translation>Lähetä palautetta alueesta…</translation>
     </message>
@@ -49353,6 +53658,14 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
         <translation>Virheraportti</translation>
     </message>
     <message>
+        <source>You will see everything the report contains, choose who sees each part, and can change it before anything is sent.</source>
+        <translation>Näet kaiken, mitä raportti sisältää, valitset, kuka näkee minkäkin osan, ja voit muuttaa sitä ennen kuin mitään lähetetään.</translation>
+    </message>
+    <message>
+        <source>You can send a report to MitCad Cloud, where reports of the same fault are counted together. You will see everything it contains, choose who sees each part, and can change it before anything is sent.</source>
+        <translation>Voit lähettää raportin MitCad Cloudiin, jossa saman vian raportit lasketaan yhteen. Näet kaiken, mitä se sisältää, valitset, kuka näkee minkäkin osan, ja voit muuttaa sitä ennen kuin mitään lähetetään.</translation>
+    </message>
+    <message>
         <source>You can send a report to MitCad&apos;s developers. You will see everything it contains, and can change it, before anything is sent.</source>
         <translation>Voit lähettää raportin MitCadin kehittäjille. Näet kaiken, mitä se sisältää, ja voit muuttaa sitä ennen kuin mitään lähetetään.</translation>
     </message>
@@ -49363,6 +53676,10 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
     <message>
         <source>&amp;Don&apos;t Send</source>
         <translation>&amp;Älä lähetä</translation>
+    </message>
+    <message>
+        <source>Look &amp;at Report…</source>
+        <translation>&amp;Katso raporttia…</translation>
     </message>
     <message>
         <source>Do &amp;not offer error reports again</source>
@@ -49399,6 +53716,189 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
     <message>
         <source>The session logs are copied to %1, open in your file manager: drag them into the form to attach them.</source>
         <translation>Istuntolokit on kopioitu kansioon %1, joka on auki tiedostonhallinnassa: liitä ne vetämällä lomakkeeseen.</translation>
+    </message>
+    <message>
+        <source>Sending the report to MitCad Cloud…</source>
+        <translation>Lähetetään raporttia MitCad Cloudiin…</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Peruuta</translation>
+    </message>
+    <message>
+        <source>Send Feedback</source>
+        <translation>Lähetä palautetta</translation>
+    </message>
+    <message>
+        <source>Sending %1 to MitCad Cloud…</source>
+        <translation>Lähetetään kohdetta %1 MitCad Cloudiin…</translation>
+    </message>
+    <message>
+        <source>the send did not start</source>
+        <translation>lähetys ei käynnistynyt</translation>
+    </message>
+    <message>
+        <source>The report was not sent.</source>
+        <translation>Raporttia ei lähetetty.</translation>
+    </message>
+    <message>
+        <source>Could not send the report: this kind of report is not open to you yet.</source>
+        <translation>Raporttia ei voitu lähettää: tämäntyyppinen raportti ei ole vielä avoinna sinulle.</translation>
+    </message>
+    <message>
+        <source>Your report waits on this computer and is sent when you are signed in to MitCad Cloud again.</source>
+        <translation>Raporttisi odottaa tällä tietokoneella ja lähetetään, kun olet taas kirjautunut MitCad Cloudiin.</translation>
+    </message>
+    <message>
+        <source>Your report waits and is sent when MitCad Cloud is reachable.</source>
+        <translation>Raporttisi odottaa ja lähetetään, kun MitCad Cloudiin saadaan yhteys.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud keeps a design private, always. The report was not sent: send it again.</source>
+        <translation>MitCad Cloud pitää mallin aina yksityisenä. Raporttia ei lähetetty: lähetä se uudelleen.</translation>
+    </message>
+    <message>
+        <source>Your organization keeps reports private. Send it again with every part private.</source>
+        <translation>Organisaatiosi pitää raportit yksityisinä. Lähetä se uudelleen niin, että jokainen osa on yksityinen.</translation>
+    </message>
+    <message>
+        <source>%1 keeps reports private. Send it again with every part private.</source>
+        <translation>%1 pitää raportit yksityisinä. Lähetä se uudelleen niin, että jokainen osa on yksityinen.</translation>
+    </message>
+    <message>
+        <source>Could not send the report: %1</source>
+        <translation>Raporttia ei voitu lähettää: %1</translation>
+    </message>
+    <message>
+        <source>Report Sent</source>
+        <translation>Raportti lähetetty</translation>
+    </message>
+    <message>
+        <source>Your report is in MitCad Cloud as issue %1.</source>
+        <translation>Raporttisi on MitCad Cloudissa ilmoituksena %1.</translation>
+    </message>
+    <message numerus="yes">
+        <source>It joined a known issue, reported %n time(s) so far.</source>
+        <translation>
+            <numerusform>Se liitettiin tunnettuun ilmoitukseen, joka on raportoitu tähän mennessä %n kerran.</numerusform>
+            <numerusform>Se liitettiin tunnettuun ilmoitukseen, joka on raportoitu tähän mennessä %n kertaa.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Its text and the parts you made public show on MitCad&apos;s feedback board; private parts only you and MitCad&apos;s developers see.</source>
+        <translation>Sen teksti ja julkisiksi tekemäsi osat näkyvät MitCadin palautetaululla; yksityiset osat näkevät vain sinä ja MitCadin kehittäjät.</translation>
+    </message>
+    <message>
+        <source>It is private: only you and MitCad&apos;s developers see it.</source>
+        <translation>Se on yksityinen: sen näkevät vain sinä ja MitCadin kehittäjät.</translation>
+    </message>
+    <message>
+        <source>It is private to %1: only you, its admins and support contacts and MitCad&apos;s developers see it.</source>
+        <translation>Se on yksityinen organisaatiolle %1: sen näkevät vain sinä, organisaation ylläpitäjät ja tukiyhteyshenkilöt sekä MitCadin kehittäjät.</translation>
+    </message>
+    <message>
+        <source>Help › My Reports shows its status and MitCad&apos;s replies.</source>
+        <translation>Ohje › Omat raportit näyttää sen tilan ja MitCadin vastaukset.</translation>
+    </message>
+    <message>
+        <source>Sent without an account: the replies come there, not by e-mail.</source>
+        <translation>Lähetetty ilman tiliä: vastaukset tulevat sinne, eivät sähköpostitse.</translation>
+    </message>
+    <message>
+        <source>&amp;Open in MitCad Cloud</source>
+        <translation>&amp;Avaa MitCad Cloudissa</translation>
+    </message>
+    <message>
+        <source>&amp;Open Report</source>
+        <translation>&amp;Avaa raportti</translation>
+    </message>
+    <message>
+        <source>Could not open MitCad Cloud: %1</source>
+        <translation>MitCad Cloudia ei voitu avata: %1</translation>
+    </message>
+    <message>
+        <source>Send Without an Account</source>
+        <translation>Lähetä ilman tiliä</translation>
+    </message>
+    <message>
+        <source>MitCad makes a key on this computer and registers its public half with MitCad Cloud, which then keeps this report with the parts you chose under the name “MitCad app user”, without an e-mail address.</source>
+        <translation>MitCad luo tälle tietokoneelle avaimen ja rekisteröi sen julkisen osan MitCad Cloudiin, joka sitten säilyttää tämän raportin valitsemasi osat nimellä “MitCad app user” ilman sähköpostiosoitetta.</translation>
+    </message>
+    <message>
+        <source>&amp;Send</source>
+        <translation>&amp;Lähetä</translation>
+    </message>
+    <message>
+        <source>Registering this computer with MitCad Cloud…</source>
+        <translation>Rekisteröidään tätä tietokonetta MitCad Cloudiin…</translation>
+    </message>
+    <message>
+        <source>Could not send without an account: %1</source>
+        <translation>Lähetys ilman tiliä epäonnistui: %1</translation>
+    </message>
+    <message>
+        <source>the registration did not start</source>
+        <translation>rekisteröinti ei käynnistynyt</translation>
+    </message>
+    <message numerus="yes">
+        <source>Help › My Reports shows %n new notice(s).</source>
+        <translation>
+            <numerusform>Ohje › Omat raportit näyttää %n uuden ilmoituksen.</numerusform>
+            <numerusform>Ohje › Omat raportit näyttää %n uutta ilmoitusta.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Help › My Reports shows it.</source>
+        <translation>Ohje › Omat raportit näyttää sen.</translation>
+    </message>
+    <message>
+        <source>It is fixed.</source>
+        <translation>Se on korjattu.</translation>
+    </message>
+    <message>
+        <source>It is fixed in MitCad %1.</source>
+        <translation>Se on korjattu MitCadin versiossa %1.</translation>
+    </message>
+    <message>
+        <source>It is being fixed.</source>
+        <translation>Sitä korjataan.</translation>
+    </message>
+    <message>
+        <source>MitCad&apos;s developers look at it.</source>
+        <translation>MitCadin kehittäjät tutkivat sitä.</translation>
+    </message>
+    <message numerus="yes">
+        <source>This error is known: %n report(s) so far.</source>
+        <translation>
+            <numerusform>Tämä virhe tunnetaan: tähän mennessä %n raportti.</numerusform>
+            <numerusform>Tämä virhe tunnetaan: tähän mennessä %n raporttia.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Sending adds yours with this computer&apos;s version and platform; the design and logs stay private.</source>
+        <translation>Lähettäminen lisää omasi tämän tietokoneen versiotiedoilla ja alustalla; malli ja lokit pysyvät yksityisinä.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n report(s) that waited sent to MitCad Cloud.</source>
+        <translation>
+            <numerusform>%n odottanut raportti lähetettiin MitCad Cloudiin.</numerusform>
+            <numerusform>%n odottanutta raporttia lähetettiin MitCad Cloudiin.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>MitCad Cloud did not take %n report(s) that waited.</source>
+        <translation>
+            <numerusform>MitCad Cloud ei ottanut vastaan %n odottanutta raporttia.</numerusform>
+            <numerusform>MitCad Cloud ei ottanut vastaan %n odottanutta raporttia.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not reachable; the reports wait.</source>
+        <translation>MitCad Cloudiin ei saada yhteyttä; raportit odottavat.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off. Turn it on in Preferences › MitCad Cloud to see your reports.</source>
+        <translation>MitCad Cloud on pois päältä. Ota se käyttöön kohdassa Asetukset › MitCad Cloud, niin näet raporttisi.</translation>
     </message>
 </context>
 <context>
@@ -50117,6 +54617,688 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
     </message>
 </context>
 <context>
+    <name>mitcad::StartActivity</name>
+    <message>
+        <source>Activity</source>
+        <translation>Toiminta</translation>
+    </message>
+    <message>
+        <source>Show All</source>
+        <translation>Näytä kaikki</translation>
+    </message>
+    <message>
+        <source>Opens all your activity in MitCad Cloud in your browser, signed in</source>
+        <translation>Avaa kaiken toimintasi MitCad Cloudissa verkkoselaimessasi kirjautuneena</translation>
+    </message>
+    <message>
+        <source>Nothing yet: votes, comments, remixes and replies on your things show here.</source>
+        <translation>Ei vielä mitään: äänet, kommentit, remiksaukset ja vastaukset sinun kohteisiisi näkyvät tässä.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n unread</source>
+        <translation>
+            <numerusform>%n lukematon</numerusform>
+            <numerusform>%n lukematonta</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::StartAddCard</name>
+    <message>
+        <source>New</source>
+        <translation>Uusi</translation>
+    </message>
+    <message>
+        <source>An empty project in a new folder</source>
+        <translation>Tyhjä projekti uudessa kansiossa</translation>
+    </message>
+    <message>
+        <source>Open a Folder</source>
+        <translation>Avaa kansio</translation>
+    </message>
+    <message>
+        <source>A project folder on this computer</source>
+        <translation>Projektikansio tällä tietokoneella</translation>
+    </message>
+    <message>
+        <source>Clone from a Git Remote</source>
+        <translation>Kloonaa git-etärepositoriosta</translation>
+    </message>
+    <message>
+        <source>A copy of a remote, with its versions</source>
+        <translation>Kopio etärepositoriosta versioineen</translation>
+    </message>
+    <message>
+        <source>Designs that go to MitCad Cloud</source>
+        <translation>Mallit, jotka menevät MitCad Cloudiin</translation>
+    </message>
+    <message>
+        <source>Browse…</source>
+        <translation>Selaa…</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Nimi</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>Osoite</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>Kansio</translation>
+    </message>
+    <message>
+        <source>Location</source>
+        <translation>Sijainti</translation>
+    </message>
+    <message>
+        <source>Group</source>
+        <translation>Ryhmä</translation>
+    </message>
+    <message>
+        <source>License</source>
+        <translation>Lisenssi</translation>
+    </message>
+    <message>
+        <source>Tags</source>
+        <translation>Tunnisteet</translation>
+    </message>
+    <message>
+        <source>e.g. cabinet, storage, 3d-print</source>
+        <translation>esim. kaappi, säilytys, 3d-tulostus</translation>
+    </message>
+    <message>
+        <source>Words others find it by, separated by commas</source>
+        <translation>Sanat, joilla muut löytävät sen, pilkuilla erotettuina</translation>
+    </message>
+    <message>
+        <source>Kept as: %1</source>
+        <translation>Tallennetaan muodossa: %1</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>Kuvaus</translation>
+    </message>
+    <message>
+        <source>What it is, what it is for, how to make it</source>
+        <translation>Mikä se on, mihin se on tarkoitettu ja miten sen voi valmistaa</translation>
+    </message>
+    <message>
+        <source>Suggest with AI</source>
+        <translation>Ehdota tekoälyllä</translation>
+    </message>
+    <message>
+        <source>The chat&apos;s AI fills in the fields from a look at the design; you publish</source>
+        <translation>Keskustelun tekoäly täyttää kentät mallin perusteella; sinä julkaiset</translation>
+    </message>
+    <message>
+        <source>Category</source>
+        <translation>Luokka</translation>
+    </message>
+    <message>
+        <source>Public from the first save: everyone can see every version you save.</source>
+        <translation>Julkinen ensimmäisestä tallennuksesta alkaen: kaikki näkevät jokaisen tallentamasi version.</translation>
+    </message>
+    <message>
+        <source>Projects in an organization&apos;s space are private to the organization.</source>
+        <translation>Organisaation tilassa olevat projektit näkyvät vain organisaatiolle.</translation>
+    </message>
+    <message>
+        <source>What to upload</source>
+        <translation>Mitä lähetetään</translation>
+    </message>
+    <message>
+        <source>Projects</source>
+        <translation>Projektit</translation>
+    </message>
+    <message>
+        <source>One project</source>
+        <translation>Yksi projekti</translation>
+    </message>
+    <message>
+        <source>A project per folder</source>
+        <translation>Projekti kansiota kohden</translation>
+    </message>
+    <message>
+        <source>Each project takes the versions of its own designs with it.</source>
+        <translation>Kukin projekti ottaa omien malliensa versiot mukaansa.</translation>
+    </message>
+    <message>
+        <source>Author&apos;s name</source>
+        <translation>Tekijän nimi</translation>
+    </message>
+    <message>
+        <source>Author&apos;s email</source>
+        <translation>Tekijän sähköpostiosoite</translation>
+    </message>
+    <message>
+        <source>Goes into every version, with its name and email</source>
+        <translation>Tallentuu jokaiseen versioon nimen ja sähköpostiosoitteen kanssa</translation>
+    </message>
+    <message>
+        <source>Author</source>
+        <translation>Tekijä</translation>
+    </message>
+    <message>
+        <source>Filled in by the AI: check it before you publish.</source>
+        <translation>Tekoälyn täyttämä: tarkista ennen julkaisemista.</translation>
+    </message>
+    <message>
+        <source>More Options…</source>
+        <translation>Lisää vaihtoehtoja…</translation>
+    </message>
+    <message>
+        <source>The New Project dialog: Git or MitCad Cloud storage, a shared folder</source>
+        <translation>Uusi projekti -ikkuna: Git- tai MitCad Cloud -tallennus, jaettu kansio</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Peruuta</translation>
+    </message>
+    <message>
+        <source>Create</source>
+        <translation>Luo</translation>
+    </message>
+    <message>
+        <source>Publish</source>
+        <translation>Julkaise</translation>
+    </message>
+    <message>
+        <source>and %1 more</source>
+        <translation>ja %1 muuta</translation>
+    </message>
+    <message>
+        <source>Move</source>
+        <translation>Siirrä</translation>
+    </message>
+    <message>
+        <source>Add Project</source>
+        <translation>Lisää projekti</translation>
+    </message>
+    <message>
+        <source>On this computer, Local or Git</source>
+        <translation>Tällä tietokoneella, Paikallinen tai Git</translation>
+    </message>
+    <message>
+        <source>In MitCad Cloud, %1</source>
+        <translation>MitCad Cloudissa, %1</translation>
+    </message>
+    <message>
+        <source>Name of the project</source>
+        <translation>Projektin nimi</translation>
+    </message>
+    <message>
+        <source>Warning: %1</source>
+        <translation>Varoitus: %1</translation>
+    </message>
+    <message>
+        <source>Clone</source>
+        <translation>Kloonaa</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Avaa</translation>
+    </message>
+    <message>
+        <source>The project&apos;s folder: %1</source>
+        <translation>Projektin kansio: %1</translation>
+    </message>
+    <message>
+        <source>Turn on MitCad Cloud and sign in first.</source>
+        <translation>Ota MitCad Cloud käyttöön ja kirjaudu ensin.</translation>
+    </message>
+    <message>
+        <source>Choose a folder on this computer.</source>
+        <translation>Valitse kansio tältä tietokoneelta.</translation>
+    </message>
+    <message>
+        <source>Type the address of the git remote.</source>
+        <translation>Kirjoita git-etärepositorion osoite.</translation>
+    </message>
+    <message>
+        <source>Choose where its folder goes.</source>
+        <translation>Valitse, minne sen kansio tulee.</translation>
+    </message>
+    <message>
+        <source>%1 already holds files: choose another name.</source>
+        <translation>Kohteessa %1 on jo tiedostoja: valitse toinen nimi.</translation>
+    </message>
+    <message>
+        <source>Versions need an author: a name and an email address.</source>
+        <translation>Versiot tarvitsevat tekijän: nimen ja sähköpostiosoitteen.</translation>
+    </message>
+    <message>
+        <source>Could not clone it: %1</source>
+        <translation>Kloonaus epäonnistui: %1</translation>
+    </message>
+    <message>
+        <source>Could not make the project: %1</source>
+        <translation>Projektia ei voitu luoda: %1</translation>
+    </message>
+    <message>
+        <source>The design is no longer on this computer: save it again first.</source>
+        <translation>Malli ei ole enää tällä tietokoneella: tallenna se ensin uudelleen.</translation>
+    </message>
+    <message>
+        <source>The gallery&apos;s categories could not be read: try Publish again in a moment.</source>
+        <translation>Gallerian luokkia ei voitu lukea: yritä Julkaise uudelleen hetken kuluttua.</translation>
+    </message>
+    <message>
+        <source>Choose a category.</source>
+        <translation>Valitse luokka.</translation>
+    </message>
+    <message>
+        <source>The design could not be prepared for MitCad Cloud: try Publish again.</source>
+        <translation>Mallia ei voitu valmistella MitCad Cloudia varten: yritä Julkaise uudelleen.</translation>
+    </message>
+    <message>
+        <source>Making the project…</source>
+        <translation>Luodaan projektia…</translation>
+    </message>
+    <message>
+        <source>Publishing…</source>
+        <translation>Julkaistaan…</translation>
+    </message>
+    <message>
+        <source>Making the 3D view…</source>
+        <translation>Luodaan 3D-näkymää…</translation>
+    </message>
+    <message>
+        <source>The project&apos;s folder is no longer on this computer.</source>
+        <translation>Projektin kansio ei ole enää tällä tietokoneella.</translation>
+    </message>
+    <message>
+        <source>Checking the address…</source>
+        <translation>Tarkistetaan osoitetta…</translation>
+    </message>
+    <message>
+        <source>Could not check it: %1</source>
+        <translation>Tarkistus epäonnistui: %1</translation>
+    </message>
+    <message>
+        <source>The remote cannot be reached.</source>
+        <translation>Etärepositorioon ei saada yhteyttä.</translation>
+    </message>
+    <message>
+        <source>, latest %1 by %2</source>
+        <translation>, viimeisin %1, tekijä %2</translation>
+    </message>
+    <message>
+        <source>The remote is empty: Clone makes a project folder of it.</source>
+        <translation>Etärepositorio on tyhjä: Kloonaa tekee siitä projektikansion.</translation>
+    </message>
+    <message>
+        <source>The remote has files but no MitCad project: Clone makes it one.</source>
+        <translation>Etärepositoriossa on tiedostoja mutta ei MitCad-projektia: Kloonaa tekee siitä sellaisen.</translation>
+    </message>
+    <message>
+        <source>There is no such folder.</source>
+        <translation>Sellaista kansiota ei ole.</translation>
+    </message>
+    <message>
+        <source>%1 is not a MitCad project yet: Open makes it one.</source>
+        <translation>%1 ei ole vielä MitCad-projekti: Avaa tekee siitä sellaisen.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::StartCommunity</name>
+    <message>
+        <source>Community</source>
+        <translation>Yhteisö</translation>
+    </message>
+    <message>
+        <source>Reading more publications…</source>
+        <translation>Luetaan lisää julkaisuja…</translation>
+    </message>
+    <message>
+        <source>Back to the community&apos;s publications</source>
+        <translation>Takaisin yhteisön julkaisuihin</translation>
+    </message>
+    <message>
+        <source>Tags</source>
+        <translation>Tunnisteet</translation>
+    </message>
+    <message>
+        <source>Design</source>
+        <translation>Malli</translation>
+    </message>
+    <message>
+        <source>The design Open shows</source>
+        <translation>Malli, jonka Avaa näyttää</translation>
+    </message>
+    <message>
+        <source>Copy to My Projects</source>
+        <translation>Kopioi omiin projekteihin</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Avaa</translation>
+    </message>
+    <message>
+        <source>Opens it read-only in a tab of its own, without copying it into your projects</source>
+        <translation>Avaa sen vain luku -tilassa omaan välilehteensä kopioimatta sitä projekteihisi</translation>
+    </message>
+    <message>
+        <source>View on the Web</source>
+        <translation>Näytä verkossa</translation>
+    </message>
+    <message>
+        <source>Opens the publication&apos;s page in the web browser</source>
+        <translation>Avaa julkaisun sivun verkkoselaimessa</translation>
+    </message>
+    <message>
+        <source>Retry</source>
+        <translation>Yritä uudelleen</translation>
+    </message>
+    <message>
+        <source>Asks MitCad Cloud again</source>
+        <translation>Kysyy MitCad Cloudilta uudelleen</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>Kaikki</translation>
+    </message>
+    <message>
+        <source>Tag %1</source>
+        <translation>Tunniste %1</translation>
+    </message>
+    <message>
+        <source>Shows the publications without the tag %1 again</source>
+        <translation>Näyttää julkaisut taas ilman tunnistetta %1</translation>
+    </message>
+    <message>
+        <source>Reading the community&apos;s publications…</source>
+        <translation>Luetaan yhteisön julkaisuja…</translation>
+    </message>
+    <message>
+        <source>Nothing is published in the community yet.</source>
+        <translation>Yhteisössä ei ole vielä julkaistu mitään.</translation>
+    </message>
+    <message>
+        <source>No publications match.</source>
+        <translation>Mikään julkaisu ei vastaa hakua.</translation>
+    </message>
+    <message>
+        <source>By %1</source>
+        <translation>Tekijä: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n designs</source>
+        <translation>
+            <numerusform>%n malli</numerusform>
+            <numerusform>%n mallia</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>License: %1</source>
+        <translation>Lisenssi: %1</translation>
+    </message>
+    <message>
+        <source>Opening…</source>
+        <translation>Avataan…</translation>
+    </message>
+    <message>
+        <source>Sign In…</source>
+        <translation>Kirjaudu…</translation>
+    </message>
+    <message>
+        <source>Signs in to MitCad Cloud with an account in your browser</source>
+        <translation>Kirjautuu MitCad Cloudiin tilillä verkkoselaimessasi</translation>
+    </message>
+    <message>
+        <source>Copying…</source>
+        <translation>Kopioidaan…</translation>
+    </message>
+    <message>
+        <source>Makes a copy of it in your MitCad Cloud projects and opens it</source>
+        <translation>Tekee siitä kopion MitCad Cloud -projekteihisi ja avaa sen</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::StartGroups</name>
+    <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Your projects in MitCad Cloud and the community&apos;s publications</source>
+        <translation>Projektisi MitCad Cloudissa ja yhteisön julkaisut</translation>
+    </message>
+    <message>
+        <source>Tags</source>
+        <translation>Tunnisteet</translation>
+    </message>
+    <message>
+        <source>Name of the new folder</source>
+        <translation>Uuden kansion nimi</translation>
+    </message>
+    <message>
+        <source>New name</source>
+        <translation>Uusi nimi</translation>
+    </message>
+    <message>
+        <source>Tags, separated by commas</source>
+        <translation>Tunnisteet pilkuin erotettuina</translation>
+    </message>
+    <message>
+        <source>Words others find the project by, separated by commas: lower case, spaces become hyphens, at most 12</source>
+        <translation>Sanat, joilla muut löytävät projektin, pilkuin erotettuina: pienet kirjaimet, välilyönnit muuttuvat yhdysmerkeiksi, enintään 12</translation>
+    </message>
+    <message>
+        <source>The project folders on this computer, Local or Git</source>
+        <translation>Tämän tietokoneen projektikansiot, paikalliset tai Git</translation>
+    </message>
+    <message>
+        <source>Click %1 to sync: takes the newer versions and sends yours</source>
+        <translation>Synkronoi napsauttamalla kohdetta %1: hakee uudemmat versiot ja lähettää omasi</translation>
+    </message>
+    <message>
+        <source>Reading the projects…</source>
+        <translation>Luetaan projekteja…</translation>
+    </message>
+    <message>
+        <source>No projects yet. Add Project… makes one.</source>
+        <translation>Ei vielä projekteja. Lisää projekti… luo sellaisen.</translation>
+    </message>
+    <message>
+        <source>A new project, a project folder on this computer, or a copy of a git remote</source>
+        <translation>Uusi projekti, projektikansio tällä tietokoneella tai kopio git-etärepositoriosta</translation>
+    </message>
+    <message>
+        <source>Your projects in MitCad Cloud that everyone can see</source>
+        <translation>Projektisi MitCad Cloudissa, jotka kaikki näkevät</translation>
+    </message>
+    <message>
+        <source>Your private projects in MitCad Cloud</source>
+        <translation>Yksityiset projektisi MitCad Cloudissa</translation>
+    </message>
+    <message>
+        <source>The projects of %1 in MitCad Cloud</source>
+        <translation>Tilan %1 projektit MitCad Cloudissa</translation>
+    </message>
+    <message>
+        <source>Reading MitCad Cloud…</source>
+        <translation>Luetaan MitCad Cloudia…</translation>
+    </message>
+    <message>
+        <source>No projects yet.</source>
+        <translation>Ei vielä projekteja.</translation>
+    </message>
+    <message>
+        <source>No projects yet. %1 makes one.</source>
+        <translation>Ei vielä projekteja. %1 luo sellaisen.</translation>
+    </message>
+    <message>
+        <source>A new project in MitCad Cloud that everyone can see</source>
+        <translation>Uusi projekti MitCad Cloudissa, jonka kaikki näkevät</translation>
+    </message>
+    <message>
+        <source>A new private project in MitCad Cloud</source>
+        <translation>Uusi yksityinen projekti MitCad Cloudissa</translation>
+    </message>
+    <message>
+        <source>A new project of %1</source>
+        <translation>Uusi projekti tilaan %1</translation>
+    </message>
+    <message>
+        <source>A folder in MitCad Cloud</source>
+        <translation>Kansio MitCad Cloudissa</translation>
+    </message>
+    <message>
+        <source>Tags: %1</source>
+        <translation>Tunnisteet: %1</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud, working copy here</source>
+        <translation>MitCad Cloud, työkopio täällä</translation>
+    </message>
+    <message>
+        <source>In MitCad Cloud only: opened, it is downloaded</source>
+        <translation>Vain MitCad Cloudissa: avattaessa se ladataan</translation>
+    </message>
+    <message>
+        <source>Reading…</source>
+        <translation>Luetaan…</translation>
+    </message>
+    <message>
+        <source>A new project in %1</source>
+        <translation>Uusi projekti kohteessa %1</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Avaa</translation>
+    </message>
+    <message>
+        <source>Move Project to MitCad Cloud…</source>
+        <translation>Siirrä projekti MitCad Cloudiin…</translation>
+    </message>
+    <message>
+        <source>Turn on MitCad Cloud and sign in with an account first</source>
+        <translation>Ota ensin MitCad Cloud käyttöön ja kirjaudu tilillä</translation>
+    </message>
+    <message>
+        <source>Sync Now</source>
+        <translation>Synkronoi nyt</translation>
+    </message>
+    <message>
+        <source>Takes the project&apos;s newer versions and sends yours</source>
+        <translation>Hakee projektin uudemmat versiot ja lähettää omasi</translation>
+    </message>
+    <message>
+        <source>Remove from List</source>
+        <translation>Poista luettelosta</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>Nimeä uudelleen…</translation>
+    </message>
+    <message>
+        <source>Move to Folder…</source>
+        <translation>Siirrä kansioon…</translation>
+    </message>
+    <message>
+        <source>New Folder</source>
+        <translation>Uusi kansio</translation>
+    </message>
+    <message>
+        <source>Make Private…</source>
+        <translation>Muuta yksityiseksi…</translation>
+    </message>
+    <message>
+        <source>Make Public…</source>
+        <translation>Muuta julkiseksi…</translation>
+    </message>
+    <message>
+        <source>Rights…</source>
+        <translation>Oikeudet…</translation>
+    </message>
+    <message>
+        <source>View on the Web</source>
+        <translation>Näytä verkossa</translation>
+    </message>
+    <message>
+        <source>Download a Copy…</source>
+        <translation>Lataa kopio…</translation>
+    </message>
+    <message>
+        <source>Remove from This Computer</source>
+        <translation>Poista tästä tietokoneesta</translation>
+    </message>
+    <message>
+        <source>Delete from MitCad Cloud…</source>
+        <translation>Poista MitCad Cloudista…</translation>
+    </message>
+    <message>
+        <source>Move to Folder</source>
+        <translation>Siirrä kansioon</translation>
+    </message>
+    <message>
+        <source>Move %1 to:</source>
+        <translation>Siirrä %1 kohteeseen:</translation>
+    </message>
+    <message>
+        <source>Move</source>
+        <translation>Siirrä</translation>
+    </message>
+    <message>
+        <source>My private projects</source>
+        <translation>Omat yksityiset projektit</translation>
+    </message>
+    <message>
+        <source>My public projects</source>
+        <translation>Omat julkiset projektit</translation>
+    </message>
+    <message>
+        <source>%1 (the top)</source>
+        <translation>%1 (ylin taso)</translation>
+    </message>
+    <message>
+        <source>Reading %1 first: choose Delete from MitCad Cloud… again in a moment.</source>
+        <translation>Luetaan ensin kohdetta %1: valitse Poista MitCad Cloudista… uudelleen hetken kuluttua.</translation>
+    </message>
+    <message>
+        <source>Delete from MitCad Cloud</source>
+        <translation>Poista MitCad Cloudista</translation>
+    </message>
+    <message>
+        <source>%1 and everything in it are deleted from MitCad Cloud: %2.</source>
+        <translation>%1 ja kaikki sen sisältö poistetaan MitCad Cloudista: %2.</translation>
+    </message>
+    <message>
+        <source>Their working copies on this computer stay as local folders.</source>
+        <translation>Niiden työkopiot tällä tietokoneella jäävät paikallisiksi kansioiksi.</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Poista</translation>
+    </message>
+    <message>
+        <source>Delete %1 from MitCad Cloud?</source>
+        <translation>Poistetaanko %1 MitCad Cloudista?</translation>
+    </message>
+    <message>
+        <source>%1 and its versions are deleted from MitCad Cloud: no one can open it there and its links stop working.</source>
+        <translation>%1 ja sen versiot poistetaan MitCad Cloudista: kukaan ei voi avata sitä siellä, ja sen linkit lakkaavat toimimasta.</translation>
+    </message>
+    <message>
+        <source>Its working copy stays on this computer as a local folder, %1, in Projects.</source>
+        <translation>Sen työkopio jää tähän tietokoneeseen paikallisena kansiona %1 kohtaan Projektit.</translation>
+    </message>
+    <message>
+        <source>Make Private</source>
+        <translation>Muuta yksityiseksi</translation>
+    </message>
+    <message>
+        <source>Make %1 a private project?</source>
+        <translation>Muutetaanko %1 yksityiseksi projektiksi?</translation>
+    </message>
+    <message>
+        <source>Only you and those you give rights see it from now on. It moves to My private projects, in the same folder. Copies already made stay with their makers.</source>
+        <translation>Tästä lähtien vain sinä ja ne, joille annat oikeudet, näkevät sen. Se siirtyy kohtaan Omat yksityiset projektit samaan kansioon. Jo tehdyt kopiot jäävät tekijöilleen.</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::StartPage</name>
     <message>
         <source>Welcome to MitCad</source>
@@ -50163,14 +55345,6 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
         <translation>STEP, IGES, DXF ja muita</translation>
     </message>
     <message>
-        <source>Search designs in all projects</source>
-        <translation>Hae malleja kaikista projekteista</translation>
-    </message>
-    <message>
-        <source>Finds the designs whose name holds the text, in every project and in the recent designs</source>
-        <translation>Etsii mallit, joiden nimessä on teksti, kaikista projekteista ja viimeisimmistä malleista</translation>
-    </message>
-    <message>
         <source>Show the designs as cards</source>
         <translation>Näytä mallit kortteina</translation>
     </message>
@@ -50195,6 +55369,10 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
         <translation>Vain tähdellä kiinnitetyt mallit</translation>
     </message>
     <message>
+        <source>No designs match; the projects and folders above do.</source>
+        <translation>Mikään malli ei vastaa hakua; yllä olevat projektit ja kansiot vastaavat.</translation>
+    </message>
+    <message>
         <source>Projects</source>
         <translation>Projektit</translation>
     </message>
@@ -50203,12 +55381,12 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
         <translation>Luetaan projekteja…</translation>
     </message>
     <message>
-        <source>Add project</source>
-        <translation>Lisää projekti</translation>
+        <source>Search designs, projects and folders</source>
+        <translation>Hae malleja, projekteja ja kansioita</translation>
     </message>
     <message>
-        <source>New Project: create a Local or Cloud project</source>
-        <translation>Uusi projekti: luo paikallinen tai pilviprojekti</translation>
+        <source>Finds the designs, projects and cloud folders whose name holds the text</source>
+        <translation>Etsii mallit, projektit ja pilvikansiot, joiden nimessä teksti on</translation>
     </message>
     <message>
         <source>Recent designs</source>
@@ -50271,20 +55449,179 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
         <translation>Ota haluamasi agentti käyttöön</translation>
     </message>
     <message>
-        <source>Show start page at launch</source>
-        <translation>Näytä aloitussivu käynnistettäessä</translation>
+        <source>Tags…</source>
+        <translation>Tunnisteet…</translation>
     </message>
     <message>
-        <source>Preferences…</source>
-        <translation>Asetukset…</translation>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
     </message>
     <message>
-        <source>Report an Issue</source>
-        <translation>Ilmoita ongelmasta</translation>
+        <source>On</source>
+        <translation>Päällä</translation>
     </message>
     <message>
-        <source>Opens MitCad&apos;s issue list in the web browser</source>
-        <translation>Avaa MitCadin ongelmaluettelon verkkoselaimessa</translation>
+        <source>Feedback with files, no browser</source>
+        <translation>Palaute tiedostoineen ilman verkkoselainta</translation>
+    </message>
+    <message>
+        <source>Shared projects and libraries</source>
+        <translation>Jaetut projektit ja kirjastot</translation>
+    </message>
+    <message>
+        <source>Settings on every computer</source>
+        <translation>Asetukset jokaisella tietokoneella</translation>
+    </message>
+    <message>
+        <source>MitCad does not connect to MitCad Cloud until you turn it on. You can turn it off again in Preferences.</source>
+        <translation>MitCad ei muodosta yhteyttä MitCad Cloudiin ennen kuin otat sen käyttöön. Voit poistaa sen taas käytöstä asetuksissa.</translation>
+    </message>
+    <message>
+        <source>Turn on MitCad Cloud</source>
+        <translation>Ota MitCad Cloud käyttöön</translation>
+    </message>
+    <message>
+        <source>Connects MitCad to MitCad Cloud: you sign in once in your browser</source>
+        <translation>Yhdistää MitCadin MitCad Cloudiin: kirjaudut kerran verkkoselaimessasi</translation>
+    </message>
+    <message>
+        <source>Browse Community</source>
+        <translation>Selaa yhteisöä</translation>
+    </message>
+    <message>
+        <source>Publications shared in the MitCad Cloud community</source>
+        <translation>MitCad Cloud -yhteisössä jaetut julkaisut</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud storage</source>
+        <translation>MitCad Cloud -tallennustila</translation>
+    </message>
+    <message>
+        <source>My Reports</source>
+        <translation>Omat raportit</translation>
+    </message>
+    <message>
+        <source>The reports you sent to MitCad Cloud, their status and the replies</source>
+        <translation>Raportit, jotka lähetit MitCad Cloudiin, niiden tila ja vastaukset</translation>
+    </message>
+    <message>
+        <source>Sign In…</source>
+        <translation>Kirjaudu…</translation>
+    </message>
+    <message>
+        <source>Signs in to MitCad Cloud with an account in your browser</source>
+        <translation>Kirjautuu MitCad Cloudiin tilillä verkkoselaimessasi</translation>
+    </message>
+    <message>
+        <source>Opens MitCad Cloud in your browser, signed in</source>
+        <translation>Avaa MitCad Cloudin verkkoselaimessasi kirjautuneena</translation>
+    </message>
+    <message>
+        <source>Signed in as %1</source>
+        <translation>Kirjautunut käyttäjänä %1</translation>
+    </message>
+    <message>
+        <source>Connected without an account</source>
+        <translation>Yhdistetty ilman tiliä</translation>
+    </message>
+    <message numerus="yes">
+        <source>My Reports · %n new reply(s)</source>
+        <translation>
+            <numerusform>Omat raportit · %n uusi vastaus</numerusform>
+            <numerusform>Omat raportit · %n uutta vastausta</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Storage: %1</source>
+        <translation>Tallennustila: %1</translation>
+    </message>
+    <message>
+        <source>Turning it on signs you in and accepts the %1; see the %2.</source>
+        <translation>Käyttöönotto kirjaa sinut sisään ja hyväksyy %1; katso %2.</translation>
+    </message>
+    <message>
+        <source>Terms of Service</source>
+        <translation>käyttöehdot</translation>
+    </message>
+    <message>
+        <source>Privacy Notice</source>
+        <translation>tietosuojaseloste</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>Kumoa</translation>
+    </message>
+    <message>
+        <source>Undoes the last move, rename or delete</source>
+        <translation>Kumoaa viimeisen siirron, uudelleennimeämisen tai poiston</translation>
+    </message>
+    <message>
+        <source>Closes the notice</source>
+        <translation>Sulkee ilmoituksen</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Sulje</translation>
+    </message>
+    <message>
+        <source>Downloads the project to this computer and opens it</source>
+        <translation>Lataa projektin tähän tietokoneeseen ja avaa sen</translation>
+    </message>
+    <message>
+        <source>Reading MitCad Cloud…</source>
+        <translation>Luetaan MitCad Cloudia…</translation>
+    </message>
+    <message>
+        <source>This project is no longer in MitCad Cloud, or not shared with you.</source>
+        <translation>Tätä projektia ei ole enää MitCad Cloudissa, tai sitä ei ole jaettu kanssasi.</translation>
+    </message>
+    <message>
+        <source>In MitCad Cloud only: opened, it is downloaded to this computer.</source>
+        <translation>Vain MitCad Cloudissa: avattaessa se ladataan tähän tietokoneeseen.</translation>
+    </message>
+    <message>
+        <source>Projects and folders</source>
+        <translation>Projektit ja kansiot</translation>
+    </message>
+    <message>
+        <source>Designs</source>
+        <translation>Mallit</translation>
+    </message>
+    <message>
+        <source>Could not make the project: MitCad Cloud shows no group to make projects in.</source>
+        <translation>Projektia ei voitu luoda: MitCad Cloud ei näytä ryhmää, johon projekteja voi luoda.</translation>
+    </message>
+    <message>
+        <source>Could not publish the design: MitCad Cloud shows no group to make projects in.</source>
+        <translation>Mallia ei voitu julkaista: MitCad Cloud ei näytä ryhmää, johon projekteja voi luoda.</translation>
+    </message>
+    <message>
+        <source>Could not move the project: MitCad Cloud shows no group to make projects in.</source>
+        <translation>Projektia ei voitu siirtää: MitCad Cloud ei näytä ryhmää, johon projekteja voi luoda.</translation>
+    </message>
+    <message>
+        <source>Download a Copy of %1</source>
+        <translation>Lataa kopio kohteesta %1</translation>
+    </message>
+    <message>
+        <source>Downloading a copy of %1…</source>
+        <translation>Ladataan kopiota kohteesta %1…</translation>
+    </message>
+    <message>
+        <source>A copy of %1 is in %2, a local project.</source>
+        <translation>Kopio kohteesta %1 on paikallisessa projektissa %2.</translation>
+    </message>
+    <message>
+        <source>Community</source>
+        <translation>Yhteisö</translation>
+    </message>
+    <message>
+        <source>Search the community</source>
+        <translation>Hae yhteisöstä</translation>
+    </message>
+    <message>
+        <source>Finds the publications whose title, tags, category or description hold the text</source>
+        <translation>Etsii julkaisut, joiden otsikossa, tunnisteissa, luokassa tai kuvauksessa teksti on</translation>
     </message>
     <message>
         <source>Default units: %1</source>
@@ -50315,18 +55652,6 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
         <translation>Ei kiinnitettyjä malleja. Mallin tähti kiinnittää sen.</translation>
     </message>
     <message>
-        <source>Cloud project</source>
-        <translation>Pilviprojekti</translation>
-    </message>
-    <message>
-        <source>Local project</source>
-        <translation>Paikallinen projekti</translation>
-    </message>
-    <message>
-        <source>No projects yet. Add project makes one.</source>
-        <translation>Ei vielä projekteja. Lisää projekti tekee sellaisen.</translation>
-    </message>
-    <message>
         <source>Open</source>
         <translation>Avaa</translation>
     </message>
@@ -50341,6 +55666,271 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
     <message>
         <source>Remove from List</source>
         <translation>Poista luettelosta</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::StartProjectCard</name>
+    <message>
+        <source>Publish…</source>
+        <translation>Julkaise…</translation>
+    </message>
+    <message>
+        <source>Publishes the project&apos;s designs with their pictures to the Community gallery</source>
+        <translation>Julkaisee projektin mallit kuvineen yhteisön galleriaan</translation>
+    </message>
+    <message>
+        <source>Tags</source>
+        <translation>Tunnisteet</translation>
+    </message>
+    <message>
+        <source>Tags, separated by commas</source>
+        <translation>Tunnisteet pilkuin erotettuina</translation>
+    </message>
+    <message>
+        <source>Words others find the project by, separated by commas: lower case, spaces become hyphens, at most 12</source>
+        <translation>Sanat, joilla muut löytävät projektin, pilkuin erotettuina: pienet kirjaimet, välilyönnit muuttuvat yhdysmerkeiksi, enintään 12</translation>
+    </message>
+    <message>
+        <source>Edit the tags others find the project by</source>
+        <translation>Muokkaa tunnisteita, joilla muut löytävät projektin</translation>
+    </message>
+    <message>
+        <source>Edit tags</source>
+        <translation>Muokkaa tunnisteita</translation>
+    </message>
+    <message>
+        <source>Edit the description shown on the project&apos;s page in the Community</source>
+        <translation>Muokkaa kuvausta, joka näkyy projektin sivulla yhteisössä</translation>
+    </message>
+    <message>
+        <source>Edit description</source>
+        <translation>Muokkaa kuvausta</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>Kuvaus</translation>
+    </message>
+    <message>
+        <source>What it is, what it is for, how to make it</source>
+        <translation>Mikä se on, mihin se on tarkoitettu, miten se tehdään</translation>
+    </message>
+    <message>
+        <source>Shown on the project&apos;s page in the Community; Ctrl+Enter saves it</source>
+        <translation>Näkyy projektin sivulla yhteisössä; Ctrl+Enter tallentaa sen</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Peruuta</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Tallenna</translation>
+    </message>
+    <message>
+        <source>View in Community</source>
+        <translation>Näytä yhteisössä</translation>
+    </message>
+    <message>
+        <source>Title</source>
+        <translation>Otsikko</translation>
+    </message>
+    <message>
+        <source>Suggest with AI</source>
+        <translation>Ehdota tekoälyllä</translation>
+    </message>
+    <message>
+        <source>The chat&apos;s AI fills in the fields from a look at the design; you publish</source>
+        <translation>Keskustelun tekoäly täyttää kentät mallin perusteella; sinä julkaiset</translation>
+    </message>
+    <message>
+        <source>Category</source>
+        <translation>Luokka</translation>
+    </message>
+    <message>
+        <source>Filled in by the AI: check it before you publish.</source>
+        <translation>Tekoälyn täyttämä: tarkista ennen julkaisemista.</translation>
+    </message>
+    <message>
+        <source>Publish</source>
+        <translation>Julkaise</translation>
+    </message>
+    <message>
+        <source>Reading its publications…</source>
+        <translation>Luetaan sen julkaisuja…</translation>
+    </message>
+    <message>
+        <source>Private</source>
+        <translation>Yksityinen</translation>
+    </message>
+    <message>
+        <source>Public</source>
+        <translation>Julkinen</translation>
+    </message>
+    <message>
+        <source>A private project is not published</source>
+        <translation>Yksityistä projektia ei julkaista</translation>
+    </message>
+    <message>
+        <source>Only a Manager of the project publishes it</source>
+        <translation>Vain projektin hallinnoija voi julkaista sen</translation>
+    </message>
+    <message>
+        <source>No description yet</source>
+        <translation>Ei vielä kuvausta</translation>
+    </message>
+    <message>
+        <source>None yet</source>
+        <translation>Ei vielä yhtään</translation>
+    </message>
+    <message>
+        <source>Draft</source>
+        <translation>Luonnos</translation>
+    </message>
+    <message>
+        <source>Public in the Community as a draft: Publish… makes it published</source>
+        <translation>Julkinen yhteisössä luonnoksena: Julkaise… julkaisee sen</translation>
+    </message>
+    <message>
+        <source>Published %1</source>
+        <translation>Julkaistu %1</translation>
+    </message>
+    <message>
+        <source>Publish Again…</source>
+        <translation>Julkaise uudelleen…</translation>
+    </message>
+    <message>
+        <source>No pictures: save the designs on this computer to make their previews</source>
+        <translation>Ei kuvia: tallenna mallit tällä tietokoneella, jotta niiden esikatselukuvat syntyvät</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n picture(s) from the designs&apos; previews</source>
+        <translation>
+            <numerusform>%n kuva mallien esikatselukuvista</numerusform>
+            <numerusform>%n kuvaa mallien esikatselukuvista</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No 3D view: open the project on this computer to include one</source>
+        <translation>Ei 3D-näkymää: avaa projekti tällä tietokoneella, jotta se voidaan liittää mukaan</translation>
+    </message>
+    <message numerus="yes">
+        <source>A 3D view of %n design(s) for the web, made as it is published</source>
+        <translation>
+            <numerusform>%n mallin 3D-näkymä verkkoon, tehdään julkaistaessa</numerusform>
+            <numerusform>%n mallin 3D-näkymä verkkoon, tehdään julkaistaessa</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Give it a title.</source>
+        <translation>Anna sille otsikko.</translation>
+    </message>
+    <message>
+        <source>Choose a category.</source>
+        <translation>Valitse luokka.</translation>
+    </message>
+    <message>
+        <source>The project has no license: a publication needs one.</source>
+        <translation>Projektilla ei ole lisenssiä: julkaisu tarvitsee sellaisen.</translation>
+    </message>
+    <message>
+        <source>Publishing…</source>
+        <translation>Julkaistaan…</translation>
+    </message>
+    <message>
+        <source>Making the 3D view…</source>
+        <translation>Tehdään 3D-näkymää…</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::SubmitLibraryDialog</name>
+    <message>
+        <source>Submit to Community Library</source>
+        <translation>Lähetä yhteisön kirjastoon</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;Sends &lt;b&gt;%1&lt;/b&gt; version %2 to the MitCad Cloud Community library: the whole library, with every component and its place in the tree of groups.&lt;/p&gt;&lt;p&gt;The version goes to &lt;b&gt;review&lt;/b&gt; before it is public: a curator checks its components, their groups and licenses. Until it is approved only you see it, and the notices bring the curator&apos;s answer.&lt;/p&gt;&lt;p&gt;This is not Publish Design to MitCad Cloud, which makes one design a project of its own, public at once.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;Lähettää kirjaston &lt;b&gt;%1&lt;/b&gt; version %2 MitCad Cloudin yhteisön kirjastoon: koko kirjaston, jokaisen komponentin ja sen paikan ryhmien puussa.&lt;/p&gt;&lt;p&gt;Versio menee &lt;b&gt;tarkastukseen&lt;/b&gt; ennen kuin se on julkinen: kuraattori tarkistaa sen komponentit, niiden ryhmät ja lisenssit. Ennen hyväksyntää vain sinä näet sen, ja ilmoitukset tuovat kuraattorin vastauksen.&lt;/p&gt;&lt;p&gt;Tämä ei ole Julkaise malli MitCad Cloudiin, joka tekee yhdestä mallista oman projektinsa, heti julkisen.&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>Comparing with the last approved version…</source>
+        <translation>Verrataan viimeiseen hyväksyttyyn versioon…</translation>
+    </message>
+    <message>
+        <source>&amp;What changed, for people:</source>
+        <translation>&amp;Mitä muuttui, käyttäjille kerrottuna:</translation>
+    </message>
+    <message>
+        <source>&amp;Send for Review</source>
+        <translation>&amp;Lähetä tarkastettavaksi</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Peruuta</translation>
+    </message>
+    <message>
+        <source>Could not compare with the Community library: %1</source>
+        <translation>Vertailu yhteisön kirjastoon ei onnistunut: %1</translation>
+    </message>
+    <message>
+        <source>%1 to %2</source>
+        <translation>%1 → %2</translation>
+    </message>
+    <message>
+        <source>Use the curators&apos; groups of the last approved version: %1</source>
+        <translation>Käytä viimeisen hyväksytyn version kuraattorien ryhmiä: %1</translation>
+    </message>
+    <message>
+        <source>A new library in the Community library: every component is new.</source>
+        <translation>Uusi kirjasto yhteisön kirjastossa: jokainen komponentti on uusi.</translation>
+    </message>
+    <message>
+        <source>Against the last approved version %1:</source>
+        <translation>Verrattuna viimeiseen hyväksyttyyn versioon %1:</translation>
+    </message>
+    <message>
+        <source>New: %1</source>
+        <translation>Uudet: %1</translation>
+    </message>
+    <message>
+        <source>Changed: %1</source>
+        <translation>Muuttuneet: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>Removed: %n component(s)</source>
+        <translation>
+            <numerusform>Poistettu: %n komponentti</numerusform>
+            <numerusform>Poistettu: %n komponenttia</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The library&apos;s details changed: %1</source>
+        <translation>Kirjaston tiedot muuttuivat: %1</translation>
+    </message>
+    <message>
+        <source>Nothing changed but the version.</source>
+        <translation>Mikään ei muuttunut versiota lukuun ottamatta.</translation>
+    </message>
+    <message>
+        <source>Needed before it can be sent (fill it in the Library Manager):
+%1</source>
+        <translation>Tarvitaan ennen lähettämistä (täytä Kirjastonhallinnassa):
+%1</translation>
+    </message>
+    <message>
+        <source>Sending a library needs a MitCad Cloud account: sign in in the browser, then press Send for Review again.</source>
+        <translation>Kirjaston lähettäminen vaatii MitCad Cloud -tilin: kirjaudu verkkoselaimessa ja paina sitten uudelleen Lähetä tarkastettavaksi.</translation>
+    </message>
+    <message>
+        <source>Could not take the curators&apos; groups: %1</source>
+        <translation>Kuraattorien ryhmiä ei voitu ottaa käyttöön: %1</translation>
+    </message>
+    <message>
+        <source>Sending the library to MitCad Cloud…</source>
+        <translation>Lähetetään kirjastoa MitCad Cloudiin…</translation>
+    </message>
+    <message>
+        <source>Could not send the library: %1</source>
+        <translation>Kirjastoa ei voitu lähettää: %1</translation>
     </message>
 </context>
 <context>
@@ -51192,12 +56782,28 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
         <translation>Päivitä</translation>
     </message>
     <message>
+        <source>Fetches the sources&apos; newest tutorials and the courses&apos; from MitCad Cloud</source>
+        <translation>Hakee lähteiden uusimmat opetusohjelmat ja kurssien opetusohjelmat MitCad Cloudista</translation>
+    </message>
+    <message>
         <source>Fetches the sources&apos; newest tutorials</source>
         <translation>Hakee lähteiden uusimmat tutoriaalit</translation>
     </message>
     <message>
         <source>Could not fetch these sources: %1</source>
         <translation>Näitä lähteitä ei voitu hakea: %1</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud: %1</source>
+        <translation>MitCad Cloud: %1</translation>
+    </message>
+    <message>
+        <source>From MitCad Cloud at %1</source>
+        <translation>MitCad Cloudista osoitteessa %1</translation>
+    </message>
+    <message>
+        <source>By %1, from MitCad Cloud at %2</source>
+        <translation>Tekijä %1, MitCad Cloudista osoitteessa %2</translation>
     </message>
     <message>
         <source>All languages</source>
@@ -52246,10 +57852,6 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
         <translation>Stereo&amp;syvyys</translation>
     </message>
     <message>
-        <source>Co&amp;nvergence</source>
-        <translation>&amp;Konvergenssi</translation>
-    </message>
-    <message>
         <source>Anaglyph 3D:</source>
         <translation>Anaglyfi-3D:</translation>
     </message>
@@ -52434,16 +58036,8 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
         <translation>Työkalurivin tekstit:</translation>
     </message>
     <message>
-        <source>Show the &amp;menu bar in the window</source>
-        <translation>Näytä &amp;valikkorivi ikkunassa</translation>
-    </message>
-    <message>
         <source>File, Edit, View, Tools, Window and Help under the title bar too</source>
         <translation>Tiedosto, Muokkaa, Näytä, Työkalut, Ikkuna ja Ohje myös otsikkorivin alla</translation>
-    </message>
-    <message>
-        <source>Show the m&amp;enu bar</source>
-        <translation>Näytä valikko&amp;rivi</translation>
     </message>
     <message>
         <source>Where a joint goes when its picks lie outside the active component</source>
@@ -52547,7 +58141,9 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
     </message>
     <message>
         <source>%1 %</source>
-        <extracomment>The orientation cube&apos;s size in percent, e.g. &quot;125 %&quot;.</extracomment>
+        <extracomment>The orientation cube&apos;s size in percent, e.g. &quot;125 %&quot;.
+----------
+The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 %&quot;.</extracomment>
         <translation>%1 %</translation>
     </message>
     <message>
@@ -52627,8 +58223,32 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
         <translation>Kansiot, joista puuttuvia tiedostoja etsitään:</translation>
     </message>
     <message>
+        <source>Circuit boards&apos; 3D model folders:</source>
+        <translation>Piirilevyjen 3D-mallien kansiot:</translation>
+    </message>
+    <message>
         <source>The orientation cube&apos;s size, with its arrows and Home button</source>
         <translation>Orientaatiokuution koko nuolineen ja Home-painikkeineen</translation>
+    </message>
+    <message>
+        <source>The height of the names on the orientation cube&apos;s faces; their width stays</source>
+        <translation>Suuntakuution tahkojen nimien korkeus; niiden leveys pysyy ennallaan</translation>
+    </message>
+    <message>
+        <source>Label height:</source>
+        <translation>Nimien korkeus:</translation>
+    </message>
+    <message>
+        <source>Compact view</source>
+        <translation>Tiivis näkymä</translation>
+    </message>
+    <message>
+        <source>Moves the command search left and the orientation cube up beside the tabs</source>
+        <translation>Siirtää komentohaun vasemmalle ja suuntakuution ylös välilehtien viereen</translation>
+    </message>
+    <message>
+        <source>Conv&amp;ergence</source>
+        <translation>&amp;Konvergenssi</translation>
     </message>
     <message>
         <source>Strip</source>
@@ -52687,6 +58307,14 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
         <translation>Tue kehitystä -painikkeen vieressä oleva painike, joka avaa MitCadin Discord-palvelimen</translation>
     </message>
     <message>
+        <source>Show the men&amp;u bar</source>
+        <translation>Näytä valikko&amp;rivi</translation>
+    </message>
+    <message>
+        <source>Show the men&amp;u bar in the window</source>
+        <translation>Näytä &amp;valikkorivi ikkunassa</translation>
+    </message>
+    <message>
         <source>Classic</source>
         <translation>Perinteinen</translation>
     </message>
@@ -52711,20 +58339,12 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
         <translation>Selaimen Näytä-silmä:</translation>
     </message>
     <message>
-        <source>R&amp;ows at most:</source>
-        <translation>Rivit &amp;enintään:</translation>
-    </message>
-    <message>
         <source>&amp;Ghost inactive components</source>
         <translation>&amp;Haalista passiiviset komponentit</translation>
     </message>
     <message>
         <source>Draws everything outside the active component faded</source>
         <translation>Piirtää kaiken aktiivisen komponentin ulkopuolella olevan haaleana</translation>
-    </message>
-    <message>
-        <source>&amp;Pick the active component first</source>
-        <translation>&amp;Poimi ensin aktiivinen komponentti</translation>
     </message>
     <message>
         <source>A click takes the active component&apos;s items before nearer ones of other components</source>
@@ -52847,10 +58467,6 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
         <translation>&amp;Tyyli:</translation>
     </message>
     <message>
-        <source>O&amp;rigin planes:</source>
-        <translation>O&amp;rigon tasot:</translation>
-    </message>
-    <message>
         <source>Puts the settings of this page, or of all pages, back to their defaults</source>
         <translation>Palauttaa tämän sivun tai kaikkien sivujen asetukset oletuksiin</translation>
     </message>
@@ -52879,8 +58495,48 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
         <translation>Tallentaa asetukset tiedostoon toiselle tietokoneelle vietäväksi</translation>
     </message>
     <message>
+        <source>Restart Now</source>
+        <translation>Käynnistä uudelleen nyt</translation>
+    </message>
+    <message>
+        <source>Restarts MitCad so that the changed settings take effect</source>
+        <translation>Käynnistää MitCadin uudelleen, jotta muutetut asetukset tulevat voimaan</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation>Asetukset</translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation>Kieli</translation>
+    </message>
+    <message>
+        <source>Interface size</source>
+        <translation>Käyttöliittymän koko</translation>
+    </message>
+    <message>
+        <source>Text size</source>
+        <translation>Tekstin koko</translation>
+    </message>
+    <message>
+        <source>Icon size</source>
+        <translation>Kuvakkeiden koko</translation>
+    </message>
+    <message>
+        <source>Font</source>
+        <translation>Fontti</translation>
+    </message>
+    <message>
+        <source>Layout</source>
+        <translation>Asettelu</translation>
+    </message>
+    <message>
+        <source>%1 takes effect when MitCad starts again. Restart now?</source>
+        <translation>%1 tulee voimaan, kun MitCad käynnistyy uudelleen. Käynnistetäänkö nyt uudelleen?</translation>
+    </message>
+    <message>
+        <source>These changes take effect when MitCad starts again: %1. Restart now?</source>
+        <translation>Nämä muutokset tulevat voimaan, kun MitCad käynnistyy uudelleen: %1. Käynnistetäänkö nyt uudelleen?</translation>
     </message>
     <message>
         <source>Restart MitCad</source>
@@ -52889,6 +58545,18 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
     <message>
         <source>The %1 layout takes effect when MitCad starts again. Restart now?</source>
         <translation>Asettelu %1 tulee voimaan, kun MitCad käynnistyy uudelleen. Käynnistetäänkö nyt uudelleen?</translation>
+    </message>
+    <message>
+        <source>&amp;Rows at most:</source>
+        <translation>Rivit &amp;enintään:</translation>
+    </message>
+    <message>
+        <source>Pic&amp;k the active component first</source>
+        <translation>&amp;Poimi ensin aktiivinen komponentti</translation>
+    </message>
+    <message>
+        <source>Origin &amp;planes:</source>
+        <translation>O&amp;rigon tasot:</translation>
     </message>
     <message>
         <source>A design with unsaved changes is saved or asked about first, as when MitCad quits.</source>
@@ -53260,6 +58928,41 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
     <message>
         <source>Minimize</source>
         <translation>Pienennä</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::activity</name>
+    <message>
+        <source>Someone</source>
+        <translation>Joku</translation>
+    </message>
+    <message>
+        <source>%1 starred %2</source>
+        <translation>%1 antoi tähden kohteelle %2</translation>
+    </message>
+    <message>
+        <source>%1 remixed %2</source>
+        <translation>%1 teki muunnelman kohteesta %2</translation>
+    </message>
+    <message>
+        <source>%1 replied to your report %2</source>
+        <translation>%1 vastasi raporttiisi %2</translation>
+    </message>
+    <message>
+        <source>%1 follows you</source>
+        <translation>%1 seuraa sinua</translation>
+    </message>
+    <message>
+        <source>%1 commented on your report %2</source>
+        <translation>%1 kommentoi raporttiasi %2</translation>
+    </message>
+    <message>
+        <source>%1 commented on %2</source>
+        <translation>%1 kommentoi kohdetta %2</translation>
+    </message>
+    <message>
+        <source>Opens its page in your browser, signed in</source>
+        <translation>Avaa sen sivun verkkoselaimessasi kirjautuneena</translation>
     </message>
 </context>
 <context>
@@ -54489,6 +60192,172 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
     <message>
         <source>Save as Text</source>
         <translation>Tallenna tekstinä</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::cloudlibrary</name>
+    <message>
+        <source>Version %1 is in review: nobody else sees it until a curator approves it.</source>
+        <translation>Versio %1 on tarkastettavana: kukaan muu ei näe sitä, ennen kuin kuraattori hyväksyy sen.</translation>
+    </message>
+    <message>
+        <source>Version %1 is approved and listed in the Community library.</source>
+        <translation>Versio %1 on hyväksytty ja lueteltu yhteisön kirjastossa.</translation>
+    </message>
+    <message>
+        <source>Version %1 was not approved.</source>
+        <translation>Versiota %1 ei hyväksytty.</translation>
+    </message>
+    <message>
+        <source>Version %1 was not approved: %2</source>
+        <translation>Versiota %1 ei hyväksytty: %2</translation>
+    </message>
+    <message>
+        <source>A component no longer in the library</source>
+        <translation>Komponentti, jota ei enää ole kirjastossa</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off.</source>
+        <translation>MitCad Cloud ei ole käytössä.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not reachable just now.</source>
+        <translation>MitCad Cloudiin ei juuri nyt saada yhteyttä.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud has had many requests from this computer. Try again in a while.</source>
+        <translation>MitCad Cloud on saanut tältä tietokoneelta paljon pyyntöjä. Yritä hetken kuluttua uudelleen.</translation>
+    </message>
+    <message>
+        <source>Sending a library needs a MitCad Cloud account: sign in first.</source>
+        <translation>Kirjaston lähettäminen vaatii MitCad Cloud -tilin: kirjaudu ensin.</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud sign-in has ended. Sign in again.</source>
+        <translation>MitCad Cloud -kirjautumisesi on päättynyt. Kirjaudu uudelleen.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud does not have it, or you cannot see it.</source>
+        <translation>MitCad Cloudissa sitä ei ole, tai et voi nähdä sitä.</translation>
+    </message>
+    <message>
+        <source>You do not have the right for this.</source>
+        <translation>Sinulla ei ole tähän oikeutta.</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud storage is full.</source>
+        <translation>MitCad Cloud -tallennustilasi on täynnä.</translation>
+    </message>
+    <message>
+        <source>Stopped.</source>
+        <translation>Pysäytetty.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud could not answer this just now.</source>
+        <translation>MitCad Cloud ei pystynyt vastaamaan tähän juuri nyt.</translation>
+    </message>
+    <message>
+        <source>Sent %1 %2 to MitCad Cloud: in review; it is public once a curator approves it.</source>
+        <translation>%1 %2 lähetetty MitCad Cloudiin: tarkastettavana; se on julkinen, kun kuraattori hyväksyy sen.</translation>
+    </message>
+    <message>
+        <source>Sent %1 %2 to MitCad Cloud: approved and listed in the Community library.</source>
+        <translation>%1 %2 lähetetty MitCad Cloudiin: hyväksytty ja lueteltu yhteisön kirjastossa.</translation>
+    </message>
+    <message>
+        <source>Sent %1 %2 to MitCad Cloud.</source>
+        <translation>%1 %2 lähetetty MitCad Cloudiin.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::community</name>
+    <message>
+        <source>Its license is not one MitCad Cloud offers for copies, so it cannot be copied into your projects.</source>
+        <translation>Sen lisenssi ei ole sellainen, jota MitCad Cloud tarjoaa kopioille, joten sitä ei voi kopioida projekteihisi.</translation>
+    </message>
+    <message>
+        <source>Its license does not allow changed copies, so it cannot be copied into your projects.</source>
+        <translation>Sen lisenssi ei salli muutettuja kopioita, joten sitä ei voi kopioida projekteihisi.</translation>
+    </message>
+    <message>
+        <source>Copying it into your projects needs a MitCad Cloud account.</source>
+        <translation>Sen kopioiminen projekteihisi vaatii MitCad Cloud -tilin.</translation>
+    </message>
+    <message>
+        <source>Your copy will carry %1, as the original&apos;s license asks.</source>
+        <translation>Kopiosi saa lisenssin %1, kuten alkuperäisen lisenssi edellyttää.</translation>
+    </message>
+    <message>
+        <source>No license</source>
+        <translation>Ei lisenssiä</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is off.</source>
+        <translation>MitCad Cloud ei ole käytössä.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not reachable just now.</source>
+        <translation>MitCad Cloudiin ei juuri nyt saada yhteyttä.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud has had many requests from this computer. Try again in a while.</source>
+        <translation>MitCad Cloud on saanut tältä tietokoneelta paljon pyyntöjä. Yritä hetken kuluttua uudelleen.</translation>
+    </message>
+    <message>
+        <source>It is no longer in the community.</source>
+        <translation>Sitä ei ole enää yhteisössä.</translation>
+    </message>
+    <message>
+        <source>Copying needs a MitCad Cloud account: sign in first.</source>
+        <translation>Kopioiminen vaatii MitCad Cloud -tilin: kirjaudu ensin.</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud sign-in has ended. Sign in again.</source>
+        <translation>MitCad Cloud -kirjautumisesi on päättynyt. Kirjaudu uudelleen.</translation>
+    </message>
+    <message>
+        <source>You do not have the right for this.</source>
+        <translation>Sinulla ei ole tähän oikeutta.</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud storage is full.</source>
+        <translation>MitCad Cloud -tallennustilasi on täynnä.</translation>
+    </message>
+    <message>
+        <source>The original&apos;s license does not allow that license for a copy.</source>
+        <translation>Alkuperäisen lisenssi ei salli kopiolle tätä lisenssiä.</translation>
+    </message>
+    <message>
+        <source>The picture is larger than MitCad takes.</source>
+        <translation>Kuva on suurempi kuin MitCad hyväksyy.</translation>
+    </message>
+    <message>
+        <source>Stopped.</source>
+        <translation>Pysäytetty.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud could not answer this just now.</source>
+        <translation>MitCad Cloud ei pystynyt vastaamaan tähän juuri nyt.</translation>
+    </message>
+    <message>
+        <source>Opening it the first time needs a MitCad Cloud account: sign in first.</source>
+        <translation>Sen avaaminen ensimmäistä kertaa vaatii MitCad Cloud -tilin: kirjaudu ensin.</translation>
+    </message>
+    <message>
+        <source>Its license does not allow a copy, so MitCad Cloud cannot give its files to open.</source>
+        <translation>Sen lisenssi ei salli kopiota, joten MitCad Cloud ei voi antaa sen tiedostoja avattaviksi.</translation>
+    </message>
+    <message>
+        <source>Draft</source>
+        <translation>Luonnos</translation>
+    </message>
+    <message>
+        <source>Published</source>
+        <translation>Julkaistu</translation>
+    </message>
+    <message>
+        <source>Insert %1 from the Community</source>
+        <translation>Lisää %1 yhteisöstä</translation>
     </message>
 </context>
 <context>
@@ -56029,6 +61898,17 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
     </message>
 </context>
 <context>
+    <name>mitcad::feedback_refine</name>
+    <message>
+        <source>Help me make my wish clear before I send it.</source>
+        <translation>Auta minua tekemään toiveestani selkeä ennen kuin lähetän sen.</translation>
+    </message>
+    <message>
+        <source>Help me make my wish “%1” clear before I send it.</source>
+        <translation>Auta minua tekemään toiveestani ”%1” selkeä ennen kuin lähetän sen.</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::flex::FlexEditController</name>
     <message>
         <source>Drag a node to move the item (Shift: the route follows the pointer; Alt: free in space), click + to make it longer, or click the item between two nodes to add a node.</source>
@@ -56184,6 +62064,121 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
     <message>
         <source>The node is let go: it hangs free.</source>
         <translation>Solmu on vapautettu: se roikkuu vapaana.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::links</name>
+    <message>
+        <source>This link cannot be opened: it is not a MitCad Cloud link MitCad knows, so nothing was fetched.</source>
+        <translation>Tätä linkkiä ei voi avata: se ei ole MitCadin tuntema MitCad Cloud -linkki, joten mitään ei haettu.</translation>
+    </message>
+    <message>
+        <source>This link opens a project from MitCad Cloud, which is off. Turn it on in Preferences › MitCad Cloud (Connect to MitCad Cloud), then open the link again.</source>
+        <translation>Tämä linkki avaa projektin MitCad Cloudista, joka ei ole käytössä. Ota se käyttöön kohdassa Asetukset › MitCad Cloud (Yhdistä MitCad Cloudiin) ja avaa linkki sitten uudelleen.</translation>
+    </message>
+    <message>
+        <source>This version of MitCad does not open MitCad Cloud links.</source>
+        <translation>Tämä MitCadin versio ei avaa MitCad Cloud -linkkejä.</translation>
+    </message>
+    <message>
+        <source>MitCad does not open MitCad Cloud links now. Preferences › Links › Open MitCad Cloud links turns them on.</source>
+        <translation>MitCad ei nyt avaa MitCad Cloud -linkkejä. Asetukset › Linkit › Avaa MitCad Cloud -linkit ottaa ne käyttöön.</translation>
+    </message>
+    <message>
+        <source>From MitCad Cloud at %1.</source>
+        <translation>MitCad Cloudista osoitteessa %1.</translation>
+    </message>
+    <message>
+        <source>By %1, from MitCad Cloud at %2.</source>
+        <translation>Tekijä %1, MitCad Cloudista osoitteessa %2.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud Link</source>
+        <translation>MitCad Cloud -linkki</translation>
+    </message>
+    <message>
+        <source>By %1</source>
+        <translation>Tekijä: %1</translation>
+    </message>
+    <message>
+        <source>No license given</source>
+        <translation>Lisenssiä ei ole annettu</translation>
+    </message>
+    <message>
+        <source>License: %1</source>
+        <translation>Lisenssi: %1</translation>
+    </message>
+    <message>
+        <source>This link opens a lesson from MitCad Cloud, which is off. Turn it on in Preferences › MitCad Cloud (Connect to MitCad Cloud), then open the link again.</source>
+        <translation>Tämä linkki avaa oppitunnin MitCad Cloudista, joka ei ole käytössä. Ota se käyttöön kohdassa Asetukset › MitCad Cloud (Yhdistä MitCad Cloudiin) ja avaa linkki sitten uudelleen.</translation>
+    </message>
+    <message>
+        <source>Open the lesson “%1” from MitCad Cloud?</source>
+        <translation>Avataanko oppitunti ”%1” MitCad Cloudista?</translation>
+    </message>
+    <message>
+        <source>Its course “%1” is installed in Help › Tutorials or brought up to date, and the lesson starts in a design of its own.</source>
+        <translation>Sen kurssi ”%1” asennetaan kohtaan Ohje › Tutoriaalit tai päivitetään ajan tasalle, ja oppitunti alkaa omassa mallissaan.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud Links</source>
+        <translation>MitCad Cloud -linkit</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud links open another MitCad. Open them in this one?</source>
+        <translation>MitCad Cloud -linkit avautuvat toisessa MitCadissa. Avataanko ne tässä?</translation>
+    </message>
+    <message>
+        <source>Let MitCad open MitCad Cloud links from web pages?</source>
+        <translation>Sallitaanko MitCadin avata MitCad Cloud -linkit verkkosivuilta?</translation>
+    </message>
+    <message>
+        <source>Open in MitCad on a MitCad Cloud page then opens its project in this MitCad. Preferences › Links shows where the links open.</source>
+        <translation>Avaa MitCadissa MitCad Cloudin sivulla avaa sen jälkeen projektin tässä MitCadissa. Asetukset › Linkit näyttää, missä linkit avautuvat.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud links open in this MitCad.</source>
+        <translation>MitCad Cloud -linkit avautuvat tässä MitCadissa.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud links open in another MitCad.</source>
+        <translation>MitCad Cloud -linkit avautuvat toisessa MitCadissa.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud links open nothing on this computer.</source>
+        <translation>MitCad Cloud -linkit eivät avaa mitään tällä tietokoneella.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud links now open in this MitCad.</source>
+        <translation>MitCad Cloud -linkit avautuvat nyt tässä MitCadissa.</translation>
+    </message>
+    <message>
+        <source>the system refused the change</source>
+        <translation>järjestelmä hylkäsi muutoksen</translation>
+    </message>
+    <message>
+        <source>the system kept another program for them</source>
+        <translation>järjestelmä piti niille toisen ohjelman</translation>
+    </message>
+    <message>
+        <source>the desktop file could not be written</source>
+        <translation>työpöytätiedostoa ei voitu kirjoittaa</translation>
+    </message>
+    <message>
+        <source>the list of default programs could not be written</source>
+        <translation>oletusohjelmien luetteloa ei voitu kirjoittaa</translation>
+    </message>
+    <message>
+        <source>macOS 12 or newer is needed</source>
+        <translation>tarvitaan macOS 12 tai uudempi</translation>
+    </message>
+    <message>
+        <source>the system did not answer in time</source>
+        <translation>järjestelmä ei vastannut ajoissa</translation>
+    </message>
+    <message>
+        <source>MitCad could not register its links: %1.</source>
+        <translation>MitCad ei voinut rekisteröidä linkkejään: %1.</translation>
     </message>
 </context>
 <context>
@@ -56667,6 +62662,153 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
     </message>
 </context>
 <context>
+    <name>mitcad::moving</name>
+    <message>
+        <source>1 design</source>
+        <translation>1 malli</translation>
+    </message>
+    <message>
+        <source>%1 designs</source>
+        <translation>%1 mallia</translation>
+    </message>
+    <message>
+        <source>1 folder</source>
+        <translation>1 kansio</translation>
+    </message>
+    <message>
+        <source>%1 folders</source>
+        <translation>%1 kansiota</translation>
+    </message>
+    <message>
+        <source>Move the project “%1” to MitCad Cloud</source>
+        <translation>Siirrä projekti ”%1” MitCad Cloudiin</translation>
+    </message>
+    <message>
+        <source>%1 in %2</source>
+        <translation>%1 kohteessa %2</translation>
+    </message>
+    <message>
+        <source>%1 — in %2</source>
+        <translation>%1 — kohteessa %2</translation>
+    </message>
+    <message>
+        <source>1 other file stays on this computer: only designs are uploaded.</source>
+        <translation>1 muu tiedosto jää tähän tietokoneeseen: vain mallit lähetetään.</translation>
+    </message>
+    <message>
+        <source>%1 other files stay on this computer: only designs are uploaded.</source>
+        <translation>%1 muuta tiedostoa jää tähän tietokoneeseen: vain mallit lähetetään.</translation>
+    </message>
+    <message>
+        <source>“%1” has no designs to move: only designs go to MitCad Cloud.</source>
+        <translation>Kohteessa ”%1” ei ole siirrettäviä malleja: vain mallit siirtyvät MitCad Cloudiin.</translation>
+    </message>
+    <message>
+        <source>Its versions are also in a git remote: the copy in MitCad Cloud is public.</source>
+        <translation>Sen versiot ovat myös git-etärepositoriossa: kopio MitCad Cloudissa on julkinen.</translation>
+    </message>
+    <message>
+        <source>Its versions are also in a git remote: the copy in MitCad Cloud is private to the organization.</source>
+        <translation>Sen versiot ovat myös git-etärepositoriossa: kopio MitCad Cloudissa näkyy vain organisaatiolle.</translation>
+    </message>
+    <message>
+        <source>Its versions are also on %1: the copy in MitCad Cloud is public.</source>
+        <translation>Sen versiot ovat myös kohteessa %1: kopio MitCad Cloudissa on julkinen.</translation>
+    </message>
+    <message>
+        <source>Its versions are also on %1: the copy in MitCad Cloud is private to the organization.</source>
+        <translation>Sen versiot ovat myös kohteessa %1: kopio MitCad Cloudissa näkyy vain organisaatiolle.</translation>
+    </message>
+    <message>
+        <source>In %1: private to the organization.</source>
+        <translation>Kohteessa %1: näkyy vain organisaatiolle.</translation>
+    </message>
+    <message>
+        <source>In %1 as drafts: public from their first save; Publish lists each in the gallery.</source>
+        <translation>Kohteessa %1 luonnoksina: julkisia ensimmäisestä tallennuksesta alkaen; Julkaise listaa kunkin galleriaan.</translation>
+    </message>
+    <message>
+        <source>In %1 as a draft: public from its first save; Publish lists it in the gallery.</source>
+        <translation>Kohteessa %1 luonnoksena: julkinen ensimmäisestä tallennuksesta alkaen; Julkaise listaa sen galleriaan.</translation>
+    </message>
+    <message>
+        <source>“%1” moved to MitCad Cloud.</source>
+        <translation>”%1” siirretty MitCad Cloudiin.</translation>
+    </message>
+    <message>
+        <source>The newest version of each design</source>
+        <translation>Kunkin mallin uusin versio</translation>
+    </message>
+    <message>
+        <source>All saved history (every saved version, oldest first)</source>
+        <translation>Koko tallennettu historia (jokainen tallennettu versio, vanhin ensin)</translation>
+    </message>
+    <message>
+        <source>This project keeps no versions on this computer.</source>
+        <translation>Tämä projekti ei säilytä versioita tällä tietokoneella.</translation>
+    </message>
+    <message>
+        <source>The local folder stays as it is; MitCad works in the MitCad Cloud copy from now on.</source>
+        <translation>Paikallinen kansio jää ennalleen; MitCad työskentelee tästä lähtien MitCad Cloud -kopiossa.</translation>
+    </message>
+    <message>
+        <source>%1 with its %n folders is one project: one license, one history, one card in the gallery</source>
+        <translation>%1 ja sen %n kansiota ovat yksi projekti: yksi lisenssi, yksi historia, yksi kortti galleriassa</translation>
+    </message>
+    <message>
+        <source>A folder %1 with one project for each of its %n top-level folders</source>
+        <translation>Kansio %1, jossa on yksi projekti kutakin sen %n ylimmän tason kansiota kohden</translation>
+    </message>
+    <message>
+        <source>%1: %n designs</source>
+        <translation>%1: %n mallia</translation>
+    </message>
+    <message>
+        <source>and %n more projects</source>
+        <translation>ja %n muuta projektia</translation>
+    </message>
+    <message>
+        <source>“%1” is in MitCad Cloud as a folder with %n projects.</source>
+        <translation>”%1” on MitCad Cloudissa kansiona, jossa on %n projektia.</translation>
+    </message>
+    <message>
+        <source>Publish “%1” to MitCad Cloud</source>
+        <translation>Julkaise ”%1” MitCad Cloudiin</translation>
+    </message>
+    <message>
+        <source>A copy of this design becomes a project of its own; the design here stays as it is.</source>
+        <translation>Tämän mallin kopiosta tulee oma projektinsa; täällä oleva malli jää ennalleen.</translation>
+    </message>
+    <message>
+        <source>The project is made at once, with no review; Submit to Community Library sends a library to review first.</source>
+        <translation>Projekti luodaan heti ilman tarkastusta; Lähetä yhteisön kirjastoon lähettää kirjaston ensin tarkastukseen.</translation>
+    </message>
+    <message>
+        <source>A copy of “%1” is in MitCad Cloud as a project of its own.</source>
+        <translation>Kopio mallista ”%1” on MitCad Cloudissa omana projektinaan.</translation>
+    </message>
+    <message>
+        <source>A copy of “%1” is published in the Community gallery as a project of its own, kept in %2.</source>
+        <translation>Kopio mallista ”%1” on julkaistu yhteisön galleriassa omana projektinaan, säilytyspaikkana %2.</translation>
+    </message>
+    <message>
+        <source>“%1” is in MitCad Cloud as a draft but could not be published: %2. Publish… on its card on the Start page tries again.</source>
+        <translation>”%1” on MitCad Cloudissa luonnoksena, mutta sitä ei voitu julkaista: %2. Julkaise… sen kortissa Aloitus-sivulla yrittää uudelleen.</translation>
+    </message>
+    <message>
+        <source>This design is saved in MitCad Cloud as a project of its own; every save of it goes there.</source>
+        <translation>Tämä malli on tallennettu MitCad Cloudiin omana projektinaan; jokainen sen tallennus menee sinne.</translation>
+    </message>
+    <message>
+        <source>“%1” is saved in MitCad Cloud as a project of its own; every save goes there.</source>
+        <translation>”%1” on tallennettu MitCad Cloudiin omana projektinaan; jokainen tallennus menee sinne.</translation>
+    </message>
+    <message>
+        <source>“%1” is published in the Community gallery and saved in %2; every save goes there.</source>
+        <translation>”%1” on julkaistu yhteisön galleriassa ja tallennettu kohteeseen %2; jokainen tallennus menee sinne.</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::printing::PrintPanel</name>
     <message>
         <source>1:&amp;1, tiled over pages</source>
@@ -56746,6 +62888,13 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
     </message>
 </context>
 <context>
+    <name>mitcad::publish_suggest</name>
+    <message>
+        <source>Suggest a title, a description, tags and a category for publishing “%1” in the MitCad Cloud Community gallery.</source>
+        <translation>Ehdota otsikko, kuvaus, tunnisteet ja luokka mallin ”%1” julkaisemiseksi MitCad Cloudin yhteisön galleriassa.</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::render::FinalRender</name>
     <message>
         <source>there is no %1 next to MitCad</source>
@@ -56798,52 +62947,20 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
         <translation>Lähetä palautetta</translation>
     </message>
     <message>
-        <source>Report a problem or suggest an improvement. You will see everything the report contains before anything is sent.</source>
-        <translation>Ilmoita ongelmasta tai ehdota parannusta. Näet kaiken, mitä raportti sisältää, ennen kuin mitään lähetetään.</translation>
-    </message>
-    <message>
-        <source>Bug</source>
-        <translation>Virhe</translation>
-    </message>
-    <message>
         <source>Something is broken</source>
         <translation>Jokin on rikki</translation>
-    </message>
-    <message>
-        <source>Tweak</source>
-        <translation>Muutos</translation>
     </message>
     <message>
         <source>Changes how an existing tool works</source>
         <translation>Muuttaa olemassa olevan työkalun toimintaa</translation>
     </message>
     <message>
-        <source>Feature</source>
-        <translation>Uusi toiminto</translation>
-    </message>
-    <message>
         <source>Makes a wholly new tool in MitCad</source>
         <translation>Tekee MitCadiin kokonaan uuden työkalun</translation>
     </message>
     <message>
-        <source>&amp;Kind:</source>
-        <translation>&amp;Laji:</translation>
-    </message>
-    <message>
         <source>A short title</source>
         <translation>Lyhyt otsikko</translation>
-    </message>
-    <message>
-        <source>&amp;Summary:</source>
-        <translation>&amp;Yhteenveto:</translation>
-    </message>
-    <message>
-        <source>What happened, what you expected, or what you would like</source>
-        <translation>Mitä tapahtui, mitä odotit tai mitä haluaisit</translation>
-    </message>
-    <message>
-        <source>&amp;Description:</source>
-        <translation>&amp;Kuvaus:</translation>
     </message>
     <message>
         <source>Optional; the report is public</source>
@@ -56858,24 +62975,96 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
         <translation>&amp;Yhteystieto:</translation>
     </message>
     <message>
-        <source>Include &amp;diagnostics (MitCad&apos;s version, the system, the graphics)</source>
-        <translation>Sisällytä &amp;diagnostiikka (MitCadin versio, järjestelmä, grafiikka)</translation>
-    </message>
-    <message>
-        <source>Include a &amp;screenshot of the window</source>
-        <translation>Sisällytä ikkunasta &amp;kuvakaappaus</translation>
-    </message>
-    <message>
-        <source>&amp;Whole Window</source>
-        <translation>&amp;Koko ikkuna</translation>
-    </message>
-    <message>
         <source>Undo the crop</source>
         <translation>Kumoa rajaus</translation>
     </message>
     <message>
-        <source>Include the desi&amp;gn (a zip to attach to the issue)</source>
-        <translation>Liitä &amp;malli (zip-tiedosto ilmoitukseen liitettäväksi)</translation>
+        <source>You see everything the report holds before anything is sent.</source>
+        <translation>Näet kaiken raportin sisällön ennen kuin mitään lähetetään.</translation>
+    </message>
+    <message>
+        <source>&amp;Bug</source>
+        <translation>&amp;Virhe</translation>
+    </message>
+    <message>
+        <source>&amp;Tweak</source>
+        <translation>&amp;Muutos</translation>
+    </message>
+    <message>
+        <source>Feat&amp;ure</source>
+        <translation>&amp;Uusi toiminto</translation>
+    </message>
+    <message>
+        <source>&amp;Question</source>
+        <translation>&amp;Kysymys</translation>
+    </message>
+    <message>
+        <source>Ask how something works; the answer comes as a reply</source>
+        <translation>Kysy, miten jokin toimii; vastaus tulee vastauksena raporttiin</translation>
+    </message>
+    <message>
+        <source>&amp;Summary</source>
+        <translation>&amp;Yhteenveto</translation>
+    </message>
+    <message>
+        <source>Already reported</source>
+        <translation>Jo raportoitu</translation>
+    </message>
+    <message>
+        <source>Refine with AI</source>
+        <translation>Tarkenna tekoälyllä</translation>
+    </message>
+    <message>
+        <source>The chat&apos;s AI asks what is missing and fills in the request; you send it</source>
+        <translation>Keskustelun tekoäly kysyy, mitä puuttuu, ja täyttää pyynnön; sinä lähetät sen</translation>
+    </message>
+    <message>
+        <source>Refined with the AI: check it before you send.</source>
+        <translation>Tarkennettu tekoälyllä: tarkista ennen lähettämistä.</translation>
+    </message>
+    <message>
+        <source>Attach</source>
+        <translation>Liitä</translation>
+    </message>
+    <message>
+        <source>&amp;Diagnostics</source>
+        <translation>&amp;Diagnostiikka</translation>
+    </message>
+    <message>
+        <source>Version, system, graphics</source>
+        <translation>Versio, järjestelmä, grafiikka</translation>
+    </message>
+    <message>
+        <source>MitCad&apos;s version, the system and the graphics</source>
+        <translation>MitCadin versio, järjestelmä ja grafiikka</translation>
+    </message>
+    <message>
+        <source>S&amp;creenshot</source>
+        <translation>&amp;Kuvakaappaus</translation>
+    </message>
+    <message>
+        <source>The region; drag on it to crop</source>
+        <translation>Alue; rajaa vetämällä sen päällä</translation>
+    </message>
+    <message>
+        <source>Drag on it to crop</source>
+        <translation>Rajaa vetämällä sen päällä</translation>
+    </message>
+    <message>
+        <source>A screenshot of the region you dragged over; drag over the part to keep</source>
+        <translation>Kuvakaappaus alueesta, jonka yli vedit; vedä säilytettävän osan yli</translation>
+    </message>
+    <message>
+        <source>A screenshot of the window; drag over the part to keep</source>
+        <translation>Kuvakaappaus ikkunasta; vedä säilytettävän osan yli</translation>
+    </message>
+    <message>
+        <source>The desi&amp;gn</source>
+        <translation>&amp;Malli</translation>
+    </message>
+    <message>
+        <source>A zip with its linked files</source>
+        <translation>Zip-tiedosto linkitettyine tiedostoineen</translation>
     </message>
     <message>
         <source>A zip of the design, the files it refers to, the report and the screenshot, to attach or e-mail</source>
@@ -56886,6 +63075,30 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
         <translation>Avaa malli liittääksesi sen</translation>
     </message>
     <message>
+        <source>&amp;Logs</source>
+        <translation>&amp;Lokit</translation>
+    </message>
+    <message>
+        <source>This session and the last</source>
+        <translation>Tämä istunto ja edellinen</translation>
+    </message>
+    <message>
+        <source>Whol&amp;e Region</source>
+        <translation>Koko &amp;alue</translation>
+    </message>
+    <message>
+        <source>Whol&amp;e Window</source>
+        <translation>Koko &amp;ikkuna</translation>
+    </message>
+    <message>
+        <source>Add &amp;Files…</source>
+        <translation>Lisää &amp;tiedostoja…</translation>
+    </message>
+    <message>
+        <source>Attach other files that show the problem: an exported model, a picture</source>
+        <translation>Liitä muita tiedostoja, jotka näyttävät ongelman: viety malli, kuva</translation>
+    </message>
+    <message>
         <source>&amp;Preview…</source>
         <translation>&amp;Esikatselu…</translation>
     </message>
@@ -56894,20 +63107,334 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
         <translation>Katso ja muokkaa raportin koko sisältöä ennen lähettämistä</translation>
     </message>
     <message>
-        <source>Include the &amp;logs of this session and the last one</source>
-        <translation>Liitä tämän ja edellisen istunnon l&amp;okit</translation>
+        <source>What would &amp;help</source>
+        <translation>Mikä &amp;auttaisi</translation>
+    </message>
+    <message>
+        <source>What you would like, and what you would use it for</source>
+        <translation>Mitä haluaisit ja mihin käyttäisit sitä</translation>
+    </message>
+    <message>
+        <source>What should &amp;work differently</source>
+        <translation>Minkä pitäisi &amp;toimia toisin</translation>
+    </message>
+    <message>
+        <source>The tool, what it does now, and what it should do instead</source>
+        <translation>Työkalu, mitä se tekee nyt ja mitä sen pitäisi tehdä sen sijaan</translation>
+    </message>
+    <message>
+        <source>What you want to &amp;know</source>
+        <translation>Mitä haluat &amp;tietää</translation>
+    </message>
+    <message>
+        <source>What you want to do in MitCad, and what you tried</source>
+        <translation>Mitä haluat tehdä MitCadissa ja mitä kokeilit</translation>
+    </message>
+    <message>
+        <source>What &amp;happened</source>
+        <translation>Mitä &amp;tapahtui</translation>
+    </message>
+    <message>
+        <source>What you did, what you expected, and what happened instead</source>
+        <translation>Mitä teit, mitä odotit ja mitä tapahtui sen sijaan</translation>
+    </message>
+    <message>
+        <source>Send Feedback to MitCad Cloud</source>
+        <translation>Lähetä palautetta MitCad Cloudiin</translation>
+    </message>
+    <message>
+        <source>You choose who sees each part, and see everything before it is sent.</source>
+        <translation>Valitset, kuka näkee kunkin osan, ja näet kaiken ennen lähettämistä.</translation>
+    </message>
+    <message>
+        <source>Optional; only MitCad&apos;s team sees it</source>
+        <translation>Valinnainen; vain MitCadin tiimi näkee sen</translation>
+    </message>
+    <message>
+        <source>An e-mail address or name for questions about the report; only MitCad&apos;s team sees it</source>
+        <translation>Sähköpostiosoite tai nimi raporttia koskevia kysymyksiä varten; vain MitCadin tiimi näkee sen</translation>
+    </message>
+    <message>
+        <source>Private: only MitCad&apos;s team</source>
+        <translation>Yksityinen: vain MitCadin tiimi</translation>
+    </message>
+    <message>
+        <source>A zip of the design and the files it refers to, private unless you choose otherwise</source>
+        <translation>Zip-tiedosto mallista ja tiedostoista, joihin se viittaa, yksityinen, ellet valitse toisin</translation>
+    </message>
+    <message>
+        <source>MitCad&apos;s log files; they may name files and designs, so they are private unless you choose otherwise</source>
+        <translation>MitCadin lokitiedostot; niissä voi näkyä tiedostojen ja mallien nimiä, joten ne ovat yksityisiä, ellet valitse toisin</translation>
+    </message>
+    <message>
+        <source>To MitCad Cloud without an account</source>
+        <translation>MitCad Cloudiin ilman tiliä</translation>
+    </message>
+    <message>
+        <source>To MitCad Cloud as &lt;b&gt;%1&lt;/b&gt;</source>
+        <translation>MitCad Cloudiin käyttäjänä &lt;b&gt;%1&lt;/b&gt;</translation>
+    </message>
+    <message>
+        <source>My &amp;Reports</source>
+        <translation>Omat &amp;raportit</translation>
+    </message>
+    <message>
+        <source>The reports you sent to MitCad Cloud, their status and the replies</source>
+        <translation>Raportit, jotka lähetit MitCad Cloudiin, niiden tila ja vastaukset</translation>
+    </message>
+    <message>
+        <source>Goes to the public issue list in your browser.</source>
+        <translation>Siirtyy julkiseen ilmoitusluetteloon verkkoselaimessasi.</translation>
+    </message>
+    <message>
+        <source>Goes to the public issue list in your browser. With MitCad Cloud it goes directly, files included.</source>
+        <translation>Siirtyy julkiseen ilmoitusluetteloon verkkoselaimessasi. MitCad Cloudin kautta se menee suoraan tiedostoineen.</translation>
+    </message>
+    <message>
+        <source>Either one turns on MitCad Cloud and accepts its Terms of Service.</source>
+        <translation>Kumpi tahansa ottaa MitCad Cloudin käyttöön ja hyväksyy sen käyttöehdot.</translation>
+    </message>
+    <message>
+        <source>Either one turns on MitCad Cloud and accepts its &lt;a href=&quot;%1&quot;&gt;Terms of Service&lt;/a&gt;.</source>
+        <translation>Kumpi tahansa ottaa MitCad Cloudin käyttöön ja hyväksyy sen &lt;a href=&quot;%1&quot;&gt;käyttöehdot&lt;/a&gt;.</translation>
+    </message>
+    <message>
+        <source>Sign &amp;In…</source>
+        <translation>&amp;Kirjaudu…</translation>
+    </message>
+    <message>
+        <source>Sign in to MitCad Cloud in your browser</source>
+        <translation>Kirjaudu MitCad Cloudiin verkkoselaimessasi</translation>
+    </message>
+    <message>
+        <source>Once you are signed in, open Send Feedback again to send through MitCad Cloud.</source>
+        <translation>Kun olet kirjautunut, avaa Lähetä palautetta uudelleen lähettääksesi MitCad Cloudin kautta.</translation>
+    </message>
+    <message>
+        <source>Send Without an &amp;Account</source>
+        <translation>Lähetä ilman &amp;tiliä</translation>
+    </message>
+    <message>
+        <source>Send this report to MitCad Cloud from this computer, without signing in or giving an e-mail address</source>
+        <translation>Lähetä tämä raportti MitCad Cloudiin tältä tietokoneelta kirjautumatta tai antamatta sähköpostiosoitetta</translation>
+    </message>
+    <message>
+        <source>Add Files to the Report</source>
+        <translation>Lisää tiedostoja raporttiin</translation>
+    </message>
+    <message>
+        <source>Remove %1 from the report</source>
+        <translation>Poista %1 raportista</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <translation>Poista %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 · %n vote(s)</source>
+        <translation>
+            <numerusform>%1 · %n ääni</numerusform>
+            <numerusform>%1 · %n ääntä</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Needs %n more vote(s) before review</source>
+        <translation>
+            <numerusform>Tarvitsee vielä %n äänen ennen tarkastusta</numerusform>
+            <numerusform>Tarvitsee vielä %n ääntä ennen tarkastusta</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Me Too</source>
+        <translation>Minulla myös</translation>
+    </message>
+    <message>
+        <source>Adds your vote and masked diagnostics to that report privately; tells you when it changes</source>
+        <translation>Lisää äänesi ja peitetyt diagnostiikkatiedot kyseiseen raporttiin yksityisesti; ilmoittaa, kun se muuttuu</translation>
+    </message>
+    <message>
+        <source>Adds your masked diagnostics privately and tells you when it changes; voting needs more karma</source>
+        <translation>Lisää peitetyt diagnostiikkatietosi yksityisesti ja ilmoittaa, kun raportti muuttuu; äänestäminen vaatii enemmän karmaa</translation>
+    </message>
+    <message>
+        <source>Added</source>
+        <translation>Lisätty</translation>
+    </message>
+    <message>
+        <source>Not open to you yet: it needs more karma from your earlier reports</source>
+        <translation>Ei vielä käytettävissäsi: se vaatii enemmän karmaa aiemmista raporteistasi</translation>
     </message>
     <message>
         <source>MitCad&apos;s log files, to attach to the issue; they may contain file and design names</source>
         <translation>MitCadin lokitiedostot ilmoitukseen liitettäväksi; niissä voi olla tiedostojen ja mallien nimiä</translation>
     </message>
+</context>
+<context>
+    <name>mitcad::report::MyReportsDialog</name>
     <message>
-        <source>Include the &amp;screenshot of the region</source>
-        <translation>Sisällytä alueen &amp;kuvakaappaus</translation>
+        <source>My Reports</source>
+        <translation>Omat raportit</translation>
     </message>
     <message>
-        <source>&amp;Whole Region</source>
-        <translation>&amp;Koko alue</translation>
+        <source>Send &amp;Now</source>
+        <translation>Lähetä &amp;nyt</translation>
+    </message>
+    <message>
+        <source>Sends the reports that wait on this computer</source>
+        <translation>Lähettää tällä tietokoneella odottavat raportit</translation>
+    </message>
+    <message>
+        <source>Report</source>
+        <translation>Raportti</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>Tila</translation>
+    </message>
+    <message>
+        <source>Who sees it</source>
+        <translation>Kuka näkee sen</translation>
+    </message>
+    <message>
+        <source>Replies</source>
+        <translation>Vastaukset</translation>
+    </message>
+    <message>
+        <source>Changed</source>
+        <translation>Muutettu</translation>
+    </message>
+    <message>
+        <source>Answer MitCad&apos;s team</source>
+        <translation>Vastaa MitCadin tiimille</translation>
+    </message>
+    <message>
+        <source>Send &amp;Answer</source>
+        <translation>Lähetä &amp;vastaus</translation>
+    </message>
+    <message>
+        <source>Sends your answer to MitCad&apos;s team; it is seen as the report is</source>
+        <translation>Lähettää vastauksesi MitCadin tiimille; sen näkevät samat kuin raportin</translation>
+    </message>
+    <message>
+        <source>&amp;Open in Browser</source>
+        <translation>&amp;Avaa verkkoselaimessa</translation>
+    </message>
+    <message>
+        <source>The report&apos;s page in MitCad Cloud</source>
+        <translation>Raportin sivu MitCad Cloudissa</translation>
+    </message>
+    <message>
+        <source>&amp;Refresh</source>
+        <translation>&amp;Päivitä</translation>
+    </message>
+    <message>
+        <source>&amp;Open in MitCad Cloud</source>
+        <translation>&amp;Avaa MitCad Cloudissa</translation>
+    </message>
+    <message>
+        <source>Opens the report (or your account) in MitCad Cloud in your browser, signed in</source>
+        <translation>Avaa raportin (tai tilisi) MitCad Cloudissa verkkoselaimessasi kirjautuneena</translation>
+    </message>
+    <message>
+        <source>Sign in to MitCad Cloud, or send a report without an account (Help › Send Feedback…), to see the reports you sent, their status and MitCad&apos;s replies here.</source>
+        <translation>Kirjaudu MitCad Cloudiin tai lähetä raportti ilman tiliä (Ohje › Lähetä palautetta…), niin näet täällä lähettämäsi raportit, niiden tilan ja MitCadin vastaukset.</translation>
+    </message>
+    <message>
+        <source>Sign &amp;In…</source>
+        <translation>&amp;Kirjaudu…</translation>
+    </message>
+    <message>
+        <source>This computer&apos;s identity has an e-mail address or GitHub now: notices come by e-mail too. Sign in to MitCad Cloud for projects.</source>
+        <translation>Tämän tietokoneen identiteetillä on nyt sähköpostiosoite tai GitHub: ilmoitukset tulevat myös sähköpostilla. Kirjaudu MitCad Cloudiin projekteja varten.</translation>
+    </message>
+    <message>
+        <source>Sent from this computer without an account: replies come here, not by e-mail. Open in MitCad Cloud to add an e-mail address or link GitHub, so that notices also come by e-mail and other computers can use the account.</source>
+        <translation>Lähetetty tältä tietokoneelta ilman tiliä: vastaukset tulevat tänne, eivät sähköpostilla. Avaa MitCad Cloudissa ja lisää sähköpostiosoite tai linkitä GitHub, jotta ilmoitukset tulevat myös sähköpostilla ja muut tietokoneet voivat käyttää tiliä.</translation>
+    </message>
+    <message>
+        <source>Could not open MitCad Cloud: %1</source>
+        <translation>MitCad Cloudia ei voitu avata: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>and %n more.</source>
+        <translation>
+            <numerusform>ja %n muu.</numerusform>
+            <numerusform>ja %n muuta.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>New since you last looked:</source>
+        <translation>Uutta edellisen katsomisen jälkeen:</translation>
+    </message>
+    <message>
+        <source>New replies or a new status</source>
+        <translation>Uusia vastauksia tai uusi tila</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n report(s) wait on this computer and are sent when MitCad Cloud is reachable.</source>
+        <translation>
+            <numerusform>%n raportti odottaa tällä tietokoneella ja lähetetään, kun MitCad Cloudiin saadaan yhteys.</numerusform>
+            <numerusform>%n raporttia odottaa tällä tietokoneella ja lähetetään, kun MitCad Cloudiin saadaan yhteys.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Reading your reports from MitCad Cloud…</source>
+        <translation>Luetaan raporttejasi MitCad Cloudista…</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not reachable just now. Try Refresh in a moment.</source>
+        <translation>MitCad Cloudiin ei juuri nyt saada yhteyttä. Kokeile Päivitä hetken kuluttua.</translation>
+    </message>
+    <message>
+        <source>Your MitCad Cloud sign-in has ended. Sign in again to see your reports.</source>
+        <translation>MitCad Cloud -kirjautumisesi on päättynyt. Kirjaudu uudelleen nähdäksesi raporttisi.</translation>
+    </message>
+    <message>
+        <source>Could not read your reports: %1</source>
+        <translation>Raporttejasi ei voitu lukea: %1</translation>
+    </message>
+    <message>
+        <source>You have not sent reports. Help › Send Feedback… sends one with the files that show the problem.</source>
+        <translation>Et ole lähettänyt raportteja. Ohje › Lähetä palautetta… lähettää raportin ongelman näyttävine tiedostoineen.</translation>
+    </message>
+    <message>
+        <source>Your reports in MitCad Cloud, newest first. Select one for its replies.</source>
+        <translation>Raporttisi MitCad Cloudissa, uusin ensin. Valitse raportti nähdäksesi sen vastaukset.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Reported %n time(s) in all.</source>
+        <translation>
+            <numerusform>Raportoitu yhteensä %n kerran.</numerusform>
+            <numerusform>Raportoitu yhteensä %n kertaa.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Files: %1</source>
+        <translation>Tiedostot: %1</translation>
+    </message>
+    <message>
+        <source>Reading the replies…</source>
+        <translation>Luetaan vastauksia…</translation>
+    </message>
+    <message>
+        <source>No replies yet.</source>
+        <translation>Ei vielä vastauksia.</translation>
+    </message>
+    <message>
+        <source>%1, MitCad&apos;s team</source>
+        <translation>%1, MitCadin tiimi</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud is not reachable just now; your answer is kept here. Send it again in a moment.</source>
+        <translation>MitCad Cloudiin ei juuri nyt saada yhteyttä; vastauksesi säilyy täällä. Lähetä se uudelleen hetken kuluttua.</translation>
+    </message>
+    <message>
+        <source>Could not send your answer: %1</source>
+        <translation>Vastaustasi ei voitu lähettää: %1</translation>
+    </message>
+    <message>
+        <source>Your answer is sent to MitCad&apos;s team.</source>
+        <translation>Vastauksesi on lähetetty MitCadin tiimille.</translation>
     </message>
 </context>
 <context>
@@ -56940,6 +63467,10 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
         <translation>Kuvakaappaus (liität sen itse ilmoituslomakkeeseen)</translation>
     </message>
     <message>
+        <source>Screenshot</source>
+        <translation>Kuvakaappaus</translation>
+    </message>
+    <message>
         <source>An issue form opened from a link cannot take files: Send saves the screenshot and tells you where, to drag it into the form.</source>
         <translation>Linkistä avattu ilmoituslomake ei voi vastaanottaa tiedostoja: Lähetä tallentaa kuvakaappauksen ja kertoo sen sijainnin, jotta voit vetää sen lomakkeeseen.</translation>
     </message>
@@ -56948,8 +63479,20 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
         <translation>Vianetsintäloki (liität sen itse ilmoituslomakkeeseen)</translation>
     </message>
     <message>
+        <source>Debug log</source>
+        <translation>Vianetsintäloki</translation>
+    </message>
+    <message>
+        <source>The latest debug log, %1. It stays on this computer unless you check this. A log may contain file paths, design names and entity names.</source>
+        <translation>Uusin vianetsintäloki, %1. Se jää tähän tietokoneeseen, ellet valitse tätä. Lokissa voi olla tiedostopolkuja, mallien nimiä ja entiteettien nimiä.</translation>
+    </message>
+    <message>
         <source>The latest debug log, %1. It stays on this computer unless you check this: Send then tells you where it is, to drag it into the form. A log may contain file paths, design names and entity names.</source>
         <translation>Uusin vianetsintäloki, %1. Se pysyy tällä tietokoneella, ellet valitse tätä: Lähetä kertoo silloin, missä se on, jotta voit vetää sen lomakkeeseen. Loki voi sisältää tiedostopolkuja, mallien nimiä ja kohteiden nimiä.</translation>
+    </message>
+    <message>
+        <source>Design (a zip of it and the files it refers to)</source>
+        <translation>Malli (zip-tiedosto siitä ja tiedostoista, joihin se viittaa)</translation>
     </message>
     <message>
         <source>Design (a zip you attach to the issue or e-mail)</source>
@@ -56960,6 +63503,14 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
         <translation>Mallin zip-tiedostoa ei voitu tehdä: %1</translation>
     </message>
     <message>
+        <source>%1, %2. It holds the open design as it is now and the designs and files it refers to. Names in it are not masked.</source>
+        <translation>%1, %2. Se sisältää avoimen mallin nykyisellään sekä mallit ja tiedostot, joihin se viittaa. Sen nimiä ei ole peitetty.</translation>
+    </message>
+    <message>
+        <source>It is larger than the %1 a report takes: leave it out.</source>
+        <translation>Se on suurempi kuin raportin sallima %1: jätä se pois.</translation>
+    </message>
+    <message>
         <source>%1, %2. It holds the open design as it is now, the designs and files it refers to, this report, the screenshot and the log of this run. Names in it are not masked.</source>
         <translation>%1, %2. Siinä on avoin malli nykyisessä tilassaan, mallit ja tiedostot, joihin se viittaa, tämä raportti, kuvakaappaus ja tämän ajon loki. Sen nimiä ei peitetä.</translation>
     </message>
@@ -56968,8 +63519,44 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
         <translation>Se on suurempi kuin ilmoitukseen mahtuvat 25 Mt: lähetä se sähköpostilla osoitteeseen %1 ja kirjoita sen nimi ilmoitukseen.</translation>
     </message>
     <message>
+        <source>Session logs</source>
+        <translation>Istuntolokit</translation>
+    </message>
+    <message>
+        <source>%1.</source>
+        <translation>%1.</translation>
+    </message>
+    <message>
+        <source>Added files</source>
+        <translation>Lisätyt tiedostot</translation>
+    </message>
+    <message>
+        <source>%1. Sent as they are, not masked.</source>
+        <translation>%1. Lähetetään sellaisinaan, peittämättä.</translation>
+    </message>
+    <message>
         <source>Duplicate key: mitcad-%1 (the same error gives the same key, so that reports of it can be found together)</source>
         <translation>Kaksoiskappaleavain: mitcad-%1 (sama virhe antaa saman avaimen, jotta sen raportit löytyvät yhdessä)</translation>
+    </message>
+    <message>
+        <source>Private parts only you and MitCad&apos;s developers see.</source>
+        <translation>Yksityiset osat näkevät vain sinä ja MitCadin kehittäjät.</translation>
+    </message>
+    <message>
+        <source>Private parts only you, MitCad&apos;s developers and %1&apos;s admins and support contacts see.</source>
+        <translation>Yksityiset osat näkevät vain sinä, MitCadin kehittäjät sekä organisaation %1 ylläpitäjät ja tukiyhteyshenkilöt.</translation>
+    </message>
+    <message>
+        <source>Send uploads this report and the parts you keep checked to MitCad Cloud without an account. Public parts show on MitCad&apos;s feedback board.</source>
+        <translation>Lähetä-painike lähettää tämän raportin ja valitsemasi osat MitCad Cloudiin ilman tiliä. Julkiset osat näkyvät MitCadin palautetaululla.</translation>
+    </message>
+    <message>
+        <source>Send uploads this report and the parts you keep checked to MitCad Cloud as %1. Public parts show on MitCad&apos;s feedback board.</source>
+        <translation>Lähetä-painike lähettää tämän raportin ja valitsemasi osat MitCad Cloudiin käyttäjänä %1. Julkiset osat näkyvät MitCadin palautetaululla.</translation>
+    </message>
+    <message>
+        <source>%1 keeps reports private.</source>
+        <translation>%1 pitää raportit yksityisinä.</translation>
     </message>
     <message>
         <source>Send opens the issue form of %1 in your web browser with this report filled in. Nothing is sent until you submit the form there. Issues are public. Your design and its files are never attached.</source>
@@ -56982,6 +63569,42 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
     <message>
         <source>&amp;Send</source>
         <translation>&amp;Lähetä</translation>
+    </message>
+    <message>
+        <source>Only MitCad&apos;s team sees it.</source>
+        <translation>Vain MitCadin tiimi näkee sen.</translation>
+    </message>
+    <message>
+        <source>Who sees it: Private (always)</source>
+        <translation>Kuka näkee sen: yksityinen (aina)</translation>
+    </message>
+    <message>
+        <source>A design is always private: only you and MitCad&apos;s developers see it</source>
+        <translation>Malli on aina yksityinen: vain sinä ja MitCadin kehittäjät näette sen</translation>
+    </message>
+    <message>
+        <source>A design is always private: only you, MitCad&apos;s developers and %1&apos;s admins and support see it</source>
+        <translation>Malli on aina yksityinen: vain sinä, MitCadin kehittäjät sekä organisaation %1 ylläpitäjät ja tuki näkevät sen</translation>
+    </message>
+    <message>
+        <source>Who sees it:</source>
+        <translation>Kuka näkee sen:</translation>
+    </message>
+    <message>
+        <source>Public: everyone on the feedback board</source>
+        <translation>Julkinen: kaikki palautetaululla</translation>
+    </message>
+    <message>
+        <source>Private: you and MitCad&apos;s developers</source>
+        <translation>Yksityinen: sinä ja MitCadin kehittäjät</translation>
+    </message>
+    <message>
+        <source>Private to %1 and MitCad&apos;s developers</source>
+        <translation>Yksityinen: %1 ja MitCadin kehittäjät</translation>
+    </message>
+    <message>
+        <source>The report&apos;s text: private makes the whole report private</source>
+        <translation>Raportin teksti: yksityinen tekee koko raportista yksityisen</translation>
     </message>
     <message>
         <source>Session logs (files you attach to the issue)</source>
@@ -58864,6 +65487,270 @@ Hyväksy säilyttää kohteen %1 ilman niitä; Peruuta kumoaa sen.</translation>
     <message>
         <source>Turns this sketch into a 3D sketch in place, keeping all its geometry</source>
         <translation>Muuttaa tämän luonnoksen paikallaan 3D-luonnokseksi säilyttäen kaiken sen geometrian</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::spaces</name>
+    <message>
+        <source>nothing was moved</source>
+        <translation>mitään ei siirretty</translation>
+    </message>
+    <message>
+        <source>nothing was renamed</source>
+        <translation>mitään ei nimetty uudelleen</translation>
+    </message>
+    <message>
+        <source>nothing was deleted</source>
+        <translation>mitään ei poistettu</translation>
+    </message>
+    <message>
+        <source>it is still in the trash</source>
+        <translation>se on yhä roskakorissa</translation>
+    </message>
+    <message>
+        <source>nothing was made</source>
+        <translation>mitään ei luotu</translation>
+    </message>
+    <message>
+        <source>nothing changed</source>
+        <translation>mikään ei muuttunut</translation>
+    </message>
+    <message>
+        <source>Could not read the projects in MitCad Cloud</source>
+        <translation>MitCad Cloudin projekteja ei voitu lukea</translation>
+    </message>
+    <message>
+        <source>Could not open %1</source>
+        <translation>Kohdetta %1 ei voitu avata</translation>
+    </message>
+    <message>
+        <source>Could not move %1</source>
+        <translation>Kohdetta %1 ei voitu siirtää</translation>
+    </message>
+    <message>
+        <source>Could not rename %1</source>
+        <translation>Kohdetta %1 ei voitu nimetä uudelleen</translation>
+    </message>
+    <message>
+        <source>Could not make the folder %1</source>
+        <translation>Kansiota %1 ei voitu luoda</translation>
+    </message>
+    <message>
+        <source>Could not delete %1</source>
+        <translation>Kohdetta %1 ei voitu poistaa</translation>
+    </message>
+    <message>
+        <source>Could not make %1 private</source>
+        <translation>Kohdetta %1 ei voitu muuttaa yksityiseksi</translation>
+    </message>
+    <message>
+        <source>Could not make %1 public</source>
+        <translation>Kohdetta %1 ei voitu muuttaa julkiseksi</translation>
+    </message>
+    <message>
+        <source>Could not make %1</source>
+        <translation>Kohdetta %1 ei voitu luoda</translation>
+    </message>
+    <message>
+        <source>Could not download a copy of %1</source>
+        <translation>Kopiota kohteesta %1 ei voitu ladata</translation>
+    </message>
+    <message>
+        <source>Could not publish %1</source>
+        <translation>Kohdetta %1 ei voitu julkaista</translation>
+    </message>
+    <message>
+        <source>Could not change the tags of %1</source>
+        <translation>Kohteen %1 tunnisteita ei voitu muuttaa</translation>
+    </message>
+    <message>
+        <source>Could not change the description of %1</source>
+        <translation>Kohteen %1 kuvausta ei voitu muuttaa</translation>
+    </message>
+    <message>
+        <source>Could not restore %1</source>
+        <translation>Kohdetta %1 ei voitu palauttaa</translation>
+    </message>
+    <message>
+        <source>Could not do it</source>
+        <translation>Toimintoa ei voitu tehdä</translation>
+    </message>
+    <message>
+        <source>Projects</source>
+        <translation>Projektit</translation>
+    </message>
+    <message>
+        <source>Add Project…</source>
+        <translation>Lisää projekti…</translation>
+    </message>
+    <message>
+        <source>My public projects</source>
+        <translation>Omat julkiset projektit</translation>
+    </message>
+    <message>
+        <source>New Public Project…</source>
+        <translation>Uusi julkinen projekti…</translation>
+    </message>
+    <message>
+        <source>My private projects</source>
+        <translation>Omat yksityiset projektit</translation>
+    </message>
+    <message>
+        <source>New Private Project…</source>
+        <translation>Uusi yksityinen projekti…</translation>
+    </message>
+    <message>
+        <source>New Project…</source>
+        <translation>Uusi projekti…</translation>
+    </message>
+    <message>
+        <source>%1 used</source>
+        <translation>%1 käytetty</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 / %2</translation>
+    </message>
+    <message>
+        <source>%1 uses %2</source>
+        <translation>%1 käyttää %2</translation>
+    </message>
+    <message>
+        <source>%1 is full: %2 of %3 used. Saving stops until there is room</source>
+        <translation>%1 on täynnä: %2 / %3 käytetty. Tallentaminen pysähtyy, kunnes tilaa vapautuu</translation>
+    </message>
+    <message>
+        <source>%1 is nearly full: %2 of %3 used. Saving stops when it is full</source>
+        <translation>%1 on lähes täynnä: %2 / %3 käytetty. Tallentaminen pysähtyy, kun se on täynnä</translation>
+    </message>
+    <message>
+        <source>%1 uses %2 of %3</source>
+        <translation>%1 käyttää %2 / %3</translation>
+    </message>
+    <message>
+        <source>Could not reach MitCad Cloud: %1. Try again when you are online.</source>
+        <translation>MitCad Cloudiin ei saatu yhteyttä: %1. Yritä uudelleen, kun olet verkossa.</translation>
+    </message>
+    <message>
+        <source>%1: private projects need MitCad Cloud Pro.</source>
+        <translation>%1: yksityiset projektit vaativat MitCad Cloud Pron.</translation>
+    </message>
+    <message>
+        <source>%1: every project in My public projects is public, from its first save.</source>
+        <translation>%1: jokainen projekti kohdassa Omat julkiset projektit on julkinen ensimmäisestä tallennuksesta alkaen.</translation>
+    </message>
+    <message>
+        <source>%1: in %2 you may open projects but not move, rename or delete them. An admin of the organization can.</source>
+        <translation>%1: kohteessa %2 voit avata projekteja mutta et siirtää, nimetä uudelleen tai poistaa niitä. Organisaation ylläpitäjä voi.</translation>
+    </message>
+    <message>
+        <source>%1: you do not have the right for this.</source>
+        <translation>%1: sinulla ei ole tähän oikeutta.</translation>
+    </message>
+    <message>
+        <source>%1: that name is taken there. Choose another one.</source>
+        <translation>%1: nimi on jo käytössä siellä. Valitse toinen.</translation>
+    </message>
+    <message>
+        <source>%1: it is no longer in MitCad Cloud, or you no longer have access to it.</source>
+        <translation>%1: sitä ei ole enää MitCad Cloudissa, tai sinulla ei ole enää käyttöoikeutta siihen.</translation>
+    </message>
+    <message>
+        <source>%1: sign in to MitCad Cloud first.</source>
+        <translation>%1: kirjaudu ensin MitCad Cloudiin.</translation>
+    </message>
+    <message>
+        <source>%1: someone is editing a design in it.</source>
+        <translation>%1: joku muokkaa siinä olevaa mallia.</translation>
+    </message>
+    <message>
+        <source>%1: the storage is full.</source>
+        <translation>%1: tallennustila on täynnä.</translation>
+    </message>
+    <message>
+        <source>%1: too many attempts. Try again in a moment.</source>
+        <translation>%1: liian monta yritystä. Yritä hetken kuluttua uudelleen.</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud refused it</source>
+        <translation>MitCad Cloud hylkäsi sen</translation>
+    </message>
+    <message>
+        <source>%1 is in %2 already: choose another name.</source>
+        <translation>%1 on jo kohteessa %2: valitse toinen nimi.</translation>
+    </message>
+    <message>
+        <source>Type a name.</source>
+        <translation>Kirjoita nimi.</translation>
+    </message>
+    <message>
+        <source>A name cannot hold a slash.</source>
+        <translation>Nimessä ei voi olla kauttaviivaa.</translation>
+    </message>
+    <message>
+        <source>A name has at most 200 characters.</source>
+        <translation>Nimessä on enintään 200 merkkiä.</translation>
+    </message>
+    <message>
+        <source>Renamed %1 to %2.</source>
+        <translation>%1 nimettiin uudelleen: %2.</translation>
+    </message>
+    <message>
+        <source>Deleted %1 from MitCad Cloud.</source>
+        <translation>%1 poistettiin MitCad Cloudista.</translation>
+    </message>
+    <message>
+        <source>Moved %1 to %2.</source>
+        <translation>%1 siirrettiin kohteeseen %2.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Moved %n projects to %1.</source>
+        <translation>
+            <numerusform>%n projekti siirrettiin kohteeseen %1.</numerusform>
+            <numerusform>%n projektia siirrettiin kohteeseen %1.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Moved %n items to %1.</source>
+        <translation>
+            <numerusform>%n kohde siirrettiin kohteeseen %1.</numerusform>
+            <numerusform>%n kohdetta siirrettiin kohteeseen %1.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Renamed %1 back to %2.</source>
+        <translation>%1 nimettiin takaisin: %2.</translation>
+    </message>
+    <message>
+        <source>Restored %1.</source>
+        <translation>%1 palautettiin.</translation>
+    </message>
+    <message>
+        <source>Moved %1 back.</source>
+        <translation>%1 siirrettiin takaisin.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Moved %n back.</source>
+        <translation>
+            <numerusform>%n kohde siirrettiin takaisin.</numerusform>
+            <numerusform>%n kohdetta siirrettiin takaisin.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Versions also in a git remote</source>
+        <translation>Versiot myös git-etärepositoriossa</translation>
+    </message>
+    <message>
+        <source>Versions also on %1</source>
+        <translation>Versiot myös kohteessa %1</translation>
+    </message>
+    <message>
+        <source>MitCad Cloud</source>
+        <translation>MitCad Cloud</translation>
+    </message>
+    <message>
+        <source>Only on this computer</source>
+        <translation>Vain tällä tietokoneella</translation>
     </message>
 </context>
 </TS>

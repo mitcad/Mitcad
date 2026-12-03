@@ -157,6 +157,35 @@ fn a_folder_is_told_for_what_it_is() {
         Err(VcsError::InvalidPath(_))
     ));
 
+    // A MitCad Cloud working copy (mitcad#1957): a project without git,
+    // whose state names its service, space and project.
+    let working = scratch.join("working-copy");
+    fs::create_dir_all(working.join(".mitcad/local")).unwrap();
+    fs::write(
+        working.join(".mitcad/project.json"),
+        "{\"format\": \"mitcad-project\", \"version\": 1}\n",
+    )
+    .unwrap();
+    fs::write(
+        working.join(".mitcad/local/cloud.json"),
+        json!({"format": "mitcad-cloud-working-copy", "version": 1,
+               "service": "https://cloud.example.org", "space_id": "s", "space_name": "Example Machines",
+               "space_kind": "organisation", "project_id": "p", "project_name": "Gearbox",
+               "account_id": "a", "role": "editor", "files": {}, "queue": [{"path": "x.mitcad"}]})
+        .to_string(),
+    )
+    .unwrap();
+    let info = inspect_folder(&working).unwrap();
+    assert_eq!(info.kind, FolderKind::Project);
+    assert!(!info.has_history && !info.cloud);
+    let cloud = info.mitcad_cloud.expect("a MitCad Cloud project");
+    assert_eq!(cloud["project_name"], "Gearbox");
+    assert_eq!(cloud["space_name"], "Example Machines");
+    assert_eq!(cloud["role"], "editor");
+    assert_eq!(cloud["waiting"], 1);
+    let plain = inspect_folder(&designs).unwrap();
+    assert_eq!(plain.mitcad_cloud, None);
+
     // A Local project and a folder inside it.
     let (repo, _) = ProjectRepo::init(&scratch.join("local"), Some(&author())).unwrap();
     let part = repo.root().join("part.mitcad");
@@ -351,7 +380,7 @@ fn a_folder_is_told_for_what_it_is() {
         None,
     )
     .unwrap();
-    assert!(text.contains(": a Cloud project\n"), "{text}");
+    assert!(text.contains(": a Git project\n"), "{text}");
     assert!(!text.contains("s3cret"), "{text}");
 }
 
@@ -413,7 +442,8 @@ fn a_local_project_is_made_with_its_first_version() {
     // The shared settings in the first version (New Project's Live updates).
     let shared = json!({"edit_locks": {"idle_minutes": 20},
                         "live_updates": {"broker": "mqtts://broker.example.com"}});
-    let local = json!({"name": "Workshop", "sync": {"send_at_once": false, "check_minutes": 30},
+    let local = json!({"name": "Workshop",
+                       "sync": {"send_at_once": false, "check_minutes": 30, "take_newer": false},
                        "live": {"mode": "broker", "broker": "mqtts://local.example.com", "prefix": "private"}});
     let answer = projects_run(
         json!({"cmd": "create_project", "dir": scratch.join("live"), "author": AUTHOR,
@@ -432,6 +462,7 @@ fn a_local_project_is_made_with_its_first_version() {
     assert_eq!(settings["local"]["name"], "Workshop");
     assert_eq!(settings["local"]["sync"]["send_at_once"], false);
     assert_eq!(settings["local"]["sync"]["check_minutes"], 30);
+    assert_eq!(settings["local"]["sync"]["take_newer"], false);
     assert_eq!(settings["local"]["live"]["prefix"], "private");
     assert_eq!(
         settings["live_updates"]["broker"],

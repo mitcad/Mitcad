@@ -5,6 +5,7 @@
 
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QList>
 #include <QObject>
 #include <QString>
 
@@ -315,6 +316,10 @@ public:
   // file again now as one undo step (Update Link), or every linked
   // design's when `component` is empty (Update All Links).
   virtual void openLinkedDesign(const QString& /*component*/) {}
+  // A link (its path as the design saves it) to a MitCad Cloud file the
+  // user cannot read (mitcad#1957): shown as saved, never opened or
+  // updated.
+  virtual bool linkWithoutAccess(const QString& /*link*/) const { return false; }
   // A library source of the design (`S1`, a derived part's `source`;
   // mitcad#1812): its design as the design keeps it, opened read-only in a
   // tab of its own (Derived Component's Open Source Design).
@@ -334,6 +339,11 @@ public:
   // imported into it, its occurrences keeping their placements, as one
   // undo step.
   virtual void locateMissingFile(const QString& /*component*/) {}
+  // Board Options… (mitcad#2847) of a circuit board linked from its
+  // .kicad_pcb file (a uid, its name `name`): its holes, copper and
+  // silkscreen chosen again and the board read again with them, as one
+  // undo step.
+  virtual void editBoardOptions(const QString& /*component*/, const QString& /*name*/) {}
 
   // CAM (mitcad#1013, cam/MainWindowCam.cpp): a setup or an operation (by
   // id) edited in its panel; a setup's toolpaths generated, simulated or
@@ -346,6 +356,9 @@ public:
   // mitcad#2767).
   virtual void editCamPointsProfile(int /*setup*/, int /*profile*/) {}
   virtual void runCamAction(const QString& /*action*/, int /*setup*/) {}
+  // Post Process… of some of a setup's operations (their Browser rows,
+  // mitcad#2806).
+  virtual void postCamOperations(int /*setup*/, const QList<int>& /*operations*/) {}
   virtual void setCurrentCamOperation(int /*operation*/) {}
 
   // Forms (mitcad#1757, MainWindowForm.cpp): whether a body carries a
@@ -372,6 +385,12 @@ public:
   // `insert.reconstruct_point_cloud`) opened on a cloud, from its row in
   // the Browser.
   virtual void startPointCloudTool(const QString& /*command*/, const QString& /*name*/) {}
+
+  // Edit Options as a tool card (mitcad#2778, MainWindowComponentOptions.cpp,
+  // commands/EditOptionsCommand.hpp): the card opened on what `target`
+  // names (EditOptionsCard::target: the component, its name, the
+  // occurrence, ...), from the Browser's gear and Edit Options….
+  virtual void editComponentOptions(const QJsonObject& /*target*/) {}
 };
 
 } // namespace mitcad

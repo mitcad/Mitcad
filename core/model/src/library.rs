@@ -73,6 +73,72 @@ pub struct LibraryRef {
     /// that it holds without the library.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub non_printable: bool,
+    /// The part of a library design of several parts that this component
+    /// is (mitcad#2909, the manifest's `parts`); None for a component
+    /// made of the whole design.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<PartRef>,
+}
+
+/// A part of a library design of several parts (mitcad#2909, a
+/// component's `parts` in the manifest, `docs/libraries.md`, *Parts*): a
+/// named group of the design's bodies, by the names the design gives
+/// them, and the mount frames that are its own wherever they lie (a frame
+/// it does not name is the part's whose body it lies on). Insert from
+/// Library makes one component of each part, all with the same options.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DesignPart {
+    /// 2 to 64 characters of `a-z`, `0-9` and `-`, unique in the component.
+    pub id: String,
+    /// For people (`Lid`): the part's component is named after it.
+    pub name: String,
+    /// The names of the design's bodies that make the part.
+    #[serde(default)]
+    pub bodies: Vec<String>,
+    /// Mount frames of the design that are this part's, whatever body
+    /// they lie on.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mounts: Vec<String>,
+}
+
+/// Which part of a library design of several parts a component is
+/// (mitcad#2909): the part's id and name, and the components inserted
+/// together, which share their options: those of the same library
+/// component with the same `together` (the first part's component when
+/// they were inserted).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PartRef {
+    pub id: String,
+    pub name: String,
+    pub together: crate::ids::ComponentUid,
+}
+
+impl LibraryRef {
+    /// Whether `other` was inserted together with this one from the same
+    /// library design of several parts (mitcad#2909).
+    pub fn inserted_with(&self, other: &LibraryRef) -> bool {
+        match (&self.part, &other.part) {
+            (Some(a), Some(b)) => {
+                a.together == b.together
+                    && self.library == other.library
+                    && self.component == other.component
+            }
+            _ => false,
+        }
+    }
+}
+
+/// The name a part of a library design of several parts takes after the
+/// whole design's (mitcad#2909): `Carry case 3x2 Lid`; the part's name
+/// alone when the whole has none.
+pub fn part_name(whole: &str, part: &str) -> String {
+    let whole = whole.trim();
+    if whole.is_empty() {
+        part.trim().to_owned()
+    } else {
+        format!("{whole} {}", part.trim())
+    }
 }
 
 /// The standard tag of a row made to no standard (mitcad#949): a
@@ -274,6 +340,10 @@ pub struct LibrarySource {
     /// The manifest's `non_printable` of the component, else of the
     /// library (mitcad#2214): its bodies are not for print services.
     pub non_printable: bool,
+    /// The manifest's `parts` of the component (mitcad#2909): the groups
+    /// of its design's bodies that are inserted as components of their
+    /// own; empty for a design inserted whole.
+    pub parts: Vec<DesignPart>,
 }
 
 impl LibrarySource {
@@ -308,6 +378,52 @@ pub trait LinkResolver: Send + Sync {
     fn print_library(&self) -> Result<Vec<(String, Vec<u8>)>, String> {
         Ok(Vec::new())
     }
+
+    /// Whether the library of `request` is on this computer at the version
+    /// asked for (its newest when `rev` is empty), so that its component
+    /// is read without fetching anything (mitcad#2691: what an external
+    /// client may insert). Resolvers that read no network answer whether
+    /// [`LinkResolver::library_source`] reads it.
+    fn installed(&self, request: &LibraryRequest) -> bool {
+        self.library_source(request).is_ok()
+    }
+
+    /// The component libraries on this computer, each at its newest
+    /// version, with their components (mitcad#2691: what an external
+    /// client may insert), read without fetching anything. Resolvers that
+    /// cannot list theirs have none.
+    fn installed_libraries(&self) -> Result<Vec<InstalledLibrary>, String> {
+        Ok(Vec::new())
+    }
+}
+
+/// A component library on this computer at its newest version
+/// ([`LinkResolver::installed_libraries`], mitcad#2691).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct InstalledLibrary {
+    pub id: String,
+    pub name: String,
+    /// Where it was fetched from, without user information.
+    pub url: String,
+    /// The newest version's commit and its tag (empty for none).
+    pub rev: String,
+    pub label: String,
+    pub components: Vec<InstalledComponent>,
+}
+
+/// A component of an [`InstalledLibrary`]: its id and name, its first
+/// category, its design's configuration options, rows and default row,
+/// and its published parameters (the fields of its form); all empty for a
+/// component that is not configurable.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct InstalledComponent {
+    pub id: String,
+    pub name: String,
+    pub category: String,
+    pub options: Vec<String>,
+    pub rows: Vec<String>,
+    pub default_row: Option<String>,
+    pub published: Vec<String>,
 }
 
 static RESOLVER: RwLock<Option<Arc<dyn LinkResolver>>> = RwLock::new(None);
@@ -445,6 +561,7 @@ mod tests {
             build: None,
             rows: BTreeMap::new(),
             non_printable: false,
+            parts: Vec::new(),
         }
     }
 

@@ -107,6 +107,13 @@ struct DesignImportBatch;
 class FloatingLayout;
 class GlassCard;
 class LockController;
+class CloudController;
+class CloudLinkPanel;
+struct CommunityLibraryChoice; // files/LibraryDialogs.hpp (mitcad#2776)
+namespace community {
+struct Meta;
+struct Publication;
+} // namespace community
 enum class InPlaceEnd; // files/LockController.hpp
 class MeasureHistoryView;
 class MessageBand;
@@ -114,6 +121,7 @@ class MessageCenter;
 class LinkWatcher;
 class MessageHistory;
 class ProjectIndicator;
+class AccountIndicator;
 class ProjectsPanel;
 class RemoteController;
 class LiveController;
@@ -129,6 +137,7 @@ class ReportCenter;
 class SectionWorker;
 class ViewController;
 class SpaceMouseController;
+struct SpaceMouseRates;
 class RepeatKeyFilter;
 class StartPage;
 class PaintWatch; // whether the widgets over the view reach the screen (mitcad#2031)
@@ -154,6 +163,7 @@ struct BrowserComponentInfo;
 struct JointHighlight;
 struct FileVersion;
 struct MountPart;
+struct EditOptionsCard; // Edit Options as a tool card (mitcad#2778)
 struct RecoverableSession;
 class ToolbarPanelReveal; // the hidden toolbar panel's reveal (mitcad#2426)
 
@@ -204,6 +214,18 @@ public:
 
   WindowManager* windowManager() const { return m_windowManager; }
   QString documentFilePath() const { return m_filePath; }
+  // The name the window title shows for the design: its file's name, else
+  // the name it was given (a version opened as a design of its own, an
+  // import opened as a new design), else "Untitled" (mitcad#2456: the
+  // document tab of a design without a file shows it).
+  QString documentTitleName() const { return documentName(); }
+  // A Community publication opened read-only (mitcad#2978,
+  // cloud/MainWindowCommunityOpen.cpp): its document tab's title, "Hex key
+  // holder (Community, read-only)"; "" for any other design.
+  QString communityTabTitle() const;
+  // Whether the design has unsaved changes (mitcad#2348: another window's
+  // remote work asks before it takes newer versions of the project).
+  bool hasUnsavedChanges() const { return isModified(); }
   // The frontend pauses hidden document viewers without replacing them.
   void setDocumentVisible(bool visible);
   bool closeDocumentWindow();
@@ -308,6 +330,19 @@ public:
   // window to the front.
   void openExternalFile(const QString& path);
 
+  // A MitCad link (mitcad#2403, cloud/MainWindowCloudLinks.cpp) from
+  // `source` (LinkReceiver::sourceName): read by the core's strict parser,
+  // weighed by the policy (MitCad Cloud on, Preferences › Links), asked
+  // about once, then opened from the window's own configured service.
+  void openLink(const QString& link, const QString& source);
+
+  // Whether MitCad Cloud links reach this MitCad (mitcad#2450,
+  // cloud/MainWindowLinkScheme.cpp, cloud/LinkScheme.hpp): asked once at
+  // start, when the window shows and no dialog is open, while MitCad Cloud
+  // is on and the links open another MitCad or nothing; Register makes this
+  // MitCad their handler, a failure said in the status bar.
+  void askLinkSchemeAtStart();
+
   // Offers the unsaved work that sessions which did not end normally left
   // in the recovery folder (P8c), if there is any; an .f3d design opened at
   // start-up comes in first.
@@ -338,6 +373,39 @@ public:
   // back: workspace block, tab row and groups". The document frame calls it
   // as its tabs show or hide; nothing in the Floating layout.
   void updateStartToolbar();
+  // The Start page with a group's add card (mitcad#2336): "projects" for
+  // File › New Project…, "public" for New Project in MitCad Cloud…; false
+  // when the window has no Start tab or the group is not shown (the caller
+  // then opens its dialog). Logs "Start page add card: …".
+  bool showStartAddCard(const QString& groupKey);
+  // The Start page's Community with its gallery (mitcad#2978): Open
+  // Project…'s Browse Community… (`from` for the log). False when the
+  // window has no Start tab or the Community row is not there.
+  bool showStartCommunity(const QString& from);
+  // Publish Design to MitCad Cloud… (mitcad#2480): the Start page with My
+  // public projects' add card in its publish form for the saved design
+  // file `design` (shown once the cloud groups are read); after Publish or
+  // Cancel the window goes back to its design, whose band says where the
+  // copy went. False when the window has no Start tab or MitCad Cloud has
+  // no account. `untitled`: `design` is the window's untitled design staged
+  // for it (stageUntitledDesign): once its project is made the window saves
+  // it there (savePublishedCopy), and the staged folder goes. `from`: Save
+  // As › MitCad Cloud of the saved design at `from` (mitcad#2628), saved
+  // there the same way while the window still shows it.
+  bool showStartPublishCard(const QString& design, bool untitled = false, const QString& from = QString());
+  // Move Project to MitCad Cloud… (mitcad#2486): the Start page with My
+  // public projects' add card in its move form for the local project at
+  // `root` (shown once the cloud groups are read; its unsaved changes asked
+  // about by the caller first). Cancel takes the window back to its design;
+  // Move opens the moved project's working copy, whose band says where it
+  // went (a project per folder: the status bar says so). False when the
+  // window has no Start tab or MitCad Cloud has no account.
+  bool showStartMoveCard(const QString& root);
+  // A cloud project's Remove from This Computer (mitcad#2336): its working
+  // copy's folder removed after one question (saves that wait named), not
+  // while it is the window's project. Logs "Start page removed the working
+  // copy of <name>".
+  void removeCloudWorkingCopy(const QString& root, const QString& name);
   // The last design closed with Preferences › General › Quit MitCad when
   // the last design is closed off (mitcad#2142; WindowManager::closeDesign):
   // after the save question the design goes, and the window stays on the
@@ -544,6 +612,7 @@ public:
   // Linked designs (mitcad#1416; files/MainWindowLinks.cpp): Open Linked
   // Design, Update Link and Update All Links.
   void openLinkedDesign(const QString& component) override;
+  bool linkWithoutAccess(const QString& link) const override;
   // Open Source Design of a library part (mitcad#1812): the source's
   // design written to the cache and opened read-only.
   void openLibrarySource(const QString& source) override;
@@ -552,6 +621,8 @@ public:
   void chooseLinkedParts(const QString& component) override;
   // Locate Missing File… (mitcad#2658, files/MainWindowLinks.cpp).
   void locateMissingFile(const QString& component) override;
+  // Board Options… (mitcad#2847, files/MainWindowBoard.cpp).
+  void editBoardOptions(const QString& component, const QString& name) override;
   // Edit in Place (mitcad#2321, files/MainWindowEditInPlace.cpp): the
   // linked design of `component` edited inside this design, in its own
   // document (its tab's, lent while the mode lasts, or read without a tab);
@@ -774,6 +845,9 @@ private:
   // running (mitcad#1681): "Open a sketch first: Create Sketch (Alt+S)",
   // "Finish the sketch first: ..."; empty otherwise.
   QString modeHint(const CommandDef& def) const;
+  // A Model action marked inSketch (Edit Parameters, mitcad#2951) while a
+  // 2D sketch is open: it runs with the sketch left open.
+  bool runsInOpenSketch(const CommandDef& def) const;
   void updateActions();
   void trigger(const QString& id) override;
   // The sketch tool on (SketchController::toolChanged) shows checked on the
@@ -1367,11 +1441,13 @@ private:
   };
   // A body clipped at the plane of the kept clips: the body's shape that
   // was clipped and what is left (null when its clip failed, with its
-  // error).
+  // error), and its caps when a round worked them out with the clip
+  // (mitcad#3086; null for a clip made on the UI thread).
   struct SectionClip {
     std::shared_ptr<geometry::Shape> source;
     std::shared_ptr<geometry::Shape> shape;
     QString error;
+    std::shared_ptr<const SectionCaps> caps = nullptr;
   };
   // What the plane did to the bodies shown at it last (mitcad#1230), as
   // displayBodies found them: the bodies whose clip failed (shown whole),
@@ -1386,24 +1462,36 @@ private:
     int removed = 0;
   };
   // The panel's measurement, waiting for the view's clips, then for its
-  // round (posted).
+  // round (posted), with the document's revision it was prepared at: a
+  // model job does not stop it (mitcad#3086), and one that changed the
+  // design meanwhile has it measured again.
   struct SectionMeasurement {
     quint64 id = 0;
     QJsonObject query;
     QPointer<QObject> context;
     Measured done;
     bool posted = false;
+    qint64 revision = -1;
   };
   // The clips kept for the plane last clipped (by key), for every way the
   // bodies are shown at that plane again (visibility, the round's own
   // display), the measurement asked for and what the plane did to the
-  // bodies last shown.
+  // bodies last shown. While Section Analysis' plane has bodies the kept
+  // clips lack (a new plane, a body changed or shown), the view shows what
+  // the kept clips have (an older plane's) and the others whole until a
+  // round brings their clips: never clipped on the UI thread (mitcad#3086,
+  // `pending`; `scheduled`: catchUpSection is queued or waits for the
+  // model's idle point; `fromRounds`: the kept clips are a round's, not
+  // Hide Above Sketch's, whose plane's clips are not shown meanwhile).
   struct SectionState {
     QJsonValue plane;
     QHash<QString, SectionClip> clips;
     std::optional<SectionMeasurement> measurement;
     quint64 measurements = 0;
     SectionOutcome outcome;
+    bool pending = false;
+    bool scheduled = false;
+    bool fromRounds = false;
   };
   // The warning of the shown section's failed clips (mitcad#1230), once
   // per section and set of failed bodies: posted (the message band, the
@@ -1428,9 +1516,16 @@ private:
   // `appearance_image` query; empty when it has none): a design's own, or
   // a built-in wood's or panel's (mitcad#2186).
   QByteArray embeddedImage(const QString& id, const QString& map) const;
-  // The cut bodies' shapes from the kept clips, the missing ones clipped
-  // here (on the UI thread, after the worker stopped) and kept.
+  // The cut bodies' shapes from the kept clips. At Section Analysis' plane
+  // (mitcad#3086) the missing ones show what the kept clips have of them
+  // (an older plane's clip of the same shape) or are whole, and a round
+  // brings them (SectionState::pending, catchUpSection); at the sketch's
+  // plane (Hide Above Sketch) they are clipped here and kept.
   void useClips(const SectionTargets& cut, std::vector<BodyDisplay>& bodies) const;
+  // After the bodies are shown with clips missing (SectionState::pending):
+  // the round that brings them, once no View round runs or waits and the
+  // model is idle. Never clips on the UI thread.
+  void catchUpSection();
   // Starts the round that clips the bodies at m_section and meshes them
   // for the view, which shows them when it is ready; false when there is
   // nothing to clip (the kept clips have them) or it cannot start.
@@ -1439,12 +1534,13 @@ private:
   // while the plane is still the section's.
   struct SectionRound;
   void showSectionRound(const SectionRound& round, const QJsonValue& plane, const QString& error);
-  // Posts the waiting measurement once no view round runs or waits.
+  // The round's bodies kept at `plane` as clips that failed with `error`:
+  // shown whole with the warning (mitcad#1230), not clipped on the UI
+  // thread instead (mitcad#3086).
+  void keepFailedClips(const SectionRound& round, const QJsonValue& plane, const QString& error);
+  // Posts the waiting measurement once no view round runs or waits and
+  // the view has every clip of the plane.
   void measureIfWaiting();
-  // Before a model job: the worker's rounds told to stop (not waited for:
-  // they read nothing the job writes into), and done again once the window
-  // is idle, from the document as the job left it.
-  void redoSectionWork();
   // In sketch mode, for UI tests: how far each shown body reaches in front
   // of the sketch plane (at most 0 with Hide Above Sketch).
   void logSketchReach(const std::vector<BodyDisplay>& bodies);
@@ -1454,15 +1550,36 @@ private:
   // New Design: the window that shows the new design (this one or a new
   // one), or null when it was cancelled or deferred.
   MainWindow* newDocument(const QString& preset = QStringLiteral("hybrid"));
-  // An untitled design with no file, no changes, no features and no bodies,
-  // and no job computing (WindowManager::reusable, mitcad#2168).
+  // An untitled design with no file, no name of its own (not a version or
+  // an import opened as a new design, mitcad#2455), no changes, no
+  // features and no bodies, and no job computing (WindowManager::reusable,
+  // mitcad#2168).
   bool emptyUntitledDesign() const;
   bool deferForNativeCommand(std::function<void()> action);
   void clearNativeCommandContinuation();
   QMetaObject::Connection m_nativeCommandContinuation;
-  void openDocument();
+  // File › Open… (mitcad#2628, files/MainWindowOpenSave.cpp): the places
+  // dialog (files/PlaceDialogs.hpp) shown at `place` ("" This computer),
+  // then what was chosen there opened.
+  void openDocument(const QString& place = QString());
+  // Open's system file dialog (This computer's Browse…, Open from Project's
+  // Another File…): a design, or a file Open imports; `readOnly` opens a
+  // design without its edit lock; `asked`: unsaved changes asked already.
+  void openFromComputer(bool readOnly = false, bool asked = false);
+  // A file chosen in Open…'s places opened: as the system dialog's choice
+  // (`replacing`: in this window), read-only for a design when asked.
+  void openChosenFile(const QString& path, bool replacing, bool readOnly);
   bool save();
+  // Save As without its places: the project picker in a project, else the
+  // file dialog (a new design's save, a read-only window's copy).
   bool saveAs();
+  // File › Save As… (mitcad#2628): the places dialog (This computer, a
+  // project, MitCad Cloud), then the save there.
+  bool saveAsPlace();
+  // Save As › MitCad Cloud (mitcad#2628): the design as a new MitCad Cloud
+  // project of its own, as publishing an untitled design makes one; the
+  // window's design is the project's from then on.
+  bool saveAsToCloud();
   // Save As's file dialog, without the project picker: Save on This
   // Computer… of a new design's save (mitcad#2183).
   bool saveAsFile();
@@ -1541,6 +1658,14 @@ private:
   // (relative), else the one opened last, else the newest; none (an
   // untitled design in the project) when it has none (mitcad#145).
   bool openProjectDesign(const QString& root, const QString& design);
+  // Making or opening a project never closes the design open here
+  // (mitcad#2461): it replaces it only when the window has no design open
+  // (its empty untitled one) or Open in the current window is on. Callers
+  // ask about unsaved changes first only when it does.
+  bool projectReplacesDesign() const;
+  // The window a project opens in: this one when it replaces the design,
+  // else a new tab beside it.
+  MainWindow* windowForProject();
   // File > Open from Cloud.
   void openFromCloud(const OpenFromCloudOptions& options = OpenFromCloudOptions(), bool ask = true);
   // File > Open Read-Only: a design without an edit lock.
@@ -1616,6 +1741,12 @@ private:
   void showProjectInPanel(const QString& root);
   // Its projects read again (after Save, a sync, the focus back).
   void refreshProjectsPanel();
+  // The open projects (mitcad#2469, projects/OpenProjects.hpp) told what
+  // the windows have now: each window's current project while it has a
+  // design open (`self` alone when no window manager lists the windows).
+  // After a window's project or design changed and whenever the windows
+  // change; every window's panel follows.
+  static void updateOpenProjects(MainWindow* self);
   // File > New Design (Ctrl+N): a design named in place in the panel's
   // selected folder of the current project, made as a version and opened;
   // without a current project an untitled design (newDocument, mitcad#175).
@@ -1764,6 +1895,64 @@ private:
   // with the remote's and the indicator's ends; updateLive tells it the
   // current project and the open design.
   void createLive();
+  // MitCad Cloud projects (mitcad#1957, cloud/MainWindowCloud.cpp): the
+  // controller and the File › MitCad Cloud commands.
+  void createCloud();
+  void registerCloudCommands();
+  // While MitCad Cloud is not available (mitcad#2988, CloudConsent.hpp):
+  // its commands (cloud.*, Help › My Reports…, Library Manager…, Submit to
+  // Community Library…) not there at all (setCommandUnavailable), before
+  // the menus and the ribbon are made.
+  void hideUnavailableCloudCommands();
+  // Publish Design to MitCad Cloud… (mitcad#2470): a copy of `design` (""
+  // the window's open design; its unsaved changes asked about first) as a
+  // MitCad Cloud project of its own, its details asked by the Start page's
+  // add card (mitcad#2480, showStartPublishCard); the design stays where it
+  // is, open. An untitled design (owner 26.11.2026) is not asked about: it
+  // is saved in the new project instead, which its later saves go to.
+  void publishDesignToCloud(const QString& design);
+  // The window's untitled design written to a folder of its own for the
+  // publish card (a copy; the window keeps it untitled); "" when it could
+  // not be (said in the status bar). Leftover folders of earlier ones, a
+  // day old, go.
+  QString stageUntitledDesign();
+  // The untitled design published: saved as the only design of its new
+  // project's working copy at `root`, the window's design from then on;
+  // that file, "" when the window has another design now or the save failed.
+  // `from`: the saved design Save As › MitCad Cloud took (mitcad#2628), ""
+  // the untitled one.
+  QString savePublishedCopy(const QString& root, const QString& from = QString());
+  // The project storage's MitCad Cloud choice (mitcad#2628), shared with the
+  // commands that stay registered: whether MitCad Cloud is on (the choice
+  // offered); New Project in MitCad Cloud (cloud.new_project, New Project's
+  // Storage MitCad Cloud): the Start page's card of My public projects, else
+  // its dialog; the move of the project in `root` to MitCad Cloud
+  // (cloud.move_project, Project Settings' storage change, the Start page's
+  // project menu): its unsaved changes asked first when it is the window's,
+  // signed in first, then the Start page's card in its move form.
+  bool mitcadCloudOn() const;
+  void newMitCadCloudProject();
+  void moveProjectToMitCadCloud(const QString& root);
+  // MitCad Cloud on or off (mitcad#2322): its commands shown while on,
+  // Turn on MitCad Cloud… while off; the account indicator follows
+  // (mitcad#2628).
+  void updateCloudCommands();
+  // File › Project and the commands of the File menu of mitcad#2628
+  // (files/MainWindowProjectMenu.cpp): Close Project, Sync's way and Open
+  // in Browser's page per project kind (projectmenu::syncWay), registered
+  // after the remote's; the submenu named after the current project and
+  // its kind, with New Project… and Open… only while there is none
+  // (updateProjectMenu, as the project changes and the menus are built).
+  void registerProjectMenuCommands();
+  void updateProjectMenu();
+  void syncProject();
+  void openProjectInBrowser();
+  void closeProject();
+  // Export… (mitcad#2628): the other kinds of file it hands over to their
+  // commands (a snapshot of the view, the timeline as a script, the open
+  // drawing's formats), each as its command's id and the type's text, those
+  // enabled now.
+  QVector<QPair<QString, QString>> otherExports() const;
   void updateLive();
 
   // Autosave (P8, files/MainWindowAutosave.cpp): the manager asks the
@@ -1805,14 +1994,114 @@ private:
   void prepareLibraryMenuActions();
   void logLibraryMenu(QMenu* menu);
   // Browse Components (mitcad#1283) on its Installed view, or (`community`)
-  // on Community: Insert from Library and Community Library open it so.
-  void browseComponents(bool community);
+  // on Community: Insert from Library and Community Library open it so;
+  // (`cloud`) on MitCad Cloud, Insert from Community's (mitcad#2360), while
+  // MitCad Cloud is on.
+  void browseComponents(bool community, bool cloud = false);
+  // Insert from Community (mitcad#2360, cloud/MainWindowCommunityInsert.cpp):
+  // the part chosen on Browse Components' MitCad Cloud tab fetched into the
+  // cache of Community parts (forked with `licence`) and inserted into this
+  // design linked, as one undo step with its origin, license and
+  // attribution in its component's properties. `design`: its path in the
+  // publication, "" the first.
+  void insertCommunityPart(const community::Publication& publication, const community::Meta& meta,
+                           const QString& licence, const QString& design);
+  // Open from the Start page's Community (mitcad#2978,
+  // cloud/MainWindowCommunityOpen.cpp): the publication fetched into the
+  // cache of Community parts as Insert from Community fetches a part (from
+  // the cache once there) and its design (`design` its path in the
+  // publication, "" the first) opened read-only in a tab of its own, its
+  // title saying so; `done` with "" once open, else the failure in words.
+  // An edit is refused in words with Copy to My Projects in the message
+  // band. Logs "Community publication opened read-only: <title>" and
+  // "Community publication: edit refused (read-only)".
+  void openCommunityPublication(const community::Publication& publication, const QString& licence,
+                                const QString& design, std::function<void(const QString& error)> done);
+  bool openCommunityDesign(const QString& path, const QString& title, const QString& ref, const QString& licence,
+                           QString& error);
+  // This window shows a Community publication opened read-only.
+  bool communityReadOnly() const;
+  // An edit refused in such a window: the reason with Copy to My Projects
+  // in the message band; false for any other message.
+  bool showCommunityRefusal(const QString& message);
+  // Copy to My Projects of the publication this window shows.
+  void copyCommunityPublication();
+  // The publication this window shows read-only: its design's file in the
+  // cache, its title, its short id and the copy's license.
+  struct CommunityOpen {
+    QString path;
+    QString title;
+    QString ref;
+    QString licence;
+  };
+  CommunityOpen m_communityOpen;
+  // MitCad links (mitcad#2403, cloud/MainWindowCloudLinks.cpp): a message
+  // in words (logged "Cloud link message: …"); what `link_target` answered
+  // routed (`ask` false: Don't ask again was chosen): a project of one's
+  // own opened at once, someone else's publication in the link's panel, a
+  // lesson after its question (mitcad#2459); the
+  // working copy with the link's design; a version beside it; someone
+  // else's design as a copy; a design read into a tab of its own as an
+  // untitled design `name` (this window when it holds an empty untitled
+  // one), `commands` run on it first, marked saved when `saved`.
+  void linkMessage(const QString& text, bool warning);
+  // What became of a link the "Opening … in MitCad" web page handed over
+  // (mitcad#2460): `state` (received, opened, cancelled, failed) reported
+  // to the link's hand-over id with `link_handoff`, nothing when `handoff`
+  // is "" (the link has none, or `target["handoff"]`'s); logged, never
+  // shown or retried; `then` after the answer, whatever it was.
+  void reportLinkHandoff(const QString& handoff, const QString& state, const std::function<void()>& then = {});
+  void confirmLink(const QJsonObject& target, bool ask);
+  void openLinkWorkingCopy(const QJsonObject& target);
+  void openLinkVersion(const QString& root, const QString& file, const QString& design, int version);
+  void openLinkCopy(const QJsonObject& target);
+  bool openLinkDesign(const QString& path, const QString& name, const QJsonArray& commands, bool saved,
+                      QString& error);
+  bool installLinkDesign(const QString& path, const QString& name, const QJsonArray& commands, bool saved,
+                         QString& error);
+  // The panel of a link to someone else's publication (mitcad#2459,
+  // cloud/CloudLinkPanel.hpp, cloud/MainWindowCloudLinks.cpp): made hidden
+  // with the window, a card beside the Projects card (Floating) or a dock
+  // below the Projects dock (Docked); shown with `target`'s designs (the
+  // Start page left first), answered by Open as Copy (`design`: the
+  // chosen one's index) or Cancel (-1), each reported to the hand-over.
+  void addCloudLinkCard();
+  void dockCloudLinkPanel();
+  void showLinkCopyPanel(const QJsonObject& target);
+  void answerLinkCopyPanel(int design);
+  void setLinkPanelShown(bool shown);
+  CloudLinkPanel* m_linkPanel = nullptr;
+  QPointer<QWidget> m_linkPanelContainer;
+  QJsonObject m_linkPanelTarget; // the link the panel shows, empty none
+  // MitCad Cloud tutorial links and courses (mitcad#2401,
+  // cloud/MainWindowCloudTutorials.cpp): the lesson of a
+  // `mitcad://cloud/tutorial` link (the web browser component offered
+  // first when it is missing, then its course installed or brought up to
+  // date from the service, signed in first when the download needs it, and
+  // the lesson started in an empty design of its own, openTutorialInDesign);
+  // the Start page tutorials' Sources › Update part for the courses from
+  // MitCad Cloud (`done` with a note in words, "" none).
+  void openLinkTutorial(const QJsonObject& target);
+  void installLinkCourse(const QJsonObject& target, bool signedInFirst);
+  void startLesson(const QString& folder, const QString& page, const QString& title);
+  void updateCloudTutorials(const std::function<void(const QString& note)>& done);
   void showLibraryParts();
   void manageLibraries();
   void publishToLibrary();
   // The part Place Part places (mitcad#525, commands/MountCommands.cpp):
   // Insert from Library's choice of a part with mount frames.
   std::shared_ptr<MountPart> m_mountPart;
+  // Options on tool cards (mitcad#2778, MainWindowComponentOptions.cpp):
+  // Edit Options' card opened on what `target` names (the Browser's gear
+  // and Edit Options…, commands/EditOptionsCommand.hpp), and the options'
+  // section of a panel that has them: Edit Options' content
+  // (EditOptionsPanel, whose model reads take the card's applied preview
+  // back first) and Place Component's options of a configurable part
+  // (PlacingOptions: a change sets the part's row and values and the
+  // preview follows, the pick kept).
+  void editComponentOptions(const QJsonObject& target) override;
+  void addComponentOptions(CommandPanel& panel, const CommandDef& def);
+  std::shared_ptr<EditOptionsCard> m_optionsCard;
 
   // Files (U6, MainWindowFiles.cpp): the File menu, import and export.
   void prepareFileMenuActions();
@@ -2046,6 +2335,15 @@ private:
   // in the pane.
   void showTutorials();
   void openListedTutorial(const QString& url, const QJsonObject& tutorial);
+  // Whether the tutorial `id` ("title") runs on this MitCad (its
+  // min_mitcad `oldest`); else said in words (mitcad#2012, mitcad#2401).
+  bool tutorialRunsHere(const QString& id, const QString& title, const QString& oldest);
+  // A lesson of a course from MitCad Cloud chosen on the Start page
+  // (mitcad#2401): installed already in `folder` (its first page `page`,
+  // its manifest `tutorial`, its course's id `course`), checked against its
+  // oldest MitCad and opened as openTutorialInDesign does.
+  void openCloudLesson(const QString& folder, const QString& page, const QJsonObject& tutorial,
+                       const QString& course);
   // The pane opened in a design of the tutorial's own (mitcad#2168,
   // mitcad#2615), never over the user's design: the empty untitled design of
   // this window (the Start page's, which is left for it), or else a new
@@ -2087,7 +2385,8 @@ private:
   int m_tutorialDesignsOpened = 0; // open_design calls of this pane
   QLabel* m_tutorialSource = nullptr; // where the tutorial comes from, under its title
   // Whether it comes from MitCad's public repository of tutorials: another
-  // source's steps show no outward command (guideCommandOutward).
+  // source's steps (a course from MitCad Cloud's too) show no outward
+  // command (guideCommandOutward).
   bool m_tutorialTrusted = false;
   void tutorialDesignInstalled(const QString& path);
   // open_design's copy opened in this window, replacing the tutorial's
@@ -2185,6 +2484,19 @@ private:
   drawings::DrawingWorkspace* drawingWorkspace();
   QString drawingTitle() const;
   bool drawingOpen() const;
+  // The 3D mouse while a drawing is open (mitcad#3132, GitHub
+  // mitcad/Mitcad#981; drawings/MainWindowDrawings.cpp): its rates pan and
+  // zoom the drawing's sheet and the 3D view under it keeps still; with no
+  // drawing open they move the 3D view as before and the sheet keeps
+  // still. The cap's deflection goes to the view it moves (the wheel
+  // ignored during a motion). A button's command in a drawing
+  // (spaceMouseSheetCommand): Fit fits the sheet, the commands that orient
+  // the 3D view do nothing ("3D mouse: <command> does nothing in a
+  // drawing"); true when handled here, false when it runs as outside a
+  // drawing.
+  void moveBySpaceMouse(const SpaceMouseRates& rates);
+  void spaceMouseDeflection(bool deflected);
+  bool spaceMouseCommandInDrawing(const QString& id);
   // The toolbar panel's workspace selector (Ribbon::workspaceRequested,
   // mitcad#1990): DRAWING opens the design's drawing (one of them from a
   // menu when it has several, with Create Drawing… after them; Create
@@ -2468,6 +2780,7 @@ private:
   int m_mcpAgents = 0;                     // connected MCP clients (mitcad#265)
   QStringList m_mcpAgentNames;             // client-supplied display labels, not identities
   mcp::AgentIndicator* m_agentIndicator = nullptr; // beside the project indicator (mitcad#710)
+  AccountIndicator* m_accountIndicator = nullptr;   // beside the project indicator (mitcad#2628)
   std::function<void(const QStringList& ids)> m_mcpDisconnect; // ends these agents' connections
   bool m_mcpSketchEdited = false;          // an agent changed the sketch being edited
   rust::Box<Document>& m_document = m_documentSession->state().document;
@@ -2541,6 +2854,8 @@ private:
   bool m_openingImport = false;
   // The open design's edit lock and the read-only mode (mitcad#89).
   LockController* m_locks = nullptr;
+  // MitCad Cloud projects (mitcad#1957, cloud/MainWindowCloud.cpp).
+  CloudController* m_cloud = nullptr;
   // Save as New Version writes a read-only window's file all the same, and
   // the editing that ends when the window turns read-only finishes.
   bool m_writeAnyway = false;
@@ -2888,6 +3203,9 @@ private:
   // The idle card's text as last logged ("Idle card: …", for UI tests:
   // mitcad#1741).
   QString m_loggedIdleCard;
+  // Its measurements of faces, edges and bodies as last logged ("Idle card
+  // measurements: …", mitcad#2787).
+  QString m_loggedIdleMeasurements;
   // A body's print bed face shown while a face's context menu is open
   // (mitcad#731; invalid: none).
   SelectionItem m_printBedShown;
@@ -2936,8 +3254,23 @@ private:
     gp_Pnt target;   // where it was dragged to, in the parent's coordinates
     std::vector<BodyDisplay> bodies; // as shown when the drag began
     QString contact; // the contact that stops it now (mitcad#454), if any
+    // Contact-checked drags (mitcad#3048): where the last preview pulled
+    // the grabbed point to (its `reached`, parent's coordinates), from
+    // which the next preview and the release check the contact sets; a
+    // mouse move not previewed yet; a preview's query running in a job;
+    // which drag this is, for a preview's answer that comes after it.
+    gp_Pnt reached;
+    bool pending = false;
+    bool querying = false;
+    quint64 serial = 0;
   };
   std::optional<OccurrenceDragState> m_drag;
+  quint64 m_dragSerial = 0;
+  // A drag's preview as a `joint_drag` query in a job off the UI thread
+  // (mitcad#3048), the mouse moves that came meanwhile merged into the next
+  // one; and the answer shown.
+  void queryDragPreview();
+  void showDragAnswer(const QJsonObject& answer);
   QString m_dragHint; // the hover's drag hint shown (mitcad#150)
   // A joint being animated (mitcad#55): its definition, the motion and the
   // values to show; the document stays as it is. Its frames are the
@@ -3151,6 +3484,25 @@ private:
   // turning one on or off.
   QList<mcp::OutgoingAgent> chatOutgoingAgents() const;
   void offerChatAgent(const QString& id, bool offered);
+  // Suggest with AI in the Start page's publish forms (mitcad#2609): the
+  // chat's agent takes a message now; the agent looked for once, as the
+  // panel does when it first opens; the chat shown (beside the Start page)
+  // with a message and its context for the agent.
+  bool chatReady() const;
+  void lookForChatAgent();
+  // `attachView`: the 3D view goes with it; `pictures`: PNG images that go
+  // with it (Refine with AI's screenshot of Send Feedback, mitcad#2626).
+  void askChat(const QString& text, const QString& context, bool attachView = true,
+               const QList<QByteArray>& pictures = {});
+  // The publish form that asked is done (published, canceled or closed):
+  // the chat goes again when askChat showed it (mitcad#2628 follow-up);
+  // `form` names the form in the log (Send Feedback's too, mitcad#2626).
+  void endChatAsk(const QString& form = QStringLiteral("publish form"));
+  // Where the chat's panel or card is on the screen (null while hidden):
+  // Send Feedback's form moves off it when Refine with AI shows the chat
+  // (mitcad#2626).
+  QRect chatArea() const;
+  bool m_chatAskOpened = false;
   agent::ChatController* m_chat = nullptr;
   agent::ChatPanel* m_chatPanel = nullptr;
   QPointer<QWidget> m_chatContainer;
@@ -3429,6 +3781,15 @@ private:
   // not selected, in a command's active input what it takes.
   void registerInvertSelection();
   void invertSelection();
+  // View › Full Screen (mitcad#3100, GitHub mitcad/Mitcad#937;
+  // MainWindowFullScreen.cpp): view.full_screen puts the design's window
+  // into the system's full screen and back (F11 on Windows and Linux,
+  // giving way to a key the user bound; macOS keeps its own keys), and its
+  // check mark follows the window's state however it changed.
+  void registerFullScreenCommand();
+  // After the menus: the entry checkable, its mark kept with the window.
+  void setUpFullScreenCommand();
+  void toggleFullScreen();
   // The components the view shows a body of (their occurrences and the
   // ones above them), the root left out.
   Selection shownComponents() const;
@@ -3511,6 +3872,14 @@ private:
   void watchOverlayPaints();
   PaintWatch* m_paintWatch = nullptr;
   QStringList m_startHiddenDocks; // the Docked layout's docks it hid
+  // Their sizes then, and the window's: given back once the toolbar panel
+  // is placed again after the page (restoreStartDockSizes), so a visit to
+  // the page leaves the docks as they were. Without it the docks came back
+  // before the toolbar panel did and its height was taken from the top
+  // one, the Projects panel ~30 px a visit (New Project's add card).
+  QHash<QString, QSize> m_startDockSizes;
+  QSize m_startWindowSize;
+  void restoreStartDockSizes();
   enum class StartToolbar { Whole, TabRow, Hidden };
   StartToolbar m_startToolbar = StartToolbar::Whole; // updateStartToolbar, as logged
 
@@ -3522,6 +3891,11 @@ private:
   // the design (setups, machines with their tools, dialects) and the setup
   // a new operation goes into (the last one added or edited).
   void registerCamCommands();
+  // Select Chain (mitcad#3013): whether the right-clicked item is an edge
+  // the open Contour panel's Outlines take, and adding the loop of edges
+  // round the level face beside it (the `cam_edge_chain` query) to them.
+  bool camChainOffered(const SelectionItem& item) const;
+  void selectCamEdgeChain(const SelectionItem& item);
   CommandDef camSetupCommand();
   CommandDef camOperationCommand(const QString& type);
   bool acceptCamSetup(const CommandState& state);
@@ -3557,6 +3931,7 @@ private:
   void editCamOperation(int operation) override;
   void editCamPointsProfile(int setup, int profile) override;
   void runCamAction(const QString& action, int setup) override;
+  void postCamOperations(int setup, const QList<int>& operations) override;
   void setCurrentCamOperation(int operation) override;
   // Generate: cam_generate of a setup (0: every one), its result per
   // operation logged ("CAM generate Setup 1: Contour 1 up_to_date, 40
@@ -3641,7 +4016,9 @@ private:
   // Post Process…: the setup, its controller and units asked (its own by
   // default), cam_post written through the save dialog with the dialect's
   // extension ("CAM post written: <path>: grbl, millimetres, 40 lines").
-  void postProcessCam(int setup);
+  // With `operations` (an operation's Browser row, mitcad#2806): a program
+  // of only those operations of the setup, the setup fixed.
+  void postProcessCam(int setup, const QList<int>& operations = {});
   void openCamMachines();
   // Tools › Libraries › Machine Library… (mitcad#2839): Machines and
   // Tools… on your machine library, also with no design open (then, and
@@ -3704,6 +4081,14 @@ private:
   // ui_guide (mitcad#2012, tutorials/MainWindowGuide.cpp): a guide step
   // started, ended or read; the result is the guide's state.
   QJsonObject mcpGuide(const QJsonObject& arguments);
+  // cloud_publish_suggest (mitcad#2609, MainWindowStart.cpp): the Start
+  // page's open publish form filled (this window's, else another's);
+  // refused when none is open or the suggestion is.
+  QJsonObject mcpPublishSuggest(const QJsonObject& arguments);
+  // feedback_refine (mitcad#2626, agent/MainWindowChat.cpp): Send
+  // Feedback's open form filled with a refined wish (this window's, else
+  // another's); refused when none is open or the fill is.
+  QJsonObject mcpFeedbackRefine(const QJsonObject& arguments);
   // The window ui_dialog shows: the one it opened, else the active modal
   // dialog; null when none is open.
   QWidget* mcpShownDialog() const;
@@ -3866,8 +4251,15 @@ private:
   void setFavoriteParametersShown(bool shown);
   static bool favoriteParametersShownAtStart();
   void followFavoriteParametersAction(bool shown);
+  // One card, not two (mitcad#2691, the owner 29.11.2026): while the
+  // Configuration panel shows the design's form (ConfigurationBar::
+  // formShownChanged), the panel is hidden whatever the user's choice,
+  // which comes back with it (applyFavoriteParametersShown).
+  void followConfigurationForm(bool shown);
+  void applyFavoriteParametersShown();
   QPointer<QWidget> m_favoriteParametersContainer;
   bool m_favoriteParametersShown = false;
+  bool m_configurationShowsForm = false;
 
   // Exploded views (mitcad#2113; MainWindowExplode.cpp): Explode (the
   // Assemble group) opens the Explode panel (motion/ExplodeViewDialog),
@@ -3958,6 +4350,18 @@ private:
   // BrowserController carries out as its Browser rows do.
   void registerConstructionSetCommands();
 
+  // The Library Manager and Submit to Community Library (mitcad#2776,
+  // files/MainWindowLibraryManager.cpp): Library Manager… on Manage ›
+  // Libraries and in Tools › Libraries, Submit to Community Library… in
+  // Tools › Libraries (the manager, then its Submit dialog); a Community
+  // library's component chosen in Browse Components fetched into the
+  // library cache and inserted, pinned as every library component is.
+  void registerLibraryManagerCommands();
+  // `libraryDir`: the library to show first (Publish to Library's Library
+  // Manager button, mitcad#2907); `parent`: the dialog it opens over, null
+  // the window.
+  void showLibraryManager(bool submit, const QString& libraryDir = QString(), QWidget* parent = nullptr);
+  void insertCommunityLibraryComponent(const CommunityLibraryChoice& choice);
   // The Docked layout's Command dock shown for a command's panel
   // (mitcad#2857, GitHub mitcad/Mitcad#918; MainWindowCommandDock.cpp).
   // watchCommandDock: the dock, and the user's own showing or hiding of it

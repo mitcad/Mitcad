@@ -110,8 +110,9 @@ ui_start_display
 
 echo "--- 1. Floating: the project Shop"
 export MITCAD_TEST_INPUT=$here/ui-scripts/project-files.mitcad-ui
+# Its design open: the panel lists the open projects only (mitcad#2469).
 MITCAD_TEST_WORK=$work/Shop MITCAD_TEST_PROJECT=Shop MITCAD_TEST_PROJECT_DIR=$MITCAD_PROJECTS_DIR/Shop \
-  ui_start_app --ui=qt --no-mcp --no-native-dialogs --chrome=floating
+  ui_start_app --ui=qt --no-mcp --no-native-dialogs --chrome=floating --open "$MITCAD_PROJECTS_DIR/Shop/plate.mitcad"
 wait_driver 'Floating'
 ui_expect_log 'TestDriver: done' 'Floating: listed, opened, recorded, added, dropped, renamed and deleted'
 check_versions Shop
@@ -119,7 +120,7 @@ check_versions Shop
 echo "--- 2. Docked: the project Lab"
 UI_MARK=0 # a new log
 MITCAD_TEST_WORK=$work/Lab MITCAD_TEST_PROJECT=Lab MITCAD_TEST_PROJECT_DIR=$MITCAD_PROJECTS_DIR/Lab \
-  ui_start_app --ui=qt --no-mcp --no-native-dialogs --chrome=docked
+  ui_start_app --ui=qt --no-mcp --no-native-dialogs --chrome=docked --open "$MITCAD_PROJECTS_DIR/Lab/plate.mitcad"
 wait_driver 'Docked'
 ui_expect_log 'TestDriver: done' 'Docked: listed, opened, recorded, added, dropped, renamed and deleted'
 check_versions Lab

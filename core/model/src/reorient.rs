@@ -475,6 +475,19 @@ fn turn_fields(
                 *relative = ctx.between(a, b, relative);
             }
         }
+        // A rigid group's recorded placements (mitcad#2946), as an as-built
+        // joint's.
+        FeatureDef::RigidGroup(group) => {
+            if let (Some(relative), Some((first, rest))) =
+                (&mut group.relative, group.occurrences.split_first())
+            {
+                let b = ctx.end(component, &OccurrencePath(vec![*first]))?;
+                for (t, member) in relative.iter_mut().zip(rest) {
+                    let a = ctx.end(component, &OccurrencePath(vec![*member]))?;
+                    *t = ctx.between(a, b, t);
+                }
+            }
+        }
         FeatureDef::JointOrigin(origin) => {
             if let Some(o) = &mut origin.frame_override {
                 turn_override(o, turn);

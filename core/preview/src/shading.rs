@@ -213,6 +213,85 @@ pub fn crease_shading(
     shading
 }
 
+/// A mesh of several faces as it is to be drawn (mitcad#2852): each face's
+/// nodes copied once per smooth group of the face's own triangles.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct FacesShading {
+    /// For each vertex drawn, the node of the mesh it is a copy of.
+    pub sources: Vec<u32>,
+    /// Each vertex's unit normal.
+    pub normals: Vec<Vec3>,
+    /// The mesh's triangles with area, face by face in its order and with
+    /// its winding, on the vertices drawn.
+    pub triangles: Vec<[u32; 3]>,
+    /// Each face's number of triangles drawn, in the mesh's order of the
+    /// faces (one more face when the counts left triangles over).
+    pub face_triangles: Vec<u32>,
+}
+
+/// [`crease_shading`] of a mesh of faces, face by face (mitcad#2852): the
+/// faces are `face_triangles` triangles each, in order (what the counts
+/// leave over is one more face). Each face is shaded on its own: a node
+/// two faces share is drawn once for each, a crease never smooths across
+/// a face's border. The headless pictures of mesh bodies
+/// (`model_render`) shade them as the application's view does.
+pub fn crease_shading_by_face(
+    nodes: &[Vec3],
+    triangles: &[[u32; 3]],
+    face_triangles: &[u32],
+    crease_degrees: f64,
+) -> FacesShading {
+    let mut ranges = Vec::with_capacity(face_triangles.len() + 1);
+    let mut start = 0usize;
+    for &count in face_triangles {
+        let end = (start + count as usize).min(triangles.len());
+        ranges.push(start..end);
+        start = end;
+    }
+    if start < triangles.len() {
+        ranges.push(start..triangles.len());
+    }
+    let mut shading = FacesShading::default();
+    // Each node's index in the face's own nodes (u32::MAX: not in it), and
+    // the face's nodes, so that each face's work is its own size.
+    let mut local = vec![u32::MAX; nodes.len()];
+    let mut face_nodes: Vec<u32> = Vec::new();
+    let mut points: Vec<Vec3> = Vec::new();
+    let mut face_corners: Vec<[u32; 3]> = Vec::new();
+    for range in ranges {
+        face_nodes.clear();
+        points.clear();
+        face_corners.clear();
+        for triangle in &triangles[range] {
+            face_corners.push(triangle.map(|node| match local.get(node as usize) {
+                // Out of range: past the face's nodes, left out.
+                None => u32::MAX,
+                Some(&u32::MAX) => {
+                    local[node as usize] = face_nodes.len() as u32;
+                    face_nodes.push(node);
+                    points.push(nodes[node as usize]);
+                    local[node as usize]
+                }
+                Some(&at) => at,
+            }));
+        }
+        let face = crease_shading(&points, &face_corners, crease_degrees);
+        let first = shading.sources.len() as u32;
+        shading
+            .sources
+            .extend(face.sources.iter().map(|&s| face_nodes[s as usize]));
+        shading.normals.extend(face.normals);
+        shading
+            .triangles
+            .extend(face.triangles.iter().map(|t| t.map(|v| first + v)));
+        shading.face_triangles.push(face.triangles.len() as u32);
+        for &node in &face_nodes {
+            local[node as usize] = u32::MAX;
+        }
+    }
+    shading
+}
+
 /// The unit normal of a triangle (by its winding), `None` without area or
 /// with an index out of range.
 fn triangle_normal(nodes: &[Vec3], triangle: &[u32; 3]) -> Option<Vec3> {

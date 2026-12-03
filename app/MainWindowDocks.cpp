@@ -156,9 +156,10 @@ void MainWindow::applyFollowedDockVisibility() {
     const QAction* action = m_registry->action(QStringLiteral("view.projects"));
     dock->setVisible(action != nullptr && action->isChecked());
   }
-  // As MANAGE › Favorite Parameters is checked (mitcad#2203).
+  // As MANAGE › Favorite Parameters is checked (mitcad#2203), but for
+  // while the Configuration panel shows the design's form (mitcad#2691).
   if (auto* dock = qobject_cast<QDockWidget*>(m_favoriteParametersContainer.data())) {
-    dock->setVisible(m_favoriteParametersShown);
+    dock->setVisible(m_favoriteParametersShown && !m_configurationShowsForm);
   }
   // View › Chat checked as the Chat dock is shown.
   if (auto* dock = qobject_cast<QDockWidget*>(m_chatContainer.data())) {

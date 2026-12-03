@@ -91,7 +91,9 @@ function Invoke-FilesRun([string]$Name, [string]$Layout) {
   $env:MITCAD_TEST_WORK = (Join-Path $work $Name) -replace '\\', '/'
   $env:MITCAD_TEST_PROJECT = $Name
   $env:MITCAD_TEST_PROJECT_DIR = (Join-Path $projects $Name) -replace '\\', '/'
-  Ui-StartApp "files-$Layout" @('--ui=qt', '--no-mcp', "--chrome=$Layout")
+  # Its design open: the panel lists the open projects only (mitcad#2469).
+  Ui-StartApp "files-$Layout" @('--ui=qt', '--no-mcp', "--chrome=$Layout", '--open',
+                                (Join-Path (Join-Path $projects $Name) 'plate.mitcad'))
   $null = $script:UiProcess.Handle
   if (-not $script:UiProcess.WaitForExit(240000)) { Ui-Fail "$Layout project files driver timed out" }
   $exitCode = $script:UiProcess.ExitCode

@@ -382,6 +382,16 @@ pub struct Output<S> {
     pub piece_choices: Vec<crate::features::split_body::PieceChoice>,
     /// A Midsurface's patches with their walls' thicknesses (mitcad#2643).
     pub midsurface: Vec<crate::kernel::MidsurfacePatch>,
+    /// Where a pattern's elements are, by number as `elements`
+    /// (mitcad#3050): its panel's dots.
+    pub element_points: Vec<Option<[f64; 3]>>,
+    /// The body each new body was made from (mitcad#3103,
+    /// [`crate::features::FeatureOutput::made_from`]).
+    pub made_from: BTreeMap<BodyUid, BodyUid>,
+    /// What a Kerf Cuts feature's evaluation found (mitcad/Mitcad#964): its layout
+    /// and the board, also when its cut failed. Not kept in the result
+    /// store.
+    pub kerf_cuts: Option<Arc<crate::features::KerfCutsOutput>>,
 }
 
 pub struct FeatureResult<S> {
@@ -500,6 +510,30 @@ pub enum Read {
     /// (mitcad#2342): definitions later in the timeline, which take the
     /// flange's corners from the rules' automatic corner relief.
     CornerReliefs(FeatureUid, Option<u128>),
+    /// The design's printer's bed and height (as bits), None without a
+    /// bed size (Split for the print bed, mitcad#2691).
+    PrintVolume(Option<[u64; 3]>),
+    /// A table of the design by its name and its fingerprint
+    /// (`tables::fingerprint`), None when there is none (a table pattern's
+    /// rows, mitcad#2691).
+    Table(String, Option<u128>),
+    /// The condition under which a feature is suppressed
+    /// (`Bindings::suppressed_when`) by the feature and the condition's
+    /// fingerprint ([`condition_key`]), None without one (a table
+    /// pattern's rows that leave the feature out, mitcad#2691).
+    Condition(FeatureUid, Option<u128>),
+}
+
+/// The fingerprint of a feature's suppression condition, for
+/// [`Read::Condition`]; None without one.
+pub(crate) fn condition_key(text: Option<&str>) -> Option<u128> {
+    text.map(|text| Fingerprint::new("condition").str(text).finish())
+}
+
+/// The design's printer's bed and height as bits, for
+/// [`Read::PrintVolume`] (mitcad#2691).
+pub(crate) fn print_volume_bits(state: &DocState) -> Option<[u64; 3]> {
+    state.design_print_volume().map(|v| v.map(f64::to_bits))
 }
 
 /// The design's direction of gravity as bits, for [`Read::Gravity`].
@@ -594,6 +628,7 @@ impl Read {
             Self::PrintBed(uid, face) => print_bed_of(env.body_attributes, *uid) == *face,
             Self::PrintLayer(bits) => env.layer_height.map(f64::to_bits) == *bits,
             Self::Gravity(bits) => env.gravity.map(|g| g.map(f64::to_bits)) == *bits,
+            Self::PrintVolume(bits) => env.print_volume.map(|v| v.map(f64::to_bits)) == *bits,
             Self::WallFlange(plane, key) => {
                 crate::sheet::folded::wall_flange_key(env.features, env.index, env.params, *plane)
                     == *key
@@ -601,6 +636,10 @@ impl Read {
             Self::Flexed(key, bits) => env.flexed.get(key).map(placement_bits) == *bits,
             Self::CornerReliefs(flange, key) => {
                 crate::sheet::folded::corner_reliefs_key(env.features, *flange) == *key
+            }
+            Self::Table(name, key) => crate::tables::fingerprint(env.tables.get(name)) == *key,
+            Self::Condition(uid, key) => {
+                condition_key(env.conditions.get(uid).map(String::as_str)) == *key
             }
         }
     }
@@ -714,6 +753,23 @@ impl Read {
             }
             Self::CornerReliefs(flange, key) => {
                 fingerprint.u8(20).u64(flange.0).option(*key, |f, k| {
+                    f.u128(k);
+                });
+            }
+            Self::PrintVolume(bits) => {
+                fingerprint.u8(21).option(*bits, |f, b| {
+                    for v in b {
+                        f.u64(v);
+                    }
+                });
+            }
+            Self::Table(name, key) => {
+                fingerprint.u8(22).str(name).option(*key, |f, k| {
+                    f.u128(k);
+                });
+            }
+            Self::Condition(uid, key) => {
+                fingerprint.u8(23).u64(uid.0).option(*key, |f, k| {
                     f.u128(k);
                 });
             }
@@ -1990,7 +2046,10 @@ impl<'s, S> Walk<'s, S> {
             body_attributes: &state.body_attributes,
             layer_height: state.design_layer_height(),
             gravity: state.gravity.as_ref().map(|g| g.direction),
+            print_volume: state.design_print_volume(),
             machined: &self.done.machined,
+            tables: &state.tables,
+            conditions: &state.bindings.suppressed_when,
         }
     }
 }
@@ -2279,6 +2338,7 @@ fn resume_point<'b, S>(before: &'b Recomputed<S>, state: &DocState) -> Option<&'
             Read::PrintBed(uid, face) => print_bed_of(&state.body_attributes, *uid) == *face,
             Read::PrintLayer(bits) => state.design_layer_height().map(f64::to_bits) == *bits,
             Read::Gravity(bits) => gravity_bits(state) == *bits,
+            Read::PrintVolume(bits) => print_volume_bits(state) == *bits,
             // A flange appended after the features may name a profile on a
             // flange-wall plane among them (mitcad#1776).
             Read::WallFlange(plane, key) => {
@@ -2293,6 +2353,13 @@ fn resume_point<'b, S>(before: &'b Recomputed<S>, state: &DocState) -> Option<&'
             // flange's corner among them (mitcad#2342).
             Read::CornerReliefs(flange, key) => {
                 crate::sheet::folded::corner_reliefs_key(&state.features, *flange) == *key
+            }
+            // A table's cells (a table pattern's rows, mitcad#2691).
+            Read::Table(name, key) => crate::tables::fingerprint(state.tables.get(name)) == *key,
+            // A feature's suppression condition (a table pattern's rows,
+            // mitcad#2691).
+            Read::Condition(uid, key) => {
+                condition_key(state.bindings.suppressed_when.get(uid).map(String::as_str)) == *key
             }
             // What earlier features made and the assembly: the same.
             _ => true,
@@ -2482,6 +2549,8 @@ fn evaluate<K: Kernel>(
     }
     // (Records the memory of pieces as read, mitcad#408.)
     let (split_pieces, changed_pieces) = ctx.finish_pieces();
+    // The bodies its pieces of bodies were made from (mitcad#3103).
+    let piece_sources = std::mem::take(&mut ctx.pieces.made_from);
     let reads = std::mem::take(&mut ctx.reads);
     let warnings = std::mem::take(&mut ctx.warnings);
     let infos = std::mem::take(&mut ctx.infos);
@@ -2500,6 +2569,10 @@ fn evaluate<K: Kernel>(
     let piece_choices = std::mem::take(&mut ctx.piece_choices);
     // A Midsurface's patches (mitcad#2643).
     let midsurface = std::mem::take(&mut ctx.midsurface);
+    let element_points = std::mem::take(&mut ctx.element_points);
+    // A Kerf Cuts feature's layout, also of one whose cut failed
+    // (mitcad/Mitcad#964).
+    let kerf_cuts = ctx.kerf_cuts.take().map(Arc::new);
     let version = output_version(entry.uid, def_fp, &reads, params);
     let output = match result {
         Ok(produced) => Output {
@@ -2565,6 +2638,13 @@ fn evaluate<K: Kernel>(
             machined: produced.machined,
             piece_choices,
             midsurface,
+            element_points,
+            made_from: {
+                let mut made_from = piece_sources;
+                made_from.extend(produced.made_from);
+                made_from
+            },
+            kerf_cuts,
         },
         Err(message) => Output {
             sheet_rules: None,
@@ -2613,6 +2693,9 @@ fn evaluate<K: Kernel>(
             // The pieces it found, none of which it could keep (mitcad#2504).
             piece_choices,
             midsurface: Vec::new(),
+            element_points: Vec::new(),
+            made_from: BTreeMap::new(),
+            kerf_cuts,
         },
     };
     Arc::new(output)

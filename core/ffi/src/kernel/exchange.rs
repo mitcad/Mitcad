@@ -215,6 +215,11 @@ pub mod ffi {
         /// `.ipt` import with its history, mitcad#60); an error when an
         /// allocation failed in the checker (mitcad#132).
         fn shape_is_valid(shape: &Shape) -> Result<bool>;
+        /// What OCCT's checker finds wrong with the shape, each once, as
+        /// `<sub-shape kind> <status>` keys in snake case (`face
+        /// self_intersecting_wire`); empty when it is valid (Convert Mesh's
+        /// refusal says why, mitcad#3085). An error as `shape_is_valid`'s.
+        fn shape_validity_problems(shape: &Shape) -> Result<Vec<String>>;
     }
 
     extern "Rust" {

@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: MIT
+# The Polish interface (mitcad#3005), MitCad started with --language pl:
+#   1. the tabs in Polish;
+#   2. the command search finds a command by its English name
+#      (Preferences, Preferencje in Polish), and Preferences' language
+#      choice and its note shown whole;
+#   3. a model message (mitcad#1284), the model's refusal of a feature that
+#      does not exist, shown in Polish (model_pl.ts) in plain words;
+#   4. the layout (mitcad#3077, as the other languages'): the Box panel, an
+#      Extrude choice (in Polish, the context Choice) and the Appearances
+#      dialog fit with their Polish texts.
+# Layouts: Docked and Floating (tools/ui-language-test.sh runs it in both,
+# mitcad#2779).
+# Run by tools/ui-language-test.sh (Linux) and
+# tools/ui-windows-language-test.ps1 (Windows).
+expect-ever '^Language: pl [(]--language[)]$' 30
+wait-idle
+
+# 1. The tabs.
+expect-ribbon-labels Start Bryła Powierzchnia 'Części arkuszowe' Złożenie Budowa 'Druk 3D' Laser CNC Zarządzaj
+
+# 2. The English name in the command search; Preferences opens in Polish.
+command tools.search
+focus-widget commandSearchInput
+type preferences
+expect-command-search preferences tools.preferences
+mark
+key Return
+expect-log '^Command search chose tools.preferences$'
+focus-dialog '^Preferencje$'
+qt-choice preferencesLanguage 'Polski'
+expect-widget-property preferencesLanguage currentText 'Polski'
+expect-widget-whole preferencesLanguage
+expect-widget-whole preferencesLanguageNote
+key Escape
+expect-dialog-gone '^Preferencje$'
+focus-main
+
+# 3. A model message (mitcad#1284): the model's refusal in Polish, its
+#    plain words without the feature's id (mitcad#1612): "a feature does not
+#    exist" ("operacja nie istnieje").
+wait-idle
+model-command-refused '{"cmd":"rename_feature","uid":"F999","name":"Renamed"}'
+expect-ever '^Message band: error operacja nie istnieje$' 10
+
+# 4. The translated captions and controls fit their layouts.
+command solid.box
+wait-idle
+expect-interface-size any
+key Escape
+focus-main
+
+model-command '{"cmd":"sketch.create"}'
+model-command '{"cmd":"sketch.add_rectangle","sketch":"F1","corner":[30,0],"width":10,"height":10}'
+wait-idle
+command solid.extrude
+expect-widget-property input_start currentText 'Płaszczyzna profilu'
+qt-choice input_start 'Odsunięcie'
+expect-widget-property input_start currentText 'Odsunięcie'
+expect-widget-whole input_start
+key Escape
+focus-main
+
+command solid.appearances
+focus-dialog '^Wyglądy$'
+expect-dialog-fits
+dialog-resize 700 420
+expect-dialog-fits 700 420
+expect-widget-whole appearanceClose
+button '^Zamknij$'
+expect-dialog-gone '^Wyglądy$'

@@ -91,7 +91,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "interference",
-        "Finds the pairs of bodies that pass through each other and the volume each pair shares.",
+        "Finds the pairs of bodies that pass through each other and the volume each pair shares, each body where the design places it: once per occurrence that shows it, so that occurrences of one component are checked against each other.",
     ),
     (
         "section",
@@ -468,7 +468,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "configure",
-        "Tells what choosing configuration options would give (each option's value and allowed values, the matching row and the problems), without changing anything.",
+        "Tells what choosing configuration options would give (each option's value and allowed values, the matching row, the problems and the rules' warnings), without changing anything: of the design, of an inserted component, or of a library's component before it is inserted.",
     ),
     (
         "check_rules",
@@ -793,6 +793,18 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
         "Gives the gear drive a component belongs to: its definition, what it made and its values.",
     ),
     (
+        "form",
+        "Gives a form: the published parameters as fields in sections by group, with labels, help, widgets, allowed values, whether each is shown, the rows and the problems; of the design, of an inserted component in its values, or of a library's component before it is inserted.",
+    ),
+    (
+        "mount_preview",
+        "Shows a component before it is inserted: its name and mount frames and, with a mount, where the placement would put it and the joint it would make, or why it is refused. Nothing changes.",
+    ),
+    (
+        "installed_libraries",
+        "Lists the component libraries on this computer, each at its newest version, with their components and whether each is configurable (its options, published parameters and rows): what insert_component's library can name. Nothing is fetched.",
+    ),
+    (
         "accessibility_analysis",
         "Analyzes which faces of bodies a tool reaches from a direction or a plane, with the rest of the design in the way and an optional tool radius, and gives each face as accessible, partly accessible or not accessible with the areas.",
     ),
@@ -861,6 +873,20 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     (
         "purchased_items",
         "Lists the purchased items of the design, or of a component inserted with options, with the quantity and length their parameters give or why they give none.",
+    ),
+    // A Contour's outlines and their arrows (mitcad#3018).
+    (
+        "cam_contour_outlines",
+        "Gives a new or edited 2D Contour's outlines, numbered as its flipped outlines count them, each closed one with an arrow halfway along it pointing to the side of the line the tool runs on and whether it is flipped from the operation's Side, without changing the design.",
+    ),
+    // Select Chain of a contour's picks (mitcad#3013).
+    (
+        "cam_edge_chain",
+        "Gives the loop of edges round the face beside an edge that is level with a CAM setup's work plane, in order from the edge: the whole outline one picked edge stands for.",
+    ),
+    (
+        "kerf_cuts",
+        "Gives a Kerf Cuts feature's kerf layout, or the previewed one's: the number of kerfs, their width, spacing and centers along the board, the wood between them, how open they stay at the target bend, the bend's radii, angle and arc, and the board's thickness, cut depth and length.",
     ),
 ];
 

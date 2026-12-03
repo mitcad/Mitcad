@@ -267,3 +267,162 @@ fn a_mesh_body_gets_the_material_and_appearance_its_envelopes_name() {
     assert_eq!(satin.base_color, [0.6262; 3]);
     assert_eq!(satin.metalness, 1.0);
 }
+
+/// Steps on a mesh body whose type is not decoded (mitcad#2899): the
+/// decoder lists them as the body's `steps`, and the body's container
+/// before the grouping step as its `versions`. The grouping step's report
+/// line says it works on a mesh body and stores its triangles grouped into
+/// faces, and neither step is reported as an unknown item.
+#[test]
+fn steps_on_a_mesh_body_say_what_they_are() {
+    let mut doc = Document::new(MockKernel::default());
+    let mut mesh = tetrahedron("scan.paramesh", Some(50), Some(3), Some("Scan body"));
+    mesh.id = Some(70);
+    let mut geometry = Meshes::new(vec![mesh]);
+    let design = dump(json!({
+        "schema": "mitcad-f3d-dump", "schema_version": 2,
+        "source": {"mode": "f3d_stream", "file": "scan.f3d"},
+        "document": {"name": "Scan", "root_component": "Assembly"},
+        "components": [{"name": "Assembly", "is_root": true, "_f3d": {"object_id": 3}}],
+        "timeline": {"items": [
+            {"index": 0, "name": "Mesh1", "objectType": "MeshFeature",
+             "_f3d": {"object_id": 50, "component": 3}},
+            {"index": 1, "name": "GenerateFaceGroups1",
+             "_f3d": {"object_id": 60, "component": 3, "base_name": "GenerateFaceGroups"}},
+            {"index": 2, "name": "Convert Mesh1",
+             "_f3d": {"object_id": 61, "component": 3, "base_name": "Convert Mesh"}}]},
+        "_f3d": {"mesh_bodies": [
+            {"id": 70, "file": "scan.paramesh", "feature": 50, "component": 3,
+             "steps": [60, 61],
+             "versions": [{"item": 60, "file": "earlier.paramesh"}]}]}
+    }));
+    let report = import_design(&mut doc, &design, &mut geometry, &Options::default());
+    let text = report.text();
+    assert_eq!(report.items[0].outcome, Outcome::Parametric, "{text}");
+    let note = |i: usize| report.items[i].note.clone().unwrap_or_default();
+    assert!(note(1).contains("grouped into faces"), "{text}");
+    for i in [1, 2] {
+        assert!(!note(i).contains("unknown timeline item"), "{text}");
+    }
+}
+
+/// A design whose mesh body (record 70, made by object 50) a step of a type
+/// not decoded (object 60) moved: a quarter turn about Z and 2 cm along X,
+/// the decoder's `moves` of the body; with `suppressed` the file keeps the
+/// step suppressed.
+fn moved_mesh_dump(suppressed: bool) -> Dump {
+    dump(json!({
+        "schema": "mitcad-f3d-dump", "schema_version": 2,
+        "source": {"mode": "f3d_stream", "file": "scan.f3d"},
+        "document": {"name": "Scan", "root_component": "Assembly"},
+        "components": [{"name": "Assembly", "is_root": true, "_f3d": {"object_id": 3}}],
+        "timeline": {"items": [
+            {"index": 0, "name": "Mesh1", "objectType": "MeshFeature",
+             "_f3d": {"object_id": 50, "component": 3}},
+            {"index": 1, "name": "Modify1", "isSuppressed": suppressed,
+             "_f3d": {"object_id": 60, "component": 3, "base_name": "Modify"}}]},
+        "_f3d": {"mesh_bodies": [
+            {"id": 70, "file": "scan.paramesh", "feature": 50, "component": 3,
+             "steps": [60],
+             "moves": [{"item": 60, "transform": [
+                 [0.0, -1.0, 0.0, 2.0], [1.0, 0.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0],
+                 [0.0, 0.0, 0.0, 1.0]]}]}]}
+    }))
+}
+
+/// A mock kernel whose base features' bodies keep the bounds of the shapes
+/// they were added from ([`MockKernel::adopts_bounds`]): a mesh body
+/// stands where the import built its triangles.
+fn placing_kernel() -> MockKernel {
+    let kernel = MockKernel::default();
+    kernel.adopts_bounds.set(true);
+    kernel
+}
+
+/// A step that moved a mesh body (mitcad#2899; in the reported design an
+/// undecoded `Modify` row that turned and moved an inserted mesh): the
+/// file places the body where it stands after the step, so the item that
+/// made it brings it in where it stood before (the step's motion taken
+/// back), and the step is a Move of the body by the motion the file
+/// stores, read and parametric; the body ends where the file places it.
+/// (The mock keeps an adopted body's bounds, so the base feature's body
+/// stands where the import built its triangles; without that every
+/// imported body has the same box and the test showed the Move moving the
+/// file's place, 10 mm off.)
+#[test]
+fn a_step_that_moved_a_mesh_body_is_a_move_of_it() {
+    let mut doc = Document::new(placing_kernel());
+    let mut mesh = tetrahedron("scan.paramesh", Some(50), Some(3), Some("Scan body"));
+    mesh.id = Some(70);
+    let mut geometry = Meshes::new(vec![mesh]);
+    let report = import_design(
+        &mut doc,
+        &moved_mesh_dump(false),
+        &mut geometry,
+        &Options::default(),
+    );
+    let text = report.text();
+    assert_eq!(report.items[0].outcome, Outcome::Parametric, "{text}");
+    let step = &report.items[1];
+    assert_eq!(step.outcome, Outcome::Parametric, "{text}");
+    assert_eq!(step.input_provenance, Some(InputProvenance::Read), "{text}");
+    assert_eq!(step.features.len(), 1, "{text}");
+    let uid: FeatureUid = step.features[0].parse().unwrap();
+    match &doc.feature(uid).unwrap().def {
+        FeatureDef::Move(m) => assert_eq!(
+            m.transform,
+            mitcad_model::features::MoveSpec::Free {
+                matrix: [
+                    [0.0, -1.0, 0.0, 20.0],
+                    [1.0, 0.0, 0.0, 0.0],
+                    [0.0, 0.0, 1.0, 0.0]
+                ]
+            },
+            "{text}"
+        ),
+        other => panic!("{other:?}\n{text}"),
+    }
+    // Where the file places it, after the move: the tetrahedron's box.
+    let bodies = doc.bodies();
+    assert_eq!(bodies.len(), 1, "{text}");
+    let shape = bodies[0].shape;
+    assert!(shape.history.starts_with("moved("), "{}", shape.history);
+    let b = shape.bounds.expect("the mesh body's box");
+    for i in 0..3 {
+        assert!(
+            b.min[i].abs() < 1e-9 && (b.max[i] - 10.0).abs() < 1e-9,
+            "{b:?} {}\n{text}",
+            shape.history
+        );
+    }
+}
+
+/// A move of a mesh body that the file keeps suppressed is not in the
+/// file's placement: the body comes in where the file places it, and the
+/// step is not a Move.
+#[test]
+fn a_suppressed_move_of_a_mesh_body_leaves_its_placement() {
+    let mut doc = Document::new(placing_kernel());
+    let mut mesh = tetrahedron("scan.paramesh", Some(50), Some(3), Some("Scan body"));
+    mesh.id = Some(70);
+    let mut geometry = Meshes::new(vec![mesh]);
+    let report = import_design(
+        &mut doc,
+        &moved_mesh_dump(true),
+        &mut geometry,
+        &Options::default(),
+    );
+    let text = report.text();
+    assert_eq!(report.items[0].outcome, Outcome::Parametric, "{text}");
+    let bodies = doc.bodies();
+    assert_eq!(bodies.len(), 1, "{text}");
+    let shape = bodies[0].shape;
+    assert!(!shape.history.starts_with("moved("), "{}", shape.history);
+    let b = shape.bounds.expect("the mesh body's box");
+    for i in 0..3 {
+        assert!(
+            b.min[i].abs() < 1e-9 && (b.max[i] - 10.0).abs() < 1e-9,
+            "{b:?}"
+        );
+    }
+}

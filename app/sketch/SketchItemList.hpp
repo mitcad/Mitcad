@@ -201,4 +201,10 @@ private:
   QTimer m_hideTimer;
 };
 
+// A curve's kind and flags in words, as the step list's rows name it
+// ("Line", "Line (projected)", "Arc (construction)"); `projected` says
+// whether it reads as projected (the pick list of sketch editing,
+// mitcad#2957, passes projectedCurve()). No ids or coordinates.
+QString curveWords(const CurveData& curve, bool projected);
+
 } // namespace mitcad::sketch

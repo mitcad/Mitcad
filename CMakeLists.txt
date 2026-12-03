@@ -49,10 +49,20 @@ endif()
 include(cmake/VcpkgCompilerCache.cmake)
 
 project(Mitcad
-  VERSION 0.79.0
+  VERSION 0.80.0
   DESCRIPTION "Open source parametric desktop CAD"
   LANGUAGES CXX)
 mitcad_vcpkg_compiler_cache_done()
+# An internal test build's mark (tools/cloud-test-build.md, mitcad-cloud#36):
+# appended to the version the application shows and reports and to the
+# packages' names, and such a build checks for no updates. Empty for every
+# release.
+set(MITCAD_VERSION_SUFFIX "" CACHE STRING
+    "An internal test build's mark after the version (for example -cloud-test); empty for a release")
+if(MITCAD_VERSION_SUFFIX AND NOT MITCAD_VERSION_SUFFIX MATCHES "^-[a-z0-9][a-z0-9.-]*$")
+  message(FATAL_ERROR "MITCAD_VERSION_SUFFIX '${MITCAD_VERSION_SUFFIX}': a hyphen, then lower-case letters, digits, dots and hyphens")
+endif()
+set(MITCAD_VERSION_TEXT "${PROJECT_VERSION}${MITCAD_VERSION_SUFFIX}")
 # A changed overlay port (OCCT's patches) makes the next build configure
 # again and so run vcpkg's install, also without a configure step first.
 include(cmake/VcpkgPortDepends.cmake)
@@ -106,6 +116,58 @@ if(MITCAD_COMPILER_CACHE)
         endif()
       endif()
     endforeach()
+  endif()
+endif()
+
+# A machine's compile gate (2.12.2026, the check pipeline's G1,
+# tools/check-all.sh's MITCAD_COMPILE_GATE): every C++ compile and link takes
+# its memory from one machine-wide budget before it starts, as every rustc
+# does through RUSTC_WRAPPER. Taken from the configure's environment into
+# the cache, kept by later configures without it (a changed launcher would
+# compile everything again), dropped when the program is gone. Ninja on
+# Linux only (CMAKE_CXX_LINKER_LAUNCHER).
+if(DEFINED ENV{MITCAD_COMPILE_GATE})
+  set(MITCAD_COMPILE_GATE "$ENV{MITCAD_COMPILE_GATE}" CACHE FILEPATH
+    "A memory gate the C++ compiles and links start through (empty: none)" FORCE)
+endif()
+set(MITCAD_COMPILE_GATE "" CACHE FILEPATH "A memory gate the C++ compiles and links start through (empty: none)")
+if(MITCAD_COMPILE_GATE AND NOT EXISTS "${MITCAD_COMPILE_GATE}")
+  message(STATUS "Compile gate ${MITCAD_COMPILE_GATE} is gone: compiles and links start without it")
+  set(MITCAD_COMPILE_GATE "" CACHE FILEPATH "A memory gate the C++ compiles and links start through (empty: none)" FORCE)
+endif()
+if(MITCAD_COMPILE_GATE AND CMAKE_GENERATOR MATCHES "Ninja" AND CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
+  set(CMAKE_CXX_COMPILER_LAUNCHER "${MITCAD_COMPILE_GATE}" --class cxx -- ${CMAKE_CXX_COMPILER_LAUNCHER})
+  set(CMAKE_CXX_LINKER_LAUNCHER "${MITCAD_COMPILE_GATE}" --class link -- ${CMAKE_CXX_LINKER_LAUNCHER})
+  message(STATUS "C++ compiles and links start through the compile gate ${MITCAD_COMPILE_GATE}")
+endif()
+
+# mold for the C++ links (2.12.2026, the check pipeline's flow: GNU ld took
+# 15-67 s for each of the dozen programs that link the 3.2 GB Rust static
+# library). MITCAD_CXX_LINKER=mold (the configure's environment or the
+# cache; a machine's check slots set it, the release builds do not): the same
+# ld.mold the crates' test builds use (core/CMakeLists.txt,
+# tools/dev-env/install-mold.sh). mold resolves symbols in archives in any
+# order, so the Rust library is then linked by its file only
+# (core/CMakeLists.txt, MITCAD_RUST_LINK_ONLY).
+if(DEFINED ENV{MITCAD_CXX_LINKER})
+  set(MITCAD_CXX_LINKER "$ENV{MITCAD_CXX_LINKER}" CACHE STRING "The C++ programs' linker: mold, or empty for the compiler's" FORCE)
+endif()
+set(MITCAD_CXX_LINKER "" CACHE STRING "The C++ programs' linker: mold, or empty for the compiler's")
+set(MITCAD_RUST_LINK_ONLY OFF)
+if(MITCAD_CXX_LINKER STREQUAL "mold" AND CMAKE_SYSTEM_NAME STREQUAL "Linux"
+   AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  find_program(MITCAD_LD_mold NAMES ld.mold HINTS "$ENV{HOME}/.local/opt/mold/bin"
+               DOC "ld.mold for the crates' test builds")
+  if(MITCAD_LD_mold)
+    get_filename_component(mold_folder "${MITCAD_LD_mold}" REALPATH)
+    get_filename_component(mold_folder "${mold_folder}" DIRECTORY)
+    add_link_options(-fuse-ld=mold "-B${mold_folder}/")
+    if(CMAKE_GENERATOR MATCHES "Ninja")
+      set(MITCAD_RUST_LINK_ONLY ON)
+    endif()
+    message(STATUS "C++ programs link with ${MITCAD_LD_mold}")
+  else()
+    message(WARNING "MITCAD_CXX_LINKER=mold: no ld.mold found; the C++ programs link with the compiler's linker")
   endif()
 endif()
 
@@ -397,6 +459,11 @@ if(BUILD_TESTING)
     add_test(NAME repo.check-step-order
       COMMAND "${BASH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/check-step-order.sh" --self-test
         "${CMAKE_CURRENT_BINARY_DIR}/check-step-order-self-test")
+    # The memory of the crates' test build beside the build step, in its
+    # scope (mitcad#3010): the measuring wrapper on a stand-in cgroup.
+    add_test(NAME repo.scope-memory
+      COMMAND "${BASH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/scope-memory.sh" --self-test
+        "${CMAKE_CURRENT_BINARY_DIR}/scope-memory-self-test")
   endif()
 endif()
 

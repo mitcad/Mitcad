@@ -18,6 +18,7 @@
 #include "../framework/Icons.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UiSizes.hpp"
+#include "ProjectStorage.hpp"
 #include "SyncState.hpp"
 
 namespace mitcad {
@@ -156,6 +157,11 @@ void ProjectIndicator::setLockActions(const QList<QAction*>& actions) {
   }
 }
 
+void ProjectIndicator::setCloud(const Cloud& cloud) {
+  m_cloud = cloud;
+  refresh();
+}
+
 void ProjectIndicator::setDebugLog(const QString& text, const QString& tip) {
   m_debugLogText = text;
   m_debugLogTip = tip;
@@ -183,7 +189,7 @@ void ProjectIndicator::refresh() {
     break;
   case ProjectState::Kind::NoHistory:
     if (m_project.outer.isEmpty()) {
-      shown << name << tr("No versions");
+      shown << name << projectKindName(m_project.kind);
       logged << name << QStringLiteral("no versions");
     } else {
       shown << tr("No versions: inside the git repository %1").arg(QDir::toNativeSeparators(m_project.outer));
@@ -192,16 +198,28 @@ void ProjectIndicator::refresh() {
     tip << tr("The project %1 keeps no versions: it has no repository of its own")
                .arg(QDir::toNativeSeparators(m_project.root));
     break;
+  case ProjectState::Kind::MitCadCloud:
+    shown << name << projectKindName(m_project.kind);
+    logged << name << QStringLiteral("mitcad cloud");
+    tip << tr("MitCad Cloud project %1 in %2").arg(name, m_project.cloudSpace);
+    if (!m_cloud.shown.isEmpty()) {
+      shown << m_cloud.shown;
+      logged << m_cloud.logged;
+    }
+    if (!m_cloud.tip.isEmpty()) {
+      tip << m_cloud.tip;
+    }
+    break;
   case ProjectState::Kind::Local:
     if (!m_project.unfollowedRemotes.isEmpty()) {
       // Remotes, none followed (mitcad#89): Project Settings asks which.
-      shown << name << tr("Cloud") << tr("No remote chosen");
+      shown << name << projectKindName(m_project.kind, true) << tr("No remote chosen");
       logged << name << QStringLiteral("cloud") << QStringLiteral("no remote chosen");
       tip << tr("The repository of %1 has the remotes %2 and follows none of them: choose one in Project Settings")
                  .arg(QDir::toNativeSeparators(m_project.root), m_project.unfollowedRemotes.join(QStringLiteral(", ")));
       break;
     }
-    shown << name << tr("Local");
+    shown << name << projectKindName(m_project.kind);
     logged << name << QStringLiteral("local");
     if (m_versions > 0) {
       shown << tr("v%1").arg(m_versions);
@@ -210,9 +228,9 @@ void ProjectIndicator::refresh() {
     tip << tr("Local project %1: versions on this computer").arg(QDir::toNativeSeparators(m_project.root));
     break;
   case ProjectState::Kind::Cloud: {
-    shown << name << tr("Cloud");
+    shown << name << projectKindName(m_project.kind);
     logged << name << QStringLiteral("cloud");
-    tip << tr("Cloud project %1, shared through %2").arg(QDir::toNativeSeparators(m_project.root), m_project.remoteUrl);
+    tip << tr("Git project %1, shared through %2").arg(QDir::toNativeSeparators(m_project.root), m_project.remoteUrl);
     const Remote& remote = m_remote;
     {
       // Its sync state in words first (mitcad#1895).
@@ -390,8 +408,9 @@ void ProjectIndicator::fillMenu() {
   };
   switch (m_project.kind) {
   case ProjectState::Kind::Cloud:
+    // Sync gets the newer versions too (mitcad#2628: Check for Newer
+    // Versions folded in).
     add(tr("S&ync Now"), "file.sync");
-    add(tr("&Check for Newer Versions"), "file.check_remote");
     add(tr("Version &History…"), "file.version_history");
     add(tr("Project &Settings…"), "file.project_settings");
     add(tr("Open in &Browser"), "file.remote_browser");
@@ -401,6 +420,19 @@ void ProjectIndicator::fillMenu() {
     add(tr("Version &History…"), "file.version_history");
     add(tr("Project &Settings…"), "file.project_settings");
     add(tr("New &Design…"), "file.new_design"); // mitcad#145
+    break;
+  case ProjectState::Kind::MitCadCloud:
+    if (m_cloud.off) {
+      add(tr("&Turn on MitCad Cloud…"), "cloud.turn_on"); // mitcad#2322
+      break;
+    }
+    // One Sync (mitcad#2628): the newer versions and the waiting uploads;
+    // Retry only while the uploads fail; Rights… in Project Settings.
+    add(tr("S&ync Now"), "file.sync");
+    if (m_cloud.failing) {
+      add(tr("&Retry Uploads Now"), "cloud.retry");
+    }
+    add(tr("Project &Settings…"), "file.project_settings");
     break;
   case ProjectState::Kind::None:
   case ProjectState::Kind::NoHistory:

@@ -11,6 +11,7 @@
 #include <OpenGl_GlCore11.hxx>
 #include <OpenGl_Group.hxx>
 #include <OpenGl_Texture.hxx>
+#include <OpenGl_TextureFormat.hxx>
 #include <OpenGl_TextureSet.hxx>
 #include <OpenGl_Workspace.hxx>
 
@@ -18,6 +19,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstring>
 #include <utility>
 
 #include <QDebug>
@@ -56,6 +58,7 @@
 #include "../OcctViewer.hpp"
 #include "../framework/Diagnostics.hpp"
 #include "../framework/HangWatchdog.hpp"
+#include "PictureRows.hpp"
 
 namespace mitcad {
 
@@ -80,6 +83,13 @@ struct PaintLayerProbe {
   // The picture was turned from BGRA to RGBA for a driver without BGRA.
   bool turnedRgba = false;
 
+  // Rows of the picture changed since its texture was last updated, to go
+  // up on their own (mitcad#2997, PaintedPicture::setRows): from rowsTop
+  // to one before rowsBottom.
+  bool rowsNew = false;
+  int rowsTop = 0;
+  int rowsBottom = 0;
+
   // This frame (cleared by afterFrame).
   bool drawn = false;
   bool uploaded = false;
@@ -87,6 +97,12 @@ struct PaintLayerProbe {
   int uploadedHeight = 0;
   bool uploadedRgba = false;
   bool uploadedReused = false;
+  // Only changed rows went up, the first of them at uploadedTop.
+  bool uploadedRows = false;
+  int uploadedTop = 0;
+  // The texture could not take the changed rows (another size than the
+  // picture, an unknown format): why; the whole picture goes up instead.
+  QString rowsRefused;
   double uploadMs = 0.0;
   double drawMs = 0.0;
   bool textureRefused = false;
@@ -103,6 +119,20 @@ namespace {
 const QString& testFailure() {
   static const QString failure = qEnvironmentVariable("MITCAD_TEST_PAINT_LAYER_FAILURE").trimmed();
   return failure;
+}
+
+// MITCAD_VIEWPORT_LAYER_UPLOAD=whole (a diagnostic override, mitcad#2997):
+// every paint converts and uploads the whole picture, as before the changed
+// rows went up on their own, for a comparison on one build and setup.
+bool wholePicturesOnly() {
+  static const bool whole = [] {
+    const QString value = qEnvironmentVariable("MITCAD_VIEWPORT_LAYER_UPLOAD").trimmed();
+    if (!value.isEmpty() && value != QLatin1String("whole") && value != QLatin1String("rows")) {
+      qWarning() << "Unknown MITCAD_VIEWPORT_LAYER_UPLOAD; changed rows go up on their own:" << value;
+    }
+    return value == QLatin1String("whole");
+  }();
+  return whole;
 }
 
 // The paint layers are widgets over the view for the rest of the session,
@@ -170,6 +200,66 @@ double elapsedMs(const QElapsedTimer& clock) {
 
 QString formatText(bool rgba) { return rgba ? QStringLiteral("RGBA") : QStringLiteral("BGRA"); }
 
+// The picture's changed rows into the texture OCCT made of it (mitcad#2997),
+// bound by the aspects just applied: glTexSubImage2D of those rows only, in
+// the pixel format OCCT uploaded the whole picture in. The texture's rows
+// are the picture's rows in memory, as OCCT uploads them (a top-down
+// picture, OpenGl_Texture::Init). Refused (p.rowsRefused) where the texture
+// is not the picture's size or the rows are not packed.
+void uploadRows(PaintLayerProbe& p, const occ::handle<OpenGl_Context>& gl) {
+  const occ::handle<Image_PixMap>& pixels = p.pixels;
+  const occ::handle<OpenGl_TextureSet>& textures = gl->ActiveTextures();
+  if (pixels.IsNull() || textures.IsNull() || textures->IsEmpty() || textures->First().IsNull() ||
+      !textures->First()->IsValid()) {
+    p.rowsRefused = QStringLiteral("no texture of the picture");
+    return;
+  }
+  const occ::handle<OpenGl_Texture>& texture = textures->First();
+  const auto width = static_cast<int>(pixels->SizeX());
+  const auto height = static_cast<int>(pixels->SizeY());
+  if (texture->SizeX() != width || texture->SizeY() != height) {
+    p.rowsRefused = QStringLiteral("a texture of %1 x %2 for a picture of %3 x %4")
+                        .arg(texture->SizeX())
+                        .arg(texture->SizeY())
+                        .arg(width)
+                        .arg(height);
+    return;
+  }
+  if (pixels->SizeRowBytes() != pixels->SizeX() * pixels->SizePixelBytes()) {
+    p.rowsRefused = QStringLiteral("rows of %1 bytes for %2 pixels")
+                        .arg(static_cast<qulonglong>(pixels->SizeRowBytes()))
+                        .arg(width);
+    return;
+  }
+  const OpenGl_TextureFormat format = OpenGl_TextureFormat::FindFormat(gl, pixels->Format(), false);
+  if (!format.IsValid()) {
+    p.rowsRefused = QStringLiteral("no texture format for the picture");
+    return;
+  }
+  const int top = std::clamp(p.rowsTop, 0, height);
+  const int count = std::clamp(p.rowsBottom, top, height) - top;
+  if (count == 0) {
+    return;
+  }
+  texture->Bind(gl);
+  // OCCT's own state after its uploads (OpenGl_UnpackAlignmentSentry):
+  // packed rows, so any alignment takes them.
+  gl->core11fwd->glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+  if (gl->hasUnpackRowLength) {
+    gl->core11fwd->glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+  }
+  gl->core11fwd->glTexSubImage2D(GL_TEXTURE_2D, 0, 0, top, width, count, format.PixelFormat(),
+                                 static_cast<GLenum>(format.DataType()),
+                                 pixels->Data() + static_cast<std::size_t>(top) * pixels->SizeRowBytes());
+  p.uploaded = true;
+  p.uploadedRows = true;
+  p.uploadedTop = top;
+  p.uploadedWidth = width;
+  p.uploadedHeight = count;
+  p.uploadedRgba = pixels->Format() == Image_Format_RGBA;
+  p.uploadedReused = true;
+}
+
 // Before the picture's quad, in the same group (so drawn in the same pass):
 // the GL errors that what OCCT drew before left, then the texture's upload
 // (OCCT uploads it lazily when the group's aspects are applied, as
@@ -193,6 +283,8 @@ public:
     p.errorsBefore << takeGlErrors(gl);
     p.drawn = true;
     const bool upload = p.pictureNew;
+    // Only rows changed since the texture was updated (mitcad#2997).
+    const bool rows = !upload && p.rowsNew;
     if (upload) {
       // A driver that takes no BGRA gets this picture as RGBA, turned in
       // place (its pixels are OCCT's alone), and the next ones painted so.
@@ -208,13 +300,34 @@ public:
                                          .arg(p.height)
                                          .arg(formatText(p.rgba), p.textureReused ? QStringLiteral("updated")
                                                                                   : QStringLiteral("made")));
+    } else if (rows) {
+      HangWatchdog::noteGraphicsStep(
+          QStringLiteral("view paint layer '%1': texture rows upload, %2 x %3 %4 from row %5")
+              .arg(p.name)
+              .arg(p.width)
+              .arg(p.rowsBottom - p.rowsTop)
+              .arg(formatText(p.rgba))
+              .arg(p.rowsTop));
     } else {
       HangWatchdog::noteGraphicsStep(QStringLiteral("view paint layer '%1': texture bind").arg(p.name));
     }
     p.clock.start();
     workspace->ApplyAspects();
+    if (rows) {
+      p.rowsNew = false;
+      uploadRows(p, gl);
+      if (p.uploaded) {
+        p.uploadMs = std::max(p.uploadMs, elapsedMs(p.clock));
+        p.uploadErrors << takeGlErrors(gl);
+        if (testFailure() == QLatin1String("gl-error")) {
+          p.uploadErrors << QStringLiteral("GL_OUT_OF_MEMORY (0x0505) (MITCAD_TEST_PAINT_LAYER_FAILURE)");
+        }
+      }
+    }
     if (upload) {
       p.pictureNew = false;
+      p.rowsNew = false; // in the whole picture
+      p.uploadedRows = false;
       p.uploaded = true;
       p.uploadedWidth = p.width;
       p.uploadedHeight = p.height;
@@ -301,6 +414,7 @@ public:
     }
     PaintLayerProbe& p = *m_probe;
     p.pictureNew = true;
+    p.rowsNew = false; // the whole picture goes up
     p.width = size.width();
     p.height = size.height();
     p.rgba = rgba;
@@ -311,11 +425,49 @@ public:
     return !reused || resized;
   }
 
+  // Rows of the picture changed (mitcad#2997): `canvas`, premultiplied
+  // ARGB32 of the picture's size, differs from the picture only in `rows`.
+  // Those rows are converted into the picture in place (the format it has:
+  // RGBA where the driver took no BGRA) and go up on their own when OCCT
+  // next draws it (uploadRows, in ProbeBefore), together with the rows
+  // changed meanwhile; the texture keeps its revision, so OCCT uploads
+  // nothing itself. False where the picture cannot take them (none drawn
+  // yet, another size or format, rows not packed): the whole picture goes
+  // up with setImage.
+  bool setRows(const QImage& canvas, const PictureRows& rows, bool rgba) {
+    if (m_texture.IsNull() || m_pixels.IsNull() || m_image.isNull() || m_image.size() != canvas.size() ||
+        canvas.format() != QImage::Format_ARGB32_Premultiplied ||
+        (m_pixels->Format() == Image_Format_RGBA) != rgba || m_image.depth() != 32 ||
+        m_image.bytesPerLine() != static_cast<qsizetype>(m_image.width()) * 4 || rows.empty() || rows.top < 0 ||
+        rows.bottom > m_image.height()) {
+      return false;
+    }
+    const QImage band(canvas.constScanLine(rows.top), canvas.width(), rows.count(), canvas.bytesPerLine(),
+                      QImage::Format_ARGB32_Premultiplied);
+    // OCCT blends straight alpha: B, G, R, A in memory (ARGB32 on
+    // little-endian machines) or R, G, B, A, as setImage's pictures.
+    const QImage straight = band.convertToFormat(rgba ? QImage::Format_RGBA8888 : QImage::Format_ARGB32);
+    const auto bytes = static_cast<std::size_t>(m_image.width()) * 4;
+    // The picture's own pixels, which OCCT reads (m_pixels wraps them): not
+    // shared, so scanLine() copies nothing.
+    for (int row = 0; row < rows.count(); ++row) {
+      std::memcpy(m_image.scanLine(rows.top + row), straight.constScanLine(row), bytes);
+    }
+    PaintLayerProbe& p = *m_probe;
+    const PictureRows pending = p.rowsNew ? PictureRows{p.rowsTop, p.rowsBottom} : PictureRows{};
+    const PictureRows waiting = pending.united(rows);
+    p.rowsNew = !p.pictureNew; // a whole picture not uploaded yet has them
+    p.rowsTop = waiting.top;
+    p.rowsBottom = waiting.bottom;
+    return true;
+  }
+
   void clear() {
     m_texture.Nullify();
     m_pixels.Nullify();
     m_probe->pixels.Nullify();
     m_probe->pictureNew = false;
+    m_probe->rowsNew = false;
     m_image = QImage();
     m_size = QSize();
   }
@@ -512,6 +664,8 @@ void ViewPaintLayer::setShown(bool shown) {
   // The picture's pixels and texture are not kept while it is not drawn.
   static_cast<PaintedPicture*>(m_picture.get())->clear();
   m_pixels = QSize();
+  m_canvas = QImage();
+  m_previous = QImage();
   m_frame();
 }
 
@@ -587,10 +741,17 @@ void ViewPaintLayer::afterFrame() {
   HangWatchdog::noteGraphicsStep(QString());
   // Taken for this frame.
   const bool uploaded = p.uploaded;
-  const QString picture = QStringLiteral("%1 x %2 %3")
-                              .arg(p.uploadedWidth)
-                              .arg(p.uploadedHeight)
-                              .arg(formatText(p.uploadedRgba));
+  // "1517 x 775 BGRA", or for changed rows alone (mitcad#2997) "1517 x 24
+  // BGRA rows from 300".
+  QString picture = QStringLiteral("%1 x %2 %3")
+                        .arg(p.uploadedWidth)
+                        .arg(p.uploadedHeight)
+                        .arg(formatText(p.uploadedRgba));
+  const bool rowsOnly = uploaded && p.uploadedRows;
+  if (rowsOnly) {
+    picture += QStringLiteral(" rows from %1").arg(p.uploadedTop);
+  }
+  const QString rowsRefused = std::exchange(p.rowsRefused, QString());
   double uploadMs = p.uploadMs;
   double drawMs = p.drawMs;
   const QStringList before = p.errorsBefore;
@@ -601,6 +762,7 @@ void ViewPaintLayer::afterFrame() {
   const bool uploadedRgba = p.uploadedRgba;
   p.drawn = false;
   p.uploaded = false;
+  p.uploadedRows = false;
   p.uploadMs = 0.0;
   p.drawMs = 0.0;
   p.textureRefused = false;
@@ -615,6 +777,19 @@ void ViewPaintLayer::afterFrame() {
   }
   if (!m_widget.isNull()) {
     return; // another layer's failure in this frame
+  }
+  if (!rowsRefused.isEmpty()) {
+    // The texture cannot take changed rows on their own (mitcad#2997): the
+    // whole picture goes up at each change from now on, starting now.
+    if (m_rowsRefused.isEmpty()) {
+      m_rowsRefused = rowsRefused;
+      qInfo().noquote() << QStringLiteral("View paint layer '%1': changed rows cannot go up on their own (%2); the "
+                                          "whole picture goes up at each change")
+                               .arg(m_name, rowsRefused);
+    }
+    m_dirty = true;
+    m_wholeNext = true;
+    m_frame();
   }
   if (testFailure() == QLatin1String("slow-frame") && uploaded) {
     uploadMs = 5000.0;
@@ -634,9 +809,11 @@ void ViewPaintLayer::afterFrame() {
     if (timingLogged()) {
       qDebug().noquote() << QStringLiteral("Timing view paint layer upload: %1 ms, %2 %3, texture %4")
                                 .arg(uploadMs, 0, 'f', 2)
-                                .arg(m_name, picture, reused ? QStringLiteral("updated") : QStringLiteral("made"));
+                                .arg(m_name, picture,
+                                     rowsOnly ? QStringLiteral("rows updated")
+                                              : (reused ? QStringLiteral("updated") : QStringLiteral("made")));
     }
-    if (!m_pathLogged && uploadErrors.isEmpty() && !refused) {
+    if (!m_pathLogged && !rowsOnly && uploadErrors.isEmpty() && !refused) {
       // The driver path, once a session per layer, for a report's log.
       m_pathLogged = true;
       qInfo().noquote() << QStringLiteral("View paint layer '%1' drawn by the view: %2 picture, one texture "
@@ -670,6 +847,7 @@ void ViewPaintLayer::afterFrame() {
       // takes.
       m_rgba = true;
       m_dirty = true;
+      m_wholeNext = true; // also after a failed upload of changed rows
       qWarning().noquote() << QStringLiteral("View paint layer '%1': %2; painted again as RGBA").arg(m_name, what);
       m_frame();
       return;
@@ -721,26 +899,52 @@ void ViewPaintLayer::putBackPicture() {
 void ViewPaintLayer::paint(const QSize& pixels) {
   ScopedTiming timing("view paint layer");
   timing.setDetail(m_name);
-  // A new picture each time (the texture's pixels are updated from it):
-  // the one OCCT drew last stays until the new one replaces it.
-  QImage image(pixels, QImage::Format_ARGB32_Premultiplied);
-  image.setDevicePixelRatio(m_ratio);
-  image.fill(Qt::transparent);
+  // One canvas of the view's size, painted again each time, and the one
+  // painted before it, kept while the layer is shown (mitcad#2997): no new
+  // picture of the view's size for each paint, and the rows that changed
+  // since the last paint are found by comparing the two.
+  if (m_canvas.size() != pixels) {
+    m_canvas = QImage(pixels, QImage::Format_ARGB32_Premultiplied);
+    m_previous = QImage();
+  }
+  m_canvas.setDevicePixelRatio(m_ratio);
+  m_canvas.fill(Qt::transparent);
   {
-    QPainter painter(&image);
+    QPainter painter(&m_canvas);
     painter.setRenderHint(QPainter::Antialiasing);
     // As a painter of the widget would start.
     painter.setFont(m_view.font());
     painter.setPen(m_view.palette().color(QPalette::WindowText));
     m_paint(painter);
   }
-  // OCCT blends straight alpha (Graphic3d_AlphaMode_Blend); converted in
-  // place, to B, G, R, A in memory (ARGB32 on little-endian machines) or
-  // R, G, B, A where the driver takes no BGRA.
-  image.convertTo(m_rgba ? QImage::Format_RGBA8888 : QImage::Format_ARGB32);
-  auto* picture = static_cast<PaintedPicture*>(m_picture.get());
-  const bool recompute = picture->setImage(std::move(image), m_rgba);
   ++m_paints;
+  auto* picture = static_cast<PaintedPicture*>(m_picture.get());
+  const bool whole = std::exchange(m_wholeNext, false) || !m_rowsRefused.isEmpty() || wholePicturesOnly() ||
+                     !m_context->IsDisplayed(m_picture);
+  if (!whole) {
+    // A pointer move over a sketch changes a few rows (a tool's preview,
+    // the pointer's place): only those are converted and go up.
+    const PictureRows rows = changedRows(m_canvas, m_previous);
+    if (rows.empty()) {
+      timing.setDetail(QStringLiteral("%1, unchanged").arg(m_name));
+      return; // the picture drawn is this one
+    }
+    if (uploadsRows(rows, pixels.height()) && picture->setRows(m_canvas, rows, m_rgba)) {
+      timing.setDetail(QStringLiteral("%1, rows %2 to %3 of %4")
+                           .arg(m_name)
+                           .arg(rows.top)
+                           .arg(rows.bottom)
+                           .arg(pixels.height()));
+      std::swap(m_canvas, m_previous);
+      return; // drawn with the frame OCCT draws next, which uploads the rows
+    }
+  }
+  // OCCT blends straight alpha (Graphic3d_AlphaMode_Blend): the whole
+  // picture converted, to B, G, R, A in memory (ARGB32 on little-endian
+  // machines) or R, G, B, A where the driver takes no BGRA.
+  QImage image = m_canvas.convertToFormat(m_rgba ? QImage::Format_RGBA8888 : QImage::Format_ARGB32);
+  const bool recompute = picture->setImage(std::move(image), m_rgba);
+  std::swap(m_canvas, m_previous);
   if (m_context->IsDisplayed(m_picture)) {
     if (recompute) {
       // A new size: the quad is computed again; its texture is the same
@@ -782,6 +986,8 @@ void ViewPaintLayer::useWidget() {
   }
   static_cast<PaintedPicture*>(m_picture.get())->clear();
   m_pixels = QSize();
+  m_canvas = QImage();
+  m_previous = QImage();
   auto* widget = new Widget(m_view, *this);
   // Named as its owner (sketchOverlay, shownSketchDimensions): the
   // "View navigation" line names the widgets painted over the view.

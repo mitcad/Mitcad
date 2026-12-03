@@ -482,7 +482,7 @@ if ($git) {
   Ui-Step 'project settings (Shift+F11)'   { Ui-Key 'shift+F11' }
   Ui-ExpectNew 'Project Settings dialog: files, local; ' 'Project Settings of the Local project'
   Ui-FocusDialog '^Project Settings - files$'
-  Ui-Step 'cloud (Alt+O)'                  { Ui-Key 'alt+o' }
+  Ui-Step 'git (Alt+G)'                    { Ui-Key 'alt+g' }
   Ui-ExpectNew 'Project Settings: storage cloud (share)' 'the Cloud section'
   Ui-Step 'the address (Alt+E)'            { Ui-Key 'alt+e' }
   Ui-Step 'type the address'               { Ui-Key 'ctrl+a'; Ui-Type $remote }

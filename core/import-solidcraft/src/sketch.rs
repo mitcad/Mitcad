@@ -145,6 +145,9 @@ pub(super) struct Translated {
     pub points: HashMap<String, String>,
     pub curves: HashMap<String, String>,
     pub dropped: Vec<String>,
+    /// What was left out counted (its sketch patterns, its offsets), each
+    /// a whole note (mitcad#3077).
+    pub counted_out: Vec<String>,
     pub constraints_mapped: usize,
     pub dimensions_mapped: usize,
     /// The formulas of its equation curves (mitcad#2237), as the sketch
@@ -364,6 +367,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
         };
         let (constraints, dimensions) = s.sketch.counts();
         let mut notes = plane.notes;
+        notes.extend(t.counted_out.iter().cloned());
         if !t.dropped.is_empty() {
             notes.push(format!("left out of the sketch: {}", t.dropped.join(", ")));
         }
@@ -376,7 +380,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
             dimensions,
             constraints_mapped: t.constraints_mapped,
             dimensions_mapped: t.dimensions_mapped,
-            dropped: t.dropped,
+            dropped: t.dropped.into_iter().chain(t.counted_out).collect(),
         });
         let spatial = self.spatial_after(f, &s, component, &mut notes);
         self.record_sketch(
@@ -460,6 +464,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
             points: HashMap::new(),
             curves: HashMap::new(),
             dropped: Vec::new(),
+            counted_out: Vec::new(),
             constraints_mapped: 0,
             dimensions_mapped: 0,
             equations: Vec::new(),
@@ -798,14 +803,27 @@ impl<K: Kernel> Importer<'_, '_, K> {
             }
         }
         // (3D curves come in as a 3D sketch of their own, mitcad#2157.)
-        for (what, n) in [
-            ("sketch pattern", s.patterns.len()),
-            ("offset", s.offsets.len() + s.freeform_offsets.len()),
-        ] {
-            if n > 0 {
-                t.dropped
-                    .push(format!("{n} {what}{}", if n > 1 { "s" } else { "" }));
-            }
+        // Counted, each a whole message for one and for several, the count
+        // a plural template's (mitcad#3077): no English plural ending.
+        let plural_count = s.patterns.len();
+        match plural_count {
+            0 => {}
+            1 => t
+                .counted_out
+                .push("a sketch pattern is left out of the sketch".to_owned()),
+            _ => t.counted_out.push(format!(
+                "{plural_count} sketch patterns are left out of the sketch"
+            )),
+        }
+        let plural_count = s.offsets.len() + s.freeform_offsets.len();
+        match plural_count {
+            0 => {}
+            1 => t
+                .counted_out
+                .push("an offset is left out of the sketch".to_owned()),
+            _ => t
+                .counted_out
+                .push(format!("{plural_count} offsets are left out of the sketch")),
         }
         // Equation curves keep their formulas (mitcad#2237); one that cannot
         // stays the spline it placed.
@@ -826,10 +844,11 @@ impl<K: Kernel> Importer<'_, '_, K> {
             {
                 continue;
             }
-            let kind = l.get("type").and_then(Value::as_str).unwrap_or("link");
-            let what = match kind {
-                "text" => "a text",
-                _ => "a link to geometry (its curves are fixed where they are)",
+            // The link's kind is its `kind` (a text's source is a `text`).
+            let what = if is_text_link(l) {
+                "a text (its letters' outlines are fixed where they are: a new text or font does not change them)"
+            } else {
+                "a link to geometry (its curves are fixed where they are)"
             };
             t.dropped.push(what.to_owned());
         }
@@ -863,7 +882,17 @@ impl<K: Kernel> Importer<'_, '_, K> {
             c
         };
         let picked: Vec<String> = match sel {
-            ProfileSel::All => all.iter().map(|r| r.profile.key.to_string()).collect(),
+            // Every profile, a text's letters with their counters as holes:
+            // the counters themselves are left out (mitcad#2875).
+            ProfileSel::All => {
+                let text = text_curves(made);
+                let counters = text_counters(&all, &text, &outer_curves);
+                all.iter()
+                    .zip(counters)
+                    .filter(|(_, counter)| !*counter)
+                    .map(|(r, _)| r.profile.key.to_string())
+                    .collect()
+            }
             ProfileSel::Indices { indices } => {
                 let mut regions: Vec<&&mitcad_model::sketch::regions::Region> =
                     all.iter().collect();
@@ -973,6 +1002,93 @@ fn constraint_points(c: &ConstraintKind) -> Vec<usize> {
         | C::LinearDiameter { p, .. } => vec![p],
         _ => Vec::new(),
     }
+}
+
+/// Whether a link of the file's sketch is a text (`kind: "text"`; its
+/// source is a `text` too).
+fn is_text_link(l: &Value) -> bool {
+    l.get("kind").and_then(Value::as_str) == Some("text")
+        || l.pointer("/source/type").and_then(Value::as_str) == Some("text")
+}
+
+/// The MitCad ids of the curves a sketch's texts own: their letters'
+/// outlines, which come in as fixed curves.
+fn text_curves(made: &SketchMade) -> Vec<String> {
+    let texts: Vec<&str> = made
+        .sketch
+        .links
+        .iter()
+        .filter(|l| is_text_link(l))
+        .filter_map(|l| l.get("id").and_then(Value::as_str))
+        .collect();
+    if texts.is_empty() {
+        return Vec::new();
+    }
+    let mut ids: Vec<String> = made
+        .sketch
+        .curves
+        .iter()
+        .filter(|c| c.link.as_deref().is_some_and(|l| texts.contains(&l)))
+        .filter_map(|c| made.curves.get(&c.id).cloned())
+        .collect();
+    ids.sort();
+    ids.dedup();
+    ids
+}
+
+/// For each region, whether it is the counter of a letter (the hole of
+/// an o, a B or an 8), as SolidCraft tells it for "all profiles"
+/// (mitcad#2875): a region bounded by text outlines alone that lies
+/// inside an odd number of larger such regions. The letter's own region
+/// has the counter as a hole already; taking the counter too would fill
+/// the letter in.
+fn text_counters(
+    regions: &[&mitcad_model::sketch::regions::Region],
+    text: &[String],
+    outer_curves: &impl Fn(&mitcad_model::sketch::regions::Region) -> Vec<String>,
+) -> Vec<bool> {
+    if text.is_empty() {
+        return vec![false; regions.len()];
+    }
+    let text_only: Vec<bool> = regions
+        .iter()
+        .map(|r| {
+            let curves = outer_curves(r);
+            !curves.is_empty() && curves.iter().all(|c| text.binary_search(c).is_ok())
+        })
+        .collect();
+    let areas: Vec<f64> = regions.iter().map(|r| polygon_area(&r.outline)).collect();
+    (0..regions.len())
+        .map(|i| {
+            let Some(probe) = regions[i].outline.first().copied() else {
+                return false;
+            };
+            if !text_only[i] {
+                return false;
+            }
+            let depth = (0..regions.len())
+                .filter(|&j| {
+                    j != i
+                        && text_only[j]
+                        && areas[j] > areas[i]
+                        && inside(&regions[j].outline, probe)
+                })
+                .count();
+            depth % 2 == 1
+        })
+        .collect()
+}
+
+/// The area a closed polygon bounds.
+fn polygon_area(poly: &[[f64; 2]]) -> f64 {
+    let n = poly.len();
+    let twice: f64 = (0..n)
+        .map(|i| {
+            let (a, b) = (poly[i], poly[(i + 1) % n]);
+            a[0] * b[1] - b[0] * a[1]
+        })
+        .sum();
+    twice.abs() / 2.0
 }
 
 /// Whether a point lies inside a closed polygon (even-odd).

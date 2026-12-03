@@ -442,6 +442,12 @@ void MenuBarReveal::reveal(QMenuBar* bar, const QString& how) {
   qDebug().noquote() << QStringLiteral("Menu bar shown (%1)").arg(how);
 }
 
+void MenuBarReveal::altUsedByGesture() {
+  // Alt no longer alone: its release (eventFilter's KeyRelease) gives no
+  // menu. Auto-repeated presses of the held key do not arm it again.
+  m_altAlone = false;
+}
+
 void MenuBarReveal::scheduleConceal() {
   if (m_revealed != nullptr) {
     m_concealTimer->start();

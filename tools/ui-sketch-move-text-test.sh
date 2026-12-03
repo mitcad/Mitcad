@@ -10,7 +10,12 @@
 # app.ui-windows-sketch-move-text and app.ui-macos-sketch-move-text): a
 # text placed with the Text tool, moved 10 mm with Move/Copy, dragged onto a
 # point and placed by Edit Text's Position, its anchor read back in Edit
-# Text each time; the saved sketch has the text where the Position put it.
+# Text each time; then its Angle stepped after a Position typed, kept by OK
+# and undone by Cancel (mitcad#3084); a QR code's Module Size stepped in
+# Edit QR Code with its Position as it opened and typed, kept by OK and
+# undone by Cancel (mitcad#3146). The saved sketch has the text where the
+# last Position put it, at the last Angle, and the code at its last
+# Position and Module Size.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-move-text-test.sh

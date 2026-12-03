@@ -20,7 +20,14 @@
 #include <STEPCAFControl_Writer.hxx>
 #include <STEPConstruct.hxx>
 #include <STEPControl_Writer.hxx>
+#include <NCollection_HArray1.hxx>
 #include <StepRepr_RepresentationItem.hxx>
+#include <StepShape_ClosedShell.hxx>
+#include <StepShape_ConnectedFaceSet.hxx>
+#include <StepShape_ManifoldSolidBrep.hxx>
+#include <StepShape_OpenShell.hxx>
+#include <StepShape_Shell.hxx>
+#include <StepShape_ShellBasedSurfaceModel.hxx>
 #include <TCollection_AsciiString.hxx>
 #include <TCollection_HAsciiString.hxx>
 #include <TopLoc_Location.hxx>
@@ -134,9 +141,14 @@ void write_document(const occ::handle<TDocStd_Document>& document, const std::st
   if (!writer.Transfer(document, parameters)) {
     throw Error("cannot write STEP file " + path);
   }
-  // XCAF's writer names products and instances only: the solids of a part
-  // made of several bodies get their bodies' names here (read_step reads
-  // them back as the bodies' names).
+  // XCAF's writer names products and instances only: the solids and sheets
+  // of a part made of several bodies get their bodies' names here
+  // (read_step reads them back as the bodies' names). Their shells carry
+  // the name too (mitcad#2897): the reader names a sheet by its shell, and
+  // a solid by its own item only when its part holds several solids; on
+  // the design's part, the solids whose shells carry the same name are the
+  // pieces of one body (mitcad#2958), so a component's part leaves its
+  // solids' shells unnamed.
   if (!items.empty()) {
     const occ::handle<Transfer_FinderProcess> process = writer.ChangeWriter().WS()->TransferWriter()->FinderProcess();
     for (const detail::ItemName& item : items) {
@@ -145,8 +157,30 @@ void write_document(const occ::handle<TDocStd_Document>& document, const std::st
       TCollection_AsciiString name(detail::extended(item.name));
       name.LeftAdjust();
       name.RightAdjust();
-      if (!found.IsNull() && !name.IsEmpty()) {
-        found->SetName(new TCollection_HAsciiString(name));
+      if (found.IsNull() || name.IsEmpty()) {
+        continue;
+      }
+      found->SetName(new TCollection_HAsciiString(name));
+      if (const occ::handle<StepShape_ManifoldSolidBrep> solid = occ::down_cast<StepShape_ManifoldSolidBrep>(found);
+          !solid.IsNull() && item.name_shell) {
+        if (const occ::handle<StepShape_ConnectedFaceSet> outer = solid->Outer(); !outer.IsNull()) {
+          outer->SetName(new TCollection_HAsciiString(name));
+        }
+      } else if (const occ::handle<StepShape_ShellBasedSurfaceModel> sheet =
+                     occ::down_cast<StepShape_ShellBasedSurfaceModel>(found);
+                 !sheet.IsNull()) {
+        const occ::handle<NCollection_HArray1<StepShape_Shell>> shells = sheet->SbsmBoundary();
+        if (shells.IsNull()) {
+          continue;
+        }
+        for (int i = shells->Lower(); i <= shells->Upper(); ++i) {
+          const StepShape_Shell& shell = shells->Value(i);
+          if (const occ::handle<StepShape_OpenShell> open = shell.OpenShell(); !open.IsNull()) {
+            open->SetName(new TCollection_HAsciiString(name));
+          } else if (const occ::handle<StepShape_ClosedShell> closed = shell.ClosedShell(); !closed.IsNull()) {
+            closed->SetName(new TCollection_HAsciiString(name));
+          }
+        }
       }
     }
   }

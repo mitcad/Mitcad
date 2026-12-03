@@ -43,6 +43,7 @@ public:
   QLineEdit* m_name = nullptr;
   QLineEdit* m_email = nullptr;
   QCheckBox* m_sendAtOnce = nullptr;
+  QCheckBox* m_takeNewer = nullptr; // Get newer versions automatically (mitcad#2348)
   QComboBox* m_check = nullptr;
   QComboBox* m_liveHere = nullptr;
   QLineEdit* m_hereBroker = nullptr;

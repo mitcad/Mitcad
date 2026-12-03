@@ -10,17 +10,26 @@
 //! change, the spindle and coolant commands, pauses and comments. The
 //! moves (G0, G1, G2, G3 with I and J from the start point, in the XY
 //! plane) are the same in all of them and are written by [`Output`], which
-//! also leaves out words that have not changed (modal values).
+//! also leaves out words that have not changed (modal values); a rapid
+//! across in X and Y together is a G1 where the controller's rapids do not
+//! go straight ([`PostProcessor::straight_reposition_feed`]).
 
 mod carvera;
 mod estlcam;
 mod grbl;
+mod haas;
 mod linuxcnc;
 mod mach;
 mod reprap;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod haas_tests;
+
+#[cfg(test)]
+mod preload_tests;
 
 use std::collections::VecDeque;
 use std::f64::consts::PI;
@@ -36,6 +45,7 @@ use crate::toolpath::{CycleKind, DrillCycle, Move, P3, arc_sweep, move_points};
 pub use carvera::{Carvera, CarveraAir};
 pub use estlcam::Estlcam;
 pub use grbl::{Grbl, GrblHal};
+pub use haas::HaasClassic;
 pub use linuxcnc::LinuxCnc;
 pub use mach::{Mach3, Mach4};
 pub use reprap::{MillenniumOs, RepRapFirmware};
@@ -87,6 +97,13 @@ pub struct PostSettings {
     /// by the dialects that have no such command.
     #[serde(default)]
     pub probe_work_zero: bool,
+    /// The next tool selected ahead of its change (mitcad#3014): a T word
+    /// on a line of its own after a change by the controller's changer
+    /// (and its tool length offset), so that the changer gets it ready
+    /// while this one cuts. `None`: the dialect's default (on for
+    /// LinuxCNC); on is refused by the dialects that have no such command.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preload_next_tool: Option<bool>,
 }
 
 impl Default for PostSettings {
@@ -100,6 +117,7 @@ impl Default for PostSettings {
             tool_length_offset: None,
             canned_cycles: false,
             probe_work_zero: false,
+            preload_next_tool: None,
         }
     }
 }
@@ -147,7 +165,9 @@ pub enum CycleStyle {
     None,
     /// Modal: `G98` and the cycle with the first hole, the other holes by
     /// their X and Y, then `G80`; between holes the tool goes back to the
-    /// height it started from (the clearance height).
+    /// height it started from (the clearance height). Where the rapids do
+    /// not go straight, a hole across in X and Y together is reached by a
+    /// G1 that ends the cycle, and the cycle is given again there.
     Modal,
     /// One whole cycle line per hole, each followed by a rapid up to the
     /// clearance height (the cycle itself ends at the retract height);
@@ -290,6 +310,36 @@ pub trait PostProcessor {
     fn line_numbering(&self) -> (u32, u32) {
         (10, 10)
     }
+    // Controllers whose rapids do not go straight (mitcad#2901).
+    /// The feed (mm/min) of a move across in X and Y together, for a
+    /// controller whose rapid moves each axis at its own full rate, so that
+    /// a G0 changing X and Y does not go in a straight line: such a move is
+    /// written as a G1 at this feed, which goes straight (and so does the
+    /// move between two holes of a canned cycle). `None`: G0, which goes
+    /// straight on this controller.
+    fn straight_reposition_feed(&self, _machine: Option<&Machine>) -> Option<f64> {
+        None
+    }
+    /// The move up before the program's first tool change, while no tool's
+    /// length offset is in force: up to the safe height, unless the
+    /// controller's tool change brings the spindle up by itself.
+    fn retract_before_first_tool(&self, out: &mut Output, safe_z: f64) {
+        out.rapid_z(safe_z);
+    }
+    // The next tool selected ahead of its change (mitcad#3014).
+    /// Whether the controller selects the next tool ahead of its change
+    /// ([`PostProcessor::preload`]) after a change by its own changer:
+    /// written unless the settings say otherwise
+    /// ([`PostSettings::preload_next_tool`]). A dialect without it has no
+    /// such command, and a setup that asks for it is refused.
+    fn preloads_next_tool(&self) -> bool {
+        false
+    }
+    /// The next tool selected ahead of its change, on a line of its own.
+    fn preload(&self, out: &mut Output, tool: &Tool) -> Result<(), CamError> {
+        out.line(format!("T{}", tool.number));
+        Ok(())
+    }
 }
 
 /// Every dialect, in the order people choose from.
@@ -307,6 +357,8 @@ pub fn dialects() -> Vec<Box<dyn PostProcessor>> {
         Box::new(CarveraAir),
         // Estlcam's CNC controller (mitcad#2625).
         Box::new(Estlcam),
+        // Haas mills on the classic control (mitcad#2901).
+        Box::new(HaasClassic),
     ]
 }
 
@@ -359,6 +411,9 @@ pub struct Output {
     /// Per operation, the lines of the tool change before it
     /// ([`Posted::changes`]).
     changes: Vec<Option<ChangeLines>>,
+    /// The feed of a move across in X and Y together, written as a G1
+    /// ([`PostProcessor::straight_reposition_feed`]); `None`: as G0.
+    reposition_feed: Option<f64>,
 }
 
 impl Output {
@@ -381,7 +436,20 @@ impl Output {
             replace: VecDeque::new(),
             after_replace: None,
             changes: Vec::new(),
+            reposition_feed: None,
         }
+    }
+
+    /// The feed of a move across in X and Y together, written as a G1;
+    /// `None`: as G0 (see [`PostProcessor::straight_reposition_feed`]).
+    pub fn set_reposition_feed(&mut self, feed: Option<f64>) {
+        self.reposition_feed = feed;
+    }
+
+    /// The feed a move across in X and Y together is written with as a
+    /// G1, if it is.
+    pub fn reposition_feed(&self) -> Option<f64> {
+        self.reposition_feed
     }
 
     /// A line of code (numbered when asked).
@@ -568,7 +636,9 @@ impl Output {
     }
 
     /// A rapid: up first when it rises, across first when it sinks, so
-    /// that it never moves down and across at once.
+    /// that it never moves down and across at once. Across in X and Y
+    /// together it is a G1 at the reposition feed where the controller's
+    /// rapids do not go straight ([`Output::set_reposition_feed`]).
     pub fn rapid(&mut self, to: P3) {
         let rises = self.at[2].is_none_or(|z| to[2] > z + 1e-9);
         let order: [[bool; 3]; 2] = if rises {
@@ -577,9 +647,24 @@ impl Output {
             [[true, true, false], [false, false, true]]
         };
         for mask in order {
+            if mask[0]
+                && let Some(feed) = self.reposition_feed
+                && self.changes(to, 0)
+                && self.changes(to, 1)
+            {
+                let w = self.axis_words(to, mask, false);
+                let f = self.feed_word(feed);
+                self.emit("G1", w, f);
+                continue;
+            }
             let w = self.axis_words(to, mask, false);
             self.emit("G0", w, String::new());
         }
+    }
+
+    /// Whether axis `k`'s word changes (or is not known yet) at `to`.
+    fn changes(&self, to: P3, k: usize) -> bool {
+        self.words[k].as_deref() != Some(self.len(to[k]).as_str())
     }
 
     pub fn linear(&mut self, to: P3, feed: f64) {
@@ -820,10 +905,19 @@ fn cycle_lines(
     for (k, h) in c.holes.iter().enumerate() {
         let above = [h[0], h[1], c.retract];
         let j = (from..span.len()).find(|&j| near(span[j].to(), above))?;
-        lines[j] = if k == 0 {
-            vec![format!("G98 {}", cycle_words(out, c, *h))]
-        } else {
-            vec![format!("X{} Y{}", out.len(h[0]), out.len(h[1]))]
+        let across = format!("X{} Y{}", out.len(h[0]), out.len(h[1]));
+        // Where the controller's rapids do not go straight, the way to a
+        // hole across in X and Y together is a G1 at the clearance height,
+        // which ends the cycle; the cycle starts again at the hole.
+        let prev = c.holes[k.saturating_sub(1)];
+        let diagonal = k > 0 && (0..2).all(|a| out.len(h[a]) != out.len(prev[a]));
+        lines[j] = match out.reposition_feed() {
+            _ if k == 0 => vec![format!("G98 {}", cycle_words(out, c, *h))],
+            Some(feed) if diagonal => vec![
+                format!("G1 {across} F{}", out.feed(feed)),
+                format!("G98 {}", cycle_words(out, c, *h)),
+            ],
+            _ => vec![across],
         };
         from = j + 1;
     }
@@ -993,6 +1087,13 @@ fn write(
             dialect.label()
         )));
     }
+    if settings.preload_next_tool == Some(true) && !dialect.preloads_next_tool() {
+        return Err(CamError::new(format!(
+            "{} has no command for selecting the next tool ahead of its change.",
+            dialect.label()
+        )));
+    }
+    let preload = settings.preload_next_tool != Some(false) && dialect.preloads_next_tool();
     let style = if settings.canned_cycles {
         dialect.canned_cycles()
     } else {
@@ -1015,6 +1116,7 @@ fn write(
     out.set_number_format(dialect.number_format());
     let (first_number, number_step) = dialect.line_numbering();
     out.set_line_numbering(first_number, number_step);
+    out.set_reposition_feed(dialect.straight_reposition_feed(machine));
     dialect.start(&mut out);
     for line in EXPERIMENTAL_NOTICE {
         out.notice(line);
@@ -1029,11 +1131,11 @@ fn write(
         ));
     }
     dialect.header(&mut out, &job)?;
-    out.rapid_z(program.safe_z);
+    dialect.retract_before_first_tool(&mut out, program.safe_z);
     let mut tool: Option<&Tool> = None;
     let mut spindle: Option<(f64, SpindleDirection)> = None;
     let mut coolant = Coolant::Off;
-    for op in &program.operations {
+    for (index, op) in program.operations.iter().enumerate() {
         out.comment(&op.name);
         let mut change_lines = None;
         if tool.is_none_or(|t| t.number != op.tool.number) {
@@ -1044,7 +1146,11 @@ fn write(
                 dialect.coolant(&mut out, Coolant::Off)?;
                 coolant = Coolant::Off;
             }
-            out.rapid_z(program.safe_z);
+            if tool.is_some() {
+                out.rapid_z(program.safe_z);
+            } else {
+                dialect.retract_before_first_tool(&mut out, program.safe_z);
+            }
             let change = ToolChange {
                 tool: &op.tool,
                 previous: tool,
@@ -1054,6 +1160,9 @@ fn write(
             let unload_from = out.lines.len();
             let mut load_from = unload_from;
             let mut by_program = false;
+            // A change by the controller's own changer, which may select
+            // the next tool ahead (mitcad#3014).
+            let mut by_controller = false;
             match changer {
                 Some(ToolChanger::Macro(mc)) => {
                     if let Some(prev) = tool
@@ -1080,6 +1189,7 @@ fn write(
                 Some(ToolChanger::Controller) => {
                     dialect.tool_change(&mut out, &change)?;
                     out.forget_position();
+                    by_controller = true;
                 }
                 Some(ToolChanger::Manual) | None => {
                     dialect.tool_change(
@@ -1105,6 +1215,19 @@ fn write(
             });
             if tlo {
                 dialect.length_offset(&mut out, &op.tool)?;
+            }
+            // The next different tool of the program selected ahead, after
+            // a change by the controller's changer only: neither where the
+            // program's own macro loads the tools nor at a manual change;
+            // none after the last tool's change (mitcad#3014).
+            if preload
+                && by_controller
+                && let Some(next) = program.operations[index + 1..]
+                    .iter()
+                    .map(|o| &o.tool)
+                    .find(|t| t.number != op.tool.number)
+            {
+                dialect.preload(&mut out, next)?;
             }
             out.rapid_z(program.safe_z);
             tool = Some(&op.tool);

@@ -1052,6 +1052,20 @@ pub(crate) fn source_curves<K: Kernel>(
                 curves = vec![joined];
             }
         }
+        // The part of its one curve the projection takes (mitcad#2921); a
+        // source of several curves, or one the part does not fit, gives
+        // none (the projection is lost and keeps its last geometry).
+        if let Some(part) = projection.part
+            && !curves.is_empty()
+        {
+            curves = match curves.as_slice() {
+                [curve] => project::curve_part(curve, part).into_iter().collect(),
+                _ => Vec::new(),
+            };
+            if curves.is_empty() {
+                return Ok(curves);
+            }
+        }
         if !curves.is_empty() {
             return Ok(match moved {
                 Some(t) => curves
@@ -1069,7 +1083,8 @@ pub(crate) fn source_curves<K: Kernel>(
 /// source edge that is gone (mitcad#1784): those between the faces it lay
 /// between, as their names are now ([`super::projection_successors`]), each
 /// with its curves in the sketch's component's coordinates. None for
-/// another source, a section, a chain or an outline, and where the body or
+/// another source, a section, a chain, an outline or a part of an edge
+/// (mitcad#2921), and where the body or
 /// its link is not there (the source's own lookup says why).
 pub(crate) fn successor_curves<K: Kernel>(
     projection: &Projection,
@@ -1078,7 +1093,11 @@ pub(crate) fn successor_curves<K: Kernel>(
     let ProjectionSource::Topo(TopoName::Edge(edge)) = &projection.source else {
         return Vec::new();
     };
-    if projection.section || projection.outline || !projection.chain.is_empty() {
+    if projection.section
+        || projection.outline
+        || !projection.chain.is_empty()
+        || projection.part.is_some()
+    {
         return Vec::new();
     }
     let (component, moved) = match &projection.link {

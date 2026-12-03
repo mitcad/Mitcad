@@ -185,19 +185,25 @@ def build_picker(s):
 
 
 def projects(s):
-    s.add("wait-log 'Projects panel: 1 project' 30")
+    # The panel lists the open projects only (mitcad#2469): Audit's base
+    # opens in a tab of its own, and its other design from the panel.
+    s.add("open-file '${MITCAD_PROJECTS_DIR}/Audit/base.mitcad'",
+          "wait-log '^Opened .*/Audit/base\\.mitcad$' 30",
+          "focus-document-path '${MITCAD_PROJECTS_DIR}/Audit/base.mitcad'", "wait-idle",
+          "wait-log 'Projects panel: 1 project' 30")
     if s.native:
-        s.add("native-expand projectsTree", "native-select projects.row.Audit/base.mitcad",
+        s.add("native-expand projectsTree", "native-select projects.row.Audit/other.mitcad",
               "expect-native-focus projectsTree",
-              "expect-native-selection projectsTree projects.row.Audit/base.mitcad")
+              "expect-native-selection projectsTree projects.row.Audit/other.mitcad")
     else:
-        # Expand the real project row, then Return with its design selected
-        # and the actual tree holding keyboard focus.
+        # The real project row (expanded: the current project), then Return
+        # with its other design selected and the actual tree holding
+        # keyboard focus.
         s.add("focus-widget projectsTree", "key Home", "key Right",
-              "wait-log 'Projects row Audit/base.mitcad at ' 30",
-              "click-logged 'Projects row Audit/base.mitcad at '", "focus-widget projectsTree")
-    s.add("mark", "key Return", "expect-log 'Projects panel: open Audit/base.mitcad'",
-          "wait-log '^Opened .*/Audit/base\\.mitcad$' 30", "wait-idle", "expect-model-bodies 0 0")
+              "wait-log 'Projects row Audit/other.mitcad at ' 30",
+              "click-logged 'Projects row Audit/other.mitcad at '", "focus-widget projectsTree")
+    s.add("mark", "key Return", "expect-log 'Projects panel: open Audit/other.mitcad'",
+          "wait-log '^Opened .*/Audit/other\\.mitcad$' 30", "wait-idle", "expect-model-bodies 0 0")
     s.capture("projects-return", dialog=False)
     s.add("show-dialog-style-fixture projects", "focus-dialog '^Open a Project$'")
     s.capture("open-project-fixture")
@@ -349,6 +355,8 @@ def shell_runner(app, cli, output, script, library, cache, frontend, theme, time
     if prepare_project:
         lines.append(f"{shlex.quote(str(cli))} project create \"$MITCAD_PROJECTS_DIR/Audit\" "
                      f"--author 'UI Tester <ui@example.invalid>' --design base.mitcad > {shlex.quote(str(output / 'project-setup.log'))} 2>&1")
+        lines.append(f"{shlex.quote(str(cli))} project new-design \"$MITCAD_PROJECTS_DIR/Audit\" other.mitcad "
+                     f"--author 'UI Tester <ui@example.invalid>' >> {shlex.quote(str(output / 'project-setup.log'))} 2>&1")
     # Qt is deliberately the default startup path in its own QtOFF binary.
     args = ["--demo", "--no-recovery", "--no-mcp"]
     if frontend == "native":

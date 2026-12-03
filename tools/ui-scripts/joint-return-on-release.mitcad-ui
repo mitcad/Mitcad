@@ -1,0 +1,164 @@
+# SPDX-License-Identifier: MIT
+# The Joint panel's Return on Release (mitcad#2853, mitcad#2812, GitHub
+# mitcad/Mitcad#828) on joint-return-on-release.json: Base:1 (grounded, a
+# 300 x 40 x 10 box), Plunger:1 (a 10 x 10 x 20 box) on it by Joint1 (F3),
+# a slider up along z with limits of 0 to 40 mm and a rest value of 0 mm.
+# The front view: a drag up on the screen slides the plunger up.
+#   1. Return on Release off: a short drag up leaves the plunger where it
+#      was dropped (between the limits), one undo step.
+#   2. The panel's Return on Release set and OK: one undo step; the plunger
+#      stays where the drag left it until the next drag.
+#   3. A drag and release: the plunger is back at its rest value, in the
+#      design and in the view, with one undo step (the position the first
+#      drag left taken away). Undo puts it where the first drag left it.
+#   4. A drag cancelled before its release (the release lost, as when
+#      another window takes it: a move without buttons ends the drag):
+#      nothing changes, no undo step, the plunger shown where it was.
+#   5. A drag and release takes it back to rest again (one undo step); one
+#      more from rest changes nothing and makes no undo step.
+#   6. Return on Release cleared in the panel: a drag leaves the plunger
+#      where it was dropped again.
+# Run by tools/ui-joint-return-on-release-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+window-resize 1400 990
+wait-idle
+command view.front
+wait-idle
+command view.fit
+wait-idle
+# At rest: the plunger's bottom on the base's top.
+expect-shown-body F2.b0 O2 2000 145 15 10 155 25 30
+capture-model-number slide '{"query": "joints"}' joints.0.values.tz
+expect-near ${slide} 0 0 0.001
+
+# 1. Return on Release off: the plunger holds where it was dropped.
+capture-undo-depth start
+mark
+drag-from '^Body F2[.]b0 in O2 at ' 0 -50
+wait-log '^Drag of Plunger:1 started' 10
+capture held '^Dragged Plunger:1 to [(].*[)]: Joint1 tz ([-+0-9.e]+) mm$' 30
+wait-idle 30
+expect-less 1 ${held}
+expect-less ${held} 39
+capture-model-number slide '{"query": "joints"}' joints.0.values.tz
+expect-near ${slide} ${held} 0 0.001
+expect-undo-depth ${start} 1
+
+# 2. The Joint panel: Return on Release set (shown under the Rest check).
+# The undo depth is read before the panel opens: an open edit session
+# already holds a step of its own, which OK turns into the edit's one.
+capture-undo-depth start
+mark
+dblclick-logged '^Timeline Joint1 at '
+expect-log '^Editing F3 with Joint'
+wait-log '^Panel Joint checks: .*rest_on_tz=on, return_on_tz=off' 30
+wait-log '^Panel Joint input return_on_tz at ' 30
+wait-log '^Preview Joint: ok' 60
+wait-idle 30
+mark
+click-logged '^Panel Joint input return_on_tz at '
+wait-log '^Preview Joint: ok' 60
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Edited F3' 60
+wait-idle 30
+expect-undo-depth ${start} 1
+expect-model-text '{"query": "feature", "uid": "F3"}' def.limits.tz.return_on_release '^true$'
+capture-model-number slide '{"query": "joints"}' joints.0.values.tz
+expect-near ${slide} ${held} 0 0.001
+
+# 3. A drag and release: back at rest with one undo step; undo puts the
+# plunger back where the first drag left it.
+capture-undo-depth start
+mark
+drag-from '^Body F2[.]b0 in O2 at ' 0 -50
+wait-log '^Drag of Plunger:1 started' 10
+wait-log '^Dragged Plunger:1 to [(].*[)]: Joint1 tz 0 mm$' 30
+wait-idle 30
+capture-model-number slide '{"query": "joints"}' joints.0.values.tz
+expect-near ${slide} 0 0 0.001
+expect-model-text '{"query": "feature", "uid": "F3"}' def.position.tz '^null$'
+expect-shown-body F2.b0 O2 2000 145 15 10 155 25 30
+expect-undo-depth ${start} 1
+mark
+command edit.undo
+wait-idle 30
+capture-model-number slide '{"query": "joints"}' joints.0.values.tz
+expect-near ${slide} ${held} 0 0.001
+expect-model-text '{"query": "feature", "uid": "F3"}' def.limits.tz.return_on_release '^true$'
+
+# 4. A drag cancelled before its release: the plunger stays where it was.
+capture-model-number low '{"query": "properties", "bodies": ["F2.b0"]}' total.bbox.min.2
+capture-model-number high '{"query": "properties", "bodies": ["F2.b0"]}' total.bbox.max.2
+expect-shown-body F2.b0 O2 2000 145 15 ${low} 155 25 ${high}
+capture-undo-depth start
+mark
+pointer-logged move '^Body F2[.]b0 in O2 at ' none 0 0
+pointer-logged press '^Body F2[.]b0 in O2 at ' left
+pointer-logged move '^Body F2[.]b0 in O2 at ' left 0 -30
+wait-log '^Drag of Plunger:1 started' 10
+pointer-logged move '^Body F2[.]b0 in O2 at ' left 0 -60
+pointer-logged move '^Body F2[.]b0 in O2 at ' none 0 -60
+wait-log '^Drag of Plunger:1 cancelled$' 10
+wait-idle 30
+expect-no-log '^Dragged Plunger:1'
+expect-undo-depth ${start} 0
+capture-model-number slide '{"query": "joints"}' joints.0.values.tz
+expect-near ${slide} ${held} 0 0.001
+expect-shown-body F2.b0 O2 2000 145 15 ${low} 155 25 ${high}
+
+# 5. A drag and release: back at rest (one undo step); another from rest
+# changes nothing.
+capture-undo-depth start
+mark
+drag-from '^Body F2[.]b0 in O2 at ' 0 -200
+wait-log '^Drag of Plunger:1 started' 10
+wait-log '^Dragged Plunger:1 to [(].*[)]: Joint1 tz 0 mm$' 30
+wait-idle 30
+expect-undo-depth ${start} 1
+expect-shown-body F2.b0 O2 2000 145 15 10 155 25 30
+capture-undo-depth start
+mark
+drag-from '^Body F2[.]b0 in O2 at ' 0 -200
+wait-log '^Drag of Plunger:1 started' 10
+wait-log '^Dragged Plunger:1 to [(].*[)]: Joint1 tz 0 mm$' 30
+wait-idle 30
+expect-undo-depth ${start} 0
+capture-model-number slide '{"query": "joints"}' joints.0.values.tz
+expect-near ${slide} 0 0 0.001
+expect-shown-body F2.b0 O2 2000 145 15 10 155 25 30
+
+# 6. Return on Release cleared: a drag holds where it leaves the plunger.
+capture-undo-depth start
+mark
+dblclick-logged '^Timeline Joint1 at '
+expect-log '^Editing F3 with Joint'
+wait-log '^Panel Joint checks: .*rest_on_tz=on, return_on_tz=on' 30
+wait-log '^Panel Joint input return_on_tz at ' 30
+wait-log '^Preview Joint: ok' 60
+wait-idle 30
+mark
+click-logged '^Panel Joint input return_on_tz at '
+wait-log '^Preview Joint: ok' 60
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Edited F3' 60
+wait-idle 30
+expect-undo-depth ${start} 1
+expect-model-text '{"query": "feature", "uid": "F3"}' def.limits.tz.return_on_release '^(false|null)$'
+capture-undo-depth start
+mark
+drag-from '^Body F2[.]b0 in O2 at ' 0 -50
+wait-log '^Drag of Plunger:1 started' 10
+capture dropped '^Dragged Plunger:1 to [(].*[)]: Joint1 tz ([-+0-9.e]+) mm$' 30
+wait-idle 30
+expect-less 1 ${dropped}
+expect-less ${dropped} 39
+capture-model-number slide '{"query": "joints"}' joints.0.values.tz
+expect-near ${slide} ${dropped} 0 0.001
+expect-undo-depth ${start} 1
+expect-never 'Recompute failed'
+expect-never 'TestDriver: FAIL'

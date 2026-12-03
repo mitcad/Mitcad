@@ -164,17 +164,20 @@ impl<K: crate::ImportKernel> crate::Importer<'_, K> {
                     continue;
                 }
                 let mut accepted = candidate.clone();
-                accepted.note = Some(format!(
-                    "moves {} into {} by a body transfer; the features that made {} stay \
-                     ({last})",
-                    if moved.len() == 1 {
-                        "its body".to_owned()
-                    } else {
-                        format!("its {} bodies", moved.len())
-                    },
-                    self.doc.assembly().name(into),
-                    if moved.len() == 1 { "it" } else { "them" },
-                ));
+                // One whole message for one body and for several, the
+                // count a plural template's (mitcad#3005).
+                let (target, plural_count) = (self.doc.assembly().name(into), moved.len());
+                accepted.note = Some(if plural_count == 1 {
+                    format!(
+                        "moves its body into {target} by a body transfer; the features that made \
+                         it stay ({last})"
+                    )
+                } else {
+                    format!(
+                        "moves its {plural_count} bodies into {target} by a body transfer; the \
+                         features that made them stay ({last})"
+                    )
+                });
                 self.accepted(at, index, &[uid], &accepted, None);
                 return true;
             }
@@ -212,16 +215,16 @@ impl<K: crate::ImportKernel> crate::Importer<'_, K> {
                 self.undo_to(depth);
                 continue;
             }
-            let note = format!(
-                "moves {} into {} with {features} features that made {}",
-                if moved.len() == 1 {
-                    "its body".to_owned()
-                } else {
-                    format!("its {} bodies", moved.len())
-                },
-                self.doc.assembly().name(into),
-                if moved.len() == 1 { "it" } else { "them" },
-            );
+            // One whole message for one body and for several (mitcad#3005).
+            let (target, plural_count) = (self.doc.assembly().name(into), moved.len());
+            let note = if plural_count == 1 {
+                format!("moves its body into {target} with {features} features that made it")
+            } else {
+                format!(
+                    "moves its {plural_count} bodies into {target} with {features} features that \
+                     made them"
+                )
+            };
             let mut accepted = candidate.clone();
             accepted.note = Some(note);
             self.accepted(at, index, &[], &accepted, None);

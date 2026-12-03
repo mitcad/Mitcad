@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # The sketch icons beside their neighbours (mitcad#2869, a follow-up of
-# mitcad#2785): Create Sketch's pencil on the toolbar, the sketch feature's
-# violet sheet in the timeline; a one-off visual check, not a recurring test (its name is
+# mitcad#2785): Create Sketch's violet pencil on the toolbar, the same pencil
+# as the sketch feature's icon in the timeline; a one-off visual check, not a recurring test (its name is
 # not ui-*-test.sh, so no check picks it up). MitCad starts with the demo
 # block (a sketch and an extrusion in the timeline), the Solid tab is shown
 # and the screen saved, the mouse off the window, on the dark and the light

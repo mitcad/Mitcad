@@ -49,6 +49,10 @@ namespace ui_sizes_detail {
 // This run's Text size and Icon size in percent (applyTextAndIconSize).
 inline int textPercent = kDefaultUiSize;
 inline int iconPercent = kDefaultUiSize;
+// The system's own text size in percent (applySystemTextSize, mitcad#2956):
+// Windows' Accessibility › Text size, which makes the font Qt reads from
+// the system larger before Text size; 100 elsewhere.
+inline int systemPercent = kDefaultUiSize;
 // The application font's point size before Text size scaled it (0: none
 // known, e.g. a pixel-sized font).
 inline double platformPointSize = 0.0;
@@ -66,12 +70,25 @@ inline QSize uiIconSize(int width, int height) { return QSize(uiIconSize(width),
 inline QSize uiIconSize(const QSize& size) { return uiIconSize(size.width(), size.height()); }
 
 // A fixed size of the code that holds text or icons (a row's, a button's,
-// a header's height): it grows with the larger of Text size and Icon size
-// and never becomes smaller than at 100 %, so that nothing is clipped at
-// 80 %.
+// a header's height): it grows with the larger of the text's size (Text
+// size times the system's own text size, mitcad#2956) and Icon size and
+// never becomes smaller than at 100 %, so that nothing is clipped at 80 %.
 inline int uiRoomSize(int pixels) {
-  const int percent = std::max(ui_sizes_detail::textPercent, ui_sizes_detail::iconPercent);
+  const int text = (ui_sizes_detail::textPercent * ui_sizes_detail::systemPercent + 50) / 100;
+  const int percent = std::max(text, ui_sizes_detail::iconPercent);
   return percent <= kDefaultUiSize ? pixels : (pixels * percent + 50) / 100;
+}
+
+// A fixed size of the code that holds a line of text (a selection button's
+// height, a small text button's side): uiRoomSize(pixels), and never less
+// than the line's height in the widget's own font plus `padding` (its border
+// and room above and below the text). The sizes do not tell every way the
+// font is made larger (a large desktop font, mitcad#2956, GitHub
+// mitcad/Mitcad#960: Windows' text size cut the selection buttons'
+// text), and a room of the code's pixels would cut the text. The padding is
+// chosen so that the default font's line (16 px) gives the room's pixels.
+inline int uiTextRoomSize(int pixels, int lineHeight, int padding) {
+  return std::max(uiRoomSize(pixels), lineHeight + padding);
 }
 
 // This run's Text size as a factor, for a lower limit the code puts under a
@@ -127,6 +144,20 @@ struct TextAndIconSize {
 // touched.
 TextAndIconSize applyTextAndIconSize(int textPercent, int iconPercent, const QString& family);
 TextAndIconSize applyTextAndIconSize();
+
+// The system's own text size (mitcad#2956, GitHub mitcad/Mitcad#960), before
+// applyTextAndIconSize: on Windows its Accessibility › Text size
+// (HKEY_CURRENT_USER\Software\Microsoft\Accessibility, TextScaleFactor,
+// 100 to 225 %), which makes the font Qt reads from the system larger, so
+// that the code's rooms (uiRoomSize, the Command panel's width) grow with
+// it as with Text size; 100 % elsewhere. For the UI tests
+// MITCAD_TEST_SYSTEM_TEXT_SIZE (50 to 400) stands for it on every platform
+// and makes the application font that much larger too, as the system does.
+struct SystemTextSize {
+  int percent = kDefaultUiSize;
+  QString source; // "Windows' Text size", "MITCAD_TEST_SYSTEM_TEXT_SIZE"; empty: none
+};
+SystemTextSize applySystemTextSize();
 
 // "Text size 80%, Icon size 150%, Font DejaVu Sans" (or "Font the
 // system's", "Font X (not installed; the system's)").

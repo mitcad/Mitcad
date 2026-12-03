@@ -279,7 +279,10 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
         | D::WoodJoint(_)
         | D::SheetBead(_)
         | D::ShaftSpline(_)
-        | D::Midsurface(_) => Links::None,
+        | D::Midsurface(_)
+        | D::TablePattern(_)
+        | D::SplitForBed(_)
+        | D::KerfCuts(_) => Links::None,
     }
 }
 

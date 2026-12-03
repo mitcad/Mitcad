@@ -793,13 +793,25 @@ dependencies = [
 
 [[package]]
 name = "getrandom"
+version = "0.3.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "899def5c37c4fd7b2664648c28120ecec138e4d395b459e5ca34f9cce2dd77fd"
+dependencies = [
+ "cfg-if",
+ "libc",
+ "r-efi 5.3.0",
+ "wasip2",
+]
+
+[[package]]
+name = "getrandom"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "300e883d756b2e4ec94e02791f39b04b522276138852cfc41d9fb7e904106099"
 dependencies = [
  "cfg-if",
  "libc",
- "r-efi",
+ "r-efi 6.0.0",
 ]
 
 [[package]]
@@ -2166,7 +2178,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-3dm"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "miniz_oxide 0.8.9",
  "mitcad-asm",
@@ -2177,7 +2189,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-3mf"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-zip",
  "roxmltree 0.20.0",
@@ -2185,14 +2197,14 @@ dependencies = [
 
 [[package]]
 name = "mitcad-asm"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-vec3",
 ]
 
 [[package]]
 name = "mitcad-cam"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "cavalier_contours",
  "mitcad-vec3",
@@ -2202,14 +2214,33 @@ dependencies = [
 
 [[package]]
 name = "mitcad-cfb"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-test-time",
 ]
 
 [[package]]
+name = "mitcad-cloud"
+version = "0.80.0"
+dependencies = [
+ "base64 0.22.1",
+ "miniz_oxide 0.8.9",
+ "mitcad-gltf",
+ "mitcad-model",
+ "mitcad-vcs",
+ "mitcad-zip",
+ "reqwest",
+ "ring",
+ "rustls",
+ "rustls-native-certs",
+ "serde",
+ "serde_json",
+ "tungstenite",
+]
+
+[[package]]
 name = "mitcad-dump"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-vec3",
  "serde",
@@ -2218,7 +2249,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-dwg"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-asm",
  "mitcad-dxf",
@@ -2229,7 +2260,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-dxf"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-test-time",
  "mitcad-vec3",
@@ -2237,11 +2268,11 @@ dependencies = [
 
 [[package]]
 name = "mitcad-expr"
-version = "0.79.0"
+version = "0.80.0"
 
 [[package]]
 name = "mitcad-f3d"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-asm",
  "mitcad-expr",
@@ -2254,7 +2285,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-f3d-decode"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-asm",
  "mitcad-dump",
@@ -2266,7 +2297,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-f3d-design"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-asm",
  "mitcad-dump",
@@ -2281,7 +2312,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-f3d-file"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-vec3",
  "mitcad-zip",
@@ -2289,7 +2320,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-f3d-names"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-asm",
  "mitcad-dump",
@@ -2297,18 +2328,19 @@ dependencies = [
 
 [[package]]
 name = "mitcad-ffi"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-ffi-bridges",
 ]
 
 [[package]]
 name = "mitcad-ffi-bridges"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "cxx",
  "mitcad-3dm",
  "mitcad-asm",
+ "mitcad-cloud",
  "mitcad-dump",
  "mitcad-dwg",
  "mitcad-f3d",
@@ -2337,7 +2369,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-freecad"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-vec3",
  "mitcad-zip",
@@ -2348,14 +2380,14 @@ dependencies = [
 
 [[package]]
 name = "mitcad-gltf"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "mitcad-ifc"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-test-time",
  "mitcad-vec3",
@@ -2366,14 +2398,14 @@ dependencies = [
 
 [[package]]
 name = "mitcad-image-trace"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "miniz_oxide 0.8.9",
 ]
 
 [[package]]
 name = "mitcad-import"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-dump",
  "mitcad-f3d-design",
@@ -2392,7 +2424,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-import-appearances"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-dump",
  "mitcad-f3d-file",
@@ -2404,7 +2436,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-import-base"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-model",
  "mitcad-vec3",
@@ -2413,7 +2445,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-import-fcstd"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-freecad",
  "mitcad-import-base",
@@ -2425,7 +2457,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-import-ifc"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-ifc",
  "mitcad-import-base",
@@ -2436,7 +2468,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-import-joints"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-dump",
  "mitcad-import-base",
@@ -2449,7 +2481,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-import-primitives"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-dump",
  "mitcad-import-replay",
@@ -2459,7 +2491,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-import-replay"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-dump",
  "mitcad-f3d",
@@ -2474,7 +2506,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-import-rvt"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-ifc",
  "mitcad-import-base",
@@ -2488,7 +2520,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-import-sheet"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-dump",
  "mitcad-import-replay",
@@ -2499,7 +2531,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-import-solidcraft"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-import-base",
  "mitcad-model",
@@ -2511,7 +2543,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-ipt"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "miniz_oxide 0.8.9",
  "mitcad-asm",
@@ -2528,7 +2560,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-mcp"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -2539,7 +2571,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "miniz_oxide 0.8.9",
  "mitcad-3mf",
@@ -2568,7 +2600,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-api"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-3mf",
  "mitcad-cam",
@@ -2583,7 +2615,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-base"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-expr",
  "mitcad-print-keys",
@@ -2594,7 +2626,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-build"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-model",
  "serde",
@@ -2603,7 +2635,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-diff"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-model",
  "serde",
@@ -2612,7 +2644,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-drawing"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "miniz_oxide 0.8.9",
  "mitcad-dwg",
@@ -2625,7 +2657,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-testkit"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-model-base",
  "mitcad-vec3",
@@ -2635,7 +2667,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-analysis"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -2647,7 +2679,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-api"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-cam",
  "mitcad-mcp",
@@ -2659,7 +2691,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-appearance"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-3mf",
  "mitcad-model",
@@ -2671,7 +2703,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-assembly"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -2681,7 +2713,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-build-frames"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -2693,7 +2725,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-build-timber"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -2704,7 +2736,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-cam"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -2714,7 +2746,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-drawing"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-dwg",
  "mitcad-dxf",
@@ -2728,7 +2760,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-drawing-views"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -2739,7 +2771,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-features-construction"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -2749,7 +2781,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-features-curves"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -2759,7 +2791,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-features-extrude"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -2769,7 +2801,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-features-flex"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -2779,7 +2811,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-features-holes"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -2789,7 +2821,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-features-patterns"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -2799,7 +2831,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-features-profile"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -2809,7 +2841,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-features-solid"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -2819,7 +2851,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-features-surface"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -2829,7 +2861,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-features-sweep"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -2839,7 +2871,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-files"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -2850,7 +2882,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-files-designs"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-dxf",
  "mitcad-model",
@@ -2863,7 +2895,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-files-exchange"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-3mf",
  "mitcad-dxf",
@@ -2877,7 +2909,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-files-formats"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-gltf",
  "mitcad-model",
@@ -2891,7 +2923,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-imports"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-ifc",
  "mitcad-import",
@@ -2907,7 +2939,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-joints"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -2918,8 +2950,9 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-links"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
+ "mitcad-3mf",
  "mitcad-model",
  "mitcad-model-api",
  "mitcad-model-diff",
@@ -2930,7 +2963,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-parts"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -2940,7 +2973,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-print"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-3mf",
  "mitcad-model",
@@ -2954,7 +2987,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-sheet"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-dxf",
  "mitcad-model",
@@ -2965,7 +2998,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-sketch"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -2975,7 +3008,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-sketch-constraints"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -2985,7 +3018,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-sketch-curves"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -2995,7 +3028,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-sketch-edit"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -3005,7 +3038,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-sketch-offset"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -3015,7 +3048,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-sketch-patterns"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -3025,7 +3058,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-sketch-points"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -3036,7 +3069,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-sketch-refs"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -3047,7 +3080,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-sketch-text"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -3059,7 +3092,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-model-tests-support"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-model",
  "mitcad-model-api",
@@ -3068,11 +3101,14 @@ dependencies = [
 
 [[package]]
 name = "mitcad-pcb"
-version = "0.79.0"
+version = "0.80.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "mitcad-preview"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "miniz_oxide 0.8.9",
  "mitcad-vec3",
@@ -3081,14 +3117,14 @@ dependencies = [
 
 [[package]]
 name = "mitcad-print-keys"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "mitcad-rvt"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "miniz_oxide 0.8.9",
  "mitcad-cfb",
@@ -3100,7 +3136,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-serp"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-zip",
  "serde_json",
@@ -3108,7 +3144,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-sketch"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "harfrust 0.14.0",
  "mitcad-dxf",
@@ -3129,7 +3165,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-solidcraft"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-zip",
  "serde",
@@ -3138,14 +3174,14 @@ dependencies = [
 
 [[package]]
 name = "mitcad-solver"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-vec3",
 ]
 
 [[package]]
 name = "mitcad-subdiv"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-vec3",
  "serde",
@@ -3154,11 +3190,11 @@ dependencies = [
 
 [[package]]
 name = "mitcad-test-time"
-version = "0.79.0"
+version = "0.80.0"
 
 [[package]]
 name = "mitcad-testrun"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "libc",
  "mitcad-test-time",
@@ -3169,7 +3205,7 @@ dependencies = [
 
 [[package]]
 name = "mitcad-thumbnailer"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "miniz_oxide 0.8.9",
  "mitcad-model",
@@ -3180,14 +3216,14 @@ dependencies = [
 
 [[package]]
 name = "mitcad-thumbnailer-capi"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-thumbnailer",
 ]
 
 [[package]]
 name = "mitcad-update"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "ed25519-dalek",
  "semver",
@@ -3198,14 +3234,14 @@ dependencies = [
 
 [[package]]
 name = "mitcad-usdz"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "mitcad-zip",
 ]
 
 [[package]]
 name = "mitcad-vcs"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "gix",
  "libc",
@@ -3221,11 +3257,11 @@ dependencies = [
 
 [[package]]
 name = "mitcad-vec3"
-version = "0.79.0"
+version = "0.80.0"
 
 [[package]]
 name = "mitcad-zip"
-version = "0.79.0"
+version = "0.80.0"
 dependencies = [
  "miniz_oxide 0.8.9",
  "ruzstd",
@@ -3339,6 +3375,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ppv-lite86"
+version = "0.2.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "85eae3c4ed2f50dcfe72643da4befc30deadb458a9b590d720cde2f2b1e97da9"
+dependencies = [
+ "zerocopy",
+]
+
+[[package]]
 name = "proc-macro2"
 version = "1.0.107"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3373,9 +3418,44 @@ dependencies = [
 
 [[package]]
 name = "r-efi"
+version = "5.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69cdb34c158ceb288df11e18b4bd39de994f6657d83847bdffdbd7f346754b0f"
+
+[[package]]
+name = "r-efi"
 version = "6.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
+
+[[package]]
+name = "rand"
+version = "0.9.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b9ef1d0d795eb7d84685bca4f72f3649f064e6641543d3a8c415898726a57b41"
+dependencies = [
+ "rand_chacha",
+ "rand_core",
+]
+
+[[package]]
+name = "rand_chacha"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d3022b5f1df60f26e1ffddd6c66e8aa15de382ae63b3a0c1bfc0e4d3e3f325cb"
+dependencies = [
+ "ppv-lite86",
+ "rand_core",
+]
+
+[[package]]
+name = "rand_core"
+version = "0.9.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "76afc826de14238e6e8c374ddcc1fa19e374fd8dd986b0d2af0d02377261d83c"
+dependencies = [
+ "getrandom 0.3.4",
+]
 
 [[package]]
 name = "read-fonts"
@@ -4134,6 +4214,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
 
 [[package]]
+name = "tungstenite"
+version = "0.27.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eadc29d668c91fcc564941132e17b28a7ceb2f3ebf0b9dae3e03fd7a6748eb0d"
+dependencies = [
+ "bytes",
+ "log",
+ "rand",
+ "thiserror",
+ "utf-8",
+]
+
+[[package]]
 name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4230,6 +4323,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "utf-8"
+version = "0.7.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "09cc8ee72d2a9becf2f2febe0205bbed8fc6615b7cb429ad062dc7b7ddd036a9"
+
+[[package]]
 name = "utf8_iter"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4274,6 +4373,15 @@ name = "wasi"
 version = "0.11.1+wasi-snapshot-preview1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ccf3ec651a847eb01de73ccad15eb7d99f80485de043efb2f370cd654f4ea44b"
+
+[[package]]
+name = "wasip2"
+version = "1.0.4+wasi-0.2.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b67efb37e106e55ce722a510d6b5f9c17f083e5fc79afc2badeb12cc313d9487"
+dependencies = [
+ "wit-bindgen",
+]
 
 [[package]]
 name = "wasm-bindgen"
@@ -4454,6 +4562,12 @@ checksum = "23b97319f7b8343df12cc98938e5c3eb436064524c8d2b4e30a1d3a36eecdf81"
 dependencies = [
  "memchr",
 ]
+
+[[package]]
+name = "wit-bindgen"
+version = "0.57.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
 name = "writeable"

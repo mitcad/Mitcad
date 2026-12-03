@@ -54,6 +54,10 @@ struct ExportChoice {
   bool onBed = false;
   bool center = true;
   bool drop = true;
+  // Another kind of file Export… hands over to its own command
+  // (mitcad#2628: "view.export_snapshot", "file.export_script",
+  // "drawing.export_pdf", …); the other fields are empty then.
+  QString other;
 };
 
 // What Export offers a 3MF file of (mitcad#1679): the design's print plates
@@ -90,11 +94,18 @@ QString exportStartPlates(bool hasPlates, const QString& dialect);
 // plates), the slicer, On the print bed, Center on Plate and Drop to Bed.
 // `frames` (uid, name): the design's coordinate systems, which Coordinates
 // offers beside the design's and the components' (mitcad#1775).
+// `others` (command id, type's text): the other kinds of file Export…
+// offers after the model's types (mitcad#2628: a snapshot of the view, the
+// timeline as a script, the open drawing's formats); chosen, the dialog
+// ends with ExportChoice::other and the command asks the rest. `startOther`:
+// the one to start with (the open drawing's PDF), else the usual type.
 std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int selectedBodies,
                                       const QVector<QPair<QString, QString>>& sketches,
                                       const QString& sketch, bool occurrences, const QString& designUnit,
                                       const ExportPlates& plates = {},
-                                      const QVector<QPair<QString, QString>>& frames = {});
+                                      const QVector<QPair<QString, QString>>& frames = {},
+                                      const QVector<QPair<QString, QString>>& others = {},
+                                      const QString& startOther = QString());
 
 bool confirmExportOverwrite(QWidget* parent, const QStringList& files);
 
@@ -179,9 +190,11 @@ struct InsertLinkChoice {
   // or not linked whole.
   QString row;
 };
+// `presets`: the rows are an open table's (mitcad#2691), the chooser
+// labelled Preset instead of Configuration row.
 std::optional<InsertLinkChoice> askLinked(QWidget* parent, const QString& file,
                                           const QStringList& rows = QStringList(),
-                                          const QString& defaultRow = QString());
+                                          const QString& defaultRow = QString(), bool presets = false);
 
 // Choose Parts… and Choose Linked Parts… (mitcad#2130): the occurrences of
 // a design and the bodies of its root, as the `link_parts` query answers

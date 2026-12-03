@@ -358,6 +358,13 @@ public:
   // the model now (its commands are taken back when the panel closes).
   int restoresMarker() const { return m_markerMoved ? m_originalMarker : -1; }
   bool previewApplied() const { return m_appliedDepth >= 0; }
+  // A sketch command's preview that changed the model taken back now, so
+  // that what the panel reads of the model next is the design without it
+  // (mitcad#2778: Edit Options' card asks the component's values as they
+  // were before the card); the preview is applied again once the event
+  // loop turns, with the inputs as they are then. Nothing while none is
+  // applied, or in the asynchronous frontend.
+  void takeBackPreviewForRead();
 
   // A pick in the view goes to the active selection input. `click` is the
   // view's number of the click (OcctViewer::picked; 0 for a pick from
@@ -384,10 +391,6 @@ public:
   // The finished commit was commitAgain's: the host opens the command
   // again, as Repeat does (its settings, its picks empty).
   bool startsAgain() const { return m_startsAgain; }
-  // Apply (CommandDef::applyNext, mitcad#2293): adds the feature as OK
-  // does and keeps the panel open for the next one; false as commit, and
-  // for a command without Apply, an edit or the asynchronous frontend.
-  bool applyAndContinue();
   void cancel();
   // Ends without changing the model: the document goes (another is opened).
   void discard();
@@ -715,6 +718,10 @@ private:
   void refreshModelAutoValues();
   // The worked-out values in a grid's empty fields (InputDef::gridRows).
   void refreshGridPlaceholders();
+  // The lines of the folded sections' headings (InputDef::headingSummary,
+  // mitcad#2691) read again and shown: when the command starts, when its
+  // inputs change and with the row notes; not while the model computes.
+  void refreshHeadingSummaries();
   // The value fields' marks (InputDef::markFor, mitcad#980) logged where
   // they changed: "Panel <command> <input> mark: <tooltip>", "... mark
   // cleared".
@@ -862,17 +869,10 @@ private:
   // mitcad#375): runs them; one that repeats stays open for the next,
   // another closes. False (the panel stays) when the model refused.
   bool applyCommand();
-  // After Apply added the feature (mitcad#2293): the inputs from their
-  // defaults again with what CommandDef::applyNext keeps, the preview
-  // gone, the first needed selection active.
-  void continueAfterApply();
   // The added or edited feature `uid` suppressed as CommandDef::
   // suppressInput is checked (mitcad#2293), merged into the undo step that
   // starts at `depth`.
   void followSuppressInput(const QString& uid, int depth);
-  // The commit under way is Apply's (applyAndContinue): it continues
-  // instead of closing; OK and a click that confirms clear it.
-  bool m_continueAfterCommit = false;
   // The commit under way is commitAgain's (mitcad#2670): cleared by a
   // plain OK, a refusal, a failed commit and Cancel; m_startsAgain is set
   // when it finished with the feature added.
@@ -940,8 +940,17 @@ private:
   void logCreatedParameters(const QJsonObject& result) const;
   // Sketch commands: applied for the preview, taken back on a change.
   // `keep`: applied and left so for OK, also with CommandDef::previewAsNew.
+  // `built` is built against the sketch without a preview of the command
+  // in it (mitcad#3146): runPreview takes the last one back first.
   void showSketchPreview(const Built& built, bool keep = false);
-  void takeBackSketchPreview();
+  // Undoes the applied preview. With asynchronous commands the undo
+  // finishes later; `previewAfter` then runs the preview again, built
+  // against the sketch as it was before the preview (mitcad#3146).
+  void takeBackSketchPreview(bool previewAfter = false);
+  // The name of the one undo step a sketch command's OK merges its
+  // preview's steps into (CommandDef::undoLabel, else "<command> in
+  // <sketch>").
+  QString sketchStepLabel() const;
   int undoDepth() const;
 
   const CommandDef& m_def;
@@ -992,6 +1001,7 @@ private:
   QString m_loggedPreviewDatum = QStringLiteral("none"); // where it drew its datum, as logged (mitcad#1029)
   QString m_loggedPreviewCurve = QStringLiteral("none"); // the curve it drew, as logged (mitcad#1496)
   void logPreviewCurve(const QString& curve);
+  QString m_loggedPreviewTones;  // the made bodies' tones, as logged (mitcad#2691)
   QString m_loggedExtendedTool;  // the box of the extended tool it drew, as logged (mitcad#712)
   // A part placed by its first pick is moved out from under the panels
   // floating over the view once its preview is drawn (mitcad#656).
@@ -1119,8 +1129,9 @@ private:
   // inputs not in `changed` start from them.
   void considerKeptSettings(const QSet<QString>& changed);
   // A value's text evaluated in the design for the input's kind; none when it
-  // does not evaluate there.
-  std::optional<double> evaluateHere(const QString& text, const InputDef& input);
+  // does not evaluate there; `references` (when given) whether it names
+  // parameters.
+  std::optional<double> evaluateHere(const QString& text, const InputDef& input, bool* references = nullptr);
   PanelSettings m_startSettings;           // where the panel started
   // A new feature's start() sets its first defaults: only then does a choice
   // take a remembered option (mitcad#1868), never in an edit, a resumed

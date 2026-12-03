@@ -75,8 +75,9 @@ use crate::transform::Transform;
 use mitcad_vec3::{cross, distance, dot, norm, sub, unit};
 
 /// How far apart two places may be and still be the same (mm): the
-/// geometric tolerance of the design's imports (mitcad#224).
-const TOLERANCE: f64 = 0.01;
+/// geometric tolerance of the design's imports (mitcad#224). Also the
+/// faces of a linked design read again (mitcad#3087, `linked_faces.rs`).
+pub(super) const TOLERANCE: f64 = 0.01;
 
 /// How far from parallel two directions may be (the sine of the angle).
 const PARALLEL: f64 = 1e-6;
@@ -113,6 +114,10 @@ pub struct ReplaceOptions {
     /// of its user parameters); None: as it is, or as its row makes it.
     /// Refused with another component of the design.
     pub parameters: Option<BTreeMap<String, ValueInput>>,
+    /// A design file's configuration row it is linked in (mitcad#2691, as
+    /// `insert_component`'s `config`); None: its default row. Not for a
+    /// library part, whose row is its `config`.
+    pub config: Option<String>,
 }
 
 /// How a reference found its geometry on the replacement.
@@ -281,13 +286,19 @@ impl<K: Kernel> Document<K> {
             parameters: options.parameters.clone(),
             ..InsertOptions::default()
         };
+        // A component of its own, never another occurrence of one the
+        // design has in the same options (mitcad#2691).
         match &options.with {
             ReplaceWith::File { path, link } => {
-                let inserted = self.insert_file(path, &insert(*link))?;
+                let with_row = InsertOptions {
+                    config: options.config.clone(),
+                    ..insert(*link)
+                };
+                let inserted = self.insert_file_reusing(path, &with_row, false)?;
                 Ok((inserted.component, Some(inserted.occurrence)))
             }
             ReplaceWith::Library { part, link } => {
-                let inserted = self.insert_library(part, &insert(*link))?;
+                let inserted = self.insert_library_reusing(part, &insert(*link), false)?;
                 Ok((inserted.component, Some(inserted.occurrence)))
             }
             ReplaceWith::Component(component) => Ok((*component, None)),
@@ -1569,7 +1580,10 @@ fn same_place(a: &Place, b: &Place, loose: bool) -> bool {
     }
 }
 
-fn same_surface(a: &SurfaceGeometry, b: &SurfaceGeometry, loose: bool) -> bool {
+/// Two faces on the same surface (see [`same_place`]); also how the faces
+/// of a linked design read again are found (mitcad#3087,
+/// `linked_faces.rs`).
+pub(super) fn same_surface(a: &SurfaceGeometry, b: &SurfaceGeometry, loose: bool) -> bool {
     use SurfaceGeometry as S;
     match (a, b) {
         (

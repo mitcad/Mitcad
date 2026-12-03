@@ -17,6 +17,8 @@
 #      panel hidden and shown again (a read) keeps all that.
 #   2. After a restart the folds are still there, and the folders opened by
 #      hand since are still open.
+# The panel lists the open projects only (mitcad#2469): each start opens a
+# design of each project, Shop's first.
 # Nothing of the projects changes (their files and history are checked).
 #
 # git's configuration and HOME are the test's own. Runs headless on Xvfb
@@ -61,11 +63,14 @@ make_project() {
   echo "ok   the project $(basename "$dir") is made"
 }
 
-# The projects' files and history, to see that nothing of them changed.
+# The projects' files and history, to see that nothing of them changed;
+# not this computer's own state of a project (.mitcad/local, outside its
+# versions), where opening a design records it as the one opened last.
 snapshot() {
   local name
   for name in Shop Yard; do
-    (cd "$MITCAD_PROJECTS_DIR/$name" && find . -path ./.git -prune -o -type f -print | sort &&
+    (cd "$MITCAD_PROJECTS_DIR/$name" &&
+      find . \( -path ./.git -o -path ./.mitcad/local \) -prune -o -type f -print | sort &&
       git log --format=%H && git status --porcelain)
   done
 }
@@ -77,11 +82,13 @@ fresh_profile() {
 }
 
 # run_script description script chrome: one start of MitCad with a driver
-# script, which ends it.
+# script, which ends it. The panel lists the open projects only
+# (mitcad#2469): Shop's plate opens here, the scripts open Yard's gate in a
+# second tab.
 run_script() {
   export MITCAD_TEST_INPUT=$here/ui-scripts/$2
   UI_MARK=0 # a new log
-  ui_start_app --ui=qt --no-mcp --no-native-dialogs "--chrome=$3"
+  ui_start_app --ui=qt --no-mcp --no-native-dialogs "--chrome=$3" --open "$MITCAD_PROJECTS_DIR/Shop/plate.mitcad"
   for _ in $(seq 1 900); do
     kill -0 "$UI_RUNNER" 2> /dev/null || break
     sleep 0.2

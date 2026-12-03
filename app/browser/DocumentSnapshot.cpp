@@ -370,9 +370,24 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
       component.linkOptions = true;
       component.linkConfig = linkOptions.value(QStringLiteral("config")).toString();
       component.linkRow = linkOptions.value(QStringLiteral("row")).toString();
+      component.linkClosed = linkOptions.value(QStringLiteral("closed")).toBool();
       component.linkError = linkOptions.value(QStringLiteral("error")).toString();
     }
+    // Its values kept per occurrence and its variants (mitcad#2691).
+    const QJsonObject perOccurrence = c.value(QStringLiteral("per_occurrence")).toObject();
+    for (auto it = perOccurrence.constBegin(); it != perOccurrence.constEnd(); ++it) {
+      component.perOccurrence.append(qMakePair(it.key(), it.value().toString()));
+    }
+    if (const QJsonValue variants = c.value(QStringLiteral("variants")); variants.isObject()) {
+      const QJsonObject family = variants.toObject();
+      const QJsonArray members = family.value(QStringLiteral("components")).toArray();
+      if (!members.isEmpty()) {
+        component.variantsOf = members.first().toString();
+        component.variantsName = family.value(QStringLiteral("name")).toString();
+      }
+    }
     component.missingFile = c.value(QStringLiteral("missing_file")).toString();
+    component.board = c.value(QStringLiteral("board")).isObject();
     for (const QJsonValue& body : c.value(QStringLiteral("bodies")).toArray()) {
       component.bodies << body.toString();
     }
@@ -950,6 +965,8 @@ QString featureIcon(const QString& type) {
       {QStringLiteral("body_transfer"), QStringLiteral("component")},
       // Dogbones (mitcad#1011).
       {QStringLiteral("dogbone"), QStringLiteral("dogbone")},
+      // Kerf Cuts features (mitcad/Mitcad#964).
+      {QStringLiteral("kerf_cuts"), QStringLiteral("kerf_cuts")},
       // Mortise and Tenon (mitcad#1012).
       {QStringLiteral("mortise_tenon"), QStringLiteral("mortise-tenon")},
       // Convert Mesh (mitcad#462, mitcad#1082).
@@ -974,6 +991,10 @@ QString featureIcon(const QString& type) {
       {QStringLiteral("wood_joint"), QStringLiteral("wood-joint")},
       // Bead (mitcad#2645).
       {QStringLiteral("sheet_bead"), QStringLiteral("sheet-bead")},
+      // Split for the print bed (mitcad#2691).
+      {QStringLiteral("split_for_bed"), QStringLiteral("split")},
+      // Table Pattern (mitcad#2691).
+      {QStringLiteral("table_pattern"), QStringLiteral("table-pattern")},
       // Shaft Spline (mitcad#2646).
       {QStringLiteral("shaft_spline"), QStringLiteral("gear")},
       // Midsurface (mitcad#2643).

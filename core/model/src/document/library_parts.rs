@@ -10,10 +10,11 @@ use std::sync::Arc;
 
 use super::components::{LookedParts, design_digest, file_label};
 use super::copy::CopySource;
+use super::link_tree::{TreeRead, TreeUpdate};
 use super::linked_looks::SourceLook;
 use super::mounts::{Inserted, SourceMount};
 use super::{DocState, Document, ModelError, invalid};
-use crate::assembly::ExternalLink;
+use crate::assembly::{ExternalLink, LinkTree};
 use crate::configurations::{ConfigurationRow, Configurations};
 use crate::features::{BaseBody, BaseDef, FeatureDef};
 use crate::ids::{ComponentUid, OccurrenceUid};
@@ -40,6 +41,10 @@ pub struct LibraryPart {
     /// (mitcad#949: `DIN 912`, the Standard filter's); empty: the row's
     /// first.
     pub standard: String,
+    /// One part of a library design of several parts (mitcad#2909): its
+    /// id in the manifest's `parts`. None: every part, each a component of
+    /// its own (a design without parts: the whole design).
+    pub part: Option<String>,
 }
 
 /// A change of a linked library part: another version, another row, or
@@ -74,7 +79,8 @@ pub struct PartsListRow {
 
 /// New bodies of a linked component: the component, its link, the new
 /// digest, the bodies, the mount frames (mitcad#525) and what the design
-/// gives each body (mitcad#1921; none for an envelope).
+/// gives each body (mitcad#1921; none for an envelope), and the purchased
+/// items of the design it lists (mitcad#2941).
 pub(super) type LinkUpdate = (
     ComponentUid,
     ExternalLink,
@@ -82,6 +88,7 @@ pub(super) type LinkUpdate = (
     Vec<BaseBody>,
     Vec<SourceMount>,
     Vec<SourceLook>,
+    Vec<super::PurchasedRow>,
 );
 
 /// A library component's design in a row: the row applied to a copy of
@@ -153,6 +160,71 @@ impl<K: Kernel> Document<K> {
         Ok((configured.state, name))
     }
 
+    /// The `configure` query's answer on a library component's design
+    /// before it is inserted (mitcad#2691: what the library command
+    /// `library_configure` answers, read through the resolver as
+    /// [`Document::insert_library`] reads it): its options in the row
+    /// `part.config` (the default row when None) with `values` tried
+    /// ({option: a text option's text, a number in mm or rad, a constant
+    /// expression, or true or false}), the combination's `designation`,
+    /// and `component`, `library` and `rev` (the commit read). A value
+    /// tried is not moved; one that breaks a rule is `refused`. Nothing
+    /// changes.
+    pub fn library_part_configure(
+        &self,
+        part: &LibraryPart,
+        values: &serde_json::Map<String, serde_json::Value>,
+    ) -> Result<serde_json::Value, ModelError> {
+        let request = LibraryRequest {
+            library: part.library.clone(),
+            url: part.url.clone(),
+            rev: part.rev.clone(),
+            component: part.component.clone(),
+        };
+        let source = self.library_source(&request).map_err(invalid)?;
+        let (state, _) = crate::file::load_state_in(&source.text, &source.store)
+            .map_err(|e| invalid(format!("{} in {}: {e}", source.path, source.library)))?;
+        let mut tried = Vec::new();
+        for (name, value) in values {
+            // A boolean option's true and false are 1 and 0.
+            let value = match value {
+                serde_json::Value::Bool(on) => serde_json::json!(u8::from(*on)),
+                other => other.clone(),
+            };
+            let value = crate::part_options::command_value(&state.parameters, name, &value)
+                .map_err(|e| invalid(format!("{}: {e}", source.name)))?;
+            tried.push((name.clone(), value));
+        }
+        let pinned: std::collections::BTreeSet<String> =
+            tried.iter().map(|(name, _)| name.clone()).collect();
+        let naming = crate::part_options::Naming {
+            pattern: &source.designation,
+            standard: &source.standard,
+            name: &source.name,
+            fallback: if source.standard.trim().is_empty() {
+                "{name} {config}"
+            } else {
+                "{standard} {config}"
+            },
+            rows: Some(&source.rows),
+            chosen: &part.standard,
+        };
+        let mut answer = crate::part_options::configure_json(
+            &state,
+            &source.name,
+            part.config.as_deref(),
+            &tried,
+            &pinned,
+            &BTreeMap::new(),
+            Some(&naming),
+        )
+        .map_err(|e| invalid(format!("{}: {e}", source.name)))?;
+        answer["component"] = serde_json::json!(source.component);
+        answer["library"] = serde_json::json!(source.library);
+        answer["rev"] = serde_json::json!(source.rev);
+        Ok(answer)
+    }
+
     /// The bodies of a configured library component, named after its
     /// designation when it has one body, its mount frames (mitcad#525),
     /// and what it gives each body (mitcad#1921: its material and
@@ -189,6 +261,45 @@ impl<K: Kernel> Document<K> {
         Ok((bodies, mounts, looks))
     }
 
+    /// A configured library component whose components are joined
+    /// (mitcad#2911, [`super::link_tree::library_keeps_components`]) read
+    /// to link with its components, as a whole design file is
+    /// (mitcad#2209): the images of its appearances from the commit
+    /// `source` was read at; `existing` the linked component and its
+    /// record when it is read again. A design of one component placed in
+    /// an empty root comes in as that component (mitcad#2429).
+    fn library_tree(
+        &self,
+        configured: &Configured,
+        source: &LibrarySource,
+        request: &LibraryRequest,
+        existing: Option<(ComponentUid, &LinkTree)>,
+    ) -> Result<TreeRead, ModelError> {
+        let resolver = self
+            .link_resolver()
+            .ok_or_else(|| invalid("no component libraries are set up here"))?;
+        let texture_request = LibraryRequest {
+            rev: source.rev.clone(),
+            ..request.clone()
+        };
+        let origin = CopySource::Library {
+            resolver: &*resolver,
+            request: &texture_request,
+        };
+        let top = match existing {
+            Some((_, tree)) => super::link_tree::top_now(tree, &configured.state),
+            None => super::link_tree::single_component(&configured.state),
+        };
+        self.design_tree(
+            &configured.state,
+            &source.path,
+            &origin,
+            None,
+            existing,
+            top.as_ref(),
+        )
+    }
+
     /// Inserts a library's component (Insert Component from a library):
     /// linked by default (read only; its bodies read from the commit
     /// recorded for it), or a copy of its design in the row with its
@@ -211,8 +322,21 @@ impl<K: Kernel> Document<K> {
         part: &LibraryPart,
         options: &super::InsertOptions,
     ) -> Result<Inserted, ModelError> {
+        self.insert_library_reusing(part, options, true)
+    }
+
+    /// [`Document::insert_library`]; with `parameters`, `reuse` places
+    /// another occurrence of a component of the same part, version and
+    /// option values when the design has one (mitcad#2691,
+    /// `component_reuse.rs`). Replace Component makes its own.
+    pub(super) fn insert_library_reusing(
+        &mut self,
+        part: &LibraryPart,
+        options: &super::InsertOptions,
+        reuse: bool,
+    ) -> Result<Inserted, ModelError> {
         if let Some(parameters) = &options.parameters {
-            return self.insert_library_with_options(part, options, parameters);
+            return self.insert_library_with_options(part, options, parameters, reuse);
         }
         super::components::check_transform(&options.transform)?;
         let parent = self.state.assembly.active;
@@ -227,6 +351,20 @@ impl<K: Kernel> Document<K> {
             .link_resolver()
             .ok_or_else(|| invalid("no component libraries are set up here"))?;
         let source = resolver.library_source(&request).map_err(invalid)?;
+        // A design of several parts, linked (mitcad#2909): a component of
+        // each part, each made by a derived part of the one source the
+        // design keeps, so that they share their options.
+        if options.link && !source.parts.is_empty() {
+            return self.insert_library_read(part, options, &BTreeMap::new(), &source, reuse);
+        }
+        if part.part.is_some() {
+            // Refused with the reason for a design without parts.
+            super::design_parts::chosen_parts(&source, part.part.as_deref())?;
+            return Err(invalid(
+                "only a linked insert takes one part of a library design of several parts; a \
+                 copy takes the whole design",
+            ));
+        }
         // Textures come from the same commit even if a tag or HEAD moves.
         let texture_request = LibraryRequest {
             rev: source.rev.clone(),
@@ -252,26 +390,52 @@ impl<K: Kernel> Document<K> {
                 designation.clone()
             }
         });
+        // Its components joined by joints (a hinge), read only, with the
+        // joints, as a whole design file linked (mitcad#2911, mitcad#2209).
+        let mut tree = None;
         // Its mount frames (mitcad#525): a linked part's are joint origins
         // of its own where the design has them; a copy has the design's.
-        let (bodies, mounts) = if options.link {
-            // With the materials and appearances the design gives its
-            // bodies (mitcad#1921).
-            let (bodies, mounts, looks) =
-                self.library_bodies(&configured, &designation, &source, &texture_request)?;
-            (Some((bodies, looks)), mounts)
-        } else if options.mount.is_some() {
-            (None, self.design_mounts(&configured.state)?)
-        } else {
-            (None, Vec::new())
-        };
+        let (bodies, mounts) =
+            if options.link && super::link_tree::library_keeps_components(&configured.state) {
+                let mut read = self.library_tree(&configured, &source, &texture_request, None)?;
+                let bodies = std::mem::take(&mut read.root);
+                let looks = std::mem::take(&mut read.root_looks);
+                let mounts = std::mem::take(&mut read.mounts);
+                tree = Some(read);
+                (Some((bodies, looks)), mounts)
+            } else if options.link {
+                // With the materials and appearances the design gives its
+                // bodies (mitcad#1921).
+                let (bodies, mounts, looks) =
+                    self.library_bodies(&configured, &designation, &source, &texture_request)?;
+                (Some((bodies, looks)), mounts)
+            } else if options.mount.is_some() {
+                (None, self.design_mounts(&configured.state)?)
+            } else {
+                (None, Vec::new())
+            };
         let listed = super::mounts::listed_mounts(&configured.state);
         let plan = match &options.mount {
             Some(mount) => Some(self.plan_mount(&mounts, mount, &wanted)?),
             None => None,
         };
-        let transform = plan.as_ref().map_or(options.transform, |p| p.placement);
+        // Read as its one component: where the design's root places it,
+        // moved by the insert's placement (mitcad#2429).
+        let dropped = match tree.as_ref().and_then(|read| read.top) {
+            Some(top) => options.transform.after(&top.placement),
+            None => options.transform,
+        };
+        let transform = plan.as_ref().map_or(dropped, |p| p.placement);
         let digest = part_digest(&source, configured.row.as_ref());
+        let file = library_file(&source);
+        // The part's purchased items in its row (mitcad#2941): linked, all
+        // of its design's; copied, its root's, its components keeping
+        // theirs.
+        let purchased = if options.link {
+            configured.state.all_purchased_rows()
+        } else {
+            configured.state.inserted_purchased_rows(ComponentUid::ROOT)
+        };
         let label = format!("Insert {wanted}");
         self.apply(|state| {
             let name = match &options.name {
@@ -286,7 +450,10 @@ impl<K: Kernel> Document<K> {
             let frames = match bodies {
                 Some((bodies, looks)) => {
                     let base = BaseDef {
-                        source: Some(format!("{} {}", source.library, file_label(&source.path))),
+                        source: Some(file.clone()),
+                        // With its components: the root may have no
+                        // bodies of its own (mitcad#2911).
+                        linked_tree: tree.is_some(),
                         ..BaseDef::new(bodies)
                     };
                     let single = base.bodies.len() == 1;
@@ -300,6 +467,10 @@ impl<K: Kernel> Document<K> {
                             .insert(crate::ids::BodyUid::new(added.uid, 0), name);
                     }
                     let frames = super::mounts::add_linked_mounts(state, made, &mounts)?;
+                    let tree = match &tree {
+                        Some(read) => Some(state.build_link_tree(made, read, &file)?),
+                        None => None,
+                    };
                     let component = state.assembly.component_mut(made).expect("made");
                     component.link = Some(ExternalLink {
                         path: source.path.clone(),
@@ -313,7 +484,7 @@ impl<K: Kernel> Document<K> {
                         given: Vec::new(),
                         parts: None,
                         unlinked: Vec::new(),
-                        tree: None,
+                        tree,
                         board: None,
                     });
                     frames
@@ -332,7 +503,9 @@ impl<K: Kernel> Document<K> {
                     super::mounts::copied_mounts(state, made, &listed, &copy)
                 }
             };
-            state.assembly.component_mut(made).expect("made").library = Some(reference);
+            let component = state.assembly.component_mut(made).expect("made");
+            component.library = Some(reference);
+            component.purchased = purchased;
             let joint = match &plan {
                 Some(plan) => Some(super::mounts::attach_mount(
                     state, parent, occurrence, &frames, plan,
@@ -347,6 +520,8 @@ impl<K: Kernel> Document<K> {
                 plan,
                 moves: Vec::new(),
                 broken: None,
+                reused: false,
+                others: Vec::new(),
             };
             Ok((label, inserted))
         })
@@ -362,6 +537,16 @@ impl<K: Kernel> Document<K> {
     ) -> Result<Vec<String>, ModelError> {
         if changes.is_empty() {
             return Err(invalid("no library parts to change"));
+        }
+        // The parts of a library design inserted together take the same
+        // version and row (mitcad#2909).
+        let changes = &super::design_parts::with_fellow_parts(&self.state, changes);
+        // Parts linked with their components and options take the version
+        // as the source they keep (mitcad#2948).
+        if changes.iter().any(|c| {
+            super::link_tree_options::is_library_tree_with_options(&self.state, c.component)
+        }) {
+            return self.update_library_tree_options(changes);
         }
         // Parts with options follow their sources (mitcad#801).
         if changes
@@ -414,9 +599,25 @@ impl<K: Kernel> Document<K> {
                 &designation,
                 &old.standard,
             );
-            let (bodies, mounts, looks) =
-                self.library_bodies(&configured, &designation, &source, &request)?;
+            // A part linked with its components reads them again in place
+            // (mitcad#2911): its joints keep their uids, so that a flexible
+            // occurrence keeps its own values of them.
+            let (bodies, mounts, looks, tree) = match &link.tree {
+                Some(tree) => {
+                    let existing = Some((change.component, tree));
+                    let read = self
+                        .library_tree(&configured, &source, &request, existing)
+                        .map_err(|e| invalid(format!("{}: {e}", component.name)))?;
+                    (Vec::new(), Vec::new(), Vec::new(), Some(read))
+                }
+                None => {
+                    let (bodies, mounts, looks) =
+                        self.library_bodies(&configured, &designation, &source, &request)?;
+                    (bodies, mounts, looks, None)
+                }
+            };
             let digest = part_digest(&source, configured.row.as_ref());
+            let file = library_file(&source);
             let rename = !old.designation.is_empty()
                 && component.name == old.designation
                 && designation != old.designation;
@@ -438,6 +639,8 @@ impl<K: Kernel> Document<K> {
             if text.ends_with(':') {
                 text.push_str(" unchanged");
             }
+            // Its purchased items in the new version and row (mitcad#2941).
+            let purchased = configured.state.all_purchased_rows();
             planned.push((
                 change.component,
                 link,
@@ -448,6 +651,8 @@ impl<K: Kernel> Document<K> {
                 text,
                 mounts,
                 looks,
+                tree.map(|read| (read, file)),
+                purchased,
             ));
         }
         let label = match planned.as_slice() {
@@ -457,24 +662,53 @@ impl<K: Kernel> Document<K> {
             }
             _ => "Update Library Components".to_owned(),
         };
-        let lines: Vec<String> = planned.iter().map(|p| p.6.clone()).collect();
+        let mut lines: Vec<String> = planned.iter().map(|p| p.6.clone()).collect();
         self.apply(|state| {
-            for (uid, link, reference, mut bodies, digest, rename, _, mounts, looks) in planned {
-                // Its mount frames follow the version and row (mitcad#525).
-                super::mounts::update_linked_mounts(state, uid, &mounts)?;
-                let position = state.require(link.feature)?;
-                let mut entry = (*state.features[position]).clone();
-                if let FeatureDef::Base(base) = &mut entry.def {
-                    // Materials and appearances follow the source (mitcad#1921).
-                    state.give_linked_looks(link.feature, &base.bodies, &mut bodies, &looks);
-                    base.bodies = bodies;
-                    base.source = Some(format!(
-                        "{} {}",
-                        reference.library,
-                        file_label(&reference.path)
-                    ));
+            for (
+                uid,
+                link,
+                reference,
+                mut bodies,
+                digest,
+                rename,
+                _,
+                mounts,
+                looks,
+                tree,
+                purchased,
+            ) in planned
+            {
+                if let Some((read, file)) = tree {
+                    // With its components (mitcad#2911): bodies, placements,
+                    // joints and mount frames in place, with a line for
+                    // each part or own value that went.
+                    let update = TreeUpdate {
+                        component: uid,
+                        digest: digest.clone(),
+                        file,
+                        read: Some(read),
+                        envelopes: Vec::new(),
+                        options: None,
+                    };
+                    state.update_link_tree(update, &mut lines)?;
+                } else {
+                    // Its mount frames follow the version and row (mitcad#525).
+                    super::mounts::update_linked_mounts(state, uid, &mounts)?;
+                    let position = state.require(link.feature)?;
+                    let mut entry = (*state.features[position]).clone();
+                    if let FeatureDef::Base(base) = &mut entry.def {
+                        // Materials and appearances follow the source
+                        // (mitcad#1921).
+                        state.give_linked_looks(link.feature, &base.bodies, &mut bodies, &looks);
+                        base.bodies = bodies;
+                        base.source = Some(format!(
+                            "{} {}",
+                            reference.library,
+                            file_label(&reference.path)
+                        ));
+                    }
+                    state.features[position] = Arc::new(entry);
                 }
-                state.features[position] = Arc::new(entry);
                 let body = crate::ids::BodyUid::new(link.feature, 0);
                 if rename
                     && state.body_names.get(&body) == Some(&old_designation(&state.assembly, uid))
@@ -495,6 +729,7 @@ impl<K: Kernel> Document<K> {
                     l.looks = true;
                 }
                 component.library = Some(reference);
+                component.purchased = purchased;
             }
             Ok((label, lines))
         })
@@ -503,18 +738,25 @@ impl<K: Kernel> Document<K> {
     /// Reads the linked library parts again from the commits recorded for
     /// them (part of [`Document::update_links`]): the new bodies of those
     /// whose design or row differs from what was saved, and one message per
-    /// part that changed or could not be read.
+    /// part that changed or could not be read. A part linked with its
+    /// components (mitcad#2911) is read with them, into `trees`. The
+    /// purchased items an unchanged part gives components that do not keep
+    /// them yet go into `rows` (mitcad#2950).
     pub(super) fn library_link_updates(
         &self,
         messages: &mut Vec<String>,
+        trees: &mut Vec<TreeUpdate>,
+        rows: &mut Vec<super::purchased_items::StaleRows>,
     ) -> Result<Vec<LinkUpdate>, ModelError> {
         let parts: Vec<(ComponentUid, String, ExternalLink, LibraryRef)> = self
             .state
             .assembly
             .components
             .iter()
-            // Parts with options are read from their sources (mitcad#801).
+            // Parts with options are read from their sources (mitcad#801),
+            // those linked with their components too (mitcad#2948).
             .filter(|c| self.state.options_part(c.uid).is_none())
+            .filter(|c| !super::link_tree_options::is_library_tree_with_options(&self.state, c.uid))
             .filter_map(|c| Some((c.uid, c.name.clone(), c.link.clone()?, c.library.clone()?)))
             .collect();
         let mut updates = Vec::new();
@@ -552,6 +794,46 @@ impl<K: Kernel> Document<K> {
             // them (mitcad#1923); a link shown by its envelope has none.
             let once = digest == link.digest;
             if once && (link.looks || link.envelope.is_some()) {
+                // A part placed before its components kept its design's
+                // purchased items (mitcad#2941) takes them, without its
+                // bodies read again (mitcad#2950).
+                let stale = self
+                    .state
+                    .stale_purchased_rows(uid, &link, &configured.state);
+                if !stale.is_empty() {
+                    messages.push(format!(
+                        "{name} takes the purchased items of {} {}",
+                        library.library,
+                        library.version_text()
+                    ));
+                    rows.extend(stale);
+                }
+                continue;
+            }
+            // Linked with its components (mitcad#2911): read with them, in
+            // place.
+            if let Some(tree) = &link.tree {
+                match self.library_tree(&configured, &source, &request, Some((uid, tree))) {
+                    Ok(read) => {
+                        messages.push(format!(
+                            "{name} is updated from {} {}",
+                            library.library,
+                            library.version_text()
+                        ));
+                        trees.push(TreeUpdate {
+                            component: uid,
+                            digest,
+                            file: library_file(&source),
+                            read: Some(read),
+                            envelopes: Vec::new(),
+                            options: None,
+                        });
+                    }
+                    Err(ModelError::Cancelled) => return Err(ModelError::Cancelled),
+                    Err(e) => messages.push(format!(
+                        "{name}: {e}; it keeps the bodies saved with the design"
+                    )),
+                }
                 continue;
             }
             match self.library_bodies(&configured, &library.designation, &source, &request) {
@@ -569,7 +851,9 @@ impl<K: Kernel> Document<K> {
                             library.version_text()
                         ));
                     }
-                    updates.push((uid, link, digest, bodies, mounts, looks));
+                    // Its purchased items in its row (mitcad#2941).
+                    let purchased = configured.state.all_purchased_rows();
+                    updates.push((uid, link, digest, bodies, mounts, looks, purchased));
                 }
                 Err(ModelError::Cancelled) => return Err(ModelError::Cancelled),
                 Err(e) => messages.push(format!(
@@ -740,6 +1024,13 @@ fn part_digest(source: &LibrarySource, row: Option<&ConfigurationRow>) -> String
     design_digest(&format!("{}\n{row}", source.text))
 }
 
+/// What a linked library part's base features say they come from, and its
+/// messages name: the library and the design's file (`mitcad-hinges
+/// box.mitcad`).
+fn library_file(source: &LibrarySource) -> String {
+    format!("{} {}", source.library, file_label(&source.path))
+}
+
 fn library_ref(
     source: &LibrarySource,
     row: Option<&ConfigurationRow>,
@@ -772,6 +1063,7 @@ fn library_ref(
         // Not for print services (mitcad#2214): copied at insert and
         // update, so that the design keeps it without the library.
         non_printable: source.non_printable,
+        part: None,
     }
 }
 

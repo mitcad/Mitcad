@@ -404,6 +404,16 @@ vcpkg_from_github(
         2698-brepoffset-kept-offset-on-the-cap-closed-where-the-vanishing-offset-meets-it.patch
         2858-chfi3d-meeting-point-of-two-periodic-contact-lines.patch
         2933-chfi3d-chamfer-end-section-at-reflex-vertex.patch
+        2934-inttools-line-end-at-a-pole-keeps-the-lines-own-angle.patch
+        2970-chfi3d-rounding-runs-on-over-a-notch-in-its-loop.patch
+        2972-chfi3d-contour-stops-at-the-selected-edges-in-a-tangent-chain.patch
+        2878-chfi3d-kpart-end-not-cut-to-a-point-on-a-rounded-edge.patch
+        2971-draft-free-form-extruded-faces.patch
+        3080-draft-vertex-placement-on-parallel-and-closed-curves.patch
+        3038-chfi3d-rounds-and-chamfers-left-by-2970.patch
+        2979-bop-crossings-near-the-closing-vertex-of-a-closed-edge.patch
+        3037-boolean-near-seams-and-tangency.patch
+        2993-chfi3d-guide-straight-past-an-end-span-on-the-spines-extension.patch
 )
 
 # The compiler cache (docs/development.md, "The compiler cache of the vcpkg

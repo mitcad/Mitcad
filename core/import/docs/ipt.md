@@ -102,16 +102,33 @@ FreeCAD documents; Cancel only).
   draft with `fixed_edges` (mitcad#2834): each face turns about its own
   straight fixed edge until it makes the draft angle with the pull
   direction, as the file's does (a face with a straight fixed edge and the
-  closed edge of a hole through it turns about the straight one).
-- A rounding of a boss standing on a wall, its edges along the wall, up
-  its sides and round its end at one radius (16 edges, mitcad#2834), is
-  built by the geometry kernel in a tenth of a second, but its result is
-  not a closed solid ("the fillet would leave the body open"); MitCad's
-  other ways (the edges
-  in the body's order, the 0.1 % smaller retry) take the rest of the
-  item's time, and the item falls back to the file's state after it. The
-  items that use its faces (a later rounding, a mirror of the features
-  around it) follow it.
+  closed edge of a hole through it turns about the straight one). A part
+  that fell back on two drafts now comes in fully parametric
+  (mitcad#2890): one draft turns an extrusion's eight side faces about
+  fixed edges at two heights, and the draft after it, about the first
+  extrusion's start face, is flipped as decoded. That second draft had
+  failed only because it ran on the body the first one's fallback stored:
+  flipped, the kernel's draft gave an invalid shape there, and unflipped
+  it added material where the file removes it.
+- A rounding of a boss standing on a drafted wall, its edges along the
+  wall, up its sides and round its end at one radius (16 edges,
+  mitcad#2834), was built by the geometry kernel in a tenth of a second as
+  a body that was not closed ("the fillet would leave the body open"),
+  and the item fell back to the file's state after it, the rounding on its
+  faces with it. The kernel ended the end edge's rounding against the wall
+  in a point on the side's edge against the wall, which the fillet rounds
+  too; OCCT port patch 2878 leaves that end to the corner of the two
+  roundings (mitcad#2878), and both items come in parametric.
+- A work plane offset from another plane runs along its own normal; where
+  that normal lies opposite its base's in MitCad (a plane 40 mm under the
+  XY plane with an offset of +40, its normal down, and the planes offset
+  from it), the offset comes in negated, the parameter still driving it,
+  read from the file (mitcad#2878).
+- A mirror of features that copies face drafts (a boss with its drafts,
+  roundings and the cuts into it) falls back: MitCad's patterns and
+  mirrors of features repeat fillets, chamfers and threads on the copies
+  but not drafts, which have no tool body of their own
+  (`PatternObjects::check`, mitcad#2878).
 
 ## Corpus test
 

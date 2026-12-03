@@ -164,7 +164,10 @@ impl TutorialManifest {
     }
 }
 
-fn valid_id(id: &str) -> bool {
+/// Whether `id` is a tutorial's id: 1 to 64 lower case letters, digits
+/// and hyphens, not starting with a hyphen (also a MitCad Cloud course's
+/// lesson, mitcad#2401).
+pub fn valid_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 64
         && !id.starts_with('-')

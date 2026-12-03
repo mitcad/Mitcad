@@ -8,7 +8,9 @@
 #      does not exist, shown in German (model_de.ts) in plain words;
 #   4. the layout (mitcad#2791, as Spanish's in mitcad#2747): the Box panel,
 #      an Extrude choice and the Appearances dialog fit with their German
-#      texts;
+#      texts, and in them and in Preferences no label, button or chosen
+#      drop-down entry is cut (expect-texts-whole, mitcad#2851: what the
+#      pictures of tools/ui-language-look.sh would show);
 #   5. the toolbar's labels under the icons: every label of every tab whole,
 #      none elided (German compounds are long; the long ones have short
 #      labels, translated in the context RibbonLabel).
@@ -35,6 +37,7 @@ qt-choice preferencesLanguage 'Deutsch'
 expect-widget-property preferencesLanguage currentText 'Deutsch'
 expect-widget-whole preferencesLanguage
 expect-widget-whole preferencesLanguageNote
+expect-texts-whole
 key Escape
 expect-dialog-gone '^Einstellungen$'
 focus-main
@@ -49,6 +52,7 @@ expect-ever '^Message band: error ein Feature ist nicht vorhanden$' 10
 command solid.box
 wait-idle
 expect-interface-size any
+expect-texts-whole commandPanel
 key Escape
 focus-main
 
@@ -60,12 +64,14 @@ expect-widget-property input_start currentText 'Profilebene'
 qt-choice input_start 'Versatz'
 expect-widget-property input_start currentText 'Versatz'
 expect-widget-whole input_start
+expect-texts-whole commandPanel
 key Escape
 focus-main
 
 command solid.appearances
 focus-dialog '^Erscheinungsbilder$'
 expect-dialog-fits
+expect-texts-whole
 dialog-resize 700 420
 expect-dialog-fits 700 420
 expect-widget-whole appearanceClose

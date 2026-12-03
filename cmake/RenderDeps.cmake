@@ -2,7 +2,8 @@
 # The render worker's prebuilt libraries (docs/rendering.md "Building"):
 # Cycles and Open Image Denoise, which vcpkg has no port for, come from
 # the prefix of tools/dev-env/build-cycles.sh (build-cycles.ps1 on
-# Windows, build-cycles-macos.sh on Apple Silicon), MITCAD_RENDER_DEPS.
+# Windows, build-cycles-macos.sh on macOS: Apple Silicon, or an Intel Mac
+# for the separate x86_64 build), MITCAD_RENDER_DEPS.
 # The render worker is part of every build, so a configure without them
 # stops here, before project() and the toolchain's vcpkg install, with
 # the script to run; it never leaves the renderer out. No Mitcad build

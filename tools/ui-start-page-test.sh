@@ -19,17 +19,20 @@
 #   1. start-page-fixture: the three opened, changed and saved one after
 #      another (each save writes its preview), the page off at launch
 #      (a file opens, and MITCAD_START_PAGE=0 as in every UI test);
-#   2. start-page, with MITCAD_START_PAGE=1 and Show start page at launch
-#      at its default (on): the Start tab at launch with the three designs
-#      and their previews, a card opens its design, the star pins and the
-#      Pinned filter and the search filter the list, Show start page at
-#      launch turned off; the projects: Shop, its folder and sub-folder and
+#   2. start-page, with MITCAD_START_PAGE=1: the Start tab at launch with
+#      the three designs and their previews, a right click on a card shows
+#      the card's menu alone and one on the page's background none, never
+#      the 3D view's (mitcad#2991), a card opens its design, the 3D view's
+#      own menu shows again with the design, the star pins and the Pinned
+#      filter and the search filter the list, no Show start page at launch
+#      on the page (mitcad#2344) and a kept "off" written; the projects:
+#      Shop, its folder and sub-folder and
 #      back up by the breadcrumb, the search finds Team's design with its
 #      project and folder, a project's card opens its design, which joins
 #      Recent; New Design gives an empty design in the default units
 #      (inches, set by the fixture);
-#   3. start-page-off, MITCAD_START_PAGE=1 again: MitCad starts on an empty
-#      design on the Solid tab, as before the Start tab.
+#   3. start-page-off, MITCAD_START_PAGE=1 again: the kept "off" is not
+#      read, MitCad starts on the Start tab all the same.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-start-page-test.sh
@@ -101,6 +104,7 @@ ui_expect_log 'Start page recent designs (all): start-c.mitcad (preview) | start
   'the three designs with their previews, newest first'
 ui_expect_log 'Start page pinned: start-b.mitcad' 'the star pins a design'
 ui_expect_log 'Start page recent designs (pinned): start-b.mitcad (preview)' 'Pinned shows the pinned design alone'
+ui_expect_log 'Context menu: Open | Pin | Remove from List' 'a card'"'"'s right click shows the card'"'"'s menu'
 ui_expect_log 'Start page search results: 1 (start-a.mitcad)' 'the search finds a recent design'
 ui_expect_log 'Start page projects: Shop (local) | Team (cloud)' 'the projects in the left column'
 ui_expect_log 'Start page place: Shop/parts/sub/ (0 folders, 1 designs)' 'a project'"'"'s folder and its sub-folder'
@@ -111,9 +115,9 @@ ui_expect_log 'Start page chosen: open gear.mitcad' 'a project'"'"'s card opens 
 ui_expect_log 'Start page recent designs (all): gear.mitcad (no preview) | start-c.mitcad (preview)' \
   'the project'"'"'s design joined Recent'
 ui_expect_log 'Start page chosen: open start-c.mitcad' 'a card opens its design'
-ui_expect_log 'Start page at launch: off' 'Show start page at launch turned off'
+ui_expect_log 'TestDriver: setting start/showAtLaunch = false' 'a kept Show start page at launch off written'
 ui_expect_log 'New design in in' 'New Design: an empty design in the default units'
 
 run_script off start-page-off.mitcad-ui
-ui_expect_log 'Start page at launch: off (Show start page at launch)' 'off: no Start page at launch'
-ui_finish 'UI Start tab: recent designs with previews, pins, the projects'"'"' browser and its search, New Design and the launch choice'
+ui_expect_log 'Start page at launch: shown' 'a kept off is not read: the Start tab at launch'
+ui_finish 'UI Start tab: recent designs with previews, pins, the projects'"'"' browser and its search, New Design and the Start page at every launch'

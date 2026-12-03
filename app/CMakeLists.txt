@@ -162,6 +162,8 @@ qt_add_executable(mitcad
   commands/MoveCommands.cpp
   commands/PatternCommands.cpp
   commands/PointPatternCommands.cpp
+  # Table Pattern (mitcad#2691).
+  commands/TablePatternCommands.cpp
   commands/PrimitiveCommands.cpp
   commands/SketchCommands.cpp
   # The sketch constraints' Shift keys (mitcad#1229).
@@ -256,6 +258,9 @@ qt_add_executable(mitcad
   # The Version History window (P12e).
   files/VersionHistory.cpp
   files/VersionHistory.hpp
+  # Its comparison in the interface language (mitcad#3148).
+  files/VersionComparison.cpp
+  files/VersionComparison.hpp
   # Help > About Mitcad.
   AboutDialog.cpp
   AboutDialog.hpp
@@ -304,6 +309,7 @@ qt_add_executable(mitcad
   update/UpdatePreferences.hpp
   update/UpdateSettings.cpp
   update/UpdateSettings.hpp
+  update/UpdatePlatform.hpp
   update/UpdaterChecks.hpp
   # The Linux AppImage's OpenSSL configuration (mitcad#1208).
   update/OpenSslConfiguration.cpp
@@ -491,7 +497,8 @@ target_sources(mitcad PRIVATE
   framework/WaitCursor.hpp)
 
 target_include_directories(mitcad PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-target_compile_definitions(mitcad PRIVATE MITCAD_VERSION="${PROJECT_VERSION}")
+# With an internal test build's mark (MITCAD_VERSION_SUFFIX, the top CMakeLists.txt).
+target_compile_definitions(mitcad PRIVATE MITCAD_VERSION="${MITCAD_VERSION_TEXT}")
 target_link_libraries(mitcad PRIVATE
   Qt6::Widgets Qt6::OpenGL Qt6::OpenGLWidgets Qt6::Svg
   mitcad_ffi mitcad_geometry
@@ -688,6 +695,11 @@ endforeach()
 string(STRIP "${mitcad_update_keys}" mitcad_update_keys)
 if(NOT mitcad_update_keys)
   message(STATUS "No release key in ${MITCAD_UPDATE_KEY_FILE}: no update checks")
+elseif(MITCAD_VERSION_SUFFIX)
+  # An internal test build (tools/cloud-test-build.md) is never updated to a
+  # release.
+  set(mitcad_update_keys "")
+  message(STATUS "A test build (${MITCAD_VERSION_TEXT}): no update checks")
 endif()
 target_compile_definitions(mitcad PRIVATE MITCAD_UPDATE_KEY="${mitcad_update_keys}")
 # The tests' environment variables only in a test build (mitcad#921, the
@@ -1326,6 +1338,8 @@ target_sources(mitcad PRIVATE
   framework/PaneMotion.cpp
   framework/PaneMotion.hpp
   tutorials/TutorialPlace.hpp)
+# The guide's callout moved by hand for its step (mitcad#3133).
+target_sources(mitcad PRIVATE tutorials/GuideCalloutPlace.hpp)
 # Windows Explorer's thumbnails of designs (mitcad#1695): the thumbnail
 # handler mitcad-thumbnails.dll; Windows only.
 if(WIN32)
@@ -1419,8 +1433,8 @@ target_sources(mitcad PRIVATE
 # (mitcad#810): the `configure` answers read and the JSON sent (plain Qt
 # Core), and the choosers.
 target_sources(mitcad PRIVATE
-  library/EditOptionsDialog.cpp
-  library/EditOptionsDialog.hpp
+  library/EditOptionsPanel.cpp
+  library/EditOptionsPanel.hpp
   library/OptionChooser.cpp
   library/OptionChooser.hpp
   library/PartOptions.cpp
@@ -1478,6 +1492,10 @@ target_sources(mitcad PRIVATE
 target_sources(mitcad PRIVATE
   view/ViewCube.cpp
   view/ViewCube.hpp)
+# The orientation cube's face names and their height (mitcad#3131).
+target_sources(mitcad PRIVATE
+  view/ViewCubeLabel.cpp
+  view/ViewCubeLabel.hpp)
 # The card at the top of the view while Create Sketch waits for a plane
 # (mitcad#474).
 target_sources(mitcad PRIVATE
@@ -2008,6 +2026,7 @@ target_sources(mitcad PRIVATE
   view/SpaceMouseController.cpp
   view/SpaceMouseController.hpp
   view/SpaceMouseNavigation.hpp
+  view/SpaceMouseSheet.hpp
   view/SpaceMouseTiming.hpp
   view/SpaceMouseView.cpp
   view/SpaceMouseWheelGuard.hpp)
@@ -2121,6 +2140,9 @@ target_sources(mitcad PRIVATE framework/ToolbarPins.cpp framework/ToolbarPins.hp
 # Dogbone in the SOLID tab's MODIFY group (mitcad#1011): relief cuts at a
 # body's inside corners.
 target_sources(mitcad PRIVATE commands/DogboneCommands.cpp)
+# Kerf Cuts in the Solid tab's Modify group (mitcad/Mitcad#964): kerfs cut
+# into a board so that it bends to a radius.
+target_sources(mitcad PRIVATE commands/KerfCutsCommands.cpp)
 # Mortise and Tenon: a tenon on one body's end face and its mortise in
 # another body (mitcad#1012).
 target_sources(mitcad PRIVATE commands/MortiseTenonCommands.cpp)
@@ -2975,6 +2997,190 @@ target_sources(mitcad PRIVATE
   view/Decals.cpp
   view/Decals.hpp)
 
+# MitCad Cloud projects (mitcad#1957): sign-in, Open from and New Project in
+# MitCad Cloud, uploads, edit locks, rights and live events through the
+# core's cloud commands (core/cloud); the sign-in's refresh token in the
+# keychain (QtKeychain, as files/Keychain.cpp).
+target_sources(mitcad PRIVATE
+  cloud/CloudClient.cpp
+  cloud/CloudClient.hpp
+  cloud/CloudController.cpp
+  cloud/CloudController.hpp
+  cloud/CloudDialogs.cpp
+  cloud/CloudDialogs.hpp
+  cloud/MainWindowCloud.cpp)
+# Feedback and error reports through MitCad Cloud (mitcad#1961): Send to
+# MitCad Cloud with Who Sees It, the outbox, Help › My Reports.
+target_sources(mitcad PRIVATE
+  report/MyReportsDialog.cpp
+  report/MyReportsDialog.hpp
+  report/ReportCloud.cpp)
+# MitCad Cloud's address (--cloud-service, shown when it is not the
+# default) and the app as an identity (mitcad-cloud#36): the keychain's
+# entries per address and secret.
+target_sources(mitcad PRIVATE
+  cloud/CloudService.cpp
+  cloud/CloudService.hpp)
+# MitCad Cloud off until turned on (mitcad#2322): the preference, the
+# terms' acceptance and the notifier.
+target_sources(mitcad PRIVATE
+  cloud/CloudConsent.cpp
+  cloud/CloudConsent.hpp)
+# Preferences › MitCad Cloud (mitcad#2322): Connect to MitCad Cloud, the
+# account, the service and the terms.
+target_sources(mitcad PRIVATE
+  cloud/CloudPreferences.cpp
+  cloud/CloudPreferences.hpp)
+# The Start page's Community row (mitcad#2335, app/COMMANDS.md "The Start
+# tab"): the community's gallery, its search and a publication's details
+# with Copy to My Projects, through the core's community commands.
+target_sources(mitcad PRIVATE
+  cloud/CloudCommunity.cpp
+  cloud/CloudCommunity.hpp
+  cloud/CommunityData.cpp
+  cloud/CommunityData.hpp
+  files/CommunityTagLayout.cpp
+  files/CommunityTagLayout.hpp
+  files/StartCommunity.cpp
+  files/StartCommunity.hpp)
+# Insert from Community (mitcad#2360, app/COMMANDS.md "Insert from
+# Community"): Browse Components' MitCad Cloud tab of the Community's
+# published parts, a part fetched into the cache of Community parts and
+# inserted linked with its license and attribution in its properties.
+target_sources(mitcad PRIVATE
+  cloud/CommunityPart.cpp
+  cloud/CommunityPart.hpp
+  cloud/CommunityPicker.cpp
+  cloud/CommunityPicker.hpp
+  cloud/MainWindowCommunityInsert.cpp)
+# Open from the Start page's Community (mitcad#2978, app/COMMANDS.md "The
+# Start tab"): a publication's design read-only in a tab of its own, from
+# the cache of Community parts.
+target_sources(mitcad PRIVATE
+  cloud/MainWindowCommunityOpen.cpp)
+# The Start page's projects grouped by where they live (mitcad#2336,
+# app/COMMANDS.md "The Start tab"): the groups, cloud folders opened in
+# place, reorganizing in MitCad Cloud and each group's add card.
+target_sources(mitcad PRIVATE
+  cloud/CloudSpaces.cpp
+  cloud/CloudSpaces.hpp
+  cloud/SpaceData.cpp
+  cloud/SpaceData.hpp
+  files/StartAddCard.cpp
+  files/StartAddCard.hpp
+  files/StartProjectCard.cpp
+  files/StartProjectCard.hpp
+  files/PublicationFiles.cpp
+  files/PublicationFiles.hpp
+  files/StartGroups.cpp
+  files/StartGroups.hpp)
+# The MitCad Cloud card's Activity (mitcad#2347, app/COMMANDS.md "The Start
+# tab"): the account's newest activity on its own things, through the core's
+# activity commands.
+target_sources(mitcad PRIVATE
+  cloud/CloudActivity.cpp
+  cloud/CloudActivity.hpp
+  files/StartActivity.cpp
+  files/StartActivity.hpp)
+# Git projects follow their remote by themselves (mitcad#2348, app/COMMANDS.md
+# "Remote repositories"): the background sync of the listed git projects.
+target_sources(mitcad PRIVATE
+  files/BackgroundSync.cpp
+  files/BackgroundSync.hpp
+  files/BackgroundSyncText.cpp
+  files/BackgroundSyncText.hpp)
+# A MitCad Cloud project's picture (mitcad#2357, app/COMMANDS.md "MitCad
+# Cloud projects"): each save writes .mitcad/preview.png when it changed,
+# uploaded with the save.
+target_sources(mitcad PRIVATE
+  cloud/CloudPreview.cpp
+  cloud/CloudPreview.hpp)
+# MitCad links (mitcad#2403, app/COMMANDS.md "MitCad links"): Open in
+# MitCad's mitcad://cloud/open read by the core's strict parser, the
+# forwarding socket of a later start (Qt Network's local socket),
+# Preferences › Links and the window's confirmation and opening.
+target_sources(mitcad PRIVATE
+  cloud/CloudLinkData.cpp
+  cloud/CloudLinkData.hpp
+  cloud/CloudLinkPanel.cpp
+  cloud/CloudLinkPanel.hpp
+  cloud/CloudLinks.cpp
+  cloud/CloudLinks.hpp
+  cloud/MainWindowCloudLinks.cpp)
+# MitCad Cloud tutorial links and courses (mitcad#2401, app/COMMANDS.md
+# "MitCad links"): mitcad://cloud/tutorial's lesson, its course installed
+# from the service's package and the lesson started; the Start page
+# tutorials' Sources › Update part for the courses from MitCad Cloud; the
+# installed courses' lessons read apart from any list that shows them
+# (CloudCourses).
+target_sources(mitcad PRIVATE
+  cloud/CloudCourses.cpp
+  cloud/CloudCourses.hpp
+  cloud/MainWindowCloudTutorials.cpp)
+# Whether MitCad Cloud links reach this MitCad (mitcad#2450, app/COMMANDS.md
+# "Links reaching this MitCad"): the mitcad:// scheme's handler checked and
+# registered for the user (the registry's Classes on Windows, xdg-mime and a
+# desktop file on Linux, NSWorkspace through platform/MacChrome.hpp on
+# macOS), the start's question and Preferences › Links' status line.
+target_sources(mitcad PRIVATE
+  cloud/LinkScheme.cpp
+  cloud/LinkScheme.hpp
+  cloud/LinkSchemeSystem.cpp
+  cloud/MainWindowLinkScheme.cpp)
+if(WIN32)
+  # SHChangeNotify after a registration.
+  target_link_libraries(mitcad PRIVATE shell32)
+endif()
+# Move Project to MitCad Cloud… (mitcad#2467, app/COMMANDS.md "MitCad Cloud
+# projects"): what of a local project goes (its designs, listed with their
+# folders) and what stays on this computer, and the words of the dialog and
+# of the band's notice after the move.
+target_sources(mitcad PRIVATE
+  cloud/MoveProject.cpp
+  cloud/MoveProject.hpp)
+# The Projects panel lists the open projects only (mitcad#2469,
+# app/COMMANDS.md "Projects panel"): the projects with a design open in any
+# window or tab, in the order they were opened.
+target_sources(mitcad PRIVATE projects/OpenProjects.cpp projects/OpenProjects.hpp)
+# Suggest with AI in MitCad Cloud's publish forms (mitcad#2609,
+# app/COMMANDS.md "The Start tab"): the chat message of the publish forms'
+# button and what live MCP's cloud_publish_suggest fills in the open form.
+target_sources(mitcad PRIVATE
+  cloud/PublishSuggest.cpp
+  cloud/PublishSuggest.hpp)
+# A project's storage as one choice (mitcad#2628, app/COMMANDS.md "Local and
+# Git projects"): Local, Git and, while it is on, MitCad Cloud in New Project
+# and Project Settings, and what changing it does.
+target_sources(mitcad PRIVATE
+  files/ProjectStorage.cpp
+  files/ProjectStorage.hpp)
+# One Open and one Save As (mitcad#2628, app/COMMANDS.md "Open and Save
+# As"): File › Open…'s places (This computer, Projects, MitCad Cloud, Git
+# address) with Read-only, Save As…'s places (This computer, a project,
+# MitCad Cloud), and File › Open Recent's designs and projects with their
+# kinds; read by the unit test place_dialogs.
+target_sources(mitcad PRIVATE
+  files/MainWindowOpenSave.cpp
+  files/PlaceDialogs.cpp
+  files/PlaceDialogs.hpp
+  files/RecentEntries.cpp
+  files/RecentEntries.hpp)
+# The File menu of mitcad#2628 (app/COMMANDS.md "The File menu"): the
+# Project submenu named after the project and its kind, one Sync per kind,
+# Close Project, Export… for every kind of file, and the account indicator
+# beside the project indicator (Sign In, Sign Out, Turn on MitCad Cloud).
+target_sources(mitcad PRIVATE
+  files/ProjectMenu.cpp
+  files/ProjectMenu.hpp
+  files/MainWindowProjectMenu.cpp
+  cloud/AccountIndicator.cpp
+  cloud/AccountIndicator.hpp)
+# Refine with AI in Send Feedback (mitcad#2626, app/COMMANDS.md "Feedback"):
+# the chat message of the form's button for a wish and what live MCP's
+# feedback_refine fills in the open form.
+target_sources(mitcad PRIVATE
+  report/FeedbackRefine.cpp
+  report/FeedbackRefine.hpp)
 # Work that arrives while a command is open (mitcad#2281,
 # docs/ui-conventions.md): a Component from Web download or files dropped on
 # the window, at once beside an inspection, else waiting until the open
@@ -3150,6 +3356,30 @@ target_sources(mitcad PRIVATE commands/WeldCommands.cpp)
 # selected, in a command the active input's picks.
 target_sources(mitcad PRIVATE MainWindowInvertSelection.cpp)
 
+# Parameter forms (mitcad#2691, docs/parameter-forms.md, app/COMMANDS.md
+# "Parameter forms"): the `form` query read into plain data (read by the
+# unit test parameter_form), the form panel built from it, and Form
+# Properties… of a user parameter or a parameter group; Edit Parameters'
+# Form tab shows the panel.
+target_sources(mitcad PRIVATE
+  forms/FormData.cpp
+  forms/FormData.hpp
+  forms/FormPropertiesDialog.cpp
+  forms/FormPropertiesDialog.hpp
+  forms/ParameterForm.cpp
+  forms/ParameterForm.hpp)
+# The forms of configurable designs where they are inserted (mitcad#2691,
+# docs/parameter-forms.md places 2 and 3): Edit Options' and Insert from
+# Library's `form` queries, edits and commands (plain Qt Core, read by the
+# unit test component_form).
+target_sources(mitcad PRIVATE
+  library/ComponentForm.cpp
+  library/ComponentForm.hpp)
+
+# Split for Print Bed on 3D Print's Prepare group (mitcad#2691,
+# app/COMMANDS.md "Split for Print Bed"): a body cut into pieces that fit
+# the printer's bed, joined by pins or dovetails.
+target_sources(mitcad PRIVATE commands/SplitForBedCommands.cpp)
 # The Projects panel's folded folders and Collapse All (mitcad#2619, GitHub
 # mitcad/Mitcad#691): the folders closed by hand or by Collapse All, kept on
 # this computer by project and folder (read by the unit test project_folds).
@@ -3159,6 +3389,11 @@ target_sources(mitcad PRIVATE projects/ProjectFolds.cpp projects/ProjectFolds.hp
 # DIN 5480 and ISO 14 splines on shafts and in bores (shaft_spline features).
 target_sources(mitcad PRIVATE commands/ShaftSplineCommands.cpp)
 
+# A component's variants in the Browser (mitcad#2691,
+# docs/parameter-forms.md "Per-occurrence options"): their occurrences
+# under one row, each with its own values (read by the unit test
+# browser_variants).
+target_sources(mitcad PRIVATE browser/BrowserVariants.cpp browser/BrowserVariants.hpp)
 # The hidden-edge styles' dashes laid on the edges themselves (mitcad#2661,
 # GitHub mitcad/Mitcad#752): a pan or an orbit carries them with the body.
 target_sources(mitcad PRIVATE view/AnchoredDashes.cpp view/AnchoredDashes.hpp view/HiddenEdgeLines.cpp
@@ -3176,6 +3411,20 @@ target_sources(mitcad PRIVATE commands/ThicknessAnalysis.cpp commands/ThicknessA
 target_sources(mitcad PRIVATE files/IamMissingFiles.cpp files/IamMissingFiles.hpp files/MissingFilesDialog.cpp
                files/MissingFilesDialog.hpp files/MainWindowMissingFiles.cpp)
 
+# The Library Manager and Submit to Community Library (mitcad#2776,
+# app/COMMANDS.md "Library Manager"): the Community library of MitCad Cloud
+# as plain data (read by the unit test cloud_library_data), the tree
+# placement picker, the manager with its Submit dialog, and the window's
+# commands with a Community component fetched and inserted.
+target_sources(mitcad PRIVATE cloud/CloudLibraryData.cpp cloud/CloudLibraryData.hpp library/GroupPicker.cpp
+               library/GroupPicker.hpp library/LibraryManager.cpp library/LibraryManager.hpp
+               files/MainWindowLibraryManager.cpp)
+# Options on tool cards (mitcad#2778, app/COMMANDS.md "Edit Options"): Edit
+# Options as a command panel with a live preview, opened by the Browser's
+# gear and Edit Options…, and a configurable part's options on Place
+# Component's card.
+target_sources(mitcad PRIVATE MainWindowComponentOptions.cpp commands/EditOptionsCommand.cpp
+               commands/EditOptionsCommand.hpp library/PlacingOptions.cpp library/PlacingOptions.hpp)
 # Measure over a modeling command (mitcad#2769, GitHub mitcad/Mitcad#823,
 # app/COMMANDS.md "Measure during a command"): the command set aside with its
 # inputs and preview until Measure closes.
@@ -3224,3 +3473,85 @@ target_sources(mitcad PRIVATE files/StartCardLayout.cpp files/StartCardLayout.hp
 # show (mitcad#2885, app/COMMANDS.md "Loft"), such as the imported fit of a
 # Direction end; read by the unit test loft_kept_ends.
 target_sources(mitcad PRIVATE commands/LoftEnds.cpp commands/LoftEnds.hpp)
+
+# A configurable two-key shortcut whose keys start a configurable three-key
+# one waits a moment for the third key (mitcad#2900, GitHub
+# mitcad/Mitcad#754, docs/user-guide.md "Commands and shortcuts").
+target_sources(mitcad PRIVATE framework/ShortcutSequenceWait.cpp framework/ShortcutSequenceWait.hpp)
+
+# The Chat panel's conversation keeps its end in view while it is followed
+# (mitcad#2961, GitHub mitcad/Mitcad#946, docs/ai-chat.md "Messages"): a
+# reply's start and its streamed text; scrolled back, the place is held.
+target_sources(mitcad PRIVATE framework/EndFollower.cpp framework/EndFollower.hpp)
+
+# The pick list of sketch editing (mitcad#2957, GitHub mitcad/Mitcad#966,
+# app/COMMANDS.md "Selection"): a press held still on overlapping curves of
+# the edited sketch lists them; which ones in sketch/SketchPickList, read by
+# the unit test sketch_pick_list.
+target_sources(mitcad PRIVATE sketch/SketchPickList.cpp sketch/SketchPickList.hpp sketch/SketchPickListView.cpp)
+
+# Casework in the Build tab's Profile group (mitcad#2604, app/COMMANDS.md
+# "Casework"): a cabinet, a box or a drawer of wooden panels joined by Wood
+# Joints, the model's add_casework.
+target_sources(mitcad PRIVATE commands/CaseworkCommand.cpp)
+
+# The preferences read only at a start (mitcad#3008, GitHub mitcad/Mitcad#998,
+# app/COMMANDS.md "Restart for startup-only preferences"): what this run
+# started with, compared with a change in Preferences to ask once whether to
+# restart; read by the unit test startup_preferences.
+target_sources(mitcad PRIVATE framework/StartupPreferences.cpp framework/StartupPreferences.hpp)
+
+# Measure's dimension line, end marks and guides over the view (mitcad#2989,
+# GitHub mitcad/Mitcad#988, app/COMMANDS.md "Measure"): drawn and logged from
+# their usable parts only, so that an edge without a curve never throws out
+# of the viewer; read by the unit test measurement_wire.
+target_sources(mitcad PRIVATE view/MeasurementWire.cpp view/MeasurementWire.hpp)
+
+# Preferences › Display › Compact view (mitcad#3093, GitHub mitcad/Mitcad#916,
+# docs/ui-conventions.md "The orientation cube's corner"): the setting and its
+# notifier, which every window's Floating layout follows.
+target_sources(mitcad PRIVATE framework/CompactView.cpp framework/CompactView.hpp)
+
+# The Parameters window's message line after the empty row's refused draft
+# is typed in again (mitcad#3049, GitHub mitcad/Mitcad#1070): the draft's own
+# refusal goes, another row's line stays; read by the unit test
+# parameter_draft_message.
+target_sources(mitcad PRIVATE browser/ParameterDraftMessage.cpp browser/ParameterDraftMessage.hpp)
+
+# Sketch curves' dashes laid on the curves (mitcad#3076, GitHub
+# mitcad/Mitcad#1082 and #1085): a pan carries a construction line's dashes
+# and a centre line's dash-dots with the curve, and the view's curve, halo,
+# copies and highlights and the sketch overlay's hover and selection cut the
+# same pieces; read by the unit test sketch_dashes.
+target_sources(mitcad PRIVATE view/SketchDashes.cpp view/SketchDashes.hpp view/SketchDashLines.cpp
+               view/SketchDashLines.hpp)
+
+# A command panel's choice tile (mitcad#427; mitcad#3104, GitHub
+# mitcad/Mitcad#1093): its picture's size per input, its name and line
+# wrapped whole with its height following its width; read by the unit test
+# choice_tile_button.
+target_sources(mitcad PRIVATE framework/ChoiceTileButton.cpp framework/ChoiceTileButton.hpp)
+
+# Where a pattern's elements are (mitcad#3050, mitcad#3144, app/COMMANDS.md
+# "A pattern's arrows at its original"): the Suppressed dots at the copies,
+# the Direction arrows and the Total Angle ring from the original's place
+# the model reports; read by the unit test pattern_seed.
+target_sources(mitcad PRIVATE commands/PatternPlaces.cpp commands/PatternPlaces.hpp)
+
+# Circuit boards' 3D model folders (mitcad#3110, app/COMMANDS.md "Circuit
+# boards: 3D model folders for variables"): Preferences › Assembly's folders
+# for the variables of boards' model paths, handed to the model.
+target_sources(mitcad PRIVATE files/BoardModelFolders.cpp files/BoardModelFolders.hpp)
+
+# View › Full Screen (mitcad#3100, GitHub mitcad/Mitcad#937, app/COMMANDS.md
+# "Full Screen"): the design's window in the system's full screen and back,
+# F11 on Windows and Linux giving way to a key the user bound.
+target_sources(mitcad PRIVATE MainWindowFullScreen.cpp)
+
+# The 3D view's own EGL context on X11 with GLX draws on a graphics card where
+# one answers rather than on a software renderer (mitcad#3052, GitHub
+# mitcad/Mitcad#1022, framework/ViewRendererChoice.hpp); read by the unit test
+# view_renderer_choice.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND OpenCASCADE_WITH_EGL)
+  target_sources(mitcad PRIVATE framework/ViewRendererChoice.cpp framework/ViewRendererChoice.hpp)
+endif()

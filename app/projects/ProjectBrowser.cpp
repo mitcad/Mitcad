@@ -359,7 +359,8 @@ BrowserDialog::BrowserDialog(QWidget* parent, ProjectBrowserOptions options)
 }
 
 std::optional<ProjectBrowserResult> BrowserDialog::run() {
-  // The projects as the Projects panel lists them, read on a thread.
+  // The projects MitCad remembers and the projects folder's (the project
+  // picker's; the Projects panel lists the open ones), read on a thread.
   const ProjectsSettings settings = ProjectsSettings::load();
   const QStringList known = settings.known;
   const QStringList hidden = settings.hidden;
@@ -412,7 +413,9 @@ void BrowserDialog::fill(const QJsonObject& answer) {
     top->setData(0, kRootRole, row.root);
     top->setData(0, kFolderRole, QString());
     top->setData(0, kKeyRole, key);
-    QStringList tip{row.name, row.kind == ProjectRow::Kind::Cloud ? Text::tr("Cloud project") : Text::tr("Local project")};
+    // A git remote, never "cloud": the word is MitCad Cloud's (mitcad#2336).
+    QStringList tip{row.name, row.kind == ProjectRow::Kind::Cloud ? Text::tr("Versions also in a git remote")
+                                                                  : Text::tr("Local project")};
     if (!row.remoteUrl.isEmpty()) {
       tip << row.remoteUrl;
     }

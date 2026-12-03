@@ -53,7 +53,7 @@ std::vector<TopoDS_Shape> sub_shapes(const TopoDS_Shape& shape, TopAbs_ShapeEnum
 }
 
 LocalResult ordinary(const Shape& body, const TopoDS_Shape& tool, LocalOperation operation,
-                     const std::string& tool_name) {
+                     const std::string& tool_name, bool edge_names) {
   std::vector<Shape::NamedFace> names;
   for (TopExp_Explorer f(tool, TopAbs_FACE); f.More(); f.Next()) {
     names.push_back({f.Current(), {tool_name}});
@@ -82,7 +82,7 @@ LocalResult ordinary(const Shape& body, const TopoDS_Shape& tool, LocalOperation
   FaceNamer namer(boolean.Shape());
   namer.carry(boolean, body);
   namer.carry(boolean, tool_shape);
-  return {namer.shape(), false};
+  return {edge_names ? namer.shape() : namer.shape_with_face_names(), false};
 }
 
 // A piece of a face after the general fuse, oriented as the face it comes
@@ -132,7 +132,8 @@ struct Groups {
 
 enum class State { Unknown, In, Out };
 
-std::optional<LocalResult> local(const Shape& body, const std::vector<NamedTool>& tools, LocalOperation operation) {
+std::optional<LocalResult> local(const Shape& body, const std::vector<NamedTool>& tools, LocalOperation operation,
+                                 bool edge_names = true) {
   const std::vector<TopoDS_Shape> solids = sub_shapes(body.occt(), TopAbs_SOLID);
   if (solids.size() != 1 || sub_shapes(solids.front(), TopAbs_SHELL).size() != 1) {
     return std::nullopt;
@@ -499,17 +500,17 @@ std::optional<LocalResult> local(const Shape& body, const std::vector<NamedTool>
       namer.add(piece.face, name);
     }
   }
-  return LocalResult{namer.shape(), true};
+  return LocalResult{edge_names ? namer.shape() : namer.shape_with_face_names(), true};
 }
 
 } // namespace
 
 LocalResult local_boolean(const Shape& body, const TopoDS_Shape& tool, LocalOperation operation,
-                          const std::string& tool_name) {
-  if (std::optional<LocalResult> done = local(body, {NamedTool{tool, tool_name}}, operation)) {
+                          const std::string& tool_name, bool edge_names) {
+  if (std::optional<LocalResult> done = local(body, {NamedTool{tool, tool_name}}, operation, edge_names)) {
     return *done;
   }
-  return ordinary(body, tool, operation, tool_name);
+  return ordinary(body, tool, operation, tool_name, edge_names);
 }
 
 ShapePtr local_boolean_all(const Shape& body, const std::vector<NamedTool>& tools, LocalOperation operation,

@@ -269,6 +269,12 @@ QString flagsText(bool construction, bool reference) {
 
 } // namespace
 
+QString curveWords(const CurveData& curve, bool projected) {
+  const QString kind = curveKind(curve);
+  const QString flags = flagsText(curve.construction, projected);
+  return flags.isEmpty() ? kind : SketchItemList::tr("%1 (%2)").arg(kind, flags);
+}
+
 SketchItemList::SketchItemList(SketchController& controller, QWidget* parent)
     : QListWidget(parent), m_c(controller) {
   setObjectName(QStringLiteral("sketchItemList"));
@@ -451,11 +457,7 @@ SketchItemList::ItemRow SketchItemList::curveRow(const CurveData& curve) const {
   } else if (curve.axis == QStringLiteral("y")) {
     row.text = tr("Y axis");
   } else {
-    row.text = curveKind(curve);
-    const QString flags = flagsText(curve.construction, curve.reference);
-    if (!flags.isEmpty()) {
-      row.text = tr("%1 (%2)").arg(row.text, flags);
-    }
+    row.text = curveWords(curve, curve.reference);
   }
   row.logged = QStringLiteral("%1 %2").arg(curve.id, curve.type);
   if (curve.construction) {

@@ -56,6 +56,18 @@ pub(crate) const TOPICS: &[(&str, &str)] = &[
         "bug-reporting",
         include_str!("../guide/mitcad-modeling/references/bug-reporting.md"),
     ),
+    // A wish for Send Feedback's Refine with AI: what, why and how, the
+    // interview and the features that exist (mitcad#2626).
+    (
+        "feature-request",
+        include_str!("../guide/mitcad-modeling/references/feature-request.md"),
+    ),
+    // Configurable designs: typed and published parameters, the form,
+    // repeating by values, inserting with options (mitcad#2691).
+    (
+        "configurable-designs",
+        include_str!("../guide/mitcad-modeling/references/configurable-designs.md"),
+    ),
 ];
 
 /// A line of the index.

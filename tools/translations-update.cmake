@@ -35,8 +35,10 @@ list(FILTER sources EXCLUDE REGEX "/app/(tests|platform/macos)/")
 list(FILTER sources EXCLUDE REGEX "/app/render/Mac(RenderService|FrameXpcProbeService)\\.mm$")
 # The model's messages (mitcad#1284) have files of their own, model_<code>.ts
 # (below): their templates, written again from core/'s Rust sources first.
-set(templates "${root}/app/framework/ModelMessageTemplates.cpp")
-list(FILTER sources EXCLUDE REGEX "/app/framework/ModelMessageTemplates\\.cpp$")
+# The plural forms of the templates with a count are a list of their own
+# (mitcad#3005), written with them and read with them.
+set(templates "${root}/app/framework/ModelMessageTemplates.cpp" "${root}/app/framework/ModelMessagePluralTemplates.h")
+list(FILTER sources EXCLUDE REGEX "/app/framework/ModelMessage(Templates\\.cpp|PluralTemplates\\.h)$")
 execute_process(COMMAND "${TOOL}" messages "${root}" --write RESULT_VARIABLE status)
 if(NOT status EQUAL 0)
   message(FATAL_ERROR "the model's message templates were not written (${status})")
@@ -83,7 +85,7 @@ foreach(line IN LISTS lines)
   endif()
   message(STATUS "lupdate: model_${code}.ts")
   execute_process(
-    COMMAND "${LUPDATE}" "${templates}" -no-obsolete -locations none -source-language en -target-language ${code}
+    COMMAND "${LUPDATE}" ${templates} -no-obsolete -locations none -source-language en -target-language ${code}
             -silent -ts "${folder}/model_${code}.ts"
     RESULT_VARIABLE status)
   if(NOT status EQUAL 0)

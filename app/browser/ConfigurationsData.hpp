@@ -52,6 +52,8 @@ struct Domain {
   const DomainValue* find(const QString& text) const;
   // Whether a slider can choose in it: a range with both bounds.
   bool hasSlider() const { return kind == Kind::Range && min && max && *max > *min; }
+  // No limits of its own: free, or a range without a bound or a step.
+  bool isFree() const { return kind == Kind::Free || (kind == Kind::Range && !min && !max && !step); }
 };
 
 // An option as the `configure` query reports it.
@@ -94,6 +96,7 @@ struct Refusal {
 struct Report {
   QVector<OptionReport> options; // in choice order
   QString row;                   // the combination's row, empty for none
+  bool rowsByOptions = false;    // the options' values choose the row (mitcad#2691)
   QVector<Move> moves;
   std::optional<Refusal> refused;
   QStringList problems;
@@ -163,6 +166,12 @@ QJsonValue chooserValue(const OptionReport& option, const DomainValue& value);
 QString rowExpression(bool text, const QString& unit, const QString& typed);
 // A row's expression as the Rows sheet shows it: a text without quotes.
 QString rowText(bool text, const QString& expression);
+// The values a closed table's rows (Only these rows) give an option they
+// choose, each once, as the Rows sheet shows them (rowText), in the rows'
+// order (mitcad#2691: the Options tab's Possible Values of an option free
+// of its own, "the rows' values (7)"); empty for an open table and for a
+// closed table's open option.
+QStringList rowValues(const Table& table, const QString& option, bool text);
 // A row's option values as the `configure` query takes them (a row
 // leaves out the options it does not set).
 QJsonObject rowChoice(const Table& table, const Row& row, const Report& report);

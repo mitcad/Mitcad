@@ -1,0 +1,35 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Split Body through a shelled drum (mitcad#3040): the CAD acid tests' lattice drum (TESTS.md, acid-8, rebuilt here from its dimensions). A cylinder 100 mm across and 120 mm tall, 120 radial holes 6 mm across (24 round it, 5 rows 20 mm apart), seven pins 4 mm across on the top, shelled 2 mm inside with no face open, split by the plane 61 mm up (through the row of holes at 60 mm) and the upper piece mirrored above it. The split once failed with 'the split produced an invalid shape': the Shell before it gave back the drum with its cavity filled in again (the solid's volume, but 1100 faces and 347000 mm2 of area), and the plane cut through the faces left inside it. The Shell now leaves the cavity hollow and the split is valid."},
+  {"cmd": "add_feature", "uid": "F1", "def": {"type": "cylinder", "plane": {"origin": [0, 0, 0], "normal": [0, 0, 1], "x_axis": [1, 0, 0]}, "center": [0, 0], "diameter": 100, "height": 120, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F2", "def": {"type": "cylinder", "plane": {"origin": [30, 0, 0], "normal": [1, 0, 0], "x_axis": [0, 1, 0]}, "center": [0, 20], "diameter": 6, "height": 25, "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "uid": "F3", "def": {"type": "circular_pattern", "objects": {"type": "features", "features": ["F2"]}, "axis": "z", "quantity": 24, "angle": 6.283185307179586}},
+  {"cmd": "add_feature", "uid": "F5", "def": {"type": "rectangular_pattern", "objects": {"type": "features", "features": ["F3"]}, "direction1": {"axis": "z", "quantity": 5, "distance": 20}, "distance_type": "spacing"}},
+  {"cmd": "add_feature", "uid": "F7", "def": {"type": "cylinder", "plane": {"origin": [0, 0, 120], "normal": [0, 0, 1], "x_axis": [1, 0, 0]}, "center": [30, 0], "diameter": 4, "height": 3, "operation": "join", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "uid": "F8", "def": {"type": "circular_pattern", "objects": {"type": "features", "features": ["F7"]}, "axis": "z", "quantity": 7, "angle": 1.5707963267948966}},
+  {"expect": {"bodies": 1}},
+  {"expect": {"body": "F1.b0", "volume": 874959.6635130815, "tolerance": 1e-6}},
+
+  {"comment": "The shell: the pins, 4 mm across, have no room for a 2 mm wall inside and stay solid (a warning); the drum is hollow, far less than the solid's volume and area."},
+  {"cmd": "add_feature", "uid": "F10", "def": {"type": "shell", "body": "F1.b0", "faces": [], "inside": 2, "outside": 0}},
+  {"expect": {"feature": "Shell1", "status": "warning", "error_contains": "left solid there"}},
+  {"expect": {"bodies": 1}},
+  {"expect": {"body": "F1.b0", "volume": 217298.65827466125, "area": 209966.26708245833, "tolerance": 1e-4}},
+
+  {"comment": "The split: two valid pieces whose volumes add up to the shelled drum's, meeting at 61 mm."},
+  {"cmd": "add_feature", "uid": "F13", "def": {"type": "split_body", "bodies": ["F1.b0"], "tool": "xy", "offset": 61}},
+  {"expect": {"feature": "SplitBody1", "status": "ok"}},
+  {"expect": {"bodies": 2}},
+  {"expect": {"total_volume": 217298.65827466125, "tolerance": 1e-4}},
+  {"expect": {"body": "F1.b0", "volume": 110759.90071913802, "area": 109183.05950446443, "tolerance": 1e-4,
+    "min": [-50, -50, 0], "max": [50, 50, 61]}},
+  {"expect": {"body": "F13.b0", "volume": 106538.7575407046, "area": 105421.96467969658, "tolerance": 1e-4,
+    "min": [-50, -50, 61], "max": [50, 50, 123]}},
+
+  {"comment": "The upper piece mirrored in the plane 140 mm up, kept apart: a third body like it, from 157 to 219 mm."},
+  {"cmd": "add_feature", "uid": "F14", "def": {"type": "mirror", "objects": {"type": "bodies", "bodies": ["F13.b0"]}, "plane": {"origin": [0, 0, 140], "normal": [0, 0, 1]}, "combine": false}},
+  {"expect": {"feature": "Mirror1", "status": "ok"}},
+  {"expect": {"bodies": 3}},
+  {"expect": {"body": "F14.b0", "volume": 106538.7575407046, "tolerance": 1e-4,
+    "min": [-50, -50, 157], "max": [50, 50, 219]}}
+]

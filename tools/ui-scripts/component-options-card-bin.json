@@ -1,0 +1,17 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The synthetic library design of the component options card UI test (mitcad#2778, tools/ui-component-options-card-test.sh): a bin 42 mm deep and 21 mm high, one cell of 42 mm long (Size 'single', 37044 mm3) or two (Size 'double', 74088 mm3), standing centred on the origin, its foot frame in the middle of its bottom, z down, its footprint the cells it covers. Size ('single' or 'double', each with a label) is published in the group Size and is its option; the rows Single and Double."},
+  {"cmd": "add_parameter", "name": "Size", "unit": "Text", "expression": "'single'", "values": ["'single'", "'double'"], "group": "Size"},
+  {"cmd": "set_parameter", "name": "Size", "published": true, "value_labels": {"'single'": "One cell", "'double'": "Two cells"}},
+  {"cmd": "add_parameter", "name": "Cells", "unit": "", "expression": "if(Size == 'double'; 2; 1)"},
+  {"cmd": "add_parameter", "name": "Bin_Length", "expression": "Cells * 42 mm"},
+  {"cmd": "add_parameter", "name": "Bin_Half", "expression": "Cells * 21 mm"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": ["-Bin_Half", -21], "length": "Bin_Length",
+    "width": 42, "height": 21, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "joint_origin", "geometry": {"origin": [0, 0, 0], "normal": [0, 0, -1], "x_axis": [1, 0, 0]},
+    "mount": {"name": "foot", "kind": "foot", "footprint": ["Cells", 1], "pitch": [42, 42]}}},
+  {"cmd": "set_configurations", "configurations": {"options": ["Size"], "closed": false, "default": "Single",
+    "rows": [{"name": "Single", "values": {"Size": "'single'"}},
+             {"name": "Double", "values": {"Size": "'double'"}}]}},
+  {"expect": {"bodies": 1}}
+]

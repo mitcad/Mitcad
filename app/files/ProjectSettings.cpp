@@ -42,6 +42,7 @@
 #include "CloudAddress.hpp"
 #include "CloudSection.hpp"
 #include "ProjectDialogs.hpp"
+#include "ProjectStorage.hpp"
 #include "Projects.hpp"
 #include "RemoteDialogs.hpp"
 #include "RemoteTask.hpp"
@@ -95,7 +96,35 @@ QString checkText(int minutes) {
   return Text::tr("every %1 minutes").arg(minutes);
 }
 
-// What sharing to a remote does, for the Cloud section (a project's
+// The Storage's three choices as one control (mitcad#2628): Local, Git and
+// MitCad Cloud, in `row`; the object names are New Project's too.
+struct StorageChoices {
+  QRadioButton* local = nullptr;
+  QRadioButton* git = nullptr;
+  QRadioButton* mitcadCloud = nullptr;
+};
+
+StorageChoices storageChoices(QObject* owner, QHBoxLayout* row) {
+  StorageChoices choices;
+  choices.local = new QRadioButton(Text::tr("&Local"));
+  choices.git = new QRadioButton(Text::tr("&Git"));
+  choices.mitcadCloud = new QRadioButton(Text::tr("MitCad Cl&oud"));
+  choices.local->setObjectName(QStringLiteral("projectStorageLocal"));
+  choices.git->setObjectName(QStringLiteral("projectStorageCloud"));
+  choices.mitcadCloud->setObjectName(QStringLiteral("projectStorageMitcadCloud"));
+  choices.local->setToolTip(Text::tr("Versions on this computer"));
+  choices.git->setToolTip(Text::tr("Versions also in a git repository that others share"));
+  choices.mitcadCloud->setToolTip(Text::tr("Versions kept by MitCad Cloud, shared by its rights"));
+  auto* group = new QButtonGroup(owner);
+  for (QRadioButton* choice : {choices.local, choices.git, choices.mitcadCloud}) {
+    group->addButton(choice);
+    row->addWidget(choice);
+  }
+  row->addStretch(1);
+  return choices;
+}
+
+// What sharing to a remote does, for the Git Remote section (a project's
 // remote_check).
 QString describeForSharing(const QJsonObject& answer, bool& ok) {
   if (answer.value(QStringLiteral("new_folder")).toBool()) {
@@ -110,7 +139,7 @@ QString describeForSharing(const QJsonObject& answer, bool& ok) {
   if (answer.value(QStringLiteral("has_project")).toBool()) {
     ok = false;
     return Text::tr("The repository holds another project, or another history of this one. Choose an empty repository, "
-              "or open that project with Open from Cloud.");
+              "or open that project with Open from Git.");
   }
   QStringList files;
   for (const QJsonValue& file : answer.value(QStringLiteral("files")).toArray()) {
@@ -126,6 +155,7 @@ public:
 
   bool syncRequested() const { return m_syncRequested; }
   bool removeRequested() const { return m_removeRequested; }
+  bool moveRequested() const { return m_moveRequested; }
 
 protected:
   void changeEvent(QEvent* event) override;
@@ -134,7 +164,9 @@ protected:
 private:
   void read();
   void showKind();
-  void storageChosen();
+  // A Storage choice made (mitcad#2628): what changing to it does
+  // (projectStorageChange).
+  void storageChosen(ProjectStorage chosen);
   void stopSyncing();
   void share();
   void shareFinished(RemoteTask* task, const QString& url, const QString& author, const QJsonObject& resolutions);
@@ -149,7 +181,7 @@ private:
   // The web viewer's update on each Save (mitcad#423): for everyone, a
   // version when changed.
   void writeWebViewer();
-  // The name the Projects panel shows without a display name: a Cloud
+  // The name the Projects panel shows without a display name: a Git
   // project's repository address without the scheme, else the folder's
   // name (mitcad#173).
   QString defaultName() const;
@@ -164,17 +196,20 @@ private:
   QString m_root;
   ProjectSettingsHost m_host;
   QJsonObject m_settings; // project_settings
-  QString m_kind;         // "local" or "cloud"
+  QString m_kind;         // "local" or "cloud" (Git)
   QString m_url;
   QString m_remoteName;
   QStringList m_remotes; // every remote's name (remote_info's remotes)
   bool m_syncRequested = false;
   bool m_removeRequested = false;
+  // Storage MitCad Cloud chosen (mitcad#2628): the move after the dialog.
+  bool m_moveRequested = false;
   bool m_reading = false;
   QPointer<RemoteTask> m_task;
 
   QRadioButton* m_local = nullptr;
-  QRadioButton* m_cloud = nullptr;
+  QRadioButton* m_cloud = nullptr; // Git
+  QRadioButton* m_mitcadCloud = nullptr;
   QLabel* m_addressLabel = nullptr;
   QWidget* m_addressRow = nullptr;
   QLabel* m_address = nullptr;
@@ -217,15 +252,15 @@ ProjectSettingsDialog::ProjectSettingsDialog(QWidget* parent, QString root, cons
   folderRow->addWidget(folder, 1);
   folderRow->addWidget(show);
   m_top->addRow(Text::tr("Folder:"), folderRow);
-  m_local = new QRadioButton(Text::tr("&Local"));
-  m_cloud = new QRadioButton(Text::tr("Cl&oud (git)"));
-  auto* storage = new QButtonGroup(this);
-  storage->addButton(m_local);
-  storage->addButton(m_cloud);
+  // Local, Git and, while it is on, MitCad Cloud (mitcad#2628).
   auto* storageRow = new QHBoxLayout;
-  storageRow->addWidget(m_local);
-  storageRow->addWidget(m_cloud);
-  storageRow->addStretch(1);
+  const StorageChoices storage = storageChoices(this, storageRow);
+  m_local = storage.local;
+  m_cloud = storage.git;
+  m_mitcadCloud = storage.mitcadCloud;
+  if (!m_host.moveToMitCadCloud) {
+    m_mitcadCloud->hide();
+  }
   m_top->addRow(Text::tr("Storage:"), storageRow);
   m_address = new QLabel;
   m_address->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -270,7 +305,7 @@ ProjectSettingsDialog::ProjectSettingsDialog(QWidget* parent, QString root, cons
   }
   layout->addLayout(m_top);
 
-  // Local -> Cloud: the address, then Share.
+  // Local -> Git: the address, then Share.
   m_shareBox = new QGroupBox(Text::tr("Share"));
   mac::styleSection(m_shareBox);
   auto* shareColumn = new QVBoxLayout(m_shareBox);
@@ -349,7 +384,22 @@ ProjectSettingsDialog::ProjectSettingsDialog(QWidget* parent, QString root, cons
     qInfo().noquote() << QStringLiteral("Project Settings: show in folder %1").arg(m_root);
     QDesktopServices::openUrl(QUrl::fromLocalFile(m_root));
   });
-  connect(m_cloud, &QRadioButton::toggled, this, [this] { storageChosen(); });
+  // The choice made, never the one left (mitcad#2628).
+  connect(m_local, &QRadioButton::toggled, this, [this](bool on) {
+    if (on) {
+      storageChosen(ProjectStorage::Local);
+    }
+  });
+  connect(m_cloud, &QRadioButton::toggled, this, [this](bool on) {
+    if (on) {
+      storageChosen(ProjectStorage::Git);
+    }
+  });
+  connect(m_mitcadCloud, &QRadioButton::toggled, this, [this](bool on) {
+    if (on) {
+      storageChosen(ProjectStorage::MitCadCloud);
+    }
+  });
   connect(m_change, &QPushButton::clicked, this, [this] { changeAddress(); });
   connect(m_follow, &QPushButton::clicked, this, [this] { followRemote(); });
   connect(m_browser, &QPushButton::clicked, this, [this] {
@@ -390,6 +440,7 @@ ProjectSettingsDialog::ProjectSettingsDialog(QWidget* parent, QString root, cons
   connect(m_fields->m_name, &QLineEdit::editingFinished, this, [this] { writeAuthor(); });
   connect(m_fields->m_email, &QLineEdit::editingFinished, this, [this] { writeAuthor(); });
   connect(m_fields->m_sendAtOnce, &QCheckBox::toggled, this, [this] { writeLocal(); });
+  connect(m_fields->m_takeNewer, &QCheckBox::toggled, this, [this] { writeLocal(); });
   connect(m_fields->m_check, &QComboBox::currentIndexChanged, this, [this] { writeLocal(); });
   connect(m_fields->m_liveHere, &QComboBox::currentIndexChanged, this, [this] {
     m_fields->m_hereRow->setVisible(m_fields->m_liveHere->currentData().toString() == QLatin1String("broker"));
@@ -404,6 +455,8 @@ ProjectSettingsDialog::ProjectSettingsDialog(QWidget* parent, QString root, cons
   connect(m_fields->m_herePrefix, &QLineEdit::editingFinished, this, [this] { writeLocal(); });
   connect(m_webUpdate, &QCheckBox::toggled, this, [this] { writeWebViewer(); });
   connect(buttons, &QDialogButtonBox::rejected, this, &ProjectSettingsDialog::reject);
+  qInfo().noquote() << QStringLiteral("Project Settings: storage choices %1")
+                           .arg(projectStorageChoicesText(static_cast<bool>(m_host.moveToMitCadCloud)));
   logState();
 }
 
@@ -441,7 +494,7 @@ void ProjectSettingsDialog::read() {
   m_webNote->setText(web.isObject()
                          ? Text::tr("Its pages are in the project's web folder: open web/index.html in a browser, or let a "
                               "static web host serve the repository.")
-                         : Text::tr("Not turned on: File › Project › Web Viewer writes a page per design into the "
+                         : Text::tr("Not turned on: File › Share › Web Viewer… writes a page per design into the "
                               "project's web folder."));
   m_fields->m_test->setVisible(true);
   m_fields->m_test->setEnabled(static_cast<bool>(m_host.testBroker));
@@ -453,6 +506,9 @@ void ProjectSettingsDialog::read() {
   m_fields->m_sendAtOnce->setChecked(sync.value(QStringLiteral("send_at_once")).isBool()
                                        ? sync.value(QStringLiteral("send_at_once")).toBool()
                                        : defaults.autoPush);
+  m_fields->m_takeNewer->setChecked(sync.value(QStringLiteral("take_newer")).isBool()
+                                      ? sync.value(QStringLiteral("take_newer")).toBool()
+                                      : defaults.takeNewer);
   const QJsonValue minutes = sync.value(QStringLiteral("check_minutes"));
   int index = m_fields->m_check->findData(minutes.isDouble() ? minutes.toInt() : -1);
   if (index < 0) {
@@ -479,7 +535,9 @@ void ProjectSettingsDialog::read() {
 void ProjectSettingsDialog::showKind() {
   const bool cloud = m_kind == QLatin1String("cloud");
   {
-    const QSignalBlocker blocker(m_cloud);
+    const QSignalBlocker localBlocker(m_local);
+    const QSignalBlocker gitBlocker(m_cloud);
+    const QSignalBlocker mitcadBlocker(m_mitcadCloud);
     m_cloud->setChecked(cloud);
     m_local->setChecked(!cloud);
   }
@@ -527,7 +585,8 @@ void ProjectSettingsDialog::logState() const {
   const QJsonObject locks = shared.value(QStringLiteral("edit_locks")).toObject();
   const QJsonObject live = shared.value(QStringLiteral("live_updates")).toObject();
   qInfo().noquote() << QStringLiteral("Project Settings dialog: %1, %2%3; edit locks %4, idle %5 min, poll %6 s; "
-                                      "live updates %7; author %8; send at once %9; check %10; live here %11")
+                                      "live updates %7; author %8; send at once %9; check %10; live here %11; "
+                                      "take newer %12")
                            .arg(QFileInfo(m_root).fileName(), m_kind,
                                 m_url.isEmpty() ? QString() : QStringLiteral(" %1").arg(m_url),
                                 locks.value(QStringLiteral("enabled")).toBool() ? QStringLiteral("on")
@@ -540,7 +599,8 @@ void ProjectSettingsDialog::logState() const {
                                                      live.value(QStringLiteral("prefix")).toString()),
                                 QStringLiteral("%1 <%2>").arg(m_fields->m_name->text(), m_fields->m_email->text()),
                                 m_fields->m_sendAtOnce->isChecked() ? QStringLiteral("on") : QStringLiteral("off"),
-                                m_fields->m_check->currentText(), m_fields->m_liveHere->currentData().toString());
+                                m_fields->m_check->currentText(), m_fields->m_liveHere->currentData().toString(),
+                                m_fields->m_takeNewer->isChecked() ? QStringLiteral("on") : QStringLiteral("off"));
   qInfo().noquote() << QStringLiteral("Project Settings web viewer: %1")
                            .arg(!m_webUpdate->isEnabled()   ? QStringLiteral("not turned on")
                                 : m_webUpdate->isChecked() ? QStringLiteral("on, updated on each Save")
@@ -571,13 +631,29 @@ void ProjectSettingsDialog::reject() {
   QDialog::reject();
 }
 
-void ProjectSettingsDialog::storageChosen() {
+void ProjectSettingsDialog::storageChosen(ProjectStorage chosen) {
   if (m_reading) {
     return;
   }
-  const bool cloud = m_cloud->isChecked();
+  const ProjectStorage current = m_kind == QLatin1String("cloud") ? ProjectStorage::Git : ProjectStorage::Local;
+  const StorageChange change = projectStorageChange(current, chosen);
+  if (change == StorageChange::MoveToMitCadCloud) {
+    // Local or Git -> MitCad Cloud (mitcad#2628): Move Project to MitCad
+    // Cloud's card asks the rest once the dialog closed; nothing changes
+    // before its Move.
+    if (!m_host.moveToMitCadCloud || m_task != nullptr) {
+      showKind();
+      return;
+    }
+    m_section->stopCheck();
+    m_moveRequested = true;
+    qInfo().noquote() << QStringLiteral("Project Settings: storage mitcad cloud (move)");
+    QDialog::accept();
+    return;
+  }
+  const bool cloud = chosen == ProjectStorage::Git;
   if (m_kind == QLatin1String("local")) {
-    // Local -> Cloud: the address, then Share; nothing changes before.
+    // Local -> Git: the address, then Share; nothing changes before.
     m_shareBox->setVisible(cloud);
     m_share->setEnabled(m_section->hasAnswer() && m_section->answerOk());
     m_share->setDefault(cloud);
@@ -594,7 +670,7 @@ void ProjectSettingsDialog::storageChosen() {
     fitWindowToContents(this);
     return;
   }
-  if (!cloud) {
+  if (change == StorageChange::StopSyncing) {
     stopSyncing();
   }
 }
@@ -880,9 +956,10 @@ void ProjectSettingsDialog::writeLocal() {
   }
   m_problem->clear();
   m_settings = projectCommand(m_root, named("project_settings"));
-  qInfo().noquote() << QStringLiteral("Project Settings: here: send at once %1, check %2, live %3")
+  qInfo().noquote() << QStringLiteral("Project Settings: here: send at once %1, check %2, live %3, take newer %4")
                            .arg(m_fields->m_sendAtOnce->isChecked() ? QStringLiteral("on") : QStringLiteral("off"),
-                                m_fields->m_check->currentText(), m_fields->m_liveHere->currentData().toString());
+                                m_fields->m_check->currentText(), m_fields->m_liveHere->currentData().toString(),
+                                m_fields->m_takeNewer->isChecked() ? QStringLiteral("on") : QStringLiteral("off"));
   if (m_host.settingsChanged) {
     m_host.settingsChanged(m_settings);
   }
@@ -1070,6 +1147,12 @@ ProjectSettingsFields::ProjectSettingsFields(Host host, QWidget* parent) : QWidg
   hereForm->addRow(authorLabel, authorRow);
   m_sendAtOnce = new QCheckBox(Text::tr("Send each version at once"));
   hereForm->addRow(QString(), m_sendAtOnce);
+  // mitcad#2348: the remote's newer versions taken by themselves when
+  // nothing local is in the way.
+  m_takeNewer = new QCheckBox(Text::tr("Get newer versions automatically"));
+  m_takeNewer->setToolTip(Text::tr("While the project, or the files they change, are not open. Off: only Sync "
+                                   "takes them"));
+  hereForm->addRow(QString(), m_takeNewer);
   m_check = new QComboBox;
   const RemoteSettings defaults = RemoteSettings::load();
   for (const int minutes : kCheckChoices) {
@@ -1109,6 +1192,7 @@ ProjectSettingsFields::ProjectSettingsFields(Host host, QWidget* parent) : QWidg
   m_broker->setObjectName(QStringLiteral("projectBroker"));
   m_prefix->setObjectName(QStringLiteral("projectBrokerPrefix"));
   m_sendAtOnce->setObjectName(QStringLiteral("projectSendAtOnce"));
+  m_takeNewer->setObjectName(QStringLiteral("projectTakeNewer"));
   m_check->setObjectName(QStringLiteral("projectCheckMinutes"));
   m_liveHere->setObjectName(QStringLiteral("projectLiveHere"));
   m_hereBroker->setObjectName(QStringLiteral("projectHereBroker"));
@@ -1122,6 +1206,7 @@ ProjectSettingsFields::ProjectSettingsFields(Host host, QWidget* parent) : QWidg
   m_poll->setValue(10);
   m_liveNone->setChecked(true);
   m_sendAtOnce->setChecked(defaults.autoPush);
+  m_takeNewer->setChecked(defaults.takeNewer);
   m_test->hide(); // Existing-project action; its host enables it in Project Settings.
   m_broker->setEnabled(false);
   m_prefix->setEnabled(false);
@@ -1168,6 +1253,8 @@ QJsonObject ProjectSettingsFields::localChosen(bool includeName) const {
   sync.insert(QStringLiteral("send_at_once"),
               m_sendAtOnce->isChecked() == defaults.autoPush ? QJsonValue() : QJsonValue(m_sendAtOnce->isChecked()));
   sync.insert(QStringLiteral("check_minutes"), minutes < 0 ? QJsonValue() : QJsonValue(minutes));
+  sync.insert(QStringLiteral("take_newer"),
+              m_takeNewer->isChecked() == defaults.takeNewer ? QJsonValue() : QJsonValue(m_takeNewer->isChecked()));
   QJsonObject local{{QStringLiteral("live"), live}, {QStringLiteral("sync"), sync}};
   if (includeName) {
     const QString name = m_displayName->text().trimmed();
@@ -1179,18 +1266,94 @@ QJsonObject ProjectSettingsFields::localChosen(bool includeName) const {
 void showProjectSettings(QWidget* parent, const QString& root, const ProjectSettingsHost& host) {
   bool sync = false;
   bool remove = false;
+  bool move = false;
   {
     ProjectSettingsDialog dialog(parent, root, host);
     prepareModal(&dialog);
     execDialog(&dialog);
     sync = dialog.syncRequested();
     remove = dialog.removeRequested();
+    move = dialog.moveRequested();
   }
   if (remove && host.removeProject) {
     host.removeProject();
+  } else if (move && host.moveToMitCadCloud) {
+    host.moveToMitCadCloud();
   } else if (sync && host.sync) {
     host.sync();
   }
+}
+
+void showMitCadCloudProjectSettings(QWidget* parent, const QString& root, const QString& name, const QString& space,
+                                    const ProjectSettingsHost& host) {
+  QDialog dialog(parent);
+  dialog.setWindowTitle(Text::tr("Project Settings - %1").arg(name));
+  auto* layout = new QVBoxLayout(&dialog);
+  auto* top = new QFormLayout;
+  auto* folder = new QLabel(QDir::toNativeSeparators(root));
+  folder->setTextInteractionFlags(Qt::TextSelectableByMouse);
+  auto* show = new QPushButton(Text::tr("Show in &Folder"));
+  show->setAutoDefault(false);
+  auto* folderRow = new QHBoxLayout;
+  folderRow->addWidget(folder, 1);
+  folderRow->addWidget(show);
+  top->addRow(Text::tr("Folder:"), folderRow);
+  // The Storage as in a Local or Git project's settings; a MitCad Cloud
+  // project is not moved back here.
+  auto* storageRow = new QHBoxLayout;
+  const StorageChoices storage = storageChoices(&dialog, storageRow);
+  storage.mitcadCloud->setChecked(true);
+  for (QRadioButton* other : {storage.local, storage.git}) {
+    other->setEnabled(projectStorageChoiceEnabled(ProjectStorage::MitCadCloud,
+                                                  other == storage.local ? ProjectStorage::Local : ProjectStorage::Git));
+    other->setToolTip(Text::tr("A MitCad Cloud project stays in MitCad Cloud"));
+  }
+  top->addRow(Text::tr("Storage:"), storageRow);
+  if (!space.isEmpty()) {
+    auto* where = new QLabel(space);
+    where->setObjectName(QStringLiteral("projectSettingsSpace"));
+    where->setTextFormat(Qt::PlainText);
+    top->addRow(Text::tr("In MitCad Cloud:"), where);
+  }
+  layout->addLayout(top);
+  // Sharing (mitcad#2628): Rights…, which File › MitCad Cloud had.
+  auto* sharing = new QGroupBox(Text::tr("Sharing"));
+  mac::styleSection(sharing);
+  auto* sharingColumn = new QVBoxLayout(sharing);
+  sharingColumn->addWidget(note(Text::tr("Who has access to the project and why. A Manager adds people by their e-mail "
+                                         "address or removes their access.")));
+  auto* rights = new QPushButton(Text::tr("&Rights…"));
+  rights->setObjectName(QStringLiteral("projectSettingsRights"));
+  rights->setToolTip(Text::tr("Who has access to the project, with which role, and why"));
+  rights->setAutoDefault(false);
+  rights->setEnabled(static_cast<bool>(host.rights));
+  auto* rightsRow = new QHBoxLayout;
+  rightsRow->addWidget(rights);
+  rightsRow->addStretch(1);
+  sharingColumn->addLayout(rightsRow);
+  layout->addWidget(sharing);
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close);
+  layout->addWidget(buttons);
+  mac::styleDialogButtons(buttons, nullptr, true);
+  mac::styleDialog(&dialog);
+  QObject::connect(show, &QPushButton::clicked, &dialog, [root] {
+    qInfo().noquote() << QStringLiteral("Project Settings: show in folder %1").arg(root);
+    QDesktopServices::openUrl(QUrl::fromLocalFile(root));
+  });
+  QObject::connect(rights, &QPushButton::clicked, &dialog, [&dialog, &host] {
+    qInfo().noquote() << QStringLiteral("Project Settings: Rights");
+    if (host.rights) {
+      host.rights(&dialog);
+    }
+  });
+  QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+  qInfo().noquote() << QStringLiteral("Project Settings dialog: %1, mitcad cloud%2")
+                           .arg(name, space.isEmpty() ? QString() : QStringLiteral(" in %1").arg(space));
+  qInfo().noquote() << QStringLiteral("Project Settings: storage choices %1, mitcad cloud only")
+                           .arg(projectStorageChoicesText(true));
+  prepareModal(&dialog);
+  execDialog(&dialog);
+  qInfo().noquote() << QStringLiteral("Project Settings closed");
 }
 
 ProjectSync projectSync(const QString& root) {
@@ -1198,10 +1361,14 @@ ProjectSync projectSync(const QString& root) {
   ProjectSync sync;
   sync.sendAtOnce = defaults.autoPush;
   sync.checkMinutes = defaults.checkMinutes;
+  sync.takeNewer = defaults.takeNewer;
   if (root.isEmpty()) {
     return sync;
   }
-  const QJsonObject settings = projectCommand(root, named("project_settings"));
+  return projectSyncOf(projectCommand(root, named("project_settings")), sync);
+}
+
+ProjectSync projectSyncOf(const QJsonObject& settings, ProjectSync sync) {
   const QJsonObject local =
       settings.value(QStringLiteral("local")).toObject().value(QStringLiteral("sync")).toObject();
   if (local.value(QStringLiteral("send_at_once")).isBool()) {
@@ -1209,6 +1376,9 @@ ProjectSync projectSync(const QString& root) {
   }
   if (local.value(QStringLiteral("check_minutes")).isDouble()) {
     sync.checkMinutes = local.value(QStringLiteral("check_minutes")).toInt();
+  }
+  if (local.value(QStringLiteral("take_newer")).isBool()) {
+    sync.takeNewer = local.value(QStringLiteral("take_newer")).toBool();
   }
   return sync;
 }

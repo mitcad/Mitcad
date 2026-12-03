@@ -203,13 +203,25 @@ impl ProjectRepo {
                     })?,
                 }
             }
+            // A project following its remote by itself (mitcad#2348).
+            "background_sync" => answer(
+                self.follow_remote(flag("take", true), flag("send", true), control),
+                |_| {
+                    let mut value = self.local_counts();
+                    value["outcome"] = json!("left");
+                    value["taken"] = json!(0);
+                    value["sent"] = json!(0);
+                    value["changed_paths"] = json!([]);
+                    value
+                },
+            )?,
             // The remote's newer versions (the application's notice).
             "incoming" => {
                 let path = optional(command, "path").map(std::path::Path::new);
-                answer(
-                    self.incoming(path),
-                    |_| json!({"versions": [], "file_versions": [], "differs": false}),
-                )?
+                answer(self.incoming(path), |_| {
+                    json!({"versions": [], "file_versions": [], "differs": false,
+                               "changed_paths": []})
+                })?
             }
             _ => return Ok(None),
         };
@@ -528,6 +540,23 @@ fn describe_sync(out: &mut String, sync: &Value) {
     }
 }
 
+/// A background sync (mitcad#2348): what it took or sent, or why it left
+/// the project as it was.
+fn describe_background_sync(out: &mut String, answer: &Value) {
+    let count = |key: &str| answer[key].as_u64().unwrap_or(0);
+    let _ = match answer["outcome"].as_str().unwrap_or("") {
+        "took" => writeln!(out, "Took {}", versions(count("taken"))),
+        "sent" => writeln!(out, "Sent {}", versions(count("sent"))),
+        "left" => writeln!(
+            out,
+            "Left as it is: {}",
+            answer["reason"].as_str().unwrap_or("")
+        ),
+        _ => writeln!(out, "Up to date"),
+    };
+    describe_paths(out, "Changed", &answer["changed_paths"]);
+}
+
 /// git's program and version as text.
 pub(crate) fn describe_git(info: &Value) -> String {
     let mut out = String::new();
@@ -710,6 +739,7 @@ pub(crate) fn describe(name: &str, answer: &Value) -> Option<String> {
         // Sync and conflicts.
         "sync_plan" => describe_plan(&mut out, answer),
         "sync" => describe_sync(&mut out, answer),
+        "background_sync" => describe_background_sync(&mut out, answer),
         // The remote's newer versions.
         "incoming" => {
             let _ = writeln!(out, "{}: {}", field("upstream"), state(answer));

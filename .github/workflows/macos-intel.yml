@@ -1,0 +1,325 @@
+# SPDX-License-Identifier: MIT
+# The separate Intel Mac build (x86_64), a prototype on GitHub's Intel macOS
+# runners (mitcad#2994, GitHub mitcad/Mitcad#753; docs/development.md
+# "macOS on Intel (x86_64)"). Started by hand only.
+#
+# The dependencies are built apart from the app, each job within one
+# runner's limits, and a later job takes what an earlier one made from its
+# artifacts:
+#   preflight  the toolchain (cached), the pins and the runner, vcpkg's plan
+#              for x64-osx-dynamic (a port that does not support it stops here)
+#   vcpkg      vcpkg.json's libraries (OCCT, OpenImageIO, Embree, ...) into a
+#              binary cache, uploaded even when the job stops, so that a run
+#              with resume_run_id continues from what that run finished
+#   render     Cycles and Open Image Denoise, their CPU devices
+#              (build-cycles-macos.sh), from the binary cache
+#   app        MitCad (preset macos-x64-release), its smoke tests and its
+#              disk image Mitcad-<version>-macos-x64.dmg; its compiler cache
+#              is kept between runs, so a run stopped by the time limit
+#              continues where it stopped
+#   browser    optional: the Component from Web package (CEF macosx64)
+#   summary    one table of every stage: its time, the least free disk, the
+#              largest process, the swap, its outcome, and the blockers
+#
+# Every stage runs measured (tools/ci-macos-intel.sh run): a stage that
+# exceeds the job's time or the runner's disk is stopped and recorded with the
+# limit it hit; a failed step with its error line.
+#
+# Signing (optional repository secrets; without them the disk image is
+# signed ad hoc): MACOS_SIGN_P12_BASE64, MACOS_SIGN_P12_PASSWORD,
+# MACOS_SIGN_IDENTITY ("Developer ID Application: ..."), and for
+# notarisation MACOS_NOTARY_KEY_BASE64 (an App Store Connect API key, .p8),
+# MACOS_NOTARY_KEY_ID, MACOS_NOTARY_ISSUER.
+name: macOS Intel build (prototype)
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "The Intel macOS runner image"
+        type: string
+        default: macos-15-intel
+      resume_run_id:
+        description: "A previous run of this workflow whose vcpkg packages to continue from (empty: from the start)"
+        type: string
+        default: ""
+      browser:
+        description: "Also evaluate the Component from Web package (CEF macosx64)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: macos-intel-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  preflight:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.local
+            ~/.cargo
+            ~/.rustup
+            ~/Qt
+            ~/vcpkg
+            ~/tools/aqt
+          key: macos-intel-toolchain-${{ hashFiles('tools/dev-env/versions.sh', 'tools/dev-env/setup-macos.sh', 'rust-toolchain.toml') }}
+      - name: Toolchain
+        run: tools/ci-macos-intel.sh run toolchain 75 tools/dev-env/setup-macos.sh --toolchain-only
+      - name: Pins and runner
+        run: tools/ci-macos-intel.sh pins
+      - name: vcpkg's plan for x64-osx-dynamic
+        run: tools/ci-macos-intel.sh run vcpkg-plan 10 tools/ci-macos-intel.sh vcpkg --dry-run
+      - name: Measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: limits-preflight
+          path: ${{ runner.temp }}/mitcad-ci-logs
+          retention-days: 30
+
+  vcpkg:
+    needs: preflight
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.local
+            ~/.cargo
+            ~/.rustup
+            ~/Qt
+            ~/vcpkg
+            ~/tools/aqt
+          key: macos-intel-toolchain-${{ hashFiles('tools/dev-env/versions.sh', 'tools/dev-env/setup-macos.sh', 'rust-toolchain.toml') }}
+      - name: Toolchain
+        run: tools/ci-macos-intel.sh run toolchain 75 tools/dev-env/setup-macos.sh --toolchain-only
+      - name: The packages of an earlier run
+        if: inputs.resume_run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: vcpkg-x64-osx-dynamic
+          path: ${{ runner.temp }}/vcpkg-cache
+          run-id: ${{ inputs.resume_run_id }}
+          github-token: ${{ github.token }}
+      - name: Libraries (vcpkg, x64-osx-dynamic)
+        run: tools/ci-macos-intel.sh run vcpkg 330 tools/ci-macos-intel.sh vcpkg
+      - name: Binary cache
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vcpkg-x64-osx-dynamic
+          path: ${{ runner.temp }}/vcpkg-cache
+          retention-days: 14
+          if-no-files-found: warn
+      - name: Measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: limits-vcpkg
+          path: ${{ runner.temp }}/mitcad-ci-logs
+          retention-days: 30
+
+  render:
+    needs: vcpkg
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.local
+            ~/.cargo
+            ~/.rustup
+            ~/Qt
+            ~/vcpkg
+            ~/tools/aqt
+          key: macos-intel-toolchain-${{ hashFiles('tools/dev-env/versions.sh', 'tools/dev-env/setup-macos.sh', 'rust-toolchain.toml') }}
+      - name: Toolchain
+        run: tools/ci-macos-intel.sh run toolchain 75 tools/dev-env/setup-macos.sh --toolchain-only
+      - name: Binary cache
+        uses: actions/download-artifact@v4
+        with:
+          name: vcpkg-x64-osx-dynamic
+          path: ${{ runner.temp }}/vcpkg-cache
+      - name: Cycles and Open Image Denoise (CPU)
+        run: tools/ci-macos-intel.sh run render-deps 330 tools/ci-macos-intel.sh render
+      - name: Render libraries
+        uses: actions/upload-artifact@v4
+        with:
+          name: render-deps-x86_64
+          path: ${{ runner.temp }}/render-deps-x86_64.tar.gz
+          retention-days: 14
+      - name: Measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: limits-render
+          path: ${{ runner.temp }}/mitcad-ci-logs
+          retention-days: 30
+
+  app:
+    needs: [vcpkg, render]
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.local
+            ~/.cargo
+            ~/.rustup
+            ~/Qt
+            ~/vcpkg
+            ~/tools/aqt
+          key: macos-intel-toolchain-${{ hashFiles('tools/dev-env/versions.sh', 'tools/dev-env/setup-macos.sh', 'rust-toolchain.toml') }}
+      - name: Toolchain
+        run: tools/ci-macos-intel.sh run toolchain 75 tools/dev-env/setup-macos.sh --toolchain-only
+      - name: Compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/Library/Caches/ccache
+          key: macos-intel-ccache-${{ github.run_id }}
+          restore-keys: macos-intel-ccache-
+      - name: Binary cache
+        uses: actions/download-artifact@v4
+        with:
+          name: vcpkg-x64-osx-dynamic
+          path: ${{ runner.temp }}/vcpkg-cache
+      - name: Render libraries
+        uses: actions/download-artifact@v4
+        with:
+          name: render-deps-x86_64
+          path: ${{ runner.temp }}
+      - name: Unpack the render libraries
+        run: tools/ci-macos-intel.sh unpack-render
+      - name: Configure
+        run: tools/ci-macos-intel.sh run app-configure 60 tools/ci-macos-intel.sh configure
+      - name: Build
+        run: tools/ci-macos-intel.sh run app-build 270 tools/ci-macos-intel.sh build
+      - name: Save the compiler cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/Library/Caches/ccache
+          key: macos-intel-ccache-${{ github.run_id }}
+      - name: Smoke tests
+        run: tools/ci-macos-intel.sh run app-tests 30 tools/ci-macos-intel.sh tests
+      - name: Save, CPU render and the update asset on the runner's desktop
+        # Recorded, but the disk image is made whatever their outcome: the
+        # runner's desktop session is not an Intel Mac's.
+        continue-on-error: true
+        run: tools/ci-macos-intel.sh run app-ui-tests 40 tools/ci-macos-intel.sh ui-tests
+      - name: Signing
+        env:
+          MACOS_SIGN_P12_BASE64: ${{ secrets.MACOS_SIGN_P12_BASE64 }}
+          MACOS_SIGN_P12_PASSWORD: ${{ secrets.MACOS_SIGN_P12_PASSWORD }}
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          MACOS_NOTARY_KEY_BASE64: ${{ secrets.MACOS_NOTARY_KEY_BASE64 }}
+          MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          MACOS_NOTARY_ISSUER: ${{ secrets.MACOS_NOTARY_ISSUER }}
+        run: tools/ci-macos-intel.sh signing
+      - name: Disk image
+        run: tools/ci-macos-intel.sh run package 45 tools/ci-macos-intel.sh package
+      - name: The Intel disk image
+        uses: actions/upload-artifact@v4
+        with:
+          name: mitcad-macos-x64
+          path: ${{ runner.temp }}/package/*-macos-x64.dmg
+          retention-days: 14
+      - name: Measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: limits-app
+          path: ${{ runner.temp }}/mitcad-ci-logs
+          retention-days: 30
+
+  browser:
+    if: inputs.browser
+    needs: [vcpkg, render]
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.local
+            ~/.cargo
+            ~/.rustup
+            ~/Qt
+            ~/vcpkg
+            ~/tools/aqt
+          key: macos-intel-toolchain-${{ hashFiles('tools/dev-env/versions.sh', 'tools/dev-env/setup-macos.sh', 'rust-toolchain.toml') }}
+      - name: Toolchain
+        run: tools/ci-macos-intel.sh run toolchain 75 tools/dev-env/setup-macos.sh --toolchain-only
+      - name: Binary cache
+        uses: actions/download-artifact@v4
+        with:
+          name: vcpkg-x64-osx-dynamic
+          path: ${{ runner.temp }}/vcpkg-cache
+      - name: Render libraries
+        uses: actions/download-artifact@v4
+        with:
+          name: render-deps-x86_64
+          path: ${{ runner.temp }}
+      - name: Unpack the render libraries
+        run: tools/ci-macos-intel.sh unpack-render
+      - name: Component from Web package (CEF macosx64)
+        run: tools/ci-macos-intel.sh run browser-package 330 tools/ci-macos-intel.sh browser
+      - name: The package
+        uses: actions/upload-artifact@v4
+        with:
+          name: mitcad-browser-macos-x64
+          path: build/macos-x64-release/mitcad-browser-*-macos-x64.zip
+          retention-days: 14
+      - name: Measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: limits-browser
+          path: ${{ runner.temp }}/mitcad-ci-logs
+          retention-days: 30
+
+  summary:
+    if: always()
+    needs: [preflight, vcpkg, render, app, browser]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Measurements
+        uses: actions/download-artifact@v4
+        with:
+          pattern: limits-*
+          path: ${{ runner.temp }}/limits
+      - name: Which jobs fit within the runner's limits
+        env:
+          JOB_RESULTS: >-
+            preflight=${{ needs.preflight.result }}
+            vcpkg=${{ needs.vcpkg.result }}
+            render=${{ needs.render.result }}
+            app=${{ needs.app.result }}
+            browser=${{ needs.browser.result }}
+        run: tools/ci-macos-intel.sh summary "$RUNNER_TEMP/limits"

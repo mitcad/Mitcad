@@ -2,13 +2,16 @@
 #pragma once
 
 // The project picker (mitcad#174, mitcad#176): a place, a design or a
-// project chosen among the projects the Projects panel lists (the known
-// ones and those of the projects folder, readProjects on a thread of its
-// own), each by the name the panel shows, with its Local or Cloud icon and
+// project chosen among the projects MitCad remembers and those of the
+// projects folder (readProjects on a thread of its own; the Projects panel
+// lists only the open ones since mitcad#2469), each by the name the panel
+// shows, with its Local or Cloud icon and
 // its folder and remote's address in the tooltip, instead of a file or
 // folder dialog. A secondary button (Another Folder..., Another File...)
 // leaves the choice to the caller's file or folder dialog, for what is
-// outside the listed projects.
+// outside the listed projects. Open Project's lists Browse Community…
+// beside it while MitCad Cloud is on (mitcad#2978): the Start page's
+// Community, the caller's to show.
 //
 //   Place:   a project and a folder in it, and a design's name typed in
 //            the dialog (a clash with a file there shown inline): Save to
@@ -30,7 +33,7 @@
 // (main window coordinates); "Project picker selected <key>"; "Project
 // picker target <key>/<path>: free" ("exists", "invalid"); "Project
 // picker <title>: chose <path>" ("another folder", "another file", "new project",
-// "cancelled").
+// "browse community", "cancelled").
 //
 // New Folder (Place, mitcad#1649): a folder made in the selected project or
 // folder, named in place in the list as the Projects panel's New Folder is
@@ -72,6 +75,9 @@ struct ProjectPickerOptions {
   // Place: a button for a project that does not exist yet ("&New Project...";
   // "" none), left of the secondary button (mitcad#503: Save to Project).
   QString newProjectText;
+  // A button for MitCad Cloud's community ("Browse &Community…"; "" none),
+  // beside the secondary button (mitcad#2978: Open Project).
+  QString communityText;
   // The project selected at first ("" the first listed), listed first; and
   // (Place) the folder in it, relative to it ("" its top). Design: the
   // project is listed first and expanded.
@@ -91,6 +97,7 @@ struct ProjectPickerOptions {
 struct ProjectPickerResult {
   bool other = false; // the secondary button: the caller asks with its file or folder dialog
   bool newProject = false; // the new project button: the caller makes a project (New Project)
+  bool community = false;  // Browse Community…: the caller shows the Start page's Community
   QString root;       // the project chosen
   QString folder;     // Place: the folder in it (relative, "" its top)
   // Place: the new design's file; Design: the design chosen; Project: the

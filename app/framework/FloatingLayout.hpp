@@ -143,12 +143,15 @@ public:
   // as a shown row does. Laid out at once while shown.
   void setRowHidden(QWidget* row, bool hidden, bool overlay = false);
   // A top row that can give the orientation cube a corner (mitcad#2872,
-  // GitHub mitcad/Mitcad#916: the toolbar panel). `freeCorner` is the part
-  // of the row its contents leave free at its lower right (below its tab
-  // row, right of its groups; the row's coordinates; empty: none). When it
-  // is the lowest row shown and the cube's whole corner fits there (with
-  // kGap to the contents, nestCube in CubeNest.hpp), the cube sits there,
-  // beside the contents, instead of below the rows; `setCutout` is told
+  // GitHub mitcad/Mitcad#916: the toolbar panel; mitcad#3093). `freeCorner`
+  // is the part of the row its contents leave free at its upper right (from
+  // its top, right of its tab row's contents with the search moved left and
+  // of its groups; the row's coordinates; empty: none). Only with
+  // setCompactCorner(true) (Preferences › Display › Compact view; off by
+  // default: the cube below the rows at every window size), when it is the
+  // lowest row shown and the cube's whole corner fits there (with kGap to
+  // the contents, nestCube in CubeNest.hpp), the cube sits there, beside
+  // the tabs, instead of below the rows; `setCutout` is told
   // the part of the row the cube keeps (the row's coordinates; empty:
   // none), which the row leaves to the view: not painted and not taking
   // the mouse. The cards on the upper right then start below the cube and
@@ -159,6 +162,10 @@ public:
   // the rows" when it changes.
   void setRowCubeCorner(QWidget* row, std::function<QRect()> freeCorner,
                         std::function<void(const QRect&)> setCutout);
+  // Preferences › Display › Compact view (mitcad#3093, CompactView.hpp):
+  // whether the cube may take a row's corner (setRowCubeCorner); off by
+  // default. Laid out again at once on a change.
+  void setCompactCorner(bool on);
 
   // The height that the content of the card holding `content` may take at
   // the card's place before it scrolls: to the card below it (the timeline)
@@ -276,6 +283,7 @@ private:
   QString m_loggedCards;
   QString m_loggedGap; // "Floating view between the cards at x,y"
   QString m_loggedCubeCorner; // "Floating cube corner: …" (mitcad#2872)
+  bool m_compactCorner = false; // setCompactCorner (mitcad#3093)
   QPointer<QWidget> m_hostWindow; // watched for moves and state changes
 
   // The left column's split (mitcad#1020): the user's heights of the cards

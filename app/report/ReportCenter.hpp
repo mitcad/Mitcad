@@ -45,6 +45,27 @@
 //   report of it: a hang the user ended, a kill): a notice says so once,
 //   with Open Log Folder; every error report offers that button too.
 //
+// - MitCad Cloud (mitcad#1961, ReportCloud.cpp): signed in, every report
+//   (Send Feedback, the crash and internal-error offers) goes to MitCad
+//   Cloud from the same preview, masked as before, with Who Sees It for
+//   each part preselected by the organisation's policy (text and
+//   diagnostics public, screenshot, logs, design and added files private;
+//   an organisation's member private, perhaps forced). Send uploads the
+//   report and its files resumably with progress, the duplicate key
+//   grouping crashes; the issue's page is offered after. A report that
+//   cannot go now waits in `reports/outbox` and is sent later. Help › My
+//   Reports lists the user's reports with their status and replies. Not
+//   signed in, the tracker's path is as it was, with Sign In… beside it.
+// - Without an account (mitcad-cloud#36): Send Feedback's Send Without an
+//   Account takes the form to MitCad Cloud without contacting it; at the
+//   first Send one sentence says what is sent, then this computer's key is
+//   made and registered (CloudController::registerInstallation) and the
+//   report goes as that identity. Its replies and status changes are
+//   notices without e-mail: read when the identity (or a sign-in) starts,
+//   said in the status bar, and shown in My Reports, which marks them read.
+//   The identity's Report Sent and My Reports open the report in MitCad
+//   Cloud signed in (the one-time web link).
+//
 // For tests: MITCAD_TEST_LOG_URLS=1 logs the address instead of opening a
 // browser (tools/ui-test-lib.sh sets it); MITCAD_TEST_CRASH=app or
 // model-worker crashes the application once it shows (on the UI thread or
@@ -54,6 +75,7 @@
 
 #include <functional>
 
+#include <QByteArray>
 #include <QImage>
 #include <QJsonObject>
 #include <QList>
@@ -73,9 +95,16 @@ class QFileSystemWatcher;
 class QMainWindow;
 class QTimer;
 
+namespace mitcad::report {
+struct CloudPreview;
+class FeedbackDialog;
+class ReportPreviewDialog;
+} // namespace mitcad::report
+
 namespace mitcad {
 
 class CommandRegistry;
+class RemoteTask;
 
 class ReportCenter : public QObject {
   Q_OBJECT
@@ -98,9 +127,44 @@ public:
     // Help › Open Log Folder (mitcad#1896): the session logs and crash
     // dumps, from the error reports and the unexpected end's notice.
     std::function<void()> openLogFolder;
+    // The timeline marker the design's zip keeps (mitcad#2853): the one an
+    // open edit restores (as the autosave writes it), -1 for the open one.
+    std::function<int()> designMarker;
   };
 
   ReportCenter(QMainWindow& window, Host host, QObject* parent = nullptr);
+
+  // MitCad Cloud (mitcad#1961), set once the window's cloud controller
+  // exists.
+  struct CloudHooks {
+    // The signed-in account's name; "" not signed in.
+    std::function<QString()> account;
+    // The service's address.
+    std::function<QString()> service;
+    // A core command on a thread of its own with the sign-in kept
+    // (CloudController::runTask).
+    std::function<RemoteTask*(const QJsonObject& command, std::function<void(const QJsonObject& answer)> done)> run;
+    // File › MitCad Cloud › Sign In….
+    std::function<void()> signIn;
+    // The account is the app's own identity (a key sign-in).
+    std::function<bool()> installation;
+    // The account's kind ("installation", "ordinary").
+    std::function<QString()> kind;
+    // Makes and registers this computer's identity
+    // (CloudController::registerInstallation).
+    std::function<RemoteTask*(std::function<void(const QJsonObject& answer)> done)> registerInstallation;
+    // Opens `next` (a path on the site) in MitCad Cloud signed in
+    // (CloudController::openInCloud).
+    std::function<void(const QString& next, std::function<void(bool opened, const QString& error)> done)>
+        openInCloud;
+  };
+  void setCloud(CloudHooks hooks);
+  // The account changed (a sign-in, the app's identity): its notices are
+  // read and told in the status bar (mitcad-cloud#36).
+  void cloudAccountChanged();
+  // The account's unread notices (replies to its reports) as last read;
+  // 0 once My Reports has shown them (the Start page's cloud card).
+  int unreadNotices() const { return m_unread; }
 
   // Help > Send Feedback (help.send_feedback).
   void registerCommands(CommandRegistry& registry);
@@ -123,7 +187,9 @@ public:
   // An internal error: offered once per duplicate key and run.
   void internalError(const QString& context, const QString& message);
 
-  // Help > Send Feedback.
+  // Help > Send Feedback. The form does not block the window (mitcad#2626:
+  // the chat beside it takes input while Refine with AI runs); one form at
+  // a time, a second Send Feedback brings it to the front.
   void sendFeedback();
   // Help > Send Feedback on a Region (help.send_feedback_region, F9;
   // mitcad#2616): the overlay to drag the region on (RegionPicker.hpp),
@@ -135,6 +201,43 @@ public:
   // WxH at the window's (x, y)", "Feedback region image: WxH from <source>"
   // and "Feedback region: canceled (<why>)".
   void sendFeedbackOnRegion();
+
+  // Refine with AI in Send Feedback (mitcad#2626), set once the window's
+  // chat exists (agent/MainWindowChat.cpp).
+  struct AiHooks {
+    // The chat's agent takes a message now (ChatController::ready).
+    std::function<bool()> ready;
+    // The agent looked for once when the form's kind is first Wish, as the chat panel
+    // does when it first opens.
+    std::function<void()> lookFor;
+    // The chat shown with the message, the agent's context and the form's
+    // screenshot as a PNG ("" none).
+    std::function<void(const QString& text, const QString& context, const QByteArray& screenshot)> ask;
+    // The form is done (sent, canceled or closed): the chat goes again when
+    // `ask` showed it.
+    std::function<void()> done;
+    // Where the chat is on the screen (null while hidden): the form moves
+    // off it when Refine with AI shows it.
+    std::function<QRect()> chatArea;
+    // The open design's name ("" none), for the agent.
+    std::function<QString()> design;
+  };
+  void setAi(AiHooks hooks);
+  // The chat's agent changed (set up, signed in, busy): the open form's
+  // Refine with AI follows it.
+  void aiStateChanged();
+  // live MCP's feedback_refine (MainWindow::mcpFeedbackRefine): whether
+  // this window's Send Feedback form is open, and its fill; `error` in
+  // words when refused, which fills nothing.
+  bool feedbackFormOpen() const;
+  QJsonObject refineFeedback(const QJsonObject& arguments, QString* error);
+  // Help › My Reports (mitcad#1961).
+  void showMyReports();
+  // Sends the reports waiting in the outbox (signed in); `quiet`: no
+  // message unless one was sent.
+  void sendWaiting(bool quiet);
+  // The reports waiting in the outbox.
+  int waitingReports() const;
 
   // Where crash reports go: MITCAD_CRASH_DIR, else "crashes" in the
   // user's local application data.
@@ -148,6 +251,12 @@ public:
   static void notePanics();
   // The issue tracker the reports go to (see above).
   static QString issueTracker();
+
+signals:
+  // The MitCad Cloud feedback policy's answer arrived (or failed).
+  void cloudPolicyReady();
+  // unreadNotices() changed.
+  void noticesChanged();
 
 private:
   struct Offer {
@@ -174,9 +283,12 @@ private:
   QString recentActions() const;
   // The preview, then the delivery; true when sent. `includeDesign`: with
   // the design's zip (mitcad#1795); `includeLogs`: with this session's and
-  // the previous session's logs (mitcad#1896).
+  // the previous session's logs (mitcad#1896); `screenshotPrivate`: the
+  // screenshot starts private in MitCad Cloud's Who Sees It (a region's,
+  // mitcad#2616).
   bool previewAndSend(const report::Report& report, const QImage& screenshot, QWidget* parent,
-                      bool includeDesign = false, bool includeLogs = false);
+                      bool includeDesign = false, bool includeLogs = false, const QStringList& files = QStringList(),
+                      bool screenshotPrivate = false);
   // `designZip`: where the design's zip goes, "" for none; `sessionLogs`:
   // the session logs to attach (in the zip when there is one).
   void deliver(const report::Report& report, const QImage& screenshot, QWidget* parent,
@@ -185,8 +297,43 @@ private:
   // Writes the design's zip at `path` with the report's Markdown, the
   // screenshot's file (when there is one), the log of this run and the
   // session logs given.
+  // `withRunLog`: the log of this run in it (not for MitCad Cloud, where
+  // the logs have their own visibility).
   report::DesignZip writeDesignZip(const QString& path, const QString& markdown, const QString& screenshotFile,
-                                   const QStringList& sessionLogs = QStringList()) const;
+                                   const QStringList& sessionLogs = QStringList(), bool withRunLog = true) const;
+  // MitCad Cloud (ReportCloud.cpp).
+  bool cloudOn() const;
+  QString cloudAccount() const;
+  // The report goes to MitCad Cloud: an account, or Send Without an
+  // Account chosen in the form.
+  bool cloudRoute() const;
+  bool cloudInstallation() const;
+  // Send Without an Account at the first send: the sentence of what is
+  // sent, then the identity registered with progress; true when it is.
+  bool registerForReport(QWidget* parent);
+  // The account's unread notices, said in the status bar (once per
+  // account and run; My Reports shows them all).
+  void checkNotices();
+  // A report's page (its absolute address on the service) as a path for
+  // the web link.
+  QString servicePath(const QString& url) const;
+  // Asks the service for the feedback policy (once per report).
+  void loadCloudPolicy();
+  // The policy, waited for a few seconds while it is asked; empty when the
+  // service did not answer (Community's preselection then).
+  QJsonObject cloudPolicy();
+  report::CloudPreview cloudPreview(const QStringList& files);
+  void deliverToCloud(const report::Report& report, const QImage& screenshot, QWidget* parent, const QString& logFile,
+                      const QString& designZip, const QStringList& sessionLogs, const QStringList& files,
+                      const report::ReportPreviewDialog& choices);
+  void showCloudSent(const QJsonObject& sent, QWidget* parent);
+  // The issue a duplicate key belongs to, when the user may see it
+  // (feedback_known, waited for a few seconds); empty when none or offline.
+  QJsonObject knownIssue(const QString& key);
+  // A known issue in words for the offer ("This error is known: reported 19
+  // times, being fixed.").
+  static QString knownIssueText(const QJsonObject& known);
+  static QString outboxFolder();
   // The folder of the screenshots and design zips: `reports` in the local
   // application data.
   static QString reportsFolder();
@@ -205,6 +352,21 @@ private:
   QTimer* m_offerTimer = nullptr;
   bool m_offering = false;
   bool m_crashOfferedAtStart = false; // a crash of an earlier run is offered
+  CloudHooks m_cloud;
+  QJsonObject m_cloudPolicy;
+  bool m_cloudPolicyAsked = false;
+  bool m_cloudPolicyWaiting = false;
+  QTimer* m_waitingTimer = nullptr;
+  bool m_sendingWaiting = false;
+  // Send Without an Account chosen in the open form (mitcad-cloud#36).
+  bool m_withoutAccount = false;
+  bool m_checkingNotices = false;
+  QString m_noticesAccount; // the account whose notices were told
+  int m_unread = 0;
+  // The open Send Feedback form, and Refine with AI's hooks (mitcad#2626).
+  QPointer<report::FeedbackDialog> m_feedbackForm;
+  QString m_feedbackAccount; // the account the open form sends as ("" none)
+  AiHooks m_ai;
   CommandRegistry* m_registry = nullptr; // the command's key (registerCommands)
   QPointer<report::RegionPicker> m_regionPicker; // while a region is picked
 };

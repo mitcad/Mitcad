@@ -278,8 +278,8 @@ bool SketchModel::load(const QJsonObject& sketch) {
     c.constrained = flag(e, "fully_constrained");
     c.axis = e.value(QStringLiteral("axis")).toString();
     // A fit point spline's tangent handles (mitcad#2627).
-    for (const QJsonValue& value : e.value(QStringLiteral("handles")).toArray()) {
-      const QJsonObject h = value.toObject();
+    for (const QJsonValue& handleValue : e.value(QStringLiteral("handles")).toArray()) {
+      const QJsonObject h = handleValue.toObject();
       SplineHandle handle;
       handle.point = h.value(QStringLiteral("point")).toString();
       handle.at = v2(h.value(QStringLiteral("at")));

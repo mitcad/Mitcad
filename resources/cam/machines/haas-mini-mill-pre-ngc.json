@@ -1,0 +1,29 @@
+{
+  "format": "mitcad-cam-machine",
+  "version": 1,
+  "id": "haas-mini-mill-pre-ngc",
+  "machine": {
+    "name": "Haas Mini Mill (pre-NGC)",
+    "controller": "haas_pre_ngc",
+    "travel": {
+      "min": [-406.4, -304.8, -254.0],
+      "max": [0.0, 0.0, 0.0]
+    },
+    "spindle": {
+      "min_rpm": 100.0,
+      "max_rpm": 6000.0,
+      "spin_up_seconds": 2.0,
+      "nose_diameter": 100.0,
+      "nose_length": 100.0
+    },
+    "max_feed": 12700.0,
+    "rapid_feed": 15240.0,
+    "zones": [],
+    "tool_changer": {
+      "kind": "controller"
+    }
+  },
+  "tools": {
+    "tools": []
+  }
+}

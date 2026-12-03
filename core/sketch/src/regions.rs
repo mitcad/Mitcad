@@ -316,6 +316,9 @@ pub fn own_area_regions(own: &[RegionCurve], automatic: &[RegionCurve]) -> OwnAr
     // and a circle across the outline projected on the face's edge is one
     // disc, not a crossing.
     layout.crossings = own_layout.crossings;
+    // Which curves are automatic, so that the outline set can leave the
+    // face's leftover out (mitcad#2903).
+    layout.automatic = automatic.iter().map(|c| c.uid.clone()).collect();
     // The own area each piece lies in. The arrangement of all the curves
     // refines that of the own curves, so a piece lies in one area or in
     // none, and a point deep inside it tells which.
@@ -1814,6 +1817,7 @@ impl<'a> Arrangement<'a> {
             edges,
             aliases: self.aliases(),
             crossings: self.crossings(side),
+            automatic: BTreeSet::new(),
         }
     }
 }
@@ -1835,6 +1839,12 @@ pub struct Layout {
     /// the boundary of its areas (mitcad#2194, `Arrangement::crossings`):
     /// such a sketch has no outline set.
     crossings: Vec<P2>,
+    /// The automatic boundaries of a face sketch ([`own_area_regions`]):
+    /// the face's own edges and the outline projected when the sketch was
+    /// made. A region bounded in part by one of them is the face's
+    /// leftover, which the outline set leaves out while the own curves
+    /// bound an area (mitcad#2903). Empty for other sketches.
+    automatic: BTreeSet<CurveId>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1882,6 +1892,13 @@ impl Layout {
     /// rectangle's side. Empty when no curves cross so.
     pub fn crossings(&self) -> &[P2] {
         &self.crossings
+    }
+
+    /// Whether `curve` is an automatic boundary of a face sketch
+    /// ([`own_area_regions`]): one of the face's own edges or a curve of
+    /// the outline projected when the sketch was made (mitcad#2903).
+    pub fn is_automatic(&self, curve: &CurveId) -> bool {
+        curve.is_face_edge() || self.automatic.contains(curve)
     }
 
     /// `key` with each supporting face edge that a stored curve on it

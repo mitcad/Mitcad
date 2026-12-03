@@ -665,7 +665,9 @@ fn live_catalog_has_only_supported_tools_and_live_handles() {
             "ui_command",
             "ui_camera",
             "ui_guide",
-            "document_new"
+            "document_new",
+            "cloud_publish_suggest",
+            "feedback_refine"
         ]
     );
     for tool in tools
@@ -1101,6 +1103,210 @@ fn live_document_new_takes_an_optional_name_and_folder() {
             session.prepare(call("document_new", arguments.clone())).unwrap(),
             PreparedMessage::Tool { name, arguments: given }
                 if name == "document_new" && given == arguments
+        ));
+        session.finish(json!({}), false).unwrap();
+    }
+}
+
+#[test]
+fn live_cloud_publish_suggest_fills_a_form_within_its_limits() {
+    // Suggest with AI in MitCad Cloud's publish forms (mitcad#2609): the
+    // application fills the open form; the schema keeps the limits.
+    let mut session = ready_live();
+    let response = live_response(
+        session
+            .prepare(request(json!(3), "tools/list", json!({})))
+            .unwrap(),
+    )
+    .unwrap();
+    let tools = response["result"]["tools"].as_array().unwrap();
+    let suggest = tools
+        .iter()
+        .find(|tool| tool["name"] == "cloud_publish_suggest")
+        .unwrap();
+    let properties = &suggest["inputSchema"]["properties"];
+    assert_eq!(
+        properties.as_object().unwrap().keys().collect::<Vec<_>>(),
+        [
+            "category",
+            "description",
+            "document",
+            "extra_categories",
+            "tags",
+            "title"
+        ]
+    );
+    assert_eq!(suggest["inputSchema"]["required"], json!([]));
+    assert_eq!(properties["tags"]["maxItems"], 8);
+    assert_eq!(properties["extra_categories"]["maxItems"], 3);
+    assert_eq!(suggest["annotations"]["destructiveHint"], false);
+    let description = suggest["description"].as_str().unwrap();
+    assert!(description.chars().count() <= catalog::DESCRIPTION_CHARS);
+    for words in [
+        "one short message",
+        "up to 8",
+        "up to 3",
+        "Extra categories: A, B",
+        "never publishes",
+        "no publish form is open",
+    ] {
+        assert!(description.contains(words), "{words}");
+    }
+    // Not in the headless catalog: there is no form there.
+    assert!(
+        catalog::tools()
+            .iter()
+            .all(|tool| tool["name"] != "cloud_publish_suggest")
+    );
+    for arguments in [
+        json!({"tags": ["a", "b", "c", "d", "e", "f", "g", "h", "i"]}),
+        json!({"extra_categories": ["a", "b", "c", "d"]}),
+        json!({"tags": "outdoor"}),
+        json!({"category": 3}),
+        json!({"publish": true}),
+    ] {
+        let response = live_response(
+            session
+                .prepare(call("cloud_publish_suggest", arguments.clone()))
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(response["error"]["code"], -32602, "{arguments}");
+    }
+    for arguments in [
+        json!({}),
+        json!({"title": "Garden Bench", "description": "A slatted bench.", "tags": ["outdoor"],
+               "category": "Household", "extra_categories": ["Furniture", "Garden"]}),
+        json!({"extra_categories": ["Furniture"], "document": "live-1"}),
+    ] {
+        assert!(matches!(
+            session.prepare(call("cloud_publish_suggest", arguments.clone())).unwrap(),
+            PreparedMessage::Tool { name, arguments: given }
+                if name == "cloud_publish_suggest" && given == arguments
+        ));
+        session.finish(json!({}), false).unwrap();
+    }
+}
+
+#[test]
+fn live_feedback_refine_fills_a_wish_within_the_form_s_limits() {
+    // Refine with AI in Send Feedback (mitcad#2626): the application fills
+    // the open form's summary and description; the schema keeps the form's
+    // limits and refuses an empty text before the application runs it.
+    let mut session = ready_live();
+    let response = live_response(
+        session
+            .prepare(request(json!(3), "tools/list", json!({})))
+            .unwrap(),
+    )
+    .unwrap();
+    let tools = response["result"]["tools"].as_array().unwrap();
+    let refine = tools
+        .iter()
+        .find(|tool| tool["name"] == "feedback_refine")
+        .unwrap();
+    let properties = &refine["inputSchema"]["properties"];
+    assert_eq!(
+        properties.as_object().unwrap().keys().collect::<Vec<_>>(),
+        [
+            "document",
+            "existing",
+            "how",
+            "replaces_user_text",
+            "summary",
+            "what",
+            "why"
+        ]
+    );
+    assert_eq!(
+        refine["inputSchema"]["required"],
+        json!(["summary", "what", "why", "how"])
+    );
+    assert_eq!(properties["summary"]["maxLength"], 200);
+    assert_eq!(properties["what"]["maxLength"], 2000);
+    assert_eq!(properties["existing"]["maxItems"], 5);
+    assert_eq!(
+        properties["existing"]["items"]["required"],
+        json!(["name", "where", "tried"])
+    );
+    assert_eq!(refine["annotations"]["destructiveHint"], false);
+    let description = refine["description"].as_str().unwrap();
+    assert!(description.chars().count() <= catalog::DESCRIPTION_CHARS);
+    for words in [
+        "{\"guide\": \"feature-request\"}",
+        "What: …",
+        "Why: …",
+        "How it would be used: …",
+        "Existing features: <name> (<where>) — tried: yes/no; enough: no, because …",
+        "none found",
+        "never sends",
+        "no feedback form is open",
+        "kind is not Tweak or Feature",
+        "summary 200 characters, the description 8000",
+    ] {
+        assert!(description.contains(words), "{words}");
+    }
+    // Not in the headless catalog: there is no form there.
+    assert!(
+        catalog::tools()
+            .iter()
+            .all(|tool| tool["name"] != "feedback_refine")
+    );
+    let wish = json!({"summary": "Hole positions from a table", "what": "Holes placed from a table",
+                      "why": "Drilling tables from customers", "how": "On a plate face"});
+    let with = |key: &str, value: Value| {
+        let mut arguments = wish.clone();
+        arguments[key] = value;
+        arguments
+    };
+    let without = |key: &str| {
+        let mut arguments = wish.clone();
+        arguments.as_object_mut().unwrap().remove(key);
+        arguments
+    };
+    let existing = |entry: Value| with("existing", json!([entry]));
+    for arguments in [
+        // Empty, missing or too long: refused before the application.
+        with("summary", json!("")),
+        with("what", json!("")),
+        without("why"),
+        without("how"),
+        with("summary", json!("x".repeat(201))),
+        with("how", json!("x".repeat(2001))),
+        with(
+            "existing",
+            Value::Array(vec![
+                json!({"name": "Hole", "where": "Solid", "tried": true});
+                6
+            ]),
+        ),
+        existing(json!({"name": "", "where": "Solid", "tried": true})),
+        existing(json!({"name": "Hole", "tried": true})),
+        existing(json!({"name": "Hole", "where": "Solid", "tried": "yes"})),
+        existing(json!({"name": "Hole", "where": "Solid", "tried": true, "id": "solid.hole"})),
+        with("send", json!(true)),
+    ] {
+        let response = live_response(
+            session
+                .prepare(call("feedback_refine", arguments.clone()))
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(response["error"]["code"], -32602, "{arguments}");
+    }
+    for arguments in [
+        wish.clone(),
+        existing(
+            json!({"name": "Hole", "where": "Design › Solid", "tried": true,
+                        "enough": false, "missing": "each hole is placed by hand"}),
+        ),
+        with("replaces_user_text", json!(true)),
+        with("existing", json!([])),
+    ] {
+        assert!(matches!(
+            session.prepare(call("feedback_refine", arguments.clone())).unwrap(),
+            PreparedMessage::Tool { name, arguments: given }
+                if name == "feedback_refine" && given == arguments
         ));
         session.finish(json!({}), false).unwrap();
     }

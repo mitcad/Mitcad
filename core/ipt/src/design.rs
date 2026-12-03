@@ -2099,6 +2099,85 @@ mod tests {
         }
     }
 
+    /// A block whose instance stores no placement (mitcad#3069) comes in
+    /// where its definition lays it out, and the dimensions on its lines
+    /// (through the block points the sketch sees) are read.
+    #[test]
+    fn an_unmoved_sketch_block_brings_its_curves_and_their_dimensions() {
+        let dc = Definitions::from_records(25, &crate::testdesign::unmoved_block_design(25));
+        let d = design(&dc, DisplayUnit::Mm, "block.ipt", None);
+        let json = serde_json::to_value(&d.dump).unwrap();
+        let sketch = &json["timeline"]["items"][0]["detail"];
+        let point = |p: &Value| [p[0].as_f64().unwrap(), p[1].as_f64().unwrap()];
+        let points: Vec<(String, [f64; 2])> = sketch["points"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| (p["id"].as_str().unwrap().to_owned(), point(&p["xyz"])))
+            .collect();
+        let near =
+            |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).abs() < 1e-12 && (a[1] - b[1]).abs() < 1e-12;
+        for corner in [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0], [-0.5, -0.5]] {
+            assert!(
+                points.iter().any(|(_, p)| near(*p, corner)),
+                "{corner:?}: {sketch}"
+            );
+        }
+        let free = &points
+            .iter()
+            .find(|(_, p)| near(*p, [-0.5, -0.5]))
+            .unwrap()
+            .0;
+        let curves = sketch["curves"].as_array().unwrap();
+        assert_eq!(curves.len(), 4, "{sketch}");
+        assert!(
+            curves
+                .iter()
+                .all(|c| c["isFixed"] == true && c["type"] == "SketchLine")
+        );
+        // The left side (x = 0) and the bottom one (y = 0).
+        let side = |axis: usize| -> String {
+            curves
+                .iter()
+                .find(|c| {
+                    let g = &c["geometry"];
+                    g["startPoint"][axis].as_f64() == Some(0.0)
+                        && g["endPoint"][axis].as_f64() == Some(0.0)
+                })
+                .and_then(|c| c["id"].as_str())
+                .unwrap_or_else(|| panic!("no side along axis {axis}: {sketch}"))
+                .to_owned()
+        };
+        let dimensions: Vec<(String, String, String)> = sketch["dimensions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|d| {
+                (
+                    d["parameter"]["name"].as_str().unwrap().to_owned(),
+                    d["refs"]["entityOne"].as_str().unwrap().to_owned(),
+                    d["refs"]["entityTwo"].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            dimensions,
+            [
+                ("d2".to_owned(), free.clone(), side(0)),
+                ("d3".to_owned(), free.clone(), side(1)),
+            ],
+            "{sketch}"
+        );
+        assert!(
+            !sketch["constraints"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|c| c["type"].as_str().unwrap().starts_with("NotDecoded")),
+            "{sketch}"
+        );
+    }
+
     #[test]
     fn reads_the_second_side_of_an_extrusion() {
         let records = crate::testdesign::two_sided_cube_design(24, 0.5);

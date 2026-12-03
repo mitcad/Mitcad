@@ -266,6 +266,9 @@ mod curvature_comb;
 // Gear Drive: a planetary set, a gear train, a rack and pinion or a bevel
 // pair as placed components with joints and motion links (mitcad#2608).
 mod gear_drives;
+// Typed and published parameters and the design's form: the form fields of
+// add_parameter and set_parameter and the form query (mitcad#2691).
+mod parameter_forms;
 // Accessibility Analysis: the faces a tool reaches from a direction or a
 // plane (mitcad#2638).
 mod accessibility;
@@ -286,6 +289,11 @@ mod sketch_paste;
 // Purchased items of a design: add_purchased_item, edit_purchased_item,
 // remove_purchased_item and the purchased_items query (mitcad#2913).
 mod purchased_items;
+// Casework: a cabinet, a box or a drawer of panels joined by Wood Joints,
+// add_casework (mitcad#2604).
+mod casework;
+// The kerf_cuts query: a Kerf Cuts feature's layout (mitcad/Mitcad#964).
+mod kerf_cuts;
 // Section Analysis worked out without the document, off the UI thread
 // (mitcad#438).
 pub use analysis::{PreparedClips, PreparedQuery};
@@ -614,10 +622,36 @@ named_enum! {
             // with `/`, made when it does not exist; empty for none.
             #[serde(default)]
             group: String,
+            // Its type, published and its form properties (mitcad#2691,
+            // `parameter_forms.rs`).
+            #[serde(default, rename = "type", deserialize_with = "limits::present")]
+            value_type: Option<Value>,
+            #[serde(default, deserialize_with = "limits::present")]
+            published: Option<Value>,
+            #[serde(default)]
+            favorite: Option<bool>,
+            #[serde(default, deserialize_with = "limits::present")]
+            label: Option<Value>,
+            #[serde(default, deserialize_with = "limits::present")]
+            help: Option<Value>,
+            #[serde(default, deserialize_with = "limits::present")]
+            widget: Option<Value>,
+            #[serde(default, deserialize_with = "limits::present")]
+            value_labels: Option<Value>,
+            #[serde(default, deserialize_with = "limits::present")]
+            value_pictures: Option<Value>,
+            #[serde(default, deserialize_with = "limits::present")]
+            visible_when: Option<Value>,
+            #[serde(default, deserialize_with = "limits::present")]
+            formula: Option<Value>,
+            // Kept per occurrence of an inserted component (mitcad#2691).
+            #[serde(default)]
+            per_occurrence: Option<bool>,
         },
         "set_parameter" => SetParameter {
             name: String,
-            #[serde(default)]
+            // A boolean's `true` and `false` are 1 and 0 (mitcad#2691).
+            #[serde(default, deserialize_with = "parameter_value")]
             value: Option<ValueInput>,
             #[serde(default)]
             expression: Option<String>,
@@ -625,7 +659,8 @@ named_enum! {
             unit: Option<String>,
             #[serde(default)]
             comment: Option<String>,
-            /// A favourite (P9: Change Parameters' star).
+            /// A favourite (P9: Change Parameters' star): another name of
+            /// `published` (mitcad#2691).
             #[serde(default)]
             favorite: Option<bool>,
             // Limits (mitcad#665, `limits.rs`): null or "" removes one.
@@ -643,6 +678,32 @@ named_enum! {
             // Its group (mitcad#2180): a path, "" takes it out of its group.
             #[serde(default)]
             group: Option<String>,
+            // Its type, published and its form properties (mitcad#2691,
+            // `parameter_forms.rs`): null or "" clears one.
+            #[serde(default, rename = "type", deserialize_with = "limits::present")]
+            value_type: Option<Value>,
+            #[serde(default, deserialize_with = "limits::present")]
+            published: Option<Value>,
+            #[serde(default, deserialize_with = "limits::present")]
+            label: Option<Value>,
+            #[serde(default, deserialize_with = "limits::present")]
+            help: Option<Value>,
+            #[serde(default, deserialize_with = "limits::present")]
+            widget: Option<Value>,
+            #[serde(default, deserialize_with = "limits::present")]
+            value_labels: Option<Value>,
+            #[serde(default, deserialize_with = "limits::present")]
+            value_pictures: Option<Value>,
+            #[serde(default, deserialize_with = "limits::present")]
+            visible_when: Option<Value>,
+            #[serde(default, deserialize_with = "limits::present")]
+            formula: Option<Value>,
+            // The formula back as the expression.
+            #[serde(default)]
+            reset: bool,
+            // Kept per occurrence of an inserted component (mitcad#2691).
+            #[serde(default)]
+            per_occurrence: Option<bool>,
         },
         "set_units" => SetUnits {
             length: String,
@@ -977,6 +1038,18 @@ enum Expression {
 }
 
 /// The `value` (number or expression) or `expression` of a command.
+/// A parameter's `value` in a command: a number, a text, or a boolean's
+/// `true` and `false`, written as 1 and 0 (mitcad#2691).
+fn parameter_value<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<ValueInput>, D::Error> {
+    Ok(match Value::deserialize(deserializer)? {
+        Value::Bool(on) => Some(ValueInput::Name(if on { "1" } else { "0" }.to_owned())),
+        Value::Null => None,
+        other => Some(ValueInput::deserialize(other).map_err(serde::de::Error::custom)?),
+    })
+}
+
 fn expression_of(
     value: Option<ValueInput>,
     expression: Option<String>,
@@ -1678,6 +1751,12 @@ named_enum! {
         // component is (mitcad#2608, `gear_drives.rs`).
         "gear_drive_values" => GearDriveValues(Box<gear_drives::ValuesQuery>),
         "gear_drive" => GearDrive(gear_drives::DriveQuery),
+        // The design's form: its sections and fields as a form shows them
+        // (mitcad#2691, `parameter_forms.rs`).
+        "form" => Form(parameter_forms::FormQuery),
+        // The component libraries on this computer and their components
+        // (mitcad#2691, `libraries.rs`).
+        "installed_libraries" => InstalledLibraries,
         // Accessibility Analysis: the faces a tool reaches from a direction
         // or a plane (mitcad#2638, `accessibility.rs`).
         "accessibility_analysis" => AccessibilityAnalysis(Box<accessibility::AccessibilityQuery>),
@@ -1724,6 +1803,15 @@ named_enum! {
             #[serde(default)]
             component: Option<String>,
         },
+        // A Contour's numbered outlines with the arrows that flip one to
+        // its other side (mitcad#3018, `cam.rs`).
+        "cam_contour_outlines" => CamContourOutlines(cam::ContourOutlinesQuery),
+        // The loop of edges round the level face beside an edge, for a
+        // contour's Select Chain (mitcad#3013, `cam.rs`).
+        "cam_edge_chain" => CamEdgeChain(cam::EdgeChainQuery),
+        // A Kerf Cuts feature's layout, or the previewed one's (mitcad/Mitcad#964,
+        // `kerf_cuts.rs`).
+        "kerf_cuts" => KerfCuts(kerf_cuts::KerfCutsQuery),
     }
 }
 
@@ -1928,8 +2016,10 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
                                    "text": p.formatted_value(DEFAULT_DECIMALS),
                                    "comment": p.comment(), "kind": p.kind().as_str(),
                                    "owner": params.owner(p.id()),
-                                   "dependencies": dependencies,
-                                   "favorite": self.is_favorite_parameter(p.name())});
+                                   "dependencies": dependencies});
+                            // Published (`favorite` too), its type and its
+                            // form properties (mitcad#2691).
+                            parameter_forms::add_parameter_fields(self, p, &mut value);
                             // Its group, when it is in one (mitcad#2180).
                             if let Some(group) = self.parameter_groups().group_of(p.id()) {
                                 value["group"] = json!(group);
@@ -2029,13 +2119,12 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
                     None => None,
                 };
                 // Each sketch's outline set (mitcad#2194), found once: its
-                // regions' keys, and whether its closed curves cross.
+                // regions' keys, the keys of the face's leftover it leaves
+                // out (mitcad#2903), and whether its closed curves cross.
+                type Keys = std::collections::BTreeSet<mitcad_model::topo::RegionKey>;
                 let mut outlines: std::collections::BTreeMap<
                     FeatureUid,
-                    Option<(
-                        std::collections::BTreeSet<mitcad_model::topo::RegionKey>,
-                        bool,
-                    )>,
+                    Option<(Keys, Keys, bool)>,
                 > = std::collections::BTreeMap::new();
                 Value::Array(
                     self.profiles()
@@ -2060,17 +2149,23 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
                             let outline = outlines.entry(p.sketch).or_insert_with(|| {
                                 self.sketch_output(p.sketch).map(|o| {
                                     let set = o.outline_set();
-                                    let keys = set
-                                        .regions
-                                        .iter()
-                                        .map(|&i| o.region_info[i].profile.key.clone())
-                                        .collect();
-                                    (keys, set.crossing)
+                                    let keys = |list: &[usize]| -> Keys {
+                                        list.iter()
+                                            .map(|&i| o.region_info[i].profile.key.clone())
+                                            .collect()
+                                    };
+                                    (keys(&set.regions), keys(&set.leftover), set.crossing)
                                 })
                             });
+                            // The face's leftover bounded by the outline
+                            // projected when the sketch was made has no
+                            // `outline`, as a face-bounded region
+                            // (mitcad#2903).
                             match outline {
-                                Some((_, true)) => value["curves_cross"] = json!(true),
-                                Some((keys, false)) if !p.face_bounded => {
+                                Some((_, _, true)) => value["curves_cross"] = json!(true),
+                                Some((keys, leftover, false))
+                                    if !p.face_bounded && !leftover.contains(&p.region) =>
+                                {
                                     value["outline"] = json!(keys.contains(&p.region));
                                 }
                                 _ => {}
@@ -2638,6 +2733,10 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             // Gear Drive (mitcad#2608).
             Query::GearDriveValues(query) => gear_drives::values_query(&query),
             Query::GearDrive(query) => gear_drives::drive_query(self, &query)?,
+            // The design's form (mitcad#2691).
+            Query::Form(query) => parameter_forms::query(self, &query)?,
+            // The installed component libraries (mitcad#2691).
+            Query::InstalledLibraries => libraries::installed_libraries_json(self)?,
             // Accessibility Analysis (mitcad#2638).
             Query::AccessibilityAnalysis(query) => self.accessibility_analysis_json(&query)?,
             // Thickness Analysis (mitcad#2639).
@@ -2670,6 +2769,12 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             Query::PurchasedItems { component } => {
                 purchased_items::items_json(self, component.as_deref())?
             }
+            // A Contour's outlines and their arrows (mitcad#3018).
+            Query::CamContourOutlines(query) => cam::contour_outlines(self, query)?,
+            // A contour's Select Chain (mitcad#3013).
+            Query::CamEdgeChain(query) => cam::edge_chain(self, &query)?,
+            // A Kerf Cuts feature's layout (mitcad/Mitcad#964).
+            Query::KerfCuts(query) => kerf_cuts::kerf_cuts_json(self, &query)?,
         };
         // A result with `warnings` lists them as `notices` too (mitcad#1040).
         notice::add_notices(&mut result);
@@ -3146,6 +3251,17 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                 strict,
                 values,
                 group,
+                value_type,
+                published,
+                favorite,
+                label,
+                help,
+                widget,
+                value_labels,
+                value_pictures,
+                visible_when,
+                formula,
+                per_occurrence,
             } => {
                 let unit = unit.as_deref().map(parse_unit).transpose()?;
                 let limits = limits::LimitInput {
@@ -3154,30 +3270,61 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                     step,
                     strict,
                     values,
+                    value_type,
                 }
                 .apply_to(mitcad_model::expr::ParamLimits::default())?;
-                // In its group in the same undo step (mitcad#2180).
-                match expression_of(value, expression)? {
-                    Expression::Number(value) => {
-                        let unit = unit.unwrap_or(Unit::of_length(
-                            self.parameters().context().default_length_unit,
-                        ));
-                        let text = value_to_expression(value, unit);
-                        self.add_parameter_in_group(
-                            &name,
-                            &text,
-                            Some(unit),
-                            &comment,
-                            limits,
-                            &group,
-                        )
-                        .map_err(|e| parameter_refusal(self.parameters().table(), e))?;
+                let form = parameter_forms::FormInput {
+                    published,
+                    favorite,
+                    label,
+                    help,
+                    widget,
+                    value_labels,
+                    value_pictures,
+                    visible_when,
+                    formula,
+                    reset: false,
+                    per_occurrence,
+                };
+                // A formula without an expression is the expression too
+                // (mitcad#2691).
+                let expression = match (&value, expression) {
+                    (None, None) => form.formula_text(),
+                    (_, expression) => expression,
+                };
+                let edit = form.edit(true)?;
+                let expression = expression_of(value, expression)?;
+                let depth = self.undo_depth();
+                // In its group (mitcad#2180) and with its form properties
+                // (mitcad#2691) in the same undo step: a refused property
+                // adds nothing.
+                let added = self.as_one_step(|doc| {
+                    match expression {
+                        Expression::Number(value) => {
+                            let unit = unit.unwrap_or(Unit::of_length(
+                                doc.parameters().context().default_length_unit,
+                            ));
+                            let text = value_to_expression(value, unit);
+                            doc.add_parameter_in_group(
+                                &name,
+                                &text,
+                                Some(unit),
+                                &comment,
+                                limits,
+                                &group,
+                            )?;
+                        }
+                        Expression::Text(text) => {
+                            doc.add_parameter_in_group(
+                                &name, &text, unit, &comment, limits, &group,
+                            )?;
+                        }
                     }
-                    Expression::Text(text) => {
-                        self.add_parameter_in_group(&name, &text, unit, &comment, limits, &group)
-                            .map_err(|e| parameter_refusal(self.parameters().table(), e))?;
-                    }
-                }
+                    doc.set_parameter_form(&name, &edit)?;
+                    Ok(())
+                });
+                added.map_err(|e| parameter_refusal(self.parameters().table(), e))?;
+                self.merge_undo(depth, &format!("Add Parameter {name}"));
                 json!({})
             }
             Command::SetParameter {
@@ -3193,15 +3340,46 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                 strict,
                 values,
                 group,
+                value_type,
+                published,
+                label,
+                help,
+                widget,
+                value_labels,
+                value_pictures,
+                visible_when,
+                formula,
+                reset,
+                per_occurrence,
             } => {
                 let unit = unit.as_deref().map(parse_unit).transpose()?;
                 let mut changed = Vec::new();
+                // Its form properties (mitcad#2691): a formula set without
+                // an expression becomes the expression.
+                let form = parameter_forms::FormInput {
+                    published,
+                    favorite,
+                    label,
+                    help,
+                    widget,
+                    value_labels,
+                    value_pictures,
+                    visible_when,
+                    formula,
+                    reset,
+                    per_occurrence,
+                }
+                .edit(value.is_some() || expression.is_some())?;
+                // Every part of the command is one undo step, named as its
+                // first part.
+                let depth = self.undo_depth();
                 let limits = limits::LimitInput {
                     min,
                     max,
                     step,
                     strict,
                     values,
+                    value_type,
                 };
                 // The cascade of configuration rules runs on a value change
                 // (mitcad#799); a comment or a favourite moves nothing.
@@ -3262,20 +3440,47 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                         }
                     };
                 }
-                let moves = if edits_value {
+                let mut moves = if edits_value {
                     self.configuration_moves().to_vec()
                 } else {
                     Vec::new()
                 };
+                // The label of the command's first undo step.
+                let mut first: Option<String> = None;
+                let note = |doc: &Self, first: &mut Option<String>| {
+                    if first.is_none() && doc.undo_depth() > depth {
+                        *first = doc.undo_label().map(str::to_owned);
+                    }
+                };
+                note(self, &mut first);
                 if let Some(comment) = comment {
                     self.set_parameter_comment(&name, &comment)?;
+                    note(self, &mut first);
                 }
-                if let Some(favorite) = favorite {
-                    self.set_parameter_favorite(&name, favorite)?;
-                }
-                // Its group (mitcad#2180, `parameter_groups.rs`).
+                // Its group (mitcad#2180, `parameter_groups.rs`), before
+                // its form properties, which may follow the group's.
                 if let Some(group) = group {
                     self.set_parameters_group(std::slice::from_ref(&name), &group)?;
+                    note(self, &mut first);
+                }
+                // Published (`favorite`), the form properties and a formula
+                // back as the expression (mitcad#2691).
+                if !form.is_empty() {
+                    let reset = self
+                        .set_parameter_form(&name, &form)
+                        .map_err(|e| parameter_refusal(self.parameters().table(), e))?;
+                    if form.use_formula {
+                        moves.extend(self.configuration_moves().iter().cloned());
+                    }
+                    for name in reset {
+                        if !changed.contains(&name) {
+                            changed.push(name);
+                        }
+                    }
+                }
+                if self.undo_depth() > depth + 1 {
+                    let label = first.unwrap_or_default();
+                    self.merge_undo(depth, &label);
                 }
                 let mut answer = json!({"changed": changed});
                 if !moves.is_empty() {
@@ -3846,6 +4051,13 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
         if !choices.is_empty() {
             value["piece_choices"] = json!(choices);
         }
+        // A Kerf Cuts feature's layout, as the `kerf_cuts` query gives it, for its
+        // panel's result line (mitcad/Mitcad#964).
+        if let Some(output) = self.preview_kerf_cuts() {
+            let mut layout = json!({});
+            kerf_cuts::add_layout(&mut layout, &output);
+            value["kerf_cuts"] = layout;
+        }
         if let Some(choice) = auto {
             value["auto_operation"] =
                 json!({"operation": choice.operation, "objects": choice.objects});
@@ -4329,6 +4541,11 @@ fn preview_json(report: &PreviewReport) -> Value {
             .map(mitcad_model::assembly::matrix_rows)
             .collect();
         value["elements"] = json!(elements);
+    }
+    // Where each element is, by the same numbers (mitcad#3050): the panel's
+    // dots; null for one the model has no place of.
+    if !report.element_points.is_empty() {
+        value["element_points"] = json!(report.element_points);
     }
     // Occurrences placed elsewhere (joints, moves of occurrences; mitcad#55):
     // paths of uids from the root and their placements in the design.

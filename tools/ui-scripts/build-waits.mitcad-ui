@@ -10,6 +10,15 @@
 #      off, no failure.
 #   3. Timber, Along an edge: the panel asks for the edge or the face, Place
 #      off, no failure.
+#   4. The Build edit commands on the wall's design, each started with
+#      nothing selected (mitcad#2893): Timber Frame, Fasteners, Swap
+#      Fastener, Length, Rotate 90°, Flip and Placement say what to select
+#      as a hint and run no inspection; Enter is refused with that hint
+#      (`<command>: OK refused: Select ...`), never a failure. Ends, whose
+#      pick is optional, asks for the component (Inspect Ends: asks: ...),
+#      OK off, no failure.
+#   5. Spacing Set, in the runner's design with a spacing set
+#      (${MITCAD_TEST_WORK}/set.mitcad, opened beside the first): the same.
 expect-ever 'View area'
 wait-idle
 
@@ -54,6 +63,155 @@ click-logged '^Panel Timber input how=along at '
 wait-log '^Inspect Timber: asks: Click the straight edge the member runs along, or the face it lies on[.]$' 30
 wait-log '^Inspect Timber: OK off while it asks$' 30
 expect-no-log '^Inspect Timber: failed: '
+wait-idle
+key Escape
+wait-idle
+
+# 4. The Build edit commands wait for their first pick (mitcad#2893). Each
+# starts with nothing selected: the first Esc closes the last panel, the
+# second clears the selection. A command whose pick is required runs no
+# inspection before it: the panel says what to select as a hint, and
+# Enter is refused with that hint, never a failure.
+mark
+focus-main
+key Escape
+wait-idle
+
+mark
+command build.frame
+wait-log '^Command Timber Frame started' 30
+wait-idle
+focus-main
+key Return
+wait-log '^Timber Frame: OK refused: Select member[.]$' 20
+expect-no-log '^Inspect Timber Frame: '
+wait-idle
+key Escape
+wait-idle
+key Escape
+wait-idle
+
+mark
+command build.fasteners
+wait-log '^Command Fasteners started' 30
+wait-idle
+focus-main
+key Return
+wait-log '^Fasteners: OK refused: Select connector[.]$' 20
+expect-no-log '^Inspect Fasteners: '
+wait-idle
+key Escape
+wait-idle
+key Escape
+wait-idle
+
+# The wall's junctions have the library's wood screws: Swap Fastener is on.
+mark
+command build.swap_fastener
+wait-log '^Command Swap Fastener started' 30
+wait-log '^BUILD swap fastener starts with 0 fastener[(]s[)]' 30
+wait-idle
+focus-main
+key Return
+wait-log '^Swap Fastener: OK refused: Select fasteners[.]$' 20
+expect-no-log '^Inspect Swap Fastener: '
+wait-idle
+key Escape
+wait-idle
+key Escape
+wait-idle
+
+mark
+command build.length
+wait-log '^Command Length started' 30
+wait-idle
+focus-main
+key Return
+wait-log '^Length: OK refused: Select component[.]$' 20
+expect-no-log '^Inspect Length: '
+wait-idle
+key Escape
+wait-idle
+key Escape
+wait-idle
+
+# Ends' pick is optional, so its inspection runs before the click: it asks
+# for the component as a hint, OK off, no failure.
+mark
+command build.ends
+wait-log '^Command Ends started' 30
+wait-log '^Inspect Ends: asks: Pick a component of the Build tab, near the end to cut[.]$' 30
+wait-log '^Inspect Ends: OK off while it asks$' 30
+expect-no-log '^Inspect Ends: failed: '
+wait-idle
+focus-main
+key Return
+wait-log '^Ends: OK refused: it asks for an input$' 20
+expect-no-log '^Inspect Ends: failed: '
+wait-idle
+key Escape
+wait-idle
+key Escape
+wait-idle
+
+mark
+command build.rotate
+wait-log '^Command Rotate 90. started' 30
+wait-idle
+focus-main
+key Return
+wait-log '^Rotate 90.: OK refused: Select components[.]$' 20
+expect-no-log '^Inspect Rotate 90.: '
+wait-idle
+key Escape
+wait-idle
+key Escape
+wait-idle
+
+mark
+command build.flip
+wait-log '^Command Flip started' 30
+wait-idle
+focus-main
+key Return
+wait-log '^Flip: OK refused: Select components[.]$' 20
+expect-no-log '^Inspect Flip: '
+wait-idle
+key Escape
+wait-idle
+key Escape
+wait-idle
+
+mark
+command build.placement
+wait-log '^Command Placement started' 30
+wait-idle
+focus-main
+key Return
+wait-log '^Placement: OK refused: Select component[.]$' 20
+expect-no-log '^Inspect Placement: '
+wait-idle
+key Escape
+wait-idle
+key Escape
+wait-idle
+
+# 5. Spacing Set, in the design with a set beside the first.
+mark
+open-file '${MITCAD_TEST_WORK}/set.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle 30
+focus-main
+key Escape
+wait-idle
+mark
+command build.spacing
+wait-log '^Command Spacing Set started' 30
+wait-idle
+focus-main
+key Return
+wait-log '^Spacing Set: OK refused: Select member[.]$' 20
+expect-no-log '^Inspect Spacing Set: '
 wait-idle
 key Escape
 wait-idle

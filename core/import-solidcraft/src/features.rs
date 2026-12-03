@@ -767,11 +767,18 @@ fn fillet<K: Kernel>(
     let mut notes = Vec::new();
     // Rounds that turn round a sharp side edge swept round it (format 51):
     // MitCad's meet as its fillet makes them.
-    if fl.turn.as_deref().is_some_and(|t| t != "mitre") {
-        notes.push(
+    // `auto` (format 68) sweeps them where that builds and mitres them
+    // elsewhere.
+    match fl.turn.as_deref() {
+        None | Some("mitre") => {}
+        Some("auto") => notes.push(
+            "two rounds meeting at a sharp side edge meet as MitCad's fillet makes them (the file sweeps them round the edge where that builds)"
+                .to_owned(),
+        ),
+        Some(_) => notes.push(
             "two rounds meeting at a sharp side edge meet as MitCad's fillet makes them (the file sweeps them round the edge)"
                 .to_owned(),
-        );
+        ),
     }
     // Each picked edge at its own radius (format 60): one set per edge,
     // each body's sets one fillet.
@@ -1159,8 +1166,17 @@ fn primitive<K: Kernel>(
             (json!(uid.to_string()), uv)
         }
     };
-    let (operation, _) = im.operation(op, &[])?;
-    let def = match f.kind.as_str() {
+    // The bodies its join, cut or intersection changes: the file's
+    // explicit participants (mitcad#2875), as SolidCraft takes them for a
+    // primitive, which has no targets of its own. None, or `*`, is every
+    // body, as before.
+    let participants: &[String] = if op == Operation::NewBody {
+        &[]
+    } else {
+        &f.participants
+    };
+    let (operation, participants) = im.operation(op, participants)?;
+    let mut def = match f.kind.as_str() {
         "box" => json!({"type": "box", "plane": plane, "corner": uv,
             "length": im.slot(f, "/length")?, "width": im.slot(f, "/width")?,
             "height": im.slot(f, "/height")?, "symmetric": centred, "operation": operation}),
@@ -1177,6 +1193,9 @@ fn primitive<K: Kernel>(
             "section_diameter": im.slot_of(f, "/minor", |n| format!("2 * {n}"))?,
             "position": "on_center", "operation": operation}),
     };
+    if participants.as_array().is_some_and(|p| !p.is_empty()) {
+        def["participants"] = participants;
+    }
     im.add(&def, Some(&f.name), component)?;
     Ok(Mapped::partial(notes))
 }
@@ -1194,8 +1213,12 @@ fn combine<K: Kernel>(
     }
     let target = im.body(&c.target)?;
     let tools = im.body_ids(&c.tools)?;
-    let def = json!({"type": "combine", "target": target.to_string(), "tools": tools,
+    let mut def = json!({"type": "combine", "target": target.to_string(), "tools": tools,
         "operation": c.operation.as_str(), "keep_tools": c.keep_tools});
+    // A join stays one body, as before (mitcad#2986).
+    if c.operation.as_str() == "join" {
+        def["one_body"] = json!(true);
+    }
     im.add(&def, Some(&f.name), component)?;
     Ok(Mapped::parametric())
 }

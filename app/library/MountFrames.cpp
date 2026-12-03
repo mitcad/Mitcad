@@ -84,4 +84,37 @@ QString mountCellsText(const QJsonArray& cells) {
   return parts.join(QStringLiteral(", ")) + QStringLiteral(" and ") + last;
 }
 
+QVector<DesignPartInfo> designPartsOf(const QJsonValue& parts) {
+  QVector<DesignPartInfo> out;
+  QSet<QString> seen;
+  for (const QJsonValue& value : parts.toArray()) {
+    const QJsonObject entry = value.toObject();
+    DesignPartInfo part;
+    part.id = entry.value(QStringLiteral("id")).toString();
+    if (part.id.isEmpty() || seen.contains(part.id)) {
+      continue;
+    }
+    seen.insert(part.id);
+    part.name = entry.value(QStringLiteral("name")).toString().trimmed();
+    if (part.name.isEmpty()) {
+      part.name = part.id;
+    }
+    for (const QJsonValue& frame : entry.value(QStringLiteral("frames")).toArray()) {
+      part.frames << frame.toString();
+    }
+    out.append(part);
+  }
+  return out;
+}
+
+QJsonArray partMounts(const QJsonArray& mounts, const DesignPartInfo& part) {
+  QJsonArray own;
+  for (const QJsonValue& value : mounts) {
+    if (part.frames.contains(value.toObject().value(QStringLiteral("name")).toString())) {
+      own.append(value);
+    }
+  }
+  return own;
+}
+
 } // namespace mitcad

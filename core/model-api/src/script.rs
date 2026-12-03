@@ -44,7 +44,11 @@
 //!   name for later steps of the same script, and `"volume_kept":
 //!   "<name>"` expects the volume kept under it (relative `"tolerance"`)
 //!   (mitcad#2568: a rigid move of faces on a reported design keeps the
-//!   design's own volume, whatever it is).
+//!   design's own volume, whatever it is); `keep` keeps the body's
+//!   bounding box too, and `"scaled": [x, y, z]` beside `volume_kept`
+//!   expects the kept body scaled about the origin by those factors
+//!   (mitcad#2963): its volume times their product, its box's corners
+//!   times them, within the relative `"tolerance"`.
 
 use std::collections::BTreeMap;
 
@@ -108,10 +112,20 @@ struct Expectation {
     // A body's volume kept for later steps, and compared with (mitcad#2568).
     keep: Option<String>,
     volume_kept: Option<String>,
+    // The kept body scaled about the origin by these factors (mitcad#2963).
+    scaled: Option<[f64; 3]>,
 }
 
-/// The volumes `"keep"` kept by name in one run of a script (mitcad#2568).
-pub(crate) type Kept = BTreeMap<String, f64>;
+/// A body's volume and bounding box `"keep"` kept (mitcad#2568,
+/// mitcad#2963).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct KeptBody {
+    volume: f64,
+    bbox: Option<([f64; 3], [f64; 3])>,
+}
+
+/// The bodies `"keep"` kept by name in one run of a script (mitcad#2568).
+pub(crate) type Kept = BTreeMap<String, KeptBody>;
 
 /// A body's bounding box.
 #[derive(Debug, Deserialize)]
@@ -644,25 +658,52 @@ impl<K: Kernel> ScriptLocal<K> for Document<K> {
         };
         let before = match &expect.volume_kept {
             Some(name) => match kept.get(name) {
-                Some(&volume) => Some((name, volume)),
+                Some(&body) => Some((name, body)),
                 None => return fail(format!("a volume kept as {name} by an earlier step")),
             },
             None => None,
         };
+        if expect.scaled.is_some() && before.is_none() {
+            return fail("\"scaled\" beside \"volume_kept\"".to_owned());
+        }
+        let error = |e: mitcad_model::kernel::KernelError| ApiError(format!("{wanted}: {e}"));
         let volume = self
             .kernel()
             .mass_properties(body.shape)
-            .map_err(|e| ApiError(format!("{wanted}: {e}")))?
+            .map_err(error)?
             .volume;
-        if let Some((name, before)) = before
-            && !close(volume, before, expect.tolerance.unwrap_or(1e-6))
-        {
-            return fail(format!(
-                "{wanted} to have the volume kept as {name}, {before}, got {volume}"
-            ));
+        let bbox = self
+            .kernel()
+            .bounding_box(body.shape)
+            .map_err(error)?
+            .map(|b| (b.min, b.max));
+        let tolerance = expect.tolerance.unwrap_or(1e-6);
+        if let Some((name, before)) = before {
+            let factors = expect.scaled.unwrap_or([1.0; 3]);
+            let expected = before.volume * factors.iter().product::<f64>();
+            if !close(volume, expected, tolerance) {
+                return fail(format!(
+                    "{wanted} to have the volume kept as {name} times {}, {expected}, got {volume}",
+                    factors.iter().product::<f64>()
+                ));
+            }
+            if expect.scaled.is_some() {
+                let Some((min, max)) = before.bbox else {
+                    return fail(format!("a box kept as {name}"));
+                };
+                let scale = |p: [f64; 3]| std::array::from_fn::<f64, 3, _>(|i| p[i] * factors[i]);
+                let (min, max) = (scale(min), scale(max));
+                let near = |a: [f64; 3], b: [f64; 3]| (0..3).all(|i| close(a[i], b[i], tolerance));
+                if !bbox.is_some_and(|(a, b)| near(a, min) && near(b, max)) {
+                    return fail(format!(
+                        "{wanted} to have the box kept as {name} scaled by {factors:?}, \
+                         {min:?} .. {max:?}, got {bbox:?}"
+                    ));
+                }
+            }
         }
         if let Some(name) = &expect.keep {
-            kept.insert(name.clone(), volume);
+            kept.insert(name.clone(), KeptBody { volume, bbox });
         }
         Ok(())
     }

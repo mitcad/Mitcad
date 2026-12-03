@@ -34,6 +34,7 @@ guide, not a replacement for the reference.
 | Place an assembly item | `move_occurrence` or a joint | Move an occurrence for placement; use a joint for a lasting assembly relation or motion. |
 | Regular copies along directions, an axis or a path | `rectangular_pattern`, `circular_pattern` or `path_pattern` | Quantity, spacing or angle express the repetition. Choose feature, body or component objects consciously. |
 | Copies at individual reference points | `pattern_at_points` | Each target adds a translated copy; originals remain. Its automatic or explicit anchor determines placement. |
+| Copies whose places and sizes come from rows of a design table | `table_pattern` | Row k is copy k; `variables` set parameters per copy (`{"W": "Pocket_W"}`). Adding a row adds a copy; the original stays. |
 | Rounding that defines the profile | `sketch.fillet` | The section carries tangent arcs and radius dimensions. |
 | Finishing solid edges | `fillet` or `chamfer` | Keep finishing late and avoid making later features depend on its faces. |
 

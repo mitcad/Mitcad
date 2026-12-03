@@ -6,7 +6,9 @@
 # plate.mitcad, a PNG and a PDF recorded beside it, the PDF changed since
 # (as by its own app), and the files notes.txt and drop.csv in
 # ${MITCAD_TEST_WORK}/outside; it runs this script once in the Floating
-# layout and once in the Docked one, each on a project of its own. The
+# layout and once in the Docked one, each on a project of its own, with
+# plate.mitcad open (the panel lists the open projects only, mitcad#2469:
+# the project is current, its rows expanded). The
 # system's app is a stub (MITCAD_TEST_LOG_URLS: nothing opens on the
 # desktop). All files are synthetic.
 wait-idle
@@ -15,14 +17,14 @@ mark
 click-logged '^Projects row ${MITCAD_TEST_PROJECT} at '
 focus-widget projectsTree
 key Right
-wait-log '^Projects row ${MITCAD_TEST_PROJECT}/photo\.png at ' 10
+expect-ever '^Projects row ${MITCAD_TEST_PROJECT}/photo\.png at ' 10
 
 # 1. The PNG and the PDF are listed after the design, with their marks:
 # none for the recorded PNG, "*" for the changed PDF; the tooltip has the
 # path, the state, the size and what opens it.
-expect-ever '^Projects tree: ${MITCAD_TEST_PROJECT} \(.*\): plate\.mitcad v1 \| datasheet\.pdf file, changed \| photo\.png file, recorded$' 10
-wait-log '^Projects text ${MITCAD_TEST_PROJECT}/photo\.png: "photo\.png" none; tooltip: photo\.png / .*photo\.png / Recorded / Size: [0-9]+ bytes / Opens with the system.s app$' 10
-wait-log '^Projects text ${MITCAD_TEST_PROJECT}/datasheet\.pdf: "datasheet\.pdf" \*; tooltip: datasheet\.pdf / .* / Changed / Size: ' 10
+expect-ever '^Projects tree: ${MITCAD_TEST_PROJECT} \(.*\): plate\.mitcad v1, open \| datasheet\.pdf file, changed \| photo\.png file, recorded$' 10
+expect-ever '^Projects text ${MITCAD_TEST_PROJECT}/photo\.png: "photo\.png" none; tooltip: photo\.png / .*photo\.png / Recorded / Size: [0-9]+ bytes / Opens with the system.s app$' 10
+expect-ever '^Projects text ${MITCAD_TEST_PROJECT}/datasheet\.pdf: "datasheet\.pdf" \*; tooltip: datasheet\.pdf / .* / Changed / Size: ' 10
 
 # 2. A double-click hands the PNG to the system's app (the stub logs it).
 mark

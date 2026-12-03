@@ -15,7 +15,8 @@
 # MITCAD_CEF_ROOT names it (else the fetch scripts' folder is looked in).
 # libcef_dll_wrapper is built here from the distribution's sources with
 # CEF's own CMake files, with the DLL runtime of the rest of MitCad on
-# Windows and with USE_SANDBOX on macOS only (BrowserSandbox.hpp,
+# Windows and with USE_SANDBOX on macOS only when MITCAD_MACOS_BROWSER_SANDBOX
+# is on (off by default, below; BrowserSandbox.hpp,
 # mitcad#2679): on Linux the sandbox is libcef's own (user namespaces, or the
 # setuid helper chrome-sandbox the runtime carries) and needs nothing built,
 # and CEF asks for it at run time where the system gives it; on macOS the
@@ -51,13 +52,22 @@ if(WIN32)
   set(mitcad_browser_platform windows-x64)
   set(mitcad_cef_platform windows64)
   set(mitcad_cef_base "C:/dev/cef")
+elseif(APPLE AND (CMAKE_OSX_ARCHITECTURES STREQUAL "x86_64"
+                  OR (NOT CMAKE_OSX_ARCHITECTURES AND CMAKE_HOST_SYSTEM_PROCESSOR STREQUAL "x86_64")))
+  # Intel Macs (mitcad#2994): CEF's macosx64 distribution and the updates'
+  # platform macos-x64. CEF's cef_variables.cmake would take the build
+  # machine's processor; the build's architecture is the one that counts.
+  set(mitcad_browser_platform macos-x64)
+  set(mitcad_cef_platform macosx64)
+  set(mitcad_cef_base "$ENV{HOME}/cef")
+  set(PROJECT_ARCH x86_64)
 elseif(APPLE)
   set(mitcad_browser_platform macos-arm64)
   set(mitcad_cef_platform macosarm64)
   set(mitcad_cef_base "$ENV{HOME}/cef")
 elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
   # Linux on 64-bit ARM: CEF's linuxarm64 distribution; the platform is the
-  # automatic updates' name of this build (app/update/UpdateSettings.cpp).
+  # automatic updates' name of this build (app/update/UpdatePlatform.hpp).
   set(mitcad_browser_platform linux-arm64)
   set(mitcad_cef_platform linuxarm64)
   set(mitcad_cef_base "$ENV{HOME}/cef")
@@ -95,10 +105,20 @@ endif()
 # --- CEF and libcef_dll_wrapper ------------------------------------------------
 set(CEF_ROOT "${MITCAD_CEF_ROOT}")
 list(APPEND CMAKE_MODULE_PATH "${CEF_ROOT}/cmake")
-if(APPLE)
-  # The sandboxed helper apps (mitcad#2679): only CEF_USE_SANDBOX for the
-  # wrapper, as CEF's own macOS clients are built.
+# The sandboxed helper apps on macOS (mitcad#2679) stay off by default: the
+# profile Chromium gives a helper lets it read only the application's own
+# bundle (its bundle-path), and the component, CEF's framework with it, lives
+# outside mitcad.app, so a sandboxed helper cannot load the framework and the
+# GPU process never starts ("GPU process isn't usable", MitCad ends). ON builds
+# them for the work on that (the component inside a bundle the profile
+# allows).
+option(MITCAD_MACOS_BROWSER_SANDBOX "Build the web browser's helper apps sandboxed on macOS (mitcad#2679; not usable yet)" OFF)
+if(APPLE AND MITCAD_MACOS_BROWSER_SANDBOX)
+  # Only CEF_USE_SANDBOX for the wrapper, as CEF's own macOS clients are
+  # built.
   set(USE_SANDBOX ON CACHE BOOL "CEF's sandbox (on macOS: the helper apps' sandbox)" FORCE)
+elseif(APPLE)
+  set(USE_SANDBOX OFF CACHE BOOL "CEF's sandbox (on macOS: the helper apps' sandbox)" FORCE)
 else()
   set(USE_SANDBOX OFF CACHE BOOL "CEF's sandbox library and bootstrap (off: Linux's sandbox needs neither)" FORCE)
 endif()
@@ -261,9 +281,11 @@ endif()
 if(APPLE)
   target_sources(mitcad-webbrowser PRIVATE cef/CefMacApplication.mm)
   target_link_libraries(mitcad-webbrowser PRIVATE "-framework Cocoa")
-  # The helper apps below are sandboxed: the module asks CEF for the sandbox
-  # (BrowserSandbox.cpp).
-  target_compile_definitions(mitcad-webbrowser PRIVATE MITCAD_BROWSER_SANDBOXED_HELPERS)
+  # The helper apps below are sandboxed where they are built so: the module
+  # asks CEF for the sandbox (BrowserSandbox.cpp).
+  if(MITCAD_MACOS_BROWSER_SANDBOX)
+    target_compile_definitions(mitcad-webbrowser PRIVATE MITCAD_BROWSER_SANDBOXED_HELPERS)
+  endif()
 else()
   target_link_libraries(mitcad-webbrowser PRIVATE libcef_lib)
 endif()
@@ -318,7 +340,9 @@ if(APPLE)
     target_link_libraries(${mitcad_helper_target} PRIVATE libcef_dll_wrapper "-framework Foundation")
     target_compile_options(${mitcad_helper_target} PRIVATE ${mitcad_browser_path_maps})
     # Sandboxed before the framework loads (mitcad#2679, cef/CefHelper.cpp).
-    target_compile_definitions(${mitcad_helper_target} PRIVATE MITCAD_BROWSER_SANDBOXED_HELPERS)
+    if(MITCAD_MACOS_BROWSER_SANDBOX)
+      target_compile_definitions(${mitcad_helper_target} PRIVATE MITCAD_BROWSER_SANDBOXED_HELPERS)
+    endif()
     set_target_properties(${mitcad_helper_target} PROPERTIES
       OUTPUT_NAME "${MITCAD_HELPER_NAME}"
       MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_BINARY_DIR}/${mitcad_helper_target}-Info.plist"

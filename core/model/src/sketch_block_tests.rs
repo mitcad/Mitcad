@@ -276,7 +276,8 @@ fn explode_remove_and_cycles() {
     let mut d = design();
     // Removal is refused while instances exist.
     let error = d.doc.remove_sketch_block("Slot").unwrap_err().to_string();
-    assert!(error.contains("explode or delete them first"), "{error}");
+    // (One instance: "explode or delete it first"; several: "them".)
+    assert!(error.contains("explode or delete"), "{error}");
     // A block of the first instance and a circle: nested.
     let center = {
         let (c, _) = d

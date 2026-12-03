@@ -1,0 +1,108 @@
+# SPDX-License-Identifier: MIT
+# The File menu of mitcad#2628 per place, the shared steps against the
+# stand-in service (mitcad-cli cloud test-server --scenario groups;
+# MITCAD_CLOUD_SERVICE, MITCAD_TEST_CLOUD_BROWSER and MITCAD_TEST_KEYCHAIN=off
+# set by the wrapper, which also makes the Local project Rama with its
+# design plate.mitcad under MITCAD_TEST_WORK). MitCad starts on a new,
+# untitled design:
+#   1. No project: File › Project is "Project" with New Project… and Open…
+#      only; Share has Publish Design to MitCad Cloud… (MitCad Cloud on);
+#      the account indicator says no account is signed in, and offers Sign
+#      In and Sign Out. Save with Description is off (in a project only,
+#      mitcad#2634).
+#   2. A MitCad Cloud project: signed in, a box published as the project
+#      Hook (Publish Design to MitCad Cloud…); File › Project is "Project:
+#      Hook (MitCad Cloud)" with Sync, Open in Browser, Project Settings and
+#      Close Project. Sync gets the newer versions and retries the uploads;
+#      Open in Browser opens the project's page; Close Project leaves no
+#      project. Save with Description is on in the project.
+#   3. A Local project: plate.mitcad of Rama opened; File › Project is
+#      "Project: Rama (Local)"; Save with Description is on.
+# The File menu is logged as it opens (`menu` opens it, Design Properties…
+# is chosen and closed).
+# Run by tools/ui-file-menu-test.sh (Linux),
+# tools/ui-windows-file-menu-test.ps1 (Windows) and
+# tools/ui-macos-file-menu-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+
+# 1. No project.
+expect-ever '^Account indicator: on, not signed in$'
+mark
+menu 'File/Design Properties'
+wait-log '^File menu: New Design [|] New Project [|] Open [|] Open Recent > [|] Close [|] - [|] Save [|] Save As [|] Save with Description [|] Version History [|] Design Properties [|] - [|] Project > \[New Project [|] Open\] [|] Share > \[Publish Design to MitCad Cloud [|] Web Viewer [|] Update Web Viewer\] [|] - [|] Import [|] Export( [|] Print)? [|] Drawing Book [|] - [|] Exit$'
+expect-no-log '^File menu: .*(Open from Project|Open Read-Only|Save to Project|Check for Newer Versions|Turn on MitCad Cloud|Sign In|Sign Out|Export Snapshot|Export Timeline|Create Drawing|Export Drawing|MitCad Cloud >)'
+focus-dialog '^Design Properties$'
+key Escape
+focus-main
+wait-idle
+# Save with Description records a version, which a project keeps.
+expect-command-enabled file.save_version false
+
+# 2. A MitCad Cloud project: signed in, a box published as Hook.
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[0,0],"length":20,"width":10,"height":5,"operation":"new_body"}}'
+wait-idle
+mark
+command cloud.sign_in
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as ' 60
+focus-main
+wait-log '^Account indicator: on, signed in as '
+wait-log '^Account menu: Sign Out of MitCad Cloud [|] MitCad Cloud Preferences.$'
+mark
+command cloud.publish_design
+wait-log '^Start page add card: Publish Untitled[.]mitcad to My public projects$' 60
+wait-log '^Start page add card create at ' 30
+wait-idle
+focus-widget startAddName
+key ctrl+a
+type 'Hook'
+wait-idle
+mark
+button '^Publish$' startAddCreate
+wait-log '^Start page add card: published Hook$' 120
+wait-log '^Cloud publish design: the untitled design saved in its project as Hook[.]mitcad$' 30
+wait-log '^Project menu: Project: Hook \(MitCad Cloud\)$' 30
+wait-idle
+mark
+menu 'File/Design Properties'
+wait-log '^File menu: .* [|] Design Properties [|] - [|] Project: Hook \(MitCad Cloud\) > \[Sync [|] Open in Browser [|] Project Settings [|] Close Project\] [|] Share > \[Publish Design to MitCad Cloud [|] Web Viewer [|] Update Web Viewer\] [|] - [|] Import [|] Export'
+focus-dialog '^Design Properties$'
+key Escape
+focus-main
+wait-idle
+expect-command-enabled file.save_version true
+# Sync: the newer versions, then the waiting uploads.
+mark
+command file.sync
+wait-log '^Sync: MitCad Cloud project Hook: newer versions, then the waiting uploads$'
+wait-log '^Cloud: retry now$'
+wait-idle
+# Open in Browser: the project's page.
+mark
+command file.remote_browser
+wait-log '^Cloud: open the project.s page$'
+wait-log '^Cloud web link: ' 30
+wait-idle
+# Close Project: no project left.
+mark
+menu 'File/Project: Hook (MitCad Cloud)/Close Project'
+wait-log '^Close Project: closed Hook \(1 design\(s\)\)$' 30
+wait-log '^Project menu: Project$'
+wait-idle
+
+# 3. A Local project.
+mark
+open-file ${MITCAD_TEST_WORK}/local/Rama/plate.mitcad
+wait-log '^Project menu: Project: Rama \(Local\)$' 30
+wait-idle
+mark
+menu 'File/Design Properties'
+wait-log '^File menu: .* [|] Design Properties [|] - [|] Project: Rama \(Local\) > \[Sync [|] Open in Browser [|] Project Settings [|] Close Project\] [|] Share > '
+focus-dialog '^Design Properties$'
+key Escape
+focus-main
+wait-idle
+expect-command-enabled file.save_version true

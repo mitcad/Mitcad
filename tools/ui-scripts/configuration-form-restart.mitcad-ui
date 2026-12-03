@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: MIT
+# One card, not two (mitcad#2691), the second start of
+# tools/ui-configuration-form-test.sh in each layout, after
+# configuration-form.mitcad-ui left MANAGE > Published on: the design with
+# options and published parameters (configuration-form.json, as saved)
+# opens with the form in the Configuration panel, and the Published
+# Parameters panel, shown as chosen, is not shown beside it. Turned off by
+# MANAGE > Published, the choice is saved hidden (the next layout's run
+# starts so). ASCII only.
+expect-ever 'View area' 600
+wait-idle 600
+expect-ever '^Favorite parameters panel at the start: shown [(]as chosen[)]$'
+wait-log '^Configuration bar form: shown$' 30
+wait-log '^Favorite parameters panel: in the Configuration panel$' 30
+wait-log '^Configuration form: .*Width = 600 mm [(]slider[)]' 30
+wait-log '^Configuration form: .*Depth = 300 mm [(]field[)]' 30
+wait-idle
+expect-widget-property configurationForm visible true
+expect-widget-property favoriteParametersDock visible false
+
+mark
+command manage.favorite_parameters
+wait-log '^Favorite parameters panel: hidden$' 20
+expect-setting favoriteParameters/shown false
+wait-idle
+expect-widget-property favoriteParametersDock visible false
+expect-widget-property configurationForm visible true
+expect-no-log '^Message band: info The published parameters are in the Configuration panel'
+expect-never 'Recompute failed|TestDriver: FAIL'

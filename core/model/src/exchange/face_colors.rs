@@ -18,6 +18,10 @@
 //!   features and set on the bodies in the change that adds them
 //!   ([`Document::body_color_looks`]), so that the import's recompute stays
 //!   its last (the `recomputed` count of its result).
+//! - A linked circuit board's parts (mitcad#3007): the board's design
+//!   gives its models' bodies and faces the same appearances
+//!   ([`imported_color_look`], shared by [`color_key`]) in its own state,
+//!   and the link brings them in as a linked design's.
 //! - Export: the faces with appearances of their own are written in their
 //!   appearances' display colours beside the body's colour
 //!   ([`ExportBody::face_colors`]); the kernel writes them to STEP and IGES
@@ -26,7 +30,7 @@
 use std::collections::BTreeMap;
 
 use super::{BaseInput, FaceColor};
-use crate::appearance::AppearanceChange;
+use crate::appearance::{Appearance, AppearanceChange};
 use crate::document::{Document, ModelError};
 use crate::features::Operation;
 use crate::ids::BodyUid;
@@ -54,6 +58,30 @@ fn bytes(color: [f64; 3]) -> [u8; 3] {
 fn appearance_name(color: [f64; 3]) -> String {
     let [r, g, b] = bytes(color);
     format!("Imported color {r} {g} {b}")
+}
+
+/// The key colours of imported bodies and faces share an appearance by
+/// (their sRGB bytes): a face of its body's key keeps the body's look.
+pub(crate) fn color_key(color: [f64; 3]) -> [u8; 3] {
+    bytes(color)
+}
+
+/// The appearance of an imported body or face colour as an import makes it
+/// (named `Imported color <r> <g> <b>`), with the id `id`: for a design
+/// built from a file with its models' colours (a linked circuit board,
+/// mitcad#3007), whose link brings it in as a linked design's appearance.
+pub(crate) fn imported_color_look(color: [f64; 3], id: String) -> Appearance {
+    let mut look = Appearance {
+        id,
+        ..Appearance::default()
+    };
+    AppearanceChange {
+        name: Some(appearance_name(color)),
+        base_color: Some(color),
+        ..AppearanceChange::default()
+    }
+    .apply_to(&mut look);
+    look
 }
 
 impl<K: Kernel> Document<K> {

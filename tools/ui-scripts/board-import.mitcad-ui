@@ -9,7 +9,13 @@
 #      Enter takes its defaults (every hole, no copper, no silkscreen) and
 #      links the board with its three parts, boxes standing for their
 #      models, which are not there (said in the log, one line each);
-#   2. one undo step takes it back.
+#   2. Board Options… on the board's Browser row (mitcad#2847): refused in
+#      words while the design is not saved (the board's file is followed
+#      from the design's folder); after Save As beside the board it shows
+#      the options it was read with; the silkscreen ticked reads it again with
+#      its silkscreen and texts in one undo step, no line saying a text is
+#      left out;
+#   3. one undo step each takes the options and then the board back.
 expect-ever 'View area' 30
 wait-idle
 
@@ -27,6 +33,47 @@ wait-log '^Insert Board: holes all, copper off, silkscreen off$'
 focus-main
 wait-log '^Inserted board sample\.kicad_pcb as sample: 3 component\(s\), 5 hole\(s\), 3 box\(es\)$' 60
 wait-log '^Board: J1: its 3D model.s file is not found, so a box of its courtyard stands for it$'
+wait-idle
+
+mark
+# The board went into the new design's active component (Component1):
+# its row is under that component's. The design is not saved yet, so the
+# board is not read again (as Update Link): said, no dialog.
+context-menu-logged '^Browser Root/(.*/)?sample:1 at ' 'Board Options…'
+wait-log '^Board Options of sample: the design is not saved$'
+expect-no-log 'Board Options dialog opened'
+wait-idle
+
+# Saved beside the board, its file is followed from the design's folder.
+mark
+command file.save_as
+focus-dialog '^Save As$'
+key ctrl+a
+type '${MITCAD_TEST_WORK}/holder.mitcad'
+sleep 300
+key Return
+focus-main
+wait-log '^Saved ${MITCAD_TEST_WORK:re}/holder[.]mitcad$' 30
+wait-idle
+
+mark
+context-menu-logged '^Browser Root/(.*/)?sample:1 at ' 'Board Options…'
+wait-log '^Board Options dialog opened: sample$'
+focus-dialog '^Board Options$'
+expect-widget-property boardCopper checked false
+expect-widget-property boardSilkscreen checked false
+focus-widget boardSilkscreen
+key space
+expect-widget-property boardSilkscreen checked true
+key Return
+wait-log '^Board Options: holes all, copper off, silkscreen on$'
+focus-main
+wait-log '^Board Options of sample: read again, [0-9]+ line[(]s[)]$' 60
+expect-no-log '^Board: .*text'
+wait-idle
+mark
+key ctrl+z
+wait-log 'Undo: Board Options of sample'
 wait-idle
 mark
 key ctrl+z

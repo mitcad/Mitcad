@@ -70,6 +70,11 @@ LineLook lookOf(Look look) {
     // A points profile (mitcad#2767): thin and dash-dot in the datum
     // axes' colour, as a centre line, so it reads as geometry, not a cut.
     return {ColorRole::DatumAxis, Aspect_TOL_DOTDASH, 1.0};
+  case Look::Ramp:
+    // Going down along the way (ramps, helices, a ramp down the contour,
+    // mitcad#3017) as the fourth input's violet, apart from the cuts'
+    // teal and the plunges' orange; no status hue.
+    return {ColorRole::Input4, Aspect_TOL_SOLID, 1.5};
   }
   return {ColorRole::PreviewTarget, Aspect_TOL_SOLID, 1.5};
 }

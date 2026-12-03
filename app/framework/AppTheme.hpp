@@ -3,6 +3,8 @@
 
 #include <QString>
 
+class QWidget;
+
 namespace mitcad {
 
 // MitCad's own theme (mitcad#1330, GitHub mitcad/Mitcad#151): Preferences ›
@@ -30,6 +32,15 @@ ThemeChoice themeChoiceFromName(const QString& name);
 // (platform/WindowsTheme.hpp, whose reaction to a scheme change comes
 // first), before the first window: the stored choice. System asks nothing
 // of the platform and logs "Theme: system (light)" (or dark) at once.
+// Light and Dark are asked of the platform as applyThemePreference does;
+// where its palette is not as wanted at once (it answers with an event once
+// the loop runs, or keeps its own), MitCad's own palette is set before the
+// first window, so the first frame has the chosen theme (mitcad#2922,
+// GitHub mitcad/Mitcad#944), logged "Theme: dark at start, MitCad's own
+// palette until the platform's follows". Once the platform's scheme is the
+// one wanted and its palette follows, the platform's palette is taken
+// again ("Theme: dark (preference)"); after the same 250 ms otherwise MitCad's
+// own stays ("Theme: dark (preference; MitCad's own palette, …)").
 void startThemePreference();
 
 // Applies a choice at once, without a restart (Preferences, when it
@@ -55,5 +66,16 @@ void applyThemePreference(ThemeChoice choice);
 // palette is set, "Colour scheme in effect: light (the platform did not
 // switch to dark)".
 void applyTestColorScheme(bool dark);
+
+// For the session log and the theme test (mitcad#2922): call before the
+// window first shows. At the first paint of `window` or a widget in it
+// (also as a page of a document frame, DocumentFrame) while the top-level
+// window is exposed, logs the
+// scheme of the window's palette then, which the first frame is drawn
+// with: "Theme at the first frame: dark (window #1f2024, the Start page
+// shown)" or "…, the document shown)". Where the shown top-level stays
+// unexposed for two seconds (Windows' session 0, which Qt never exposes
+// and nothing paints; mitcad#3145), the same line then.
+void logThemeAtFirstFrame(QWidget* window);
 
 } // namespace mitcad

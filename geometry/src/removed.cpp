@@ -336,13 +336,24 @@ std::optional<BooleanResult> cut_within(const Shape& before, const Shape& after,
   if (around.empty()) {
     cut.touched.assign(targets.size(), false);
   } else {
+    // The pieces keep `after`'s face names (mitcad#2888): the removed
+    // material's faces that `after` gave it (a pocket's walls and floor,
+    // the chamfer on its rim) carry them, as in the cut of the whole
+    // bodies. A pattern built once renames them for each copy; without
+    // them its copies' faces had no names.
     BRep_Builder builder;
     TopoDS_Compound compound;
     builder.MakeCompound(compound);
+    std::vector<Shape::NamedFace> named;
     for (const ShapePtr& piece : around) {
       builder.Add(compound, piece->occt());
+      for (int i = 0; i < piece->face_count(); ++i) {
+        if (!piece->face_names(i).empty()) {
+          named.push_back({piece->face(i), piece->face_names(i)});
+        }
+      }
     }
-    cut = boolean(BooleanOp::Cut, targets, Shape(compound));
+    cut = boolean(BooleanOp::Cut, targets, Shape(compound, named));
   }
   // A part of `before` in a box that `after` does not reach is removed
   // as it is.

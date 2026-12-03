@@ -679,6 +679,36 @@ fn a_new_design_runs_as_a_model_edit() {
 }
 
 #[test]
+fn a_publish_suggestion_fills_the_form_without_a_card() {
+    // cloud_publish_suggest (mitcad#2609) fills MitCad Cloud's open publish
+    // form, which the user checks before Publish: no card in any mode.
+    let arguments = json!({"title": "Garden Bench", "tags": ["outdoor"], "category": "Household",
+                           "extra_categories": ["Furniture"]});
+    for mode in ["ask", "model", "all"] {
+        let decided = approval("cloud_publish_suggest", arguments.clone(), mode, json!([]));
+        assert_eq!(decided["verdict"], "run", "{mode}");
+        assert_eq!(decided["kind"], "form_edit", "{mode}");
+        assert_eq!(decided["path"], Value::Null, "{mode}");
+    }
+}
+
+#[test]
+fn a_refined_wish_fills_the_feedback_form_without_a_card() {
+    // feedback_refine (mitcad#2626) fills Send Feedback's open form, which
+    // the user checks before sending: no card in any mode, as a form edit.
+    let arguments = json!({"summary": "Hole positions from a table", "what": "Holes placed from a table",
+                           "why": "Drilling tables from customers", "how": "On a plate face",
+                           "existing": [{"name": "Hole", "where": "Design › Solid", "tried": true,
+                                         "enough": false, "missing": "each hole is placed by hand"}]});
+    for mode in ["ask", "model", "all"] {
+        let decided = approval("feedback_refine", arguments.clone(), mode, json!([]));
+        assert_eq!(decided["verdict"], "run", "{mode}");
+        assert_eq!(decided["kind"], "form_edit", "{mode}");
+        assert_eq!(decided["path"], Value::Null, "{mode}");
+    }
+}
+
+#[test]
 fn a_message_names_the_design_s_length_unit_when_it_is_not_millimetres() {
     // mitcad#1452: an agent told only "lengths are millimetres" took the
     // user's 0.875 in a design in inches as 0.875 mm.

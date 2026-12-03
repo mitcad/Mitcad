@@ -38,26 +38,6 @@ impl Openings {
     pub fn closed(&self) -> bool {
         self.open_edges == 0 && self.non_manifold_edges == 0
     }
-
-    /// What is open, in words: "2 holes", "an edge of more than two
-    /// triangles", both.
-    pub fn describe(&self) -> String {
-        let mut parts = Vec::new();
-        if self.open_edges > 0 {
-            parts.push(match self.holes {
-                0 => "open edges that form no loop".to_owned(),
-                1 => "a hole".to_owned(),
-                n => format!("{n} holes"),
-            });
-        }
-        if self.non_manifold_edges > 0 {
-            parts.push(match self.non_manifold_edges {
-                1 => "an edge of more than two triangles".to_owned(),
-                n => format!("{n} edges of more than two triangles"),
-            });
-        }
-        parts.join(" and ")
-    }
 }
 
 /// Where the mesh is open (see [`Openings`]); `mesh` with its shared

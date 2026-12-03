@@ -365,14 +365,13 @@ ui_expect_new "Added joint origin JointOrigin1: origin (0, 0, 0), normal (0, 0, 
 ui_mark
 ui_step "Publish to Library"               ui_command "Publish to Library"
 ui_focus_dialog '^Publish to Library$'
+# A library folder chosen by hand: Git library (advanced), mitcad#2907.
+ui_step "Git library (Alt+D)"              ui_key alt+d
 ui_step "the folder"                       eval 'ui_key alt+f; ui_type_text "$MINE"'
-ui_step "the library's id"                 eval 'ui_key alt+i; ui_type_text "my-screws"'
 ui_step "the library's name"               eval 'ui_key alt+n; ui_type_text "My screws"'
-ui_step "the author"                       eval 'ui_key alt+a; ui_type_text "Mount Tester"'
-ui_step "the component's id"               eval 'ui_key alt+d; ui_type_text "screw-m8"'
-ui_step "its name"                         eval 'ui_key alt+m; ui_type_text "Screw M8"'
+ui_step "its name"                         eval 'ui_key alt+m; ui_key ctrl+a; ui_type_text "Screw M8"'
 ui_step "its category"                     eval 'ui_key alt+g; ui_type_text "screws"'
-ui_step "Add to Library (Alt+L)"           ui_key alt+l
+ui_step "Add to Folder (Alt+E)"            ui_key alt+e
 ui_expect_new "Publish: Added screw-m8 to the library, recorded as version " "published and recorded" 30
 ui_step "close (Escape)"                   ui_key Escape
 ui_focus_main

@@ -171,10 +171,22 @@ fn every_copy_writes_as_its_dialect() {
         .map(|d| d.id())
         .filter(|id| MyPost::from_builtin(id, "").is_ok())
         .collect();
-    // Every milling dialect, MillenniumOS and Estlcam too (mitcad#2880).
+    // Every milling dialect, MillenniumOS and Estlcam too (mitcad#2880),
+    // but the classic Haas control's (mitcad#2901): its moves across in X
+    // and Y together as G1 and its dwell's decimal point are more than a
+    // post of your own holds.
     assert_eq!(
         copied,
-        dialects().iter().map(|d| d.id()).collect::<Vec<_>>()
+        dialects()
+            .iter()
+            .map(|d| d.id())
+            .filter(|id| *id != "haas_pre_ngc")
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(
+        MyPost::from_builtin("haas_pre_ngc", "").unwrap_err(),
+        "MitCad cannot yet copy the post for Haas pre-NGC into a post of your own: it writes \
+         more of its program than a post of your own holds."
     );
     assert_eq!(
         copied,
@@ -206,6 +218,14 @@ fn every_copy_writes_as_its_dialect() {
         line_numbers: true,
         ..PostSettings::default()
     });
+    // The next tool selected ahead of its change, off and asked for
+    // (mitcad#3014: LinuxCNC's, refused by the others).
+    for preload in [false, true] {
+        settings_list.push(PostSettings {
+            preload_next_tool: Some(preload),
+            ..PostSettings::default()
+        });
+    }
     for id in copied {
         let builtin = dialect(id).unwrap();
         let copy = copy_of(id);
@@ -683,4 +703,63 @@ fn the_changed_lines_of_two_programs() {
     assert!(!c.complete);
     let carried: usize = c.changes.iter().map(|l| l.old.len() + l.new.len()).sum();
     assert_eq!(carried, super::compare::MAX_SHOWN);
+}
+
+/// The next tool selected ahead of its change (mitcad#3014): a new
+/// LinuxCNC copy has the line (`T{tool}`) and writes it as the dialect
+/// does; a copy saved before it has none, writes what it wrote and
+/// refuses a setup that asks for it in words; the other copies' files do
+/// not name it; its values are a tool change's.
+#[test]
+fn a_new_linuxcnc_copy_selects_the_next_tool_and_older_copies_keep_none() {
+    let copy = copy_of("linuxcnc");
+    assert_eq!(copy.preload, ["T{tool}"]);
+    let controller = machine(ToolChanger::Controller);
+    let p = program(Coolant::Flood);
+    let text = post_milling(&p, &copy, &PostSettings::default(), Some(&controller)).unwrap();
+    assert!(text.contains("\nT1 M6\nG43 H1\nT2\nG0 Z15\n"), "{text}");
+    assert!(text.contains("\nT2 M6\nG43 H2\nG0 Z15\n"), "{text}");
+    let off = PostSettings {
+        preload_next_tool: Some(false),
+        ..PostSettings::default()
+    };
+    let without = post_milling(&p, &copy, &off, Some(&controller)).unwrap();
+    assert_eq!(without, text.replacen("\nG43 H1\nT2\n", "\nG43 H1\n", 1));
+    // A copy saved before: its file has no such line.
+    let mut saved = serde_json::to_value(MyPost::from_builtin("linuxcnc", "").unwrap()).unwrap();
+    assert_eq!(saved["milling"]["preload"], json!(["T{tool}"]));
+    saved["milling"].as_object_mut().unwrap().remove("preload");
+    let older = MyPost::parse(&saved).unwrap().milling.unwrap();
+    assert!(older.preload.is_empty());
+    let older_text = post_milling(&p, &older, &PostSettings::default(), Some(&controller)).unwrap();
+    assert_eq!(older_text, without);
+    let ask = PostSettings {
+        preload_next_tool: Some(true),
+        ..PostSettings::default()
+    };
+    assert_eq!(
+        post_milling(&p, &older, &ask, Some(&controller))
+            .unwrap_err()
+            .message,
+        "This post has no command for selecting the next tool ahead of its change."
+    );
+    // Edited: the next tool's own values, in a comment too.
+    let mut edited = copy.clone();
+    edited.preload = vec!["(Next: {name})".into(), "T{tool}".into()];
+    let named = post_milling(&p, &edited, &PostSettings::default(), Some(&controller)).unwrap();
+    assert!(
+        named.contains("\nG43 H1\n(Next: 3 mm flat end mill)\nT2\nG0 Z15\n"),
+        "{named}"
+    );
+    // A value a tool change does not have is refused in words.
+    edited.preload = vec!["T{tool} S{rpm}".into()];
+    assert_eq!(
+        edited.validate().unwrap_err(),
+        "A line of the post's next tool names a value in braces that this part does not have."
+    );
+    // The other copies' files do not name it.
+    for id in ["grbl", "mach3", "mach4", "estlcam", "carvera"] {
+        let value = serde_json::to_value(MyPost::from_builtin(id, "").unwrap()).unwrap();
+        assert!(value["milling"].get("preload").is_none(), "{id}");
+    }
 }

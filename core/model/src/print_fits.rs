@@ -105,6 +105,16 @@ pub(crate) const FITS: &[Fit] = &[
         comment: "Printed flat roof of a hole lying on the bed, height above the circle for the \
                   bridge's sag; depends on bridging",
     },
+    // The pins' holes and the dovetails' sockets of a body split for the
+    // print bed (mitcad#2691).
+    Fit {
+        name: "connector_clearance",
+        field: "clearance",
+        features: &["split_for_bed"],
+        millimetres: 0.15,
+        comment: "Printed connector fit of pieces split for the print bed, on each side of a \
+                  pin or a dovetail; depends on dimensional accuracy",
+    },
 ];
 
 /// The existing parameter always wins, including its unit and comment.

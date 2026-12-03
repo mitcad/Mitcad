@@ -65,10 +65,10 @@ fn a_circle_across_the_face_edge_is_the_outline_set() {
             .unwrap_or_else(|| panic!("{outline}: no whole disc in {set:?}"));
         assert_eq!(disc.profile.loops.len(), 1);
         assert!(close(disc.area, PI * 100.0), "{outline}: {}", disc.area);
-        // The face's leftover around it: bounded by the face's edge it is
-        // not part of the set; bounded by the automatic outline, a closed
-        // curve of the sketch, it is, as the outline alone is (mitcad#2194;
-        // only the crossing changed in mitcad#2233).
+        // The face's leftover around it: bounded by the face's edge or by
+        // the automatic outline, it is not part of the set while the drawn
+        // circle bounds an area (mitcad#2903; before, the automatic
+        // outline's leftover was).
         assert_eq!(found.regions.len(), 2, "{outline}: {:?}", found.regions);
         let leftover = found
             .regions
@@ -80,12 +80,9 @@ fn a_circle_across_the_face_edge_is_the_outline_set() {
             !outline,
             "{outline}"
         );
-        assert_eq!(
-            set.regions.contains(&leftover),
-            outline,
-            "{outline}: {set:?}"
-        );
-        assert_eq!(set.regions.len(), if outline { 2 } else { 1 });
+        assert!(!set.regions.contains(&leftover), "{outline}: {set:?}");
+        assert_eq!(set.regions.len(), 1, "{outline}: {set:?}");
+        assert_eq!(set.leftover, if outline { vec![leftover] } else { vec![] });
     }
 }
 

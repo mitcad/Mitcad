@@ -123,13 +123,17 @@ QString projectsDirectory();
 // never on its own) and whether each version saved is sent to the remote
 // at once, both the defaults of projects that do not set them (Project
 // Settings); whether live updates (MQTT) are allowed at all, and the
-// broker New Project offers.
+// broker New Project offers. remote/takeNewer (mitcad#2348, "Get newer
+// versions automatically", on by default; a project's default too): the
+// remote's newer versions taken by themselves when nothing local is in the
+// way, and the listed git projects synced in the background.
 struct RemoteSettings {
   static constexpr int kMaxCheckMinutes = 240;
 
   QString git;
   int checkMinutes = 10;
   bool autoPush = true;
+  bool takeNewer = true;
   bool allowLive = true;
   QString defaultBroker;
 

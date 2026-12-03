@@ -49,6 +49,9 @@ mod slicer_project_form_tests;
 // The G92 E0 reset of relative extrusion and the M600 filament change
 // G-code left to a printer's own system preset (mitcad#2211, mitcad#2235).
 mod layer_reset_preset_tests;
+// Split for the print bed: pieces that fit the printer's bed, joined by
+// pins or dovetails, alike pieces counted on a plate (mitcad#2691).
+mod split_for_bed_tests;
 // A body's print orientation: a face or a direction, kept through option
 // changes, laid so by the exports, plates and Print Analysis (mitcad#2910).
 mod print_orientation_tests;

@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# check-all sources: app/MainWindowComponentOptions.cpp app/commands/EditOptionsCommand.cpp
+# check-all sources: app/library/EditOptionsPanel.cpp app/library/PlacingOptions.cpp app/library/ComponentForm.cpp
+# check-all sources: app/commands/MountCommands.cpp app/browser/BrowserPanel.cpp app/browser/BrowserController.cpp
+# check-all sources: app/framework/CommandSession.cpp app/files/LibraryDialogs.cpp app/files/MainWindowLibraries.cpp
+# check-all sources: app/forms/ParameterForm.cpp app/framework/TestDriver.cpp core/vcs/src/library tools/cli
+# check-all sources: core/model/src/document/mounts.rs core/model-api/src/mounts.rs
+# check-all sources: tools/ui-scripts/component-options-card.mitcad-ui tools/ui-scripts/component-options-card.json
+# check-all sources: tools/ui-scripts/component-options-card-bin.json
+# Options on tool cards (mitcad#2778) through the real UI, the input
+# script tools/ui-scripts/component-options-card.mitcad-ui, with a library
+# of one synthetic configurable bin made here (mitcad-cli) and fetched from
+# a local git repository: Place Component's card shows the bin's form, a
+# change there keeps the pick and the preview covers the cells of the new
+# options, Place places it with them; the Browser's gear on the bin's row
+# opens Edit Options as a tool card whose change shows at once, Cancel puts
+# the bin back and OK keeps it in one undo step.
+#
+# Runs headless on Xvfb (see ui-test-lib.sh).
+# Usage: tools/ui-component-options-card-test.sh
+set -uo pipefail
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+root=$(cd "$here/.." && pwd)
+. "$here/ui-test-lib.sh"
+cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
+mkdir -p "$root/build"
+work=$(mktemp -d "$root/build/ui-component-options-card.XXXXXX")
+trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
+export MITCAD_LIBRARIES_DIR=$work/cache
+lib=$work/test-cards
+g() { git -C "$1" -c user.name=T -c user.email=t@example.invalid "${@:2}" > /dev/null; }
+
+# The library: the bin with its form and foot frame, tagged and fetched.
+"$cli" library init "$lib" --id test-cards --name "Test cards" --license MIT > /dev/null || ui_fail 'library init'
+"$cli" run "$here/ui-scripts/component-options-card-bin.json" --save "$work/bin.mitcad" \
+  > "$work/bin.log" 2>&1 || { cat "$work/bin.log"; ui_fail 'mitcad-cli: the bin'; }
+"$cli" library add "$lib" "$work/bin.mitcad" --id bin --name Bin --designation Bin --category bins \
+  > /dev/null || ui_fail 'library add bin'
+grep -q '"kind": "foot"' "$lib/mitcad-library.json" || ui_fail 'library add wrote no foot frame'
+g "$lib" add -A
+g "$lib" commit -q -m 'Test design'
+g "$lib" tag v1.0.0
+"$cli" library fetch "$lib" --libraries "$MITCAD_LIBRARIES_DIR" > /dev/null || ui_fail 'library fetch'
+"$cli" run "$here/ui-scripts/component-options-card.json" --save "$work/component-options-card.mitcad" \
+  > "$work/cli.log" 2>&1 || { cat "$work/cli.log"; ui_fail 'mitcad-cli: the design'; }
+
+export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_INPUT=$here/ui-scripts/component-options-card.mitcad-ui
+ui_start_display
+ui_start_app --ui=qt --no-mcp --no-native-dialogs --open "$work/component-options-card.mitcad"
+for _ in $(seq 1 900); do
+  kill -0 "$UI_RUNNER" 2> /dev/null || break
+  sleep 0.2
+done
+kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'the options card driver timed out'; exit 1; }
+wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; ui_fail 'the options card driver failed'; exit 1; }
+ui_expect_log 'Placing options form of test-cards/bin' "Place Component's card shows the bin's form"
+ui_expect_log 'cells (0, 0) and (1, 0)' 'the pick stays and the preview covers the new cells'
+ui_expect_log "with options Size = 'double' (row Double)" "placed with the card's options"
+ui_expect_log 'Browser gear click Root/' "the Browser's gear opens the options' card"
+ui_expect_log 'Edit Options closed without a change' 'Cancel puts the component back'
+ui_expect_log "Edit Options of " 'OK keeps the options'
+ui_expect_log 'TestDriver: done' 'the placing card and the gear card previewed, kept and took back as expected'
+ui_finish 'UI component options on tool cards'

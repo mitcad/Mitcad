@@ -1,0 +1,506 @@
+// SPDX-License-Identifier: MIT
+//! The finishing options on a contour: Multiple Finishing Passes
+//! (Number of Finishing Passes, Stepover), Finish Feedrate, Repeat
+//! Finishing Pass and Finishing Overlap. Left at their defaults the
+//! toolpath is the one MitCad made before them.
+
+use super::*;
+use crate::toolpath::Move;
+
+fn op(side: Side) -> ContourOp {
+    ContourOp {
+        contours: vec![Contour::rectangle([0.0, 0.0], [40.0, 20.0])],
+        side,
+        direction: Direction::Climb,
+        depths: Depths {
+            top: 0.0,
+            bottom: -6.0,
+            step_down: 3.0,
+        },
+        heights: Heights {
+            clearance: 10.0,
+            retract: 2.0,
+        },
+        stock_to_leave: 0.0,
+        cutting: Cutting {
+            spindle_rpm: 18000.0,
+            feed: 1000.0,
+            plunge_feed: 300.0,
+        },
+        entry: Entry::Plunge,
+        tabs: None,
+        ramp: None,
+        lead: None,
+        extension: 0.0,
+        sides: Vec::new(),
+        finishing: None,
+        finish_feed: None,
+        repeat_finishing: false,
+        finishing_overlap: 0.0,
+    }
+}
+
+fn tool() -> Tool {
+    Tool::flat_end_mill(1, 6.0)
+}
+
+/// The cutting moves at `z` (lines and arcs that stay at it) with their
+/// feed and the X extent of where they end.
+fn cuts_at(p: &Toolpath, z: f64) -> Vec<(f64, [f64; 3])> {
+    let mut at = [0.0, 0.0, 100.0];
+    let mut out = Vec::new();
+    for m in &p.moves {
+        let to = m.to();
+        let feed = match m {
+            Move::Line { feed, .. } | Move::Arc { feed, .. } => Some(*feed),
+            Move::Rapid { .. } => None,
+        };
+        if let Some(feed) = feed
+            && (at[2] - z).abs() < 1e-9
+            && (to[2] - z).abs() < 1e-9
+        {
+            out.push((feed, to));
+        }
+        at = to;
+    }
+    out
+}
+
+fn cut_length_at(p: &Toolpath, z: f64) -> f64 {
+    let mut at = [0.0, 0.0, 100.0];
+    let mut total = 0.0;
+    for m in &p.moves {
+        let to = m.to();
+        if !matches!(m, Move::Rapid { .. }) && (at[2] - z).abs() < 1e-9 && (to[2] - z).abs() < 1e-9
+        {
+            total += crate::toolpath::move_length(at, m);
+        }
+        at = to;
+    }
+    total
+}
+
+#[test]
+fn the_defaults_and_one_finishing_pass_leave_the_toolpath_as_it_was() {
+    let before = contour(&op(Side::Outside), &tool()).unwrap();
+    let mut one = op(Side::Outside);
+    one.finishing = Some(FinishingPasses {
+        passes: 1,
+        stepover: 2.0,
+    });
+    assert_eq!(contour(&one, &tool()).unwrap(), before);
+    // Kept out of the saved operation while unused.
+    let saved = serde_json::to_value(op(Side::Outside)).unwrap();
+    for key in [
+        "finishing",
+        "finish_feed",
+        "repeat_finishing",
+        "finishing_overlap",
+    ] {
+        assert!(saved.get(key).is_none(), "{key}: {saved}");
+    }
+}
+
+#[test]
+fn finishing_passes_step_in_to_the_wall_outermost_first() {
+    let mut o = op(Side::Outside);
+    o.finishing = Some(FinishingPasses {
+        passes: 3,
+        stepover: 2.0,
+    });
+    o.finish_feed = Some(400.0);
+    let p = contour(&o, &tool()).unwrap();
+    // The passes 7, 5 and 3 mm out from the rectangle (radius 3 + 2 + 2),
+    // in that order: each pass's left-most X at the bottom.
+    let bottom = cuts_at(&p, -6.0);
+    let mut lefts: Vec<f64> = Vec::new();
+    let mut feeds: Vec<f64> = Vec::new();
+    let mut current = f64::INFINITY;
+    let mut last_feed = 0.0;
+    for (feed, to) in &bottom {
+        if *feed != last_feed && last_feed != 0.0 {
+            lefts.push(current);
+            feeds.push(last_feed);
+            current = f64::INFINITY;
+        }
+        current = current.min(to[0]);
+        last_feed = *feed;
+    }
+    lefts.push(current);
+    feeds.push(last_feed);
+    // Two passes at the cutting feed, then the wall at the finish feed.
+    assert_eq!(feeds, vec![1000.0, 400.0], "{bottom:?}");
+    let (min, _) = p.bounds().unwrap();
+    assert!((min[0] + 7.0).abs() < 1e-6, "{min:?}");
+    assert!((lefts[1] + 3.0).abs() < 1e-6, "{lefts:?}");
+    // Every pass goes down through all depths before the next one: the
+    // tool goes up to the clearance between passes.
+    let ups = p
+        .moves
+        .iter()
+        .filter(|m| matches!(m, Move::Rapid { to } if to[2] == 10.0))
+        .count();
+    assert!(ups >= 3, "{ups}");
+}
+
+#[test]
+fn inside_the_passes_start_in_the_middle_and_one_without_room_is_left_out() {
+    let mut o = op(Side::Inside);
+    o.finishing = Some(FinishingPasses {
+        passes: 3,
+        stepover: 2.0,
+    });
+    let p = contour(&o, &tool()).unwrap();
+    let (min, max) = p.bounds().unwrap();
+    // The wall pass 3 mm inside.
+    assert!((min[0] - 3.0).abs() < 1e-6 && (max[0] - 37.0).abs() < 1e-6);
+    // A 10 mm hole: the 6 mm tool's centre has 2 mm; passes 4 and 6 mm
+    // further in do not fit and are left out, the wall pass is cut.
+    let mut small = op(Side::Inside);
+    small.contours = vec![Contour::rectangle([0.0, 0.0], [10.0, 10.0])];
+    small.finishing = o.finishing;
+    let alone = contour(&small, &tool()).unwrap();
+    let mut wall = op(Side::Inside);
+    wall.contours = small.contours.clone();
+    assert_eq!(alone, contour(&wall, &tool()).unwrap());
+    // A 5 mm hole has no room for the 6 mm tool's final pass: refused as
+    // without finishing passes.
+    let mut tight = small.clone();
+    tight.contours = vec![Contour::rectangle([0.0, 0.0], [5.0, 5.0])];
+    assert!(
+        contour(&tight, &tool())
+            .unwrap_err()
+            .to_string()
+            .contains("does not fit")
+    );
+    // The big outline and the small hole together: the big one gets its
+    // three passes, the small one only its wall pass.
+    let mut both = o.clone();
+    both.contours
+        .push(Contour::rectangle([50.0, 0.0], [60.0, 10.0]));
+    let p = contour(&both, &tool()).unwrap();
+    let mut xs: Vec<f64> = cuts_at(&p, -6.0)
+        .iter()
+        .map(|(_, to)| to[0])
+        .filter(|x| *x < 20.0)
+        .collect();
+    xs.sort_by(f64::total_cmp);
+    xs.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+    assert!((xs[0] - 3.0).abs() < 1e-6, "{xs:?}");
+    assert!(xs.iter().any(|x| (x - 5.0).abs() < 1e-6), "{xs:?}");
+    assert!(xs.iter().any(|x| (x - 7.0).abs() < 1e-6), "{xs:?}");
+    let small_xs: Vec<f64> = cuts_at(&p, -6.0)
+        .iter()
+        .map(|(_, to)| to[0])
+        .filter(|x| *x > 45.0)
+        .collect();
+    assert!(!small_xs.is_empty());
+    assert!(
+        small_xs
+            .iter()
+            .all(|x| (x - 53.0).abs() < 1e-6 || (x - 57.0).abs() < 1e-6),
+        "{small_xs:?}"
+    );
+}
+
+#[test]
+fn a_count_outside_1_to_100_is_refused_and_one_pass_on_the_line_is_as_before() {
+    let mut o = op(Side::Outside);
+    for passes in [0, 101] {
+        o.finishing = Some(FinishingPasses {
+            passes,
+            stepover: 0.5,
+        });
+        assert!(
+            contour(&o, &tool())
+                .unwrap_err()
+                .to_string()
+                .contains("1 to 100"),
+            "{passes}"
+        );
+    }
+    let mut on = op(Side::On);
+    let before = contour(&on, &tool()).unwrap();
+    on.finishing = Some(FinishingPasses {
+        passes: 1,
+        stepover: 0.5,
+    });
+    assert_eq!(contour(&on, &tool()).unwrap(), before);
+}
+
+#[test]
+fn the_repeat_goes_round_the_wall_twice_and_the_overlap_runs_on_past_the_start() {
+    let plain = contour(&op(Side::Outside), &tool()).unwrap();
+    let one_lap = cut_length_at(&plain, -6.0);
+    let mut o = op(Side::Outside);
+    o.repeat_finishing = true;
+    let p = contour(&o, &tool()).unwrap();
+    assert!(
+        (cut_length_at(&p, -6.0) - 2.0 * one_lap).abs() < 1e-6,
+        "{} {}",
+        cut_length_at(&p, -6.0),
+        one_lap
+    );
+    let mut o = op(Side::Outside);
+    o.finishing_overlap = 5.0;
+    let p = contour(&o, &tool()).unwrap();
+    assert!((cut_length_at(&p, -6.0) - (one_lap + 5.0)).abs() < 1e-6);
+    // It ends off its start: up to the retract height and back over the
+    // start before the next depth, never across the corner at depth.
+    let back = p
+        .moves
+        .iter()
+        .filter(|m| matches!(m, Move::Rapid { to } if to[2] == 2.0))
+        .count();
+    assert!(back >= 1, "{:?}", p.moves);
+    // After the cut at the first depth the tool goes straight up, over to
+    // the start and down again: no cutting move leaves the overlap's end
+    // at depth.
+    let start = p
+        .moves
+        .iter()
+        .find(|m| matches!(m, Move::Line { to, .. } if to[2] == -3.0))
+        .map(Move::to)
+        .unwrap();
+    let mut at = [0.0, 0.0, 100.0];
+    let mut seen_first_depth = false;
+    for m in &p.moves {
+        let to = m.to();
+        if at[2] == -3.0 && to[2] == -3.0 {
+            seen_first_depth = true;
+        }
+        if seen_first_depth && at[2] == -3.0 && to[2] != -3.0 {
+            // The first move off the first depth: up in the air.
+            assert!(matches!(m, Move::Rapid { .. }) && to[2] == 2.0, "{m:?}");
+            break;
+        }
+        at = to;
+    }
+    // Over the start at the retract height: once at the first depth, once
+    // more back from the overlap's end before the second.
+    let over_start = p
+        .moves
+        .iter()
+        .filter(|m| {
+            matches!(m, Move::Rapid { to }
+                if to[2] == 2.0 && (to[0] - start[0]).hypot(to[1] - start[1]) < 1e-9)
+        })
+        .count();
+    assert_eq!(over_start, 2, "{:?}", p.moves);
+    // The repeat and the overlap together: two laps and 5 mm.
+    let mut both = op(Side::Outside);
+    both.repeat_finishing = true;
+    both.finishing_overlap = 5.0;
+    let p = contour(&both, &tool()).unwrap();
+    assert!((cut_length_at(&p, -6.0) - (2.0 * one_lap + 5.0)).abs() < 1e-6);
+    // An open outline on the line ignores both: its cut back and forth is
+    // as before.
+    let line = || {
+        let mut o = op(Side::On);
+        o.contours = vec![Contour::open(vec![
+            crate::geom::Vertex::line(0.0, 0.0),
+            crate::geom::Vertex::line(40.0, 0.0),
+        ])];
+        o
+    };
+    let mut open = line();
+    open.repeat_finishing = true;
+    open.finishing_overlap = 5.0;
+    assert_eq!(
+        contour(&open, &tool()).unwrap(),
+        contour(&line(), &tool()).unwrap()
+    );
+}
+
+#[test]
+fn the_overlap_stops_short_of_the_first_tab() {
+    let mut o = op(Side::Outside);
+    o.tabs = Some(Tabs {
+        layout: TabLayout::Count { count: 4 },
+        width: 4.0,
+        height: 2.0,
+    });
+    o.finishing_overlap = 1000.0;
+    let p = contour(&o, &tool()).unwrap();
+    // Below the tabs' top the tool never cuts across a tab: every cut at
+    // the bottom stays clear of the tab spans of the plain loop.
+    let plain = Path::of(&contour_loops(&o, &tool()).unwrap()[0]);
+    let spans = tab_spans(&plain, o.tabs.as_ref().unwrap(), 6.0).unwrap();
+    let total = plain.length();
+    let first = spans[0].0;
+    // The cut at the bottom is the loop's length less the tabs, plus at
+    // most the run up to the first tab.
+    let tabbed: f64 = spans.iter().map(|(a, e)| e - a).sum();
+    let bottom = cut_length_at(&p, -6.0);
+    assert!(
+        bottom <= total - tabbed + first + 1e-6,
+        "{bottom} {total} {tabbed} {first}"
+    );
+}
+
+#[test]
+fn bad_values_and_combinations_are_refused_in_words() {
+    let refused = |o: &ContourOp| contour(o, &tool()).unwrap_err().to_string();
+    let mut o = op(Side::Outside);
+    o.finish_feed = Some(0.0);
+    assert!(refused(&o).contains("finish feedrate"));
+    let mut o = op(Side::Outside);
+    o.finishing_overlap = -1.0;
+    assert!(refused(&o).contains("finishing overlap"));
+    let mut o = op(Side::Outside);
+    o.finishing = Some(FinishingPasses {
+        passes: 2,
+        stepover: 0.0,
+    });
+    assert!(refused(&o).contains("stepover"));
+    o.finishing = Some(FinishingPasses {
+        passes: 2,
+        stepover: 1.0,
+    });
+    o.tabs = Some(Tabs {
+        layout: TabLayout::Count { count: 2 },
+        width: 4.0,
+        height: 2.0,
+    });
+    assert!(refused(&o).contains("Holding tabs and multiple finishing passes"));
+    let mut on = op(Side::On);
+    on.finishing = o.finishing;
+    assert!(refused(&on).contains("choose Outside or Inside"));
+}
+
+#[test]
+fn an_open_outline_on_the_line_is_still_cut_back_and_forth() {
+    let mut o = op(Side::On);
+    o.contours = vec![Contour::open(vec![
+        crate::geom::Vertex::line(0.0, 0.0),
+        crate::geom::Vertex::line(40.0, 0.0),
+    ])];
+    let p = contour(&o, &tool()).unwrap();
+    // Down, along, down, back: no rapid between its two depths.
+    let first_cut = p
+        .moves
+        .iter()
+        .position(|m| !matches!(m, Move::Rapid { .. }))
+        .unwrap();
+    let last_cut = p
+        .moves
+        .iter()
+        .rposition(|m| !matches!(m, Move::Rapid { .. }))
+        .unwrap();
+    assert!(
+        p.moves[first_cut..=last_cut]
+            .iter()
+            .all(|m| !matches!(m, Move::Rapid { .. })),
+        "{:?}",
+        p.moves
+    );
+}
+
+/// The length of the level cuts at `z` at `feed`.
+fn length_at_feed(p: &Toolpath, z: f64, feed: f64) -> f64 {
+    let mut at = [0.0, 0.0, 100.0];
+    let mut total = 0.0;
+    for m in &p.moves {
+        let to = m.to();
+        let f = match m {
+            Move::Line { feed, .. } | Move::Arc { feed, .. } => Some(*feed),
+            Move::Rapid { .. } => None,
+        };
+        if f == Some(feed) && (at[2] - z).abs() < 1e-9 && (to[2] - z).abs() < 1e-9 {
+            total += crate::toolpath::move_length(at, m);
+        }
+        at = to;
+    }
+    total
+}
+
+#[test]
+fn each_outline_keeps_its_own_side_through_the_passes() {
+    // A block cut outside with a 10 mm hole in it cut inside (mitcad#3018),
+    // three passes 1 mm apart: the block's passes 5, 4 and 3 mm out, the
+    // hole's 3 and 4 mm in (5 mm in has no room and is left out).
+    let mut o = op(Side::Outside);
+    o.contours
+        .push(Contour::rectangle([15.0, 5.0], [25.0, 15.0]));
+    o.sides = vec![Side::Outside, Side::Inside];
+    o.finishing = Some(FinishingPasses {
+        passes: 3,
+        stepover: 1.0,
+    });
+    o.finish_feed = Some(400.0);
+    let p = contour(&o, &tool()).unwrap();
+    let (min, _) = p.bounds().unwrap();
+    assert!((min[0] + 5.0).abs() < 1e-6, "{min:?}");
+    let hole: Vec<([f64; 3], f64)> = cuts_at(&p, -6.0)
+        .iter()
+        .filter(|(_, to)| to[0] > 10.0 && to[0] < 30.0 && to[1] > 0.0 && to[1] < 20.0)
+        .map(|(feed, to)| (*to, *feed))
+        .collect();
+    assert!(!hole.is_empty());
+    // Whether `p` lies on the square of the tool centre `inset` mm inside
+    // the hole (a loop may start part way along a side, where the tool
+    // came from).
+    let on_square = |p: [f64; 3], inset: f64| {
+        let (lo_x, hi_x, lo_y, hi_y) = (15.0 + inset, 25.0 - inset, 5.0 + inset, 15.0 - inset);
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
+        let within = |a: f64, lo: f64, hi: f64| a > lo - 1e-6 && a < hi + 1e-6;
+        ((near(p[0], lo_x) || near(p[0], hi_x)) && within(p[1], lo_y, hi_y))
+            || ((near(p[1], lo_y) || near(p[1], hi_y)) && within(p[0], lo_x, hi_x))
+    };
+    for (to, feed) in &hole {
+        let wall = on_square(*to, 3.0);
+        let next = on_square(*to, 4.0);
+        assert!(wall != next, "{to:?} {hole:?}");
+        // Only the wall pass at the finish feed.
+        assert_eq!(*feed, if wall { 400.0 } else { 1000.0 }, "{to:?} {hole:?}");
+    }
+    // The pass 4 mm in is cut, the one 5 mm in (no room) is not.
+    assert!(hole.iter().any(|(to, _)| on_square(*to, 4.0)), "{hole:?}");
+}
+
+#[test]
+fn with_a_ramp_down_the_contour_each_pass_ramps_and_the_wall_ends_with_its_overlap() {
+    let ramp = ContourRamp {
+        angle: 10.0,
+        max_stepdown: None,
+        feed: None,
+    };
+    let mut plain = op(Side::Outside);
+    plain.ramp = Some(ramp);
+    let before = contour(&plain, &tool()).unwrap();
+    let wall_lap = length_at_feed(&before, -6.0, 1000.0);
+    let mut o = plain.clone();
+    o.finishing = Some(FinishingPasses {
+        passes: 2,
+        stepover: 1.0,
+    });
+    o.finish_feed = Some(400.0);
+    o.finishing_overlap = 5.0;
+    let p = contour(&o, &tool()).unwrap();
+    // The outer pass's level lap at the cutting feed, the wall's at the
+    // finish feed with the overlap.
+    assert!(length_at_feed(&p, -6.0, 1000.0) > wall_lap + 1.0);
+    assert!(
+        (length_at_feed(&p, -6.0, 400.0) - (wall_lap + 5.0)).abs() < 1e-6,
+        "{} {wall_lap}",
+        length_at_feed(&p, -6.0, 400.0)
+    );
+    // Both passes ramp down: no move cuts straight down below the top.
+    let mut at = [0.0, 0.0, 100.0];
+    for m in &p.moves {
+        let to = m.to();
+        if !matches!(m, Move::Rapid { .. }) && to[2] < -1e-9 {
+            assert!(
+                (to[0] - at[0]).hypot(to[1] - at[1]) > 1e-9 || (to[2] - at[2]).abs() < 1e-9,
+                "a plunge: {m:?}"
+            );
+        }
+        at = to;
+    }
+    // Without the options the ramped toolpath is as before.
+    let mut cleared = o.clone();
+    cleared.finishing = None;
+    cleared.finish_feed = None;
+    cleared.finishing_overlap = 0.0;
+    assert_eq!(contour(&cleared, &tool()).unwrap(), before);
+}

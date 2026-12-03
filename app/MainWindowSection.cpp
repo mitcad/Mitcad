@@ -6,6 +6,12 @@
 // are ready, and the panel's numbers come after the view's update. A
 // feature preview's bodies are clipped the same way (mitcad#943,
 // framework/SectionPreview.hpp).
+//
+// Never on the UI thread while Section Analysis shows its section
+// (mitcad#3086): a body the kept clips lack is shown as they have it (an
+// older plane's clip) or whole until its round lands (catchUpSection), a
+// round's caps, their area and hatch are worked out with its clips, and a
+// model job runs beside the rounds instead of stopping them.
 #include "MainWindow.hpp"
 
 #include <chrono>
@@ -87,7 +93,9 @@ struct MeasureRound {
 } // namespace
 
 // What a view round computes: for each body it clips, its key and shape as
-// the view had them, and what the round left of it (or its error).
+// the view had them, and what the round left of it (or its error). A View
+// round also works out each body's caps with its clip (mitcad#3086,
+// `withCaps`), at the placement the view draws it at.
 struct MainWindow::SectionRound {
   QStringList keys;
   QStringList uids;
@@ -95,6 +103,9 @@ struct MainWindow::SectionRound {
   std::optional<rust::Box<PreparedClips>> prepared;
   std::vector<std::shared_ptr<geometry::Shape>> clipped;
   QStringList errors;
+  bool withCaps = false;
+  std::vector<TopLoc_Location> placements;
+  std::vector<std::shared_ptr<const SectionCaps>> caps;
 };
 
 namespace {
@@ -118,6 +129,17 @@ void clipForView(Round& round, const QJsonValue& plane, const geometry::CancelSo
   clock.start();
   ScopedTiming timing("section clips");
   const rust::Box<ClippedBodies> results = (*round.prepared)->run();
+  // The shapes the clips cut, for the caps (mitcad#3086): the detached
+  // copies only, which no other thread writes into (a body the plane
+  // passes is the body itself, left whole or removed: no caps).
+  std::vector<std::shared_ptr<geometry::Shape>> inputs(round.sources.size());
+  if (round.withCaps) {
+    for (std::size_t i = 0; i < inputs.size(); ++i) {
+      if ((*round.prepared)->detached(i)) {
+        inputs[i] = (*round.prepared)->input(i);
+      }
+    }
+  }
   round.prepared.reset();
   std::vector<TopoDS_Shape> fresh;
   for (std::size_t i = 0; i < round.sources.size(); ++i) {
@@ -157,6 +179,38 @@ void clipForView(Round& round, const QJsonValue& plane, const geometry::CancelSo
                             .arg(fresh.size())
                             .arg(static_cast<qulonglong>(meshed))
                             .arg(clock.elapsed());
+  // The caps of each body cut, their area and hatch (mitcad#3086), from the
+  // new shapes as they are now meshed: the view only draws them.
+  gp_Pnt origin;
+  gp_Dir normal;
+  if (!round.withCaps || stop.cancel_requested() || !cutPlaneOf(plane, origin, normal)) {
+    return;
+  }
+  QElapsedTimer capsClock;
+  capsClock.start();
+  const gp_Ax3 axes(origin, normal);
+  round.caps.assign(round.sources.size(), nullptr);
+  int capped = 0;
+  for (std::size_t i = 0; i < round.sources.size() && i < round.clipped.size(); ++i) {
+    if (stop.cancel_requested()) {
+      return;
+    }
+    if (!round.clipped[i] || !inputs[i] || i >= round.placements.size()) {
+      continue;
+    }
+    try {
+      round.caps[i] = sectionCapsOf(round.clipped[i]->occt(), inputs[i]->occt(), round.placements[i], axes);
+      capped += round.caps[i]->faces.empty() ? 0 : 1;
+    } catch (const Standard_Failure&) {
+      // None: the view works them out as it draws them.
+    } catch (const std::exception&) {
+    }
+  }
+  qDebug().noquote() << QStringLiteral("Section round caps at %1 %2: %3 bodies with caps in %4 ms")
+                            .arg(QString::fromUtf8(compactJson(QJsonObject{{QStringLiteral("plane"), plane}})),
+                                 threadOfWork())
+                            .arg(capped)
+                            .arg(capsClock.elapsed());
 }
 
 // A preview round's clips into its cut, on the UI thread once it is done
@@ -253,6 +307,7 @@ bool MainWindow::startSectionRound() {
   // The bodies the clips kept for this plane do not have.
   const bool samePlane = m_sectionState.plane == cut.plane;
   auto round = std::make_shared<SectionRound>();
+  round->withCaps = true;
   QJsonArray targets;
   for (std::size_t i = 0; i < cut.which.size(); ++i) {
     const BodyDisplay& body = bodies[cut.which[i]];
@@ -266,6 +321,7 @@ bool MainWindow::startSectionRound() {
     round->keys << key;
     round->uids << QString::fromStdString(body.uid);
     round->sources.push_back(body.shape);
+    round->placements.push_back(body.placement);
     targets.append(cut.targets.at(static_cast<qsizetype>(i)));
   }
   if (round->sources.empty()) {
@@ -275,7 +331,11 @@ bool MainWindow::startSectionRound() {
     round->prepared.emplace(idleDocument().prepare_clips(
         rustStr(compactJson({{QStringLiteral("plane"), cut.plane}, {QStringLiteral("bodies"), targets}}))));
   } catch (const std::exception& e) {
+    // Not clipped on the UI thread either (mitcad#3086): the bodies are
+    // shown whole with the error, as clips that failed.
     qWarning().noquote() << QStringLiteral("Section: not clipped off the UI thread: %1").arg(errorText(e));
+    keepFailedClips(*round, cut.plane, errorText(e));
+    showBodies();
     return false;
   }
   const QJsonValue plane = cut.plane;
@@ -288,34 +348,79 @@ bool MainWindow::startSectionRound() {
   return true;
 }
 
+void MainWindow::keepFailedClips(const SectionRound& round, const QJsonValue& plane, const QString& error) {
+  SectionState& kept = m_sectionState;
+  if (kept.plane != plane) {
+    kept.clips.clear();
+    kept.plane = plane;
+    kept.fromRounds = true;
+  }
+  for (std::size_t i = 0; i < round.sources.size(); ++i) {
+    kept.clips.insert(round.keys.value(static_cast<qsizetype>(i)),
+                      SectionClip{round.sources[i], nullptr, error, nullptr});
+  }
+}
+
 void MainWindow::showSectionRound(const SectionRound& round, const QJsonValue& plane, const QString& error) {
   if (plane != cutPlane()) {
     return; // shown another way since (whole, or the sketch's plane)
   }
   if (!error.isEmpty() || round.clipped.size() != round.sources.size()) {
-    qWarning().noquote() << QStringLiteral("Section: not clipped off the UI thread: %1")
-                                .arg(error.isEmpty() ? QStringLiteral("no clips") : error);
-    showBodies(); // clipped here
+    const QString why = error.isEmpty() ? QStringLiteral("no clips") : error;
+    qWarning().noquote() << QStringLiteral("Section: not clipped off the UI thread: %1").arg(why);
+    // Shown whole with the error, as clips that failed: not clipped on the
+    // UI thread instead (mitcad#3086).
+    keepFailedClips(round, plane, why);
+  } else {
+    SectionState& kept = m_sectionState;
+    if (kept.plane != plane) {
+      kept.clips.clear();
+      kept.plane = plane;
+      kept.fromRounds = true;
+    }
+    for (std::size_t i = 0; i < round.sources.size(); ++i) {
+      const qsizetype at = static_cast<qsizetype>(i);
+      kept.clips.insert(round.keys.value(at),
+                        SectionClip{round.sources[i], round.clipped[i], round.errors.value(at),
+                                    i < round.caps.size() ? round.caps[i] : nullptr});
+      if (!round.clipped[i]) {
+        // Shown whole; a crash inside OCCT is its error (mitcad#392).
+        qWarning().noquote() << QStringLiteral("Section: %1 shown whole: %2")
+                                    .arg(round.uids.value(at), round.errors.value(at));
+      }
+    }
+    qDebug().noquote() << QStringLiteral("Section view ready at %1: %2 bodies from the section worker")
+                              .arg(QString::fromUtf8(compactJson(QJsonObject{{QStringLiteral("plane"), plane}})))
+                              .arg(round.sources.size());
+  }
+  // A model job that does not stop the round (mitcad#3086) may still run:
+  // the bodies are shown from the kept clips once it is done. A body it
+  // changed has another shape than the clip's and gets a round of its own.
+  if (modelBusy()) {
+    m_documentSession->whenIdle(this, [this] { showBodies(); });
     return;
   }
-  SectionState& kept = m_sectionState;
-  if (kept.plane != plane) {
-    kept.clips.clear();
-    kept.plane = plane;
-  }
-  for (std::size_t i = 0; i < round.sources.size(); ++i) {
-    const qsizetype at = static_cast<qsizetype>(i);
-    kept.clips.insert(round.keys.value(at), SectionClip{round.sources[i], round.clipped[i], round.errors.value(at)});
-    if (!round.clipped[i]) {
-      // Shown whole; a crash inside OCCT is its error (mitcad#392).
-      qWarning().noquote() << QStringLiteral("Section: %1 shown whole: %2")
-                                  .arg(round.uids.value(at), round.errors.value(at));
-    }
-  }
-  qDebug().noquote() << QStringLiteral("Section view ready at %1: %2 bodies from the section worker")
-                            .arg(QString::fromUtf8(compactJson(QJsonObject{{QStringLiteral("plane"), plane}})))
-                            .arg(round.sources.size());
   showBodies(); // from the kept clips, then the measurement
+}
+
+void MainWindow::catchUpSection() {
+  SectionState& state = m_sectionState;
+  if (state.scheduled || !state.pending || m_sectionWorker == nullptr || m_section.isNull() ||
+      cutPlane() != m_section) {
+    return; // asked for already, or nothing missing
+  }
+  if (m_sectionWorker->busyWith(SectionWorker::Kind::View)) {
+    return; // the round that runs or waits shows the bodies when it lands, and asks again
+  }
+  if (modelBusy()) {
+    state.scheduled = true;
+    m_documentSession->whenIdle(this, [this] {
+      m_sectionState.scheduled = false;
+      catchUpSection();
+    });
+    return;
+  }
+  startSectionRound();
 }
 
 QString MainWindow::shownSectionName() const {
@@ -435,7 +540,7 @@ void MainWindow::measureIfWaiting() {
     waiting.reset(); // its panel is gone, or the section it measures
     return;
   }
-  if (m_sectionWorker->busyWith(SectionWorker::Kind::View)) {
+  if (m_sectionWorker->busyWith(SectionWorker::Kind::View) || m_sectionState.pending) {
     return; // after the view's update (showBodies asks again)
   }
   if (modelBusy()) {
@@ -454,6 +559,7 @@ void MainWindow::measureIfWaiting() {
     return;
   }
   waiting->posted = true;
+  waiting->revision = documentRevision();
   const quint64 id = waiting->id;
   m_sectionWorker->start(
       SectionWorker::Kind::Measure, QStringLiteral("measure"),
@@ -468,41 +574,34 @@ void MainWindow::measureIfWaiting() {
         qDebug().noquote() << QStringLiteral("Section measured %1").arg(threadOfWork());
       },
       [this, round, id](const QString& error) {
-        std::optional<SectionMeasurement>& current = m_sectionState.measurement;
-        if (!current || current->id != id) {
-          return; // a newer request
-        }
-        const SectionMeasurement measured = std::move(*current);
-        current.reset();
-        if (!measured.context) {
+        // A model job does not stop the round (mitcad#3086): its answer is
+        // given once the job is done, or measured again when the job
+        // changed the design.
+        const auto answer = [this, round, id, error] {
+          std::optional<SectionMeasurement>& current = m_sectionState.measurement;
+          if (!current || current->id != id) {
+            return; // a newer request
+          }
+          if (current->revision != documentRevision()) {
+            current->posted = false;
+            measureIfWaiting();
+            return;
+          }
+          const SectionMeasurement measured = std::move(*current);
+          current.reset();
+          if (!measured.context) {
+            return;
+          }
+          const QString failure = error.isEmpty() ? round->error : error;
+          measured.done(failure.isEmpty() ? QJsonDocument::fromJson(round->answer).object() : QJsonObject(),
+                        failure);
+        };
+        if (modelBusy()) {
+          m_documentSession->whenIdle(this, answer);
           return;
         }
-        const QString failure = error.isEmpty() ? round->error : error;
-        measured.done(failure.isEmpty() ? QJsonDocument::fromJson(round->answer).object() : QJsonObject(), failure);
+        answer();
       });
-}
-
-void MainWindow::redoSectionWork() {
-  if (m_sectionWorker == nullptr) {
-    return;
-  }
-  const SectionWorker::Stopped stopped = m_sectionWorker->cancel();
-  if (!stopped.view && !stopped.measure) {
-    return;
-  }
-  if (stopped.measure && m_sectionState.measurement) {
-    m_sectionState.measurement->posted = false;
-  }
-  // Done again once the window is idle: the view at the section's plane
-  // (a new round, or at once from the kept clips), which then measures.
-  const bool view = stopped.view;
-  m_documentSession->whenIdle(this, [this, view] {
-    if (!view) {
-      measureIfWaiting();
-    } else if (!startSectionRound()) {
-      showBodies();
-    }
-  });
 }
 
 } // namespace mitcad

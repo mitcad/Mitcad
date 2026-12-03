@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: MIT
 // The sketch features' icons stand apart in the timeline and the History
-// list (mitcad#2785, GitHub mitcad/Mitcad#715): a 2D sketch is a flat sheet
-// seen face on with a drawn contour, a 3D sketch a route out of a plane in
-// depth, both in the sketches' own violet. The violet is apart from the
-// solids' and the action's blue, the construction amber, the status hues and
-// the search's teal and reads on both themes; the solid features keep none
-// of it; and with the colours muted (the disabled drawing, one colour) the
-// sketches' outlines still differ from Extrude's, Hole's and Shell's at the
-// timeline's size with its thin outline and at the History list's. The
-// icons stay calm (mitcad#2869): a faint sheet, line work of the common
-// weight, one violet hue on both themes; and they are the features' own
-// assets (`sketch-feature` and the rest): the Create Sketch and Finish Sketch
-// commands keep their pencil and check without the violet.
+// list (mitcad#2785, GitHub mitcad/Mitcad#715) by the sketches' own violet:
+// the sketch pencil is drawn in it, on the commands and the features alike
+// (mitcad#2869). A 2D sketch feature is Create Sketch's drawing, the violet
+// pencil over a pale plane; a 3D sketch a route out of the plane drawn by
+// the same pencil. The violet is apart from the solids' and the action's
+// blue, the construction amber, the status hues and the search's teal and
+// reads on both themes; the solid features keep none of it; and with the
+// colours muted (the disabled drawing, one colour) the sketches' outlines
+// still differ from Extrude's, Hole's and Shell's at the timeline's size with
+// its thin outline and at the History list's. The pencil keeps the blue
+// pencil's faint fill and the common line weight, so that the Sketch button
+// sits calmly beside its neighbours.
 #include "UnitTests.hpp"
 #include "browser/DocumentSnapshot.hpp"
 #include "framework/Icons.hpp"
@@ -21,6 +21,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
+#include <iterator>
 #include <vector>
 
 #include <QColor>
@@ -51,10 +52,21 @@ using namespace mitcad;
 const char* const kSketchIcons[] = {"sketch-feature", "sketch-feature-locked", "sketch-3d-feature",
                                     "sketch-3d-feature-locked"};
 
-// The commands' icons on the toolbar and in menus, which keep their pencil,
-// plane and check without the features' violet (mitcad#2869): Create Sketch,
-// Finish Sketch and the older sketch icons.
-const char* const kCommandIcons[] = {"sketch", "sketch-locked", "sketch-3d", "sketch-3d-locked", "finish-sketch"};
+// The commands' icons with a pencil, drawn in the sketches' violet
+// (mitcad#2869): Create Sketch and its locked and 3D forms.
+const char* const kPencilCommandIcons[] = {"sketch", "sketch-locked", "sketch-3d"};
+
+// The sketch commands' icons without a pencil, which have nothing to draw
+// in the violet: Finish Sketch's check and the locked 3D sketch's route.
+const char* const kOtherCommandIcons[] = {"finish-sketch", "sketch-3d-locked"};
+
+// Each feature icon and the command icon it repeats: a 2D sketch feature is
+// Create Sketch's drawing (mitcad#2869).
+struct SameDrawing {
+  const char* feature;
+  const char* command;
+};
+const SameDrawing kSameDrawings[] = {{"sketch-feature", "sketch"}, {"sketch-feature-locked", "sketch-locked"}};
 
 // Solid features of a long timeline, which keep the blue family.
 const char* const kSolidIcons[] = {"extrude", "hole",  "shell",  "revolve", "fillet",
@@ -65,16 +77,25 @@ QByteArray iconSource(const QString& name) {
   return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
 }
 
-// True when the source draws anything in the sketches' accent.
-bool hasSketchAccent(const QString& name) {
+// True when the source draws anything in a role.
+bool hasRole(const QString& name, IconRole role) {
   static const QRegularExpression hex(QStringLiteral("#[0-9a-fA-F]{6}\\b"));
   QRegularExpressionMatchIterator matches = hex.globalMatch(QString::fromUtf8(iconSource(name)));
   while (matches.hasNext()) {
-    if (iconRole(QColor(matches.next().captured())) == IconRole::SketchAccent) {
+    if (iconRole(QColor(matches.next().captured())) == role) {
       return true;
     }
   }
   return false;
+}
+
+// True when the source draws anything in the sketches' accent.
+bool hasSketchAccent(const QString& name) { return hasRole(name, IconRole::SketchAccent); }
+
+// The drawing of a source without its comments.
+QString drawingOf(const QString& name) {
+  static const QRegularExpression comment(QStringLiteral("<!--[\\s\\S]*?-->"));
+  return QString::fromUtf8(iconSource(name)).remove(comment).trimmed();
 }
 
 double luminance(const QColor& color) {
@@ -158,19 +179,33 @@ void mappingTests() {
   CHECK(featureIcon(QStringLiteral("shell")) == QStringLiteral("shell"));
 }
 
-// The sketch features carry the accent; the solid features and the sketch
-// commands' icons none of it.
+// The sketch features and the sketch commands' pencils carry the accent, no
+// sketch icon the blue pencil, the solid features none of it.
 void accentUseTests() {
-  for (const char* name : kSketchIcons) {
+  std::vector<const char*> pencils(std::begin(kSketchIcons), std::end(kSketchIcons));
+  pencils.insert(pencils.end(), std::begin(kPencilCommandIcons), std::end(kPencilCommandIcons));
+  for (const char* name : pencils) {
+    CHECK(!iconSource(QString::fromLatin1(name)).isEmpty());
     if (!hasSketchAccent(QString::fromLatin1(name))) {
       std::fprintf(stderr, "%s: no sketch accent\n", name);
       CHECK(false);
     }
   }
-  for (const char* name : kCommandIcons) {
+  std::vector<const char*> sketches = pencils;
+  sketches.insert(sketches.end(), std::begin(kOtherCommandIcons), std::end(kOtherCommandIcons));
+  for (const char* name : sketches) {
     CHECK(!iconSource(QString::fromLatin1(name)).isEmpty());
-    if (hasSketchAccent(QString::fromLatin1(name))) {
-      std::fprintf(stderr, "%s: a command's icon in the sketch features' accent\n", name);
+    if (hasRole(QString::fromLatin1(name), IconRole::Pencil)) {
+      std::fprintf(stderr, "%s: a sketch icon with the blue pencil\n", name);
+      CHECK(false);
+    }
+  }
+  // A 2D sketch feature is Create Sketch's drawing.
+  for (const SameDrawing& same : kSameDrawings) {
+    const QString feature = drawingOf(QString::fromLatin1(same.feature));
+    CHECK(!feature.isEmpty());
+    if (feature != drawingOf(QString::fromLatin1(same.command))) {
+      std::fprintf(stderr, "%s: not the drawing of %s\n", same.feature, same.command);
       CHECK(false);
     }
   }
@@ -189,15 +224,12 @@ void accentColourTests() {
   for (const bool dark : {false, true}) {
     const QColor accent = iconRoleColour(IconRole::SketchAccent, dark, true);
     CHECK(accent.alphaF() > 0.99f);
-    // The sheet is a faint tint of it, so that the line work carries the
-    // hue (mitcad#2869: at most 10 %, on the dark theme too).
-    const QColor sheet = iconRoleColour(IconRole::SketchAccent, dark, false);
-    CHECK((sheet.rgb() & 0xffffff) == (accent.rgb() & 0xffffff));
-    CHECK(sheet.alphaF() > 0.02f && sheet.alphaF() <= 0.10f);
-    // The contour's end points are filled in the full accent, not in the
-    // sheet's tint (mitcad#2908).
-    const QColor point = iconRoleColour(IconRole::SketchAccent, dark, false, QColor(0xb0, 0x50, 0xe0));
-    CHECK(point.rgba() == accent.rgba());
+    // The pencil's fill is the accent at the blue pencil's faint opacity
+    // (mitcad#2869), so that its outline carries the hue.
+    const QColor fill = iconRoleColour(IconRole::SketchAccent, dark, false);
+    CHECK((fill.rgb() & 0xffffff) == (accent.rgb() & 0xffffff));
+    CHECK(std::abs(fill.alphaF() - iconRoleColour(IconRole::Pencil, dark, false).alphaF()) < 0.01f);
+    CHECK(fill.alphaF() < 0.5f);
     const QColor others[] = {
         iconRoleColour(IconRole::Action, dark, true),  iconRoleColour(IconRole::Sketch, dark, true),
         iconRoleColour(IconRole::ConstructionLine, dark, true), themeColor(ColorRole::Select, dark),
@@ -221,12 +253,10 @@ void accentColourTests() {
         CHECK(false);
       }
     }
-    // Drawn in the timeline: the sketches show the accent, the solid
-    // features do not. The 3D sketch's route lies on pixel edges at 24 and
-    // is drawn with no pixel quite opaque; its two solid end points carry
-    // the hue (mitcad#2908).
+    // Drawn in the timeline and on the toolbar's thin outline: the sketches'
+    // pencil shows the accent, the solid features do not.
     const IconBackdrop backdrop = dark ? IconBackdrop::Dark : IconBackdrop::Light;
-    for (const char* name : {"sketch-feature", "sketch-3d-feature"}) {
+    for (const char* name : {"sketch-feature", "sketch-3d-feature", "sketch"}) {
       CHECK(pixelsNear(render(QString::fromLatin1(name), backdrop, 24, kThinOutlineWeight, QIcon::Normal), accent) >=
             4);
     }
@@ -252,50 +282,52 @@ void accentHueTests() {
   CHECK(dark.lightnessF() > light.lightnessF());
 }
 
-// The sketches' line work is of the other icons' weight (mitcad#2869): the
-// contour no wider than the common 1.3, its end points the other icons'
-// filled points of radius 1.5 at most, without a ring around them, so that
-// the Sketch button sits calmly beside its neighbours. The points are filled
-// from the accent's point source, drawn in the full accent; a fill of the
-// accent's first source is the faint sheet (mitcad#2908).
-void weightTests() {
-  static const QRegularExpression element(QStringLiteral("<(path|circle|rect)\\b[^>]*>"));
+// The sketches' pencil is the blue pencil's drawing in the violet
+// (mitcad#2869): one filled pencil and its ferrule line, no stroke wider than
+// the common 1.3, over a pale plane (the pale surface's role, no violet
+// sheet), and no drawn contour or end points of the earlier sketch feature
+// icons.
+void pencilTests() {
+  static const QRegularExpression element(QStringLiteral("<(path|circle|rect|ellipse)\\b[^>]*>"));
   static const QRegularExpression width(QStringLiteral("\\bstroke-width=\"([^\"]*)\""));
-  static const QRegularExpression radius(QStringLiteral("\\br=\"([^\"]*)\""));
   const QString accent = QStringLiteral("\"#a040d0\"");
-  const QString pointSource = QStringLiteral("\"#b050e0\"");
-  for (const char* name : kSketchIcons) {
+  const QString pale = QStringLiteral("fill=\"#dbe7f7\"");
+  std::vector<const char*> pencils(std::begin(kSketchIcons), std::end(kSketchIcons));
+  pencils.push_back("sketch");
+  pencils.push_back("sketch-locked");
+  for (const char* name : pencils) {
     const QString source = QString::fromUtf8(iconSource(QString::fromLatin1(name)));
     CHECK(!source.isEmpty());
+    int bodies = 0;
     int lines = 0;
-    int points = 0;
+    int planes = 0;
     QRegularExpressionMatchIterator elements = element.globalMatch(source);
     while (elements.hasNext()) {
       const QRegularExpressionMatch match = elements.next();
       const QString text = match.captured();
-      if (text.contains(QStringLiteral("stroke=") + accent)) {
+      const bool filled = text.contains(QStringLiteral("fill=") + accent);
+      const bool stroked = text.contains(QStringLiteral("stroke=") + accent);
+      if (filled && stroked && match.captured(1) == QLatin1String("path")) {
+        ++bodies;
+      } else if (stroked && !filled) {
         ++lines;
-        const QRegularExpressionMatch own = width.match(text);
-        if (own.hasMatch() && own.captured(1).toDouble() > 1.3) {
-          std::fprintf(stderr, "%s: a contour of width %s\n", name, qPrintable(own.captured(1)));
-          CHECK(false);
-        }
-      }
-      if (match.captured(1) == QLatin1String("circle") && text.contains(QStringLiteral("fill=") + accent)) {
-        std::fprintf(stderr, "%s: an end point in the sheet's faint tint\n", name);
+      } else if (filled) {
+        std::fprintf(stderr, "%s: a violet fill that is not the pencil\n", name);
         CHECK(false);
       }
-      if (match.captured(1) == QLatin1String("circle") && text.contains(QStringLiteral("fill=") + pointSource)) {
-        ++points;
-        CHECK(radius.match(text).captured(1).toDouble() <= 1.5);
-        if (!text.contains(QStringLiteral("stroke=\"none\""))) {
-          std::fprintf(stderr, "%s: an end point with a ring\n", name);
+      if (stroked) {
+        const QRegularExpressionMatch own = width.match(text);
+        if (own.hasMatch() && own.captured(1).toDouble() > 1.3) {
+          std::fprintf(stderr, "%s: a pencil stroke of width %s\n", name, qPrintable(own.captured(1)));
           CHECK(false);
         }
       }
+      planes += text.contains(pale) ? 1 : 0;
     }
-    CHECK(lines == 1);
-    CHECK(points == 2);
+    if (bodies != 1 || lines != 1 || planes != 1) {
+      std::fprintf(stderr, "%s: %d pencils, %d ferrule lines, %d pale planes\n", name, bodies, lines, planes);
+      CHECK(false);
+    }
   }
 }
 
@@ -350,7 +382,7 @@ int sketchFeatureIconTests() {
   accentUseTests();
   accentColourTests();
   accentHueTests();
-  weightTests();
+  pencilTests();
   mutedOutlineTests();
   return failures;
 }

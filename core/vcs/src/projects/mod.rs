@@ -850,9 +850,15 @@ pub(crate) fn describe_project(name: &str, answer: &Value) -> Option<String> {
             Some(n) => format!("every {n} min"),
             None => "the application's default".to_owned(),
         };
+        let take = match sync["take_newer"].as_bool() {
+            Some(true) => "yes",
+            Some(false) => "no",
+            None => "the application's default",
+        };
         let _ = writeln!(
             out,
-            "Send each version at once: {send}; check for newer versions: {check}"
+            "Send each version at once: {send}; check for newer versions: {check}; get newer \
+             versions automatically: {take}"
         );
         if let Some(name) = local["name"].as_str() {
             let _ = writeln!(out, "Display name on this computer: {name}");

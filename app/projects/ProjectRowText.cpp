@@ -7,6 +7,7 @@
 #include <QFontMetrics>
 #include <QStringList>
 
+#include "../files/ProjectStorage.hpp"
 #include "ProjectsTree.hpp"
 
 namespace mitcad {
@@ -103,21 +104,44 @@ RowMarks projectMarks(const ProjectRow& row, int ahead, int behind, const QStrin
     marks.full = Text::tr("Cannot be read");
     marks.words = QStringLiteral("unreadable");
     return marks;
+  case ProjectRow::Kind::MitCadCloud: {
+    // MitCad Cloud (mitcad#1957): the space, and saves that wait.
+    marks.icon = row.cloudNeedsChoice > 0 ? QStringLiteral("warning")
+                 : row.cloudWaiting > 0   ? QStringLiteral("cloud-offline")
+                                          : QStringLiteral("cloud-synced");
+    QStringList full{projectKindName(ProjectState::Kind::MitCadCloud)};
+    QStringList words{QStringLiteral("mitcad cloud")};
+    if (!row.cloudSpace.isEmpty()) {
+      full << row.cloudSpace;
+      words << row.cloudSpace;
+    }
+    if (row.cloudNeedsChoice > 0) {
+      full << Text::tr("A save needs your choice");
+      words << QStringLiteral("needs a choice");
+    } else if (row.cloudWaiting > 0) {
+      full << Text::tr("%n saves wait", nullptr, row.cloudWaiting);
+      words << QStringLiteral("%1 waiting").arg(row.cloudWaiting);
+      marks.text = QString(QChar(0x2191)) + QString::number(row.cloudWaiting);
+    }
+    marks.full = full.join(dot());
+    marks.words = words.join(QStringLiteral(", "));
+    return marks;
+  }
   case ProjectRow::Kind::NoHistory:
     marks.text = QString(QChar(0x2013));
-    marks.full = Text::tr("No versions");
+    marks.full = projectKindName(ProjectState::Kind::NoHistory);
     marks.words = QStringLiteral("no versions");
     return marks;
   case ProjectRow::Kind::Local:
     if (row.noRemoteChosen) {
       marks.icon = QStringLiteral("cloud");
       marks.text = QStringLiteral("?");
-      marks.full = Text::tr("Cloud") + dot() + Text::tr("No remote chosen");
+      marks.full = projectKindName(ProjectState::Kind::Local, true) + dot() + Text::tr("No remote chosen");
       marks.words = QStringLiteral("cloud, no remote chosen");
       return marks;
     }
     // The row's icon tells Local already.
-    marks.full = Text::tr("Local");
+    marks.full = projectKindName(ProjectState::Kind::Local);
     marks.words = QStringLiteral("local");
     return marks;
   case ProjectRow::Kind::Cloud:
@@ -125,7 +149,9 @@ RowMarks projectMarks(const ProjectRow& row, int ahead, int behind, const QStrin
   }
   const QString up = QString(QChar(0x2191));
   const QString down = QString(QChar(0x2193));
-  QStringList full{Text::tr("Cloud")};
+  // Git, never "cloud" for people: the word is MitCad Cloud's (mitcad#2336,
+  // the storage's name since mitcad#2628); the logs' words stay.
+  QStringList full{projectKindName(ProjectState::Kind::Cloud)};
   QStringList words{QStringLiteral("cloud")};
   QStringList text;
   marks.icon = QStringLiteral("cloud");

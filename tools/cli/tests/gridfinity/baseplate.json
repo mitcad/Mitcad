@@ -1,0 +1,22 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The library's Gridfinity Baseplate (mitcad#2691), opened as tools/libraries/script_designs.py built it (gridfinity-library-test.cmake). Its corner at the origin, cells of 42 mm along +X and +Y, 5 mm high (0.35 mm open under the sockets' profile of 4.65)."},
+  {"comment": "3x2, the default row: 126 x 84 x 5, its base frame (a face frame, planar) at the corner of its underside, then its grid frame 3 x 2 cells on its top."},
+  {"expect": {"bodies": 1, "body": "Baseplate", "bbox": {"min": [0, 0, 0], "max": [126, 84, 5]}, "tolerance": 1e-6}},
+  {"expect": {"query": {"query": "mount_frames"}, "result": {"frames": [{"name": "base", "kind": "face", "joint": "planar", "frame": {"origin": [0, 0, 0]}}, {"name": "grid", "kind": "grid", "cells": [3, 2], "pitch": [42, 42]}]}}},
+  {"expect": {"feature": "Socket", "status": "ok"}},
+  {"expect": {"feature": "Sockets", "status": "ok"}},
+
+  {"comment": "With magnets: a floor of 2.4 + 1.2 mm under the sockets, the holes down into it."},
+  {"cmd": "apply_configuration", "name": "3x2 Magnets"},
+  {"expect": {"bodies": 1, "body": "Baseplate", "bbox": {"min": [0, 0, 0], "max": [126, 84, 8.6]}, "tolerance": 1e-6}},
+  {"expect": {"feature": "Magnet holes", "status": "ok"}},
+  {"expect": {"feature": "Cell magnets", "status": "ok"}},
+  {"expect": {"query": {"query": "mount_frames"}, "result": {"frames": [{"name": "base"}, {"name": "grid", "cells": [3, 2]}]}}},
+
+  {"comment": "4 x 3 without holes: the grid frame follows the options."},
+  {"cmd": "configure", "values": {"Width": 4, "Depth": 3, "Holes": "none"}},
+  {"expect": {"bodies": 1, "body": "Baseplate", "bbox": {"min": [0, 0, 0], "max": [168, 126, 5]}, "tolerance": 1e-6}},
+  {"expect": {"query": {"query": "mount_frames"}, "result": {"frames": [{"name": "base"}, {"name": "grid", "cells": [4, 3]}]}}},
+  {"expect": {"feature": "Sockets", "status": "ok"}}
+]

@@ -3746,3 +3746,239 @@ Both items, the five other designs of the comparison (`0f55ca9e`,
 index with fillets of four or more edges whose inputs are read), imported
 alone before and after: every item's outcome, inputs and history match the
 same (the same deviations), apart from the two items above.
+
+## Linked curves after a sweep the replay unites exactly (mitcad#2921)
+
+`db73863f`'s nut: since mitcad#2879 the sweep along its thread (item 9) is
+the replay's own exact union of its turns, its faces up to 8.3 µm off the
+stored ones, and the items after it are checked carrying that difference
+on. The sketch on the nut's top (Sketch9, item 18) has 12 linked curves:
+the outline the sweep leaves on the top face (nine splines and a line),
+an arc of the nut's rim and a circle. With the stored bodies under it 11
+of them were projections; on the replay's bodies 1.
+
+A linked line, circle, arc or ellipse that no edge projects onto within
+the snap's 2 µm is now looked for again within the import's geometric
+tolerance (`snap.rs`: the projection rule's candidates and the snap's
+options, the edges within 2 µm first; the move is noted as the item's
+deviation). On this design the second pass finds the line's edge (8.2 µm
+off), and the run's traces name the rest:
+
+| Group | Achieved / target | Cause of the gap |
+|---|---|---|
+| Sketch9 linked curves as projections | 1 / 12 | see below |
+| Sketch9 on the right plane | 1 / 1 | |
+| Extrude6 (item 19) parametric without a base feature after it | 0 / 1 | see below |
+| design features parametric | 136 / 137 | Extrude3 (item 93), mitcad#2739 |
+
+- The eight splines between the rim and the line (the outline's pieces):
+  the replay's top face is bounded by other edges than the stored one. The
+  replay's sweep splits its side faces in other places (one replay edge
+  runs along four of the file's splines, another along two), so each of
+  them lies on a part of a replay edge, and a projection follows whole
+  edges or whole edges end to end (`Projection` in `core/sketch/src/lib.rs`:
+  `source` and `chain`). They stay fixed reference geometry. Needed: the
+  sweep's side faces split where the file's are, or a projection of a part
+  of an edge.
+- The ninth spline follows one replay edge (5.8 µm off) and the line one
+  (8.2 µm off), but moving them alone opens the outline where the splines
+  that stay meet them (the region the extrusion after the sketch names
+  would change): both stay.
+- The rim's arc and the line: the arc was put on the edge of the sketch's
+  face (within 1e-5 mm), with the corner it shares with the line where the
+  face's edges meet; the replay's edges end 0.3 to 0.47 µm from there, so
+  the snap leaves both (a placed point moves no further) and neither is
+  exactly where its edge projects.
+
+Extrude6 (item 19) joins the region between the rim and the outline to
+the nut. Its result's new faces lie on the file's within 0.01 mm but one:
+a 5.23 mm² piece of a wall of the nut before the item, from the sketch's
+plane to the extrusion's top (x 12.64 to 13.69, y 19.10 to 20.69,
+z 40.78 to 43.19 mm), 1.26 mm from the file's result at its top, next to
+the corner where two of the outline's splines meet. At that point the
+replay's body before the item and the file's state before it both have the
+wall (0 and 1e-4 mm off): the difference is not an earlier item's. The
+file's join buries that wall and the replay's leaves it. What differs
+between the two joins is the profile against the walls it follows: the
+splines are at the file's numbers, the walls are the replay's, up to
+8.3 µm away (on the stored body the same join is exact). A base feature
+brings the nut to the file's state after the item, as before this round.
+Not settled: whether putting the splines on the parts of the replay's
+edges they follow (fixed reference geometry on the replay's walls, as the
+snap does for lines and arcs) makes the join bury the wall; the next probe
+is that move, then the item's check.
+
+### Second round: projections of a part of an edge
+
+A projection may now follow a part of its edge's curve, or of a chain's
+joined curve (`Projection::part`, fractions of the curve's parameter
+range; [commands.md](../../model-api/src/commands.md), *Projections of a
+part of an edge*). The import looks for a linked line or spline that no
+edges follow whole on a part of one edge, or of edges end to end whose
+first starts before it or whose last ends past it (`linked.rs`,
+`partial_chain`), and a spline on a part of an arc becomes that arc
+(the replay makes the sides that straight profile edges along the sweep's
+axis sweep exact cylinders; the file's are splines). On this design every
+one of the outline's ten curves is found, each 5.8 to 8.24 µm off its
+replay edge:
+
+| Linked curve | Replay edge(s) | Part |
+|---|---|---|
+| the line | one whole edge (the sweep's start face) | whole |
+| spline 1 | two edges of one side face, the first whole | 0 to 0.546 of the two joined |
+| splines 2, 3, 4 | one edge of that side face | 0.091–0.441, 0.441–0.777, 0.777–1 |
+| splines 5, 6 | one arc edge (an exact cylinder) | 0–0.6, 0.6–1, both arcs now |
+| splines 7, 8 | one arc edge (another cylinder) | 0.365–0.9999, 0.0001–0.365, both arcs |
+| spline 9 | one whole edge | whole |
+
+Put there all at once, the outline no longer closes: the replay's edges
+do not meet at the outline's corners as the file's curves do (the
+sketch's curves meet only within 1e-5 mm, `RESOLUTION` in
+`core/sketch/src/regions.rs`, the gap a profile's faces heal):
+
+| Corner | Gap on the replay's edges | Kind |
+|---|---|---|
+| spline 1 / spline 7 | 0.54 µm | along the arc: the arc's part ends where the file's corner is nearest, not where the replay's neighbouring edge ends (about 1e-6 mm off the circle) |
+| spline 8 / spline 9 | 0.39 µm | the same |
+| spline 9 / the rim's arc | 0.46 µm | along the rim: the rim's arc, kept on the sketch face's edge, is no chain candidate (an arc) |
+| the line / spline 6 | 0.22 µm | along the arc past its edge's end (the line's end lies on the circle within 1e-7 mm) |
+| spline 5 / spline 4 | 2.0e-5 mm | across: the side face's edge (a B-spline from the plane's cut through the swept spline face) ends 2.0e-5 mm outside the exact cylinder of the arc beside it (radius 21.12473 against 21.12475) |
+
+The first four are where the parts end, not the replay's geometry: a
+part end inside an edge, or an arc's or line's end, placed where the
+neighbouring replay edge ends would close them to about 1e-6 mm (not
+done). The fifth is the replay's sweep (mitcad#2836: the B-spline sides
+fitted on their own, the cylinders exact, fused with a fuzzy value of
+1e-5 mm): its edges there end 2.0e-5 mm apart, twice what a sketch
+joins. So the curves stay fixed reference geometry (Sketch9 linked
+curves as projections 1/12) and Extrude6's profile stays at the file's
+numbers, 8.3 µm off the walls it follows: its join still leaves the wall
+the file's buries, and a base feature brings the nut to the file's state
+after it. Needed: the sweep's spline sides meeting its cylinders within
+1e-5 mm (mitcad#2836's construction), and the part ends placed where the
+replay's neighbouring edges end.
+
+### Third round: the outline's corners closed on the replay's edges
+
+Three changes close the outline (`linked.rs`):
+
+- The corners. Where two linked curves found on the replay's edges meet
+  at a corner of the file's sketch but their parts end apart, each end
+  moves along its curve to where the two cross (`close_corners`): a
+  part's end inside an edge, or a line's or an arc's end past its edge's
+  end along the same line or circle (a projection's part may now reach
+  past a line's or a conic's ends, `project::curve_part`), a B-spline's
+  only within it. On this design the four corners of the earlier table
+  close to 1e-14 to 1.2e-8 mm; the fifth (spline 4 / spline 5, now
+  measured 1.19e-6 mm: the B-spline side edge ends outside the cylinder
+  and the two do not cross) is taken as closed, within a fifth of the
+  1e-5 mm at which a sketch's curves meet.
+- The rim's arc. Linked arcs are looked for on edges too, whole or on a
+  part (of a whole circle over its seam too); the rim's arc follows the
+  rim's whole edge, its ends where the line and the ninth spline end.
+- The region check. The circle of the sketch's own that the file holds
+  through the corner of the line and spline 6 now passes through the
+  corner where the replay's edges put it (8.2 µm off the file's), as the
+  solver makes it, so the curves there still meet. That circle then
+  lies on the replay's exact arcs (splines 5 and 6), which in the file
+  run up to 6 µm beside it: the sliver region between them is gone and
+  the outline's region is bounded by the circle along there, its key
+  changed. The move is kept where the regions are the same areas within
+  the import's tolerance (`regions_alike`: regions no wider than the
+  tolerance left out, the rest pairing by area and centroid).
+
+| Group | Achieved / target | Cause of the gap |
+|---|---|---|
+| Sketch9 linked curves as projections | 12 / 12 | |
+| Sketch9 on the right plane | 1 / 1 | |
+| Extrude6 (item 19) read and parametric, no base feature after it | 1 / 1 | |
+| design features parametric | 135 / 137 | Extrude3 (item 93), mitcad#2739; Fillet5 (item 137), below |
+
+Extrude6's join on the outline's projections buries the wall the file's
+buries: verified, 7.2e-5 off the file's state (4.4e-4 before), and the
+base feature after it is gone. The nut's items 20 to 136 now build on the
+replay's own body instead of the file's state after item 19, and
+Fillet5 (item 137), a rounding of the top edge of a bump the extrusion
+before it adds outside the nut's rim, fails there: the rounding is wider
+than the bump's top face and cannot meet the bump's inner wall beyond it
+(the geometry kernel stops the rounding where it rolls on an edge of a
+neighbouring face). On the file's exact state before it (the import with
+`--retry-bodies replace`) the same rounding is read and verified, so the
+cause is upstream. Not yet measured face by face; the likely place: the
+bump's end lies on the rim 16 µm from the corner
+where the sweep's wall (spline 9 of Sketch9, the replay's 5.8 µm off the
+file's) meets the rim, and the sweep's walls are the replay's, up to
+8.3 µm off the file's (item 9, mitcad#2879's exact union). Needed: the
+sweep's walls where the file's are (mitcad#2836's construction), or a
+retry of an item that fails on bodies within the tolerance on the file's
+exact state by default. Before this round the base feature after item 19
+hid it.
+
+### The rounding of the bump on the rim, measured face by face (mitcad#3056)
+
+Fillet5 (item 137) rounds with radius 2 the top edges of a bump that the
+extrusion before it (item 136) adds outside the nut's rim: a lens between
+the nut's cylinder (radius 25) and a cylinder of radius 5.185 bulging
+0.54 mm out of it, 5.3 mm long, from the plane 20 mm below up to
+z = 41.432. Its top face is 1.856 mm², at most 0.54 mm wide; between
+z = 40.919 and 41.432 a strip of the radius-25 cylinder (2.203 mm²)
+bounds it inside, where the sweep's groove opens behind it. The file names
+four edges, one of them lost in the file (the faces it names are not in
+the model where the item was made); the import finds three, one by its
+place: the top edge along the outer cylinder and the two bottom edges.
+
+The faces and edges of the bump, compared between the replay's body
+before the item and the file's state before it, are the same within
+1e-4 mm (areas 1.856066 / 1.856066, 2.202975 / 2.203049, 106.42685 /
+106.42689 mm², the edges' lengths within 2e-5 mm). The same three-edge
+rounding is read and verified on the file's state (9.6e-6, the import with
+`--retry-bodies replace`) and fails on the replay's body: "the rounding
+along an edge stops part of the way where it rolls on an edge of a
+neighbouring face".
+
+The file's result shows how far the rounding reaches: it takes the top
+face away, meets the strip at its top edge (the strip stays, 2.203 mm²),
+runs down the outer cylinder to z = 40.60, and at both ends runs past the
+bump's ends onto the nut's cylinder (its face from x = -2.92 to 2.94,
+down to z = 40.07, the cylinder 5.75 mm² smaller), with four small end
+faces there. Within that reach the two bodies differ where the sweep's
+groove meets the rim:
+
+| Where | The file's state before the item | The replay's body before it |
+|---|---|---|
+| the rim beyond the bump's left end | an edge of 0.279 mm to a vertex at x = -2.823, z = 41.090, where the groove's faces part along a level edge (z = 41.09004) | one edge of 26.7 mm on to x = -23.0, the groove's face one piece (z 40.53 to 42.20) |
+| the rim beyond the right end | an edge of 9.73 mm to x = 11.79 | an edge of 12.07 mm to x = 13.80 |
+| the groove's faces round the bump | four faces (15.40, 3.13, 44.54 and 15.39 mm²) | two faces (44.93 and 154.28 mm²) |
+
+So the first difference is the sweep's (item 9): its walls lie up to
+8.3 µm off the file's, within the tolerance, but its faces are split in
+other places (the replay's turns are the exact screw motion's pieces,
+mitcad#2836; the file's groove has a level edge 0.28 mm past the bump's
+end, inside the rounding's reach). The geometry kernel's walk past the
+bump's ends then rolls onto another face than on the file's body and
+stops. This round did not show which of the two splits the walk needs;
+that needs the dressup run on both bodies outside the import (the dump of
+`MITCAD_IMPORT_DRESSUPS`, `mitcad-rounding-specs --describe`).
+
+What would make the item read and parametric: the sweep's faces split
+where the file's are (a level edge through the groove at the file's height
+near the rim), or the rounding's walk carried past the end of a lens-shaped
+fin onto the cylinder it stands on whatever the faces beyond are split
+into (the dressup or a port patch). A retry on the file's exact state
+would bring the nut's body to the stored one before the item and keep the
+rounding, but it replaces a body within the tolerance, the nut's
+earlier items then no longer shaping it: the import does that only at the
+user's choice (`--retry-bodies replace`, mitcad#283), and it is not counted
+as a fix here.
+
+| Group (the design, 145 items) | Achieved / target | Cause of the gap |
+|---|---|---|
+| design features parametric | 135 / 137 | Extrude3 (item 93), mitcad#2739; Fillet5 (item 137), above |
+| Extrude6 (item 19) read and parametric, no base feature after it | 1 / 1 | |
+| Fillet5 (item 137) read and parametric | 0 / 1 | the sweep's faces split otherwise within the rounding's reach |
+| Fillet5's edges found | 3 / 4 | one edge reference lost in the file; one of the three found by its place |
+
+`f3d.sweep_carried` (`tools/cli/f3d-sweep-carried-test.cmake`) checks item
+19 on the replay's body while the design waits in the lab queue: parametric,
+verified, its inputs read or inferred, no retry on the file's exact state
+and no base feature after it in its component.

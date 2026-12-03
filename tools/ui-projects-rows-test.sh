@@ -40,7 +40,8 @@ unset EMAIL GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EM
 printf '[user]\n\tname = Ada Tester\n\temail = ada@example.invalid\n[init]\n\tdefaultBranch = main\n' \
   > "$GIT_CONFIG_GLOBAL"
 AUTHOR="Ada Tester <ada@example.invalid>"
-# The projects folder: the panel lists its projects.
+# The projects folder; the panel lists the open projects only (mitcad#2469):
+# each start opens plate.mitcad.
 export MITCAD_PROJECTS_DIR=$WORK/projects
 SHOP=$MITCAD_PROJECTS_DIR/Shop
 LONG=mounting-bracket-for-the-left-side-motor-assembly-rev-b
@@ -126,13 +127,14 @@ printf '[projects]\npanel=true\npanelTopBar=true\n' >> "$UI_CONFIG/Mitcad/Mitcad
 ui_start_display
 
 echo "--- 1. Floating: the long name elided in the middle, a lock as its mark"
-ui_start_app --chrome=floating
+ui_start_app --chrome=floating --open "$SHOP/plate.mitcad"
 expand_shop
 wait_text "v1 (lock); tooltip: " "its marks: the version and a lock"
 wait_text "; tooltip: $LONG / $SHOP/$LONG.mitcad / v1 · Editing elsewhere / " \
   "the tooltip has the full name, the path and Editing elsewhere"
 expect_elided "the name is elided in the narrow card"
-ui_expect_log "Projects text Shop/plate.mitcad: \"plate\" v1; tooltip: plate / " "the short name shows whole"
+# Open, it may show its edit lock as Editing here: the name and version.
+ui_expect_log "Projects text Shop/plate.mitcad: \"plate\" v1" "the short name shows whole"
 for _ in $(seq 1 100); do
   grep -F "Projects text Shop: " "$UI_LOG" | tail -1 | grep -qF "(cloud-synced); tooltip: " && break
   sleep 0.2
@@ -153,7 +155,7 @@ wait_text "Projects text Shop/$LONG.mitcad: \"$LONG\" v1 (lock)" "the whole name
 ui_key ctrl+q
 expect_exit "exited"
 
-ui_start_app --chrome=floating
+ui_start_app --chrome=floating --open "$SHOP/plate.mitcad"
 UI_MARK=0 # a new log
 ui_expect_log "Projects panel: card width $width (remembered)" "the width at the next start" 20
 expand_shop
@@ -169,7 +171,7 @@ ui_key ctrl+q
 expect_exit "exited"
 
 echo "--- 3. Docked: the dock's edge dragged wider, restored at the next start"
-ui_start_app
+ui_start_app --open "$SHOP/plate.mitcad"
 UI_MARK=0 # a new log
 expand_shop
 ui_expect_log "Projects edge at " "the dock's edge is logged" 20
@@ -187,7 +189,7 @@ expect_exit "exited"
 # a start with nothing kept.
 sed -i '/^\[dockState\]/,/^\[/{/^\[dockState\]/d;/^\[/!d}' "$UI_CONFIG/Mitcad/Mitcad.conf"
 
-ui_start_app
+ui_start_app --open "$SHOP/plate.mitcad"
 UI_MARK=0 # a new log
 ui_expect_log "Projects panel: dock width $dock restored" "restored at the next start" 20
 restored=""

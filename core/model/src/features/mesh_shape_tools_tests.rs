@@ -9,6 +9,8 @@
 
 use serde_json::{Value, json};
 
+use super::CombineMesh;
+
 use crate::exchange::{BaseInput, ImportBody, TriangleMesh};
 use crate::ids::{BodyUid, FeatureUid};
 use crate::notice::{FeatureError, NoticePlace};
@@ -97,7 +99,7 @@ fn smooth_makes_a_new_mesh_body_and_keeps_the_volume() {
     );
     let info = &doc.infos(uid)[0];
     assert!(
-        info.starts_with("Smoothed 8 vertices in 2 passes"),
+        info.starts_with("Smoothed 8 vertices (passes: 2)"),
         "{info}"
     );
     assert_eq!(
@@ -167,7 +169,7 @@ fn combine_joins_and_merges_meshes_and_hides_them() {
     );
     assert_eq!(
         doc.infos(uid),
-        ["Joined 2 meshes: a closed mesh of 12 triangles enclosing 1000 mm³"]
+        ["Joined 2 meshes: a closed mesh enclosing 1000 mm³ (triangles: 12)"]
     );
     assert_new_mesh_bodies(&mut doc, &[scan, other], uid, "MeshCombine1", 1);
     let uid = add(
@@ -177,7 +179,7 @@ fn combine_joins_and_merges_meshes_and_hides_them() {
     );
     assert_eq!(
         doc.infos(uid),
-        ["Merged 2 meshes into one body of 24 triangles"]
+        ["Merged 2 meshes into one body (triangles: 24)"]
     );
     assert_new_mesh_bodies(&mut doc, &[scan, other], uid, "MeshCombine1", 1);
 }
@@ -214,7 +216,10 @@ fn offset_measures_its_distance_and_shell_opens_its_openings() {
     );
     assert_eq!(
         doc.infos(uid),
-        ["Offset 2 mm outward; the surface lies 2 to 3.4641 mm from the mesh"]
+        [
+            "Offset 2 mm outward",
+            "The surface lies 2 to 3.4641 mm from the mesh"
+        ]
     );
     // (The mock kernel gives every body it adopts the box 0 to 10: the
     // message tells where the triangles went.)
@@ -227,7 +232,10 @@ fn offset_measures_its_distance_and_shell_opens_its_openings() {
     );
     assert_eq!(
         doc.infos(uid),
-        ["Shelled 2 mm inward: a closed wall of 28 triangles, open at 1 rim"]
+        [
+            "Shelled 2 mm inward: a closed wall (triangles: 28)",
+            "The wall is open at 1 rim"
+        ]
     );
     assert_new_mesh_bodies(&mut doc, &[mesh], uid, "MeshOffset1", 1);
     // Both ways: the wall from 1 mm inside to 1 mm outside.
@@ -260,7 +268,7 @@ fn offset_refuses_a_distance_that_turns_the_mesh_over() {
     assert!(
         said.message.contains(
             "Offset by 6 mm is more than the mesh can take: where its sides come closer than \
-             that allows (12 places), the offset surface would split apart, close a hole or \
+             that allows (places: 12), the offset surface would split apart, close a hole or \
              vanish"
         ),
         "{error}"
@@ -368,7 +376,7 @@ fn plane_cut_makes_two_capped_pieces() {
     );
     assert_eq!(
         doc.infos(uid),
-        ["Cut the mesh, the cut capped: kept the pieces 500 mm³ above and 500 mm³ below"]
+        ["Cut the mesh, the cut capped: kept the pieces above (500 mm³) and below (500 mm³)"]
     );
     // Above first, below second, each named after its piece.
     for (n, face) in [(0, "import(0)"), (1, "import(1)")] {
@@ -426,12 +434,21 @@ fn cube(size: f64, shift: f64) -> TriangleMesh {
 fn an_open_mesh_is_refused_with_its_hole_painted() {
     let mut open = cube(10.0, 0.0);
     open.triangles.drain(0..2);
-    let error = super::require_closed(&open, "Combine", "the target mesh").unwrap_err();
+    let error = super::require_closed(&open, CombineMesh::Target).unwrap_err();
     let said = FeatureError::from_text(&error);
+    // The counts after a colon, a whole message for each of Combine's
+    // meshes (mitcad#3148).
     assert_eq!(
         said.message,
-        "Combine needs closed meshes, and the target mesh is open: a hole. Repair Mesh fills \
-         holes and makes a mesh manifold"
+        "Combine needs closed meshes, and the target mesh is open (holes: 1, open edges: 4, \
+         edges of more than two triangles: 0). Repair Mesh fills holes and makes a mesh manifold"
+    );
+    let error = super::require_closed(&open, CombineMesh::NumberedTool(2)).unwrap_err();
+    assert!(
+        FeatureError::from_text(&error)
+            .message
+            .starts_with("Combine needs closed meshes, and tool mesh 2 is open (holes: 1,"),
+        "{error}"
     );
     assert_eq!(
         said.places,
@@ -440,13 +457,13 @@ fn an_open_mesh_is_refused_with_its_hole_painted() {
             max: [10.0, 10.0, 0.0]
         }]
     );
-    assert!(super::require_closed(&cube(10.0, 0.0), "Combine", "the target mesh").is_ok());
+    assert!(super::require_closed(&cube(10.0, 0.0), CombineMesh::Target).is_ok());
 }
 
 #[test]
 fn a_mesh_that_crosses_itself_is_refused_with_the_crossings_painted() {
     let crossed = crate::mesh_tools::merged(&[cube(10.0, 0.0), cube(10.0, 5.0)]);
-    let error = super::require_uncrossed(&crossed, "Combine", "the tool mesh").unwrap_err();
+    let error = super::require_uncrossed(&crossed, CombineMesh::Tool).unwrap_err();
     let said = FeatureError::from_text(&error);
     assert!(
         said.message.starts_with(
@@ -465,5 +482,5 @@ fn a_mesh_that_crosses_itself_is_refused_with_the_crossings_painted() {
             "{at:?}"
         );
     }
-    assert!(super::require_uncrossed(&cube(10.0, 0.0), "Combine", "the tool mesh").is_ok());
+    assert!(super::require_uncrossed(&cube(10.0, 0.0), CombineMesh::Tool).is_ok());
 }

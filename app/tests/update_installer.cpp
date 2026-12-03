@@ -30,6 +30,7 @@
 #include <QSettings>
 #include <QString>
 #include <QStringList>
+#include <QSysInfo>
 #include <QTemporaryDir>
 #include <QtGlobal>
 
@@ -130,9 +131,15 @@ void privateFolderTests() {
   CHECK(!(QFile::permissions(folder) & others));
 #endif
   // The same folder, the same code path, for macOS's disk image; one
-  // folder per run.
+  // folder per run. Named after this build's architecture's asset
+  // (mitcad#2994): macos-arm64 on Apple Silicon, macos-x64 on Intel.
   const QFileInfo image(mac.downloadPath(text("1.2.3")));
-  CHECK(image.fileName() == text("Mitcad-1.2.3-macos-arm64.dmg"));
+  const QString cpu = QSysInfo::buildCpuArchitecture();
+  if (cpu == text("arm64")) {
+    CHECK(image.fileName() == text("Mitcad-1.2.3-macos-arm64.dmg"));
+  } else if (cpu == text("x86_64")) {
+    CHECK(image.fileName() == text("Mitcad-1.2.3-macos-x64.dmg"));
+  }
   CHECK(image.absolutePath() == folder);
   CHECK(QFileInfo(windows.downloadPath(text("1.2.4"))).absolutePath() == folder);
   // Windows remembers it, once, for a later start to remove.

@@ -483,11 +483,24 @@ void test_fillet_tangent_chains() {
   large.radius = 4.8;
   check_top_front_face_end(*first, *fillet("F6", *first, {large}), "F6", "fillet", fillet_loss(4.8) * 50, 5,
                            [](double c) { return rounding_area_beyond(4.8, c); }, 4.8 * (1 - std::sqrt(0.5)));
-  // Variable radii cannot run out: refused in words.
+  // Variable radii cannot run out, but the kernel's own end at the
+  // selected edge (port patch 2972, mitcad#2972) rounds the one edge from
+  // 3 to 2, ending against the corner roundings. The kernel builds a
+  // variable rounding in pieces (here the middle and the run past each
+  // vertex), each named after the edge; no face of the feature is named
+  // after another edge.
   FilletSet variable = top;
   variable.size = FilletSize::Variable;
   variable.radius2 = 2;
-  CHECK(throws_with([&] { fillet("F6", *first, {variable}); }, "need Tangent Chain on"));
+  const ShapePtr sloped = fillet("F6", *first, {variable});
+  CHECK(closed_valid_solid(*sloped));
+  const int pieces = faces_matching(*sloped, "F6:fillet(" + top_front() + ")");
+  CHECK(pieces >= 1);
+  CHECK(faces_starting(*sloped, "F6:") == pieces);
+  CHECK(faces_matching(*sloped, "F6:face_end(" + top_front() + ")") >= 1);
+  CHECK(faces_starting(*sloped, "F6:runout") == 0);
+  CHECK(volume(*first) - volume(*sloped) > fillet_loss(2) * 50);
+  CHECK(volume(*first) - volume(*sloped) < fillet_loss(3) * 60);
   // On a block without tangent neighbours it makes no difference.
   CHECK(near(volume(*fillet("F6", *block(), {top})), 48000.0 - fillet_loss(3) * 60));
 }

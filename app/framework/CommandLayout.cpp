@@ -628,6 +628,8 @@ LayoutUserLayer LayoutUserLayer::fromJson(const QJsonObject& json, QString* erro
     }
     layer.changes.push_back(std::move(change));
   }
+  // A layer without a version is of the first format.
+  layer.version = json.value(QStringLiteral("version")).toInt(1);
   layer.hiddenTabs = stringList(json.value(QStringLiteral("hiddenTabs")));
   for (QString& tab : layer.hiddenTabs) {
     tab = renamedTabPlace(tab);
@@ -649,8 +651,6 @@ LayoutUserLayer LayoutUserLayer::fromJson(const QJsonObject& json, QString* erro
     place = renamedTabPlace(place);
   }
   layer.hiddenGroups.removeDuplicates();
-  // A layer without a version is of the first format.
-  layer.version = json.value(QStringLiteral("version")).toInt(1);
   const QJsonValue pins = json.value(QStringLiteral("pins"));
   if (!pins.isUndefined() && !pins.isObject()) {
     return fail(QStringLiteral("the pins are no object"));
@@ -1092,6 +1092,112 @@ CommandLayout LayoutUserLayer::applied(const CommandLayout& base) const {
   return layout;
 }
 
+namespace {
+
+const QString kFileMenu = QStringLiteral("menu/FILE");
+
+bool isFileMenuPlace(const QString& place) {
+  return place == kFileMenu || place.startsWith(kFileMenu + QLatin1Char('/'));
+}
+
+// The File menu before mitcad#2628: each command's place in it.
+QString oldFileMenuPlace(const QString& id) {
+  static const std::pair<const char*, const char*> places[] = {
+      {"file.new_design", ""},           {"file.open", ""},
+      {"file.open_from_project", ""},    {"file.open_read_only", ""},
+      {"file.close", ""},                {"file.save", ""},
+      {"file.save_as", ""},              {"file.save_to_project", ""},
+      {"file.save_version", ""},         {"file.version_history", ""},
+      {"file.design_properties", ""},    {"cloud.turn_on", ""},
+      {"file.import", ""},               {"file.export", ""},
+      {"file.export_script", ""},        {"view.export_snapshot", ""},
+      {"view.export_turntable", ""},
+      {"file.create_drawing", ""},       {"file.export_drawing", ""},
+      {"file.print", ""},                {"file.recover", ""},
+      {"file.exit", ""},                 {"file.new_project", "PROJECT"},
+      {"file.open_project", "PROJECT"},  {"file.open_remote", "PROJECT"},
+      {"file.sync", "PROJECT"},          {"file.check_remote", "PROJECT"},
+      {"file.remote_browser", "PROJECT"}, {"file.project_settings", "PROJECT"},
+      {"file.web_viewer", "PROJECT"},    {"file.update_web_viewer", "PROJECT"},
+      {"cloud.sign_in", "MITCAD CLOUD"}, {"cloud.open", "MITCAD CLOUD"},
+      {"cloud.new_project", "MITCAD CLOUD"}, {"cloud.move_project", "MITCAD CLOUD"},
+      {"cloud.publish_design", "MITCAD CLOUD"}, {"cloud.retry", "MITCAD CLOUD"},
+      {"cloud.pull", "MITCAD CLOUD"},    {"cloud.rights", "MITCAD CLOUD"},
+      {"cloud.sign_out", "MITCAD CLOUD"}};
+  const QByteArray wanted = id.toUtf8();
+  for (const auto& [command, submenu] : places) {
+    if (wanted == command) {
+      return submenu[0] == '\0' ? kFileMenu : kFileMenu + QLatin1Char('/') + QLatin1String(submenu);
+    }
+  }
+  return QString();
+}
+
+} // namespace
+
+int LayoutUserLayer::migrateFileMenu(const CommandLayout& defaults) {
+  const QString goneSubmenu = kFileMenu + QStringLiteral("/MITCAD CLOUD");
+  // The command's places in the new File menu.
+  const auto newPlaces = [&defaults](const QString& id) {
+    QStringList places;
+    for (const QString& place : defaults.placesOf(id)) {
+      if (isFileMenuPlace(place)) {
+        places.append(place);
+      }
+    }
+    return places;
+  };
+  int count = 0;
+  std::vector<LayoutChange> kept;
+  for (LayoutChange change : changes) {
+    if (!isFileMenuPlace(change.place)) {
+      kept.push_back(std::move(change));
+      continue;
+    }
+    const bool fromGone = change.place == goneSubmenu;
+    if (fromGone) {
+      change.place = kFileMenu; // the submenu is gone: its additions go to the File menu
+    }
+    const QString old = oldFileMenuPlace(change.id);
+    const QStringList now = newPlaces(change.id);
+    bool keep = true;
+    switch (change.op) {
+    case LayoutChange::Op::Hide:
+      if (!old.isEmpty() && now.isEmpty()) {
+        keep = false; // it left the menu
+      } else if (!old.isEmpty() && !now.contains(change.place)) {
+        change.place = now.first(); // it moved with the default
+        ++count;
+      }
+      break;
+    case LayoutChange::Op::Add:
+      // The old menu's own entry moved about in it: it left with the menu.
+      // A command of the user's own stays.
+      if (!old.isEmpty() && now.isEmpty()) {
+        keep = false;
+      } else if (fromGone) {
+        ++count;
+      }
+      break;
+    case LayoutChange::Op::Order:
+    case LayoutChange::Op::Button:
+    case LayoutChange::Op::Group:
+      // An order of the gone submenu means nothing; elsewhere an order of
+      // entries no longer there orders nothing.
+      keep = !fromGone;
+      break;
+    }
+    if (!keep) {
+      ++count;
+      continue;
+    }
+    kept.push_back(std::move(change));
+  }
+  changes = std::move(kept);
+  version = kVersion;
+  return count;
+}
+
 // ---------------------------------------------------------------------------
 // The store
 
@@ -1175,6 +1281,9 @@ void CommandLayoutStore::load() {
   m_user = LayoutUserLayer();
   const QString stored = QSettings().value(settingsKey()).toString();
   m_stored = stored;
+  // The format the layer was saved in, before a move below makes it the
+  // current one (LayoutUserLayer::kVersion).
+  int readVersion = LayoutUserLayer::kVersion;
   if (!stored.isEmpty()) {
     QJsonParseError parse;
     const QJsonDocument document = QJsonDocument::fromJson(stored.toUtf8(), &parse);
@@ -1191,6 +1300,16 @@ void CommandLayoutStore::load() {
       m_notice = tr("Your toolbar and menu layout could not be read, so the default layout is shown.");
       qWarning().noquote() << QStringLiteral("Layout: the user's layout is malformed (%1): the default is used")
                                   .arg(error);
+    } else if (m_user.version < LayoutUserLayer::kVersion) {
+      readVersion = m_user.version;
+      // A layer of an earlier File menu (mitcad#2628), once; a layer of 2
+      // may have it already, and stays as it is then.
+      const int moved = m_user.migrateFileMenu(m_defaults);
+      qInfo().noquote() << QStringLiteral("Layout: the user's layer moved to the File menu of version %1 (%2 changes "
+                                          "dropped or moved)")
+                               .arg(LayoutUserLayer::kVersion)
+                               .arg(moved);
+      save();
     }
   }
   // The toolbar's pins of an earlier version (mitcad#1951), once.
@@ -1201,8 +1320,8 @@ void CommandLayoutStore::load() {
   // Only for a layer of the first format: a later one's changes of
   // SOLID/ASSEMBLE are the Solid group's own, and stay its own.
   const bool groupMoved =
-      m_user.version < 2 && m_user.moveGroupToTab(m_defaults, QStringLiteral("SOLID"), QStringLiteral("ASSEMBLY"),
-                                                  QStringLiteral("ASSEMBLE"), QStringLiteral("MODIFY"));
+      readVersion < 2 && m_user.moveGroupToTab(m_defaults, QStringLiteral("SOLID"), QStringLiteral("ASSEMBLY"),
+                                                 QStringLiteral("ASSEMBLE"), QStringLiteral("MODIFY"));
   if (groupMoved) {
     qInfo().noquote() << QStringLiteral("Layout: the user's changes of SOLID/ASSEMBLE also applied to ASSEMBLY/ASSEMBLE");
   }

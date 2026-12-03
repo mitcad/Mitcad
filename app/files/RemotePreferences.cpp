@@ -93,11 +93,11 @@ public:
 } // namespace
 
 RemotePreferencesBox::RemotePreferencesBox(QWidget* parent)
-    : QGroupBox(tr("Cloud"), parent), m_settings(RemoteSettings::load()), m_author(VersionSettings::load()) {
+    : QGroupBox(tr("Git"), parent), m_settings(RemoteSettings::load()), m_author(VersionSettings::load()) {
   auto* form = new QFormLayout(this);
   m_git = new QLineEdit(QDir::toNativeSeparators(m_settings.git));
   m_git->setPlaceholderText(tr("Found automatically"));
-  m_git->setToolTip(tr("The git program that sends and gets the versions of Cloud projects"));
+  m_git->setToolTip(tr("The git program that sends and gets the versions of git projects"));
   auto* browse = new QPushButton(tr("Bro&wse…"));
   auto* gitRow = new QHBoxLayout;
   gitRow->addWidget(m_git, 1);
@@ -129,6 +129,15 @@ RemotePreferencesBox::RemotePreferencesBox(QWidget* parent)
   m_push->setChecked(m_settings.autoPush);
   m_push->setToolTip(tr("Off: only Sync sends the versions"));
   form->addRow(QString(), m_push);
+  // mitcad#2348: the remote's newer versions taken by themselves when
+  // nothing local is in the way, and the listed git projects synced in the
+  // background.
+  m_take = new QCheckBox(tr("Get &newer versions automatically (default for projects)"));
+  m_take->setObjectName(QStringLiteral("cloudTakeNewer"));
+  m_take->setChecked(m_settings.takeNewer);
+  m_take->setToolTip(tr("Projects take them while they, or the files they change, are not open. Off: only Sync "
+                        "takes them"));
+  form->addRow(QString(), m_take);
   m_minutes = new QSpinBox;
   m_minutes->setRange(0, RemoteSettings::kMaxCheckMinutes);
   m_minutes->setSuffix(tr(" min"));
@@ -149,7 +158,7 @@ RemotePreferencesBox::RemotePreferencesBox(QWidget* parent)
   m_broker = new QLineEdit(m_settings.defaultBroker);
   m_broker->setPlaceholderText(QStringLiteral("mqtts://broker.example.com:8883"));
   m_broker->setEnabled(m_settings.allowLive);
-  auto* brokerLabel = new QLabel(tr("Default b&roker for new Cloud projects:"));
+  auto* brokerLabel = new QLabel(tr("Default b&roker for new git projects:"));
   brokerLabel->setBuddy(m_broker);
   form->addRow(brokerLabel, m_broker);
   connect(m_live, &QCheckBox::toggled, m_broker, &QWidget::setEnabled);
@@ -334,6 +343,7 @@ RemoteSettings RemotePreferencesBox::chosen() const {
   settings.git = QDir::fromNativeSeparators(m_git->text().trimmed());
   settings.checkMinutes = m_minutes->value();
   settings.autoPush = m_push->isChecked();
+  settings.takeNewer = m_take->isChecked();
   settings.allowLive = m_live->isChecked();
   settings.defaultBroker = m_broker->text().trimmed();
   return settings;

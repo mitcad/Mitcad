@@ -667,7 +667,8 @@ impl CamToolLibrary {
 /// Where a design's machine was copied from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MachineOrigin {
-    /// `user` or `project`.
+    /// `user` or `project`, or `examples` for one of MitCad's example
+    /// machines (mitcad#2901).
     pub library: String,
     pub id: String,
     /// The library file's version that was copied.
@@ -971,6 +972,64 @@ impl Default for WcsOrigin {
     }
 }
 
+/// Which two of a mill's work axes are given (picked, or the design's
+/// own); the third follows from them, right-handed (mitcad#3012).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WcsOrientation {
+    /// Z and X given, Y follows (as before the orientation existed).
+    #[default]
+    ZAndX,
+    /// Z and Y given, X follows.
+    ZAndY,
+    /// X and Y given, Z follows.
+    XAndY,
+}
+
+impl WcsOrientation {
+    pub fn is_default(&self) -> bool {
+        *self == WcsOrientation::ZAndX
+    }
+
+    /// The axis that follows from the other two (0 X, 1 Y, 2 Z).
+    pub fn follows(self) -> usize {
+        match self {
+            WcsOrientation::ZAndX => 1,
+            WcsOrientation::ZAndY => 0,
+            WcsOrientation::XAndY => 2,
+        }
+    }
+
+    /// Why a pick of the axis that follows is refused.
+    pub fn pick_follows(self) -> &'static str {
+        match self {
+            WcsOrientation::ZAndX => {
+                "Y follows from Z and X: clear the Y pick, or choose Z and Y or X and Y."
+            }
+            WcsOrientation::ZAndY => {
+                "X follows from Z and Y: clear the X pick, or choose Z and X or X and Y."
+            }
+            WcsOrientation::XAndY => {
+                "Z follows from X and Y: clear the Z pick, or choose Z and X or Z and Y."
+            }
+        }
+    }
+
+    /// Why a flip of the axis that follows is refused.
+    pub fn flip_follows(self) -> &'static str {
+        match self {
+            WcsOrientation::ZAndX => "Y follows from Z and X: flip Z or X instead.",
+            WcsOrientation::ZAndY => "X follows from Z and Y: flip Z or Y instead.",
+            WcsOrientation::XAndY => "Z follows from X and Y: flip X or Y instead.",
+        }
+    }
+}
+
+/// The orientation, a Y pick or a flip asked of a lathe's setup
+/// (mitcad#3012).
+pub const LATHE_AXES: &str = "A lathe's axes are its own: the orientation, a Y pick and the \
+                              flips are a mill's; Reverse Z turns a lathe's part round.";
+
 /// The work coordinate system: its origin and axes. Z is the tool axis,
 /// pointing up out of the material.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -991,6 +1050,58 @@ pub struct Wcs {
     /// The occurrence `x` was picked in.
     #[serde(default, skip_serializing_if = "OccurrencePath::is_empty")]
     pub x_occurrence: OccurrencePath,
+    /// Which two axes are given; the third follows (a mill's only,
+    /// mitcad#3012). Z and X when left out.
+    #[serde(default, skip_serializing_if = "WcsOrientation::is_default")]
+    pub orientation: WcsOrientation,
+    /// Y along an axis (a straight edge), with the orientation `z_and_y`
+    /// (turned square to Z) or `x_and_y` (turned square to X); the
+    /// design's own Y when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub y: Option<GeomRef>,
+    /// The occurrence `y` was picked in.
+    #[serde(default, skip_serializing_if = "OccurrencePath::is_empty")]
+    pub y_occurrence: OccurrencePath,
+    /// A given axis turned the other way (a mill's only). The axis that
+    /// follows turns with it, so the axes stay right-handed: a half turn
+    /// about the other given axis.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub flip_x: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub flip_y: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub flip_z: bool,
+}
+
+impl Wcs {
+    /// Whether anything but the Z and X picks is set: the orientation,
+    /// the Y pick or a flip (a mill's only).
+    pub fn mill_axes_set(&self) -> bool {
+        !self.orientation.is_default() || self.y.is_some() || self.flips().contains(&true)
+    }
+
+    /// The picks of X, Y and Z: whether each is given.
+    pub fn picked(&self) -> [bool; 3] {
+        [self.x.is_some(), self.y.is_some(), self.z.is_some()]
+    }
+
+    /// The flips of X, Y and Z.
+    pub fn flips(&self) -> [bool; 3] {
+        [self.flip_x, self.flip_y, self.flip_z]
+    }
+
+    /// What is refused of the axes alone: a pick or a flip of the axis
+    /// that follows.
+    pub fn check_axes(&self) -> Result<(), &'static str> {
+        let follows = self.orientation.follows();
+        if self.picked()[follows] {
+            return Err(self.orientation.pick_follows());
+        }
+        if self.flips()[follows] {
+            return Err(self.orientation.flip_follows());
+        }
+        Ok(())
+    }
 }
 
 fn one_u8() -> u8 {
@@ -1392,6 +1503,29 @@ pub struct Lead {
     pub radius: CamValue,
 }
 
+/// Multiple Finishing Passes on a Contour: `count` passes in all
+/// (Number of Finishing Passes), `stepover` apart (Stepover), the last at
+/// the wall.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FinishingPasses {
+    pub count: u32,
+    pub stepover: CamValue,
+}
+
+/// A Contour's ramp down the contour (mitcad#3017), in place of the passes
+/// at set depths and of the entry: along each outline going down steadily
+/// at `angle` from the top to the bottom, at most `max_stepdown` a lap
+/// (the step down when left out), then once along it at the bottom. The
+/// laps going down run at `feed` (the cutting feed when left out).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ContourRamp {
+    pub angle: CamValue,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_stepdown: Option<CamValue>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feed: Option<CamValue>,
+}
+
 /// What an operation does.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -1780,6 +1914,34 @@ pub struct CamOperation {
     pub tabs: Option<Tabs>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lead: Option<Lead>,
+    /// A Contour's run on past each end of an open outline cut beside it
+    /// (the tangential extension), straight along it; none: 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tangential_extension: Option<CamValue>,
+    /// A Contour's Multiple Finishing Passes; none: one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finishing_passes: Option<FinishingPasses>,
+    /// A Contour's Finish Feedrate: the final pass's feed
+    /// at the wall; none: the cutting feed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finish_feedrate: Option<CamValue>,
+    /// A Contour's Repeat Finishing Pass: the final pass
+    /// round a closed outline twice (a spring pass).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub repeat_finishing_pass: bool,
+    /// A Contour's Finishing Overlap: how far the final
+    /// pass runs on past its start round a closed outline; none: 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finishing_overlap: Option<CamValue>,
+    /// A Contour's ramp down the contour (mitcad#3017).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contour_ramp: Option<ContourRamp>,
+    /// A Contour's outlines cut on the other side of their line from its
+    /// Side (mitcad#3018), by number from 1 in the order
+    /// `cam_contour_outlines` gives them; ascending, each once. Not used on
+    /// the line.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub flipped_outlines: Vec<u32>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub suppressed: bool,
     /// The fingerprint of the inputs its toolpath was last generated from
@@ -1900,6 +2062,25 @@ impl CamOperation {
         if let Some(lead) = &self.lead {
             out.push((&lead.radius, Length));
         }
+        if let Some(extension) = &self.tangential_extension {
+            out.push((extension, Length));
+        }
+        if let Some(passes) = &self.finishing_passes {
+            out.push((&passes.stepover, Length));
+        }
+        // A feed: millimetres per minute.
+        if let Some(feed) = &self.finish_feedrate {
+            out.push((feed, Length));
+        }
+        if let Some(overlap) = &self.finishing_overlap {
+            out.push((overlap, Length));
+        }
+        if let Some(ramp) = &self.contour_ramp {
+            out.push((&ramp.angle, Angle));
+            for value in [&ramp.max_stepdown, &ramp.feed].into_iter().flatten() {
+                out.push((value, Length));
+            }
+        }
         // The 3-axis operations' angles.
         match &self.kind {
             OperationKind::RasterFinish { angle, slope } => {
@@ -2004,6 +2185,27 @@ impl CamOperation {
         }
         if let Some(lead) = &mut self.lead {
             out.push((&mut lead.radius, Length));
+        }
+        if let Some(extension) = &mut self.tangential_extension {
+            out.push((extension, Length));
+        }
+        if let Some(passes) = &mut self.finishing_passes {
+            out.push((&mut passes.stepover, Length));
+        }
+        if let Some(feed) = &mut self.finish_feedrate {
+            out.push((feed, Length));
+        }
+        if let Some(overlap) = &mut self.finishing_overlap {
+            out.push((overlap, Length));
+        }
+        if let Some(ramp) = &mut self.contour_ramp {
+            out.push((&mut ramp.angle, Angle));
+            for value in [&mut ramp.max_stepdown, &mut ramp.feed]
+                .into_iter()
+                .flatten()
+            {
+                out.push((value, Length));
+            }
         }
         match &mut self.kind {
             OperationKind::RasterFinish { angle, slope } => {
@@ -2507,6 +2709,19 @@ pub fn check_operation(op: &CamOperation) -> Result<(), String> {
     {
         return Err("An outline has 1 to 64 holding tabs.".to_owned());
     }
+    if op.tangential_extension.is_some() && !matches!(op.kind, OperationKind::Contour { .. }) {
+        return Err("Only a Contour runs on past the ends of an open outline.".to_owned());
+    }
+    if op.contour_ramp.is_some() && !matches!(op.kind, OperationKind::Contour { .. }) {
+        return Err("Only a Contour ramps down its outlines.".to_owned());
+    }
+    // Outlines cut on their other side (mitcad#3018).
+    if !op.flipped_outlines.is_empty() && !matches!(op.kind, OperationKind::Contour { .. }) {
+        return Err("Only a Contour's outlines are flipped to their other side.".to_owned());
+    }
+    if op.flipped_outlines.contains(&0) {
+        return Err("Flipped outlines are numbered from 1.".to_owned());
+    }
     // A turning operation reads the setup's bodies; grooving and
     // threading may read the face they cut (mitcad#1869).
     if op.kind.is_turning() {
@@ -2762,6 +2977,23 @@ pub struct CamOperationInput {
     pub tabs: Option<Option<Tabs>>,
     #[serde(default, deserialize_with = "double")]
     pub lead: Option<Option<Lead>>,
+    #[serde(default, deserialize_with = "double")]
+    pub tangential_extension: Option<Option<CamValue>>,
+    #[serde(default, deserialize_with = "double")]
+    pub finishing_passes: Option<Option<FinishingPasses>>,
+    #[serde(default, deserialize_with = "double")]
+    pub finish_feedrate: Option<Option<CamValue>>,
+    #[serde(default)]
+    pub repeat_finishing_pass: Option<bool>,
+    #[serde(default, deserialize_with = "double")]
+    pub finishing_overlap: Option<Option<CamValue>>,
+    /// A Contour's ramp down the contour (mitcad#3017); null: none.
+    #[serde(default, deserialize_with = "double")]
+    pub contour_ramp: Option<Option<ContourRamp>>,
+    /// A Contour's flipped outlines (mitcad#3018), numbered in the order
+    /// of the operation's outlines after the edit; empty: none.
+    #[serde(default)]
+    pub flipped_outlines: Option<Vec<u32>>,
     #[serde(default)]
     pub suppressed: Option<bool>,
     /// A turning operation's values (mitcad#1869); null clears them.
@@ -2829,6 +3061,29 @@ impl CamOperationInput {
         }
         if let Some(lead) = self.lead {
             op.lead = lead;
+        }
+        if let Some(extension) = self.tangential_extension {
+            op.tangential_extension = extension;
+        }
+        if let Some(passes) = self.finishing_passes {
+            op.finishing_passes = passes;
+        }
+        if let Some(feed) = self.finish_feedrate {
+            op.finish_feedrate = feed;
+        }
+        if let Some(repeat) = self.repeat_finishing_pass {
+            op.repeat_finishing_pass = repeat;
+        }
+        if let Some(overlap) = self.finishing_overlap {
+            op.finishing_overlap = overlap;
+        }
+        if let Some(ramp) = self.contour_ramp {
+            op.contour_ramp = ramp;
+        }
+        if let Some(mut flipped) = self.flipped_outlines {
+            flipped.sort_unstable();
+            flipped.dedup();
+            op.flipped_outlines = flipped;
         }
         if let Some(suppressed) = self.suppressed {
             op.suppressed = suppressed;
@@ -3239,7 +3494,10 @@ mod tests {
             "stepover": v, "stock_to_leave": v,
             "entry": {"kind": "helix", "radius": v, "angle": v},
             "tabs": {"count": 2, "width": v, "height": v},
-            "lead": {"radius": v}
+            "lead": {"radius": v},
+            "finishing_passes": {"count": 2, "stepover": v},
+            "finish_feedrate": v, "finishing_overlap": v,
+            "contour_ramp": {"angle": v, "max_stepdown": v, "feed": v}
         }))
         .unwrap()
     }
@@ -3249,7 +3507,7 @@ mod tests {
         let mut op = every_value();
         let kinds: Vec<ValueKind> = op.values().into_iter().map(|(_, k)| k).collect();
         let kinds_mut: Vec<ValueKind> = op.values_mut().into_iter().map(|(_, k)| k).collect();
-        assert_eq!(kinds.len(), 17);
+        assert_eq!(kinds.len(), 23);
         assert_eq!(kinds, kinds_mut);
         let mut setup: CamSetup = serde_json::from_value(json!({
             "id": 1, "name": "Setup 1", "safe_height": "gap + 1",

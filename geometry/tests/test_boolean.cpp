@@ -704,11 +704,16 @@ void test_cut_misses_or_removes() {
 
 void test_cut_changes_by_more_than_a_billionth() {
   // A body changes when its volume changes by more than 1e-9 of it
-  // (48 000 mm3 here): a pocket of 1e-4 mm3 does, one of 2e-5 mm3 does not.
+  // (48 000 mm3 here): a pocket of 1e-4 mm3 does. So does one of 2e-5 mm3
+  // (mitcad#2969: the faces the cut added decide, not the volume): its
+  // floor lies 0.002 mm inside the body. A tool standing on the top face
+  // removes nothing.
   const ShapePtr deep = extrude("F4", {rectangle(5, 30, 20, 0.1, 0.1)}, 19.99, 21);
   CHECK(run(BooleanOp::Cut, {block()}, deep).touched == std::vector<bool>{true});
   const ShapePtr shallow = extrude("F4", {rectangle(5, 30, 20, 0.1, 0.1)}, 19.998, 21);
-  CHECK(run(BooleanOp::Cut, {block()}, shallow).touched == std::vector<bool>{false});
+  CHECK(run(BooleanOp::Cut, {block()}, shallow).touched == std::vector<bool>{true});
+  const ShapePtr standing = extrude("F4", {rectangle(5, 30, 20, 0.1, 0.1)}, 20, 21);
+  CHECK(run(BooleanOp::Cut, {block()}, standing).touched == std::vector<bool>{false});
 }
 
 void test_intersect() {

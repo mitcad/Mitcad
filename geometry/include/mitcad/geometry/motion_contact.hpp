@@ -26,7 +26,11 @@ struct PlacedPair {
 // no boolean; the common of the others is OCCT's boolean with `tolerance`
 // as its fuzzy value, so that faces that lie on each other within it give
 // no volume. The inputs are placed by locations, never modified. Throws
-// std::runtime_error when a boolean fails.
+// std::runtime_error when a boolean fails, and Cancelled when this thread's
+// operations are asked to stop (cancel.hpp: between the pairs and inside
+// the boolean). The bodies' oriented solids and boxes are kept for the
+// bodies asked last (mitcad#3048: a drag asks for the same ones at every
+// sample), not made again per call.
 std::vector<double> overlap_volumes(const std::vector<PlacedPair>& pairs, double tolerance);
 
 } // namespace mitcad::geometry

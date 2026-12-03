@@ -892,7 +892,10 @@ fn datums_on_an_edges_extension_and_on_a_face_keep_their_place() {
         json!({"cmd": "edit_drawing_annotation", "drawing": "D1",
                "annotation": note["annotation"], "terminator": "dot"}),
     );
-    assert!(error.contains("no terminator"), "{error}");
+    assert!(
+        error.contains("only a datum label has a terminator"),
+        "{error}"
+    );
 }
 
 #[test]

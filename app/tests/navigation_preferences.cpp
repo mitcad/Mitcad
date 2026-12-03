@@ -185,12 +185,14 @@ int navigationPreferencesTests() {
   }
   CHECK(!form.chosen().reversePanHorizontal && form.chosen().reversePanVertical && form.chosen().reverseScrollOrbit);
 
-  // Turning onto a face fits by default; Keep zoom on face views keeps the
-  // zoom (mitcad#2684).
+  // Cube turns and turning onto a face fit by default; Keep zoom on cube
+  // turns and face views keeps the zoom (mitcad#2684; named for the cube's
+  // edges and corners too since mitcad#3096).
   auto* keepZoom = form.findChild<QCheckBox*>(QStringLiteral("navigationKeepZoomOnFaces"));
   CHECK(keepZoom);
   if (keepZoom) {
-    CHECK(!keepZoom->isChecked() && keepZoom->text() == QStringLiteral("Keep zoom on face views"));
+    CHECK(!keepZoom->isChecked() && keepZoom->text() == QStringLiteral("Keep zoom on cube turns and face views"));
+    CHECK(keepZoom->toolTip().contains(QStringLiteral("edges and corners")));
     const int before = changes;
     keepZoom->setChecked(true);
     CHECK(changes > before);

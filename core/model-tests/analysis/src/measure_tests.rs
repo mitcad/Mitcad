@@ -926,3 +926,94 @@ fn the_entity_form_measures_as_the_fields() {
     let placed = refused_alone(&doc, json!({"kind": "plane", "owner": "F5", "name": ""}));
     assert!(placed.contains(BLOCK_PATHS), "{placed}");
 }
+
+/// A toroidal face reports its supporting ring (mitcad#3101): a 25 mm
+/// major radius with a 5 mm tube is 40 mm inside and 60 mm outside, also
+/// where an occurrence turns it and without a moved copy of its body; a
+/// ring without an opening has no inner diameter; a cylindrical face and
+/// a circular edge keep their readings and have no ring.
+#[test]
+fn toroidal_faces_report_their_ring() {
+    let doc = axes();
+    let ring = SurfaceGeometry::Torus {
+        center: [0.0, 0.0, 100.0],
+        axis: [0.0, 0.0, 1.0],
+        major_radius: 25.0,
+        minor_radius: 5.0,
+    };
+    surface(&doc, "F5:side0", ring.clone());
+    let toroidal = measure(&doc, face("F5.b0", "F5:side0"), Value::Null);
+    let torus = &toroidal["a"]["torus"];
+    near(&torus["major_radius"], 25.0);
+    near(&torus["tube_radius"], 5.0);
+    near(&torus["inner_diameter"], 40.0);
+    near(&torus["outer_diameter"], 60.0);
+    // Its axis as before.
+    near_point(&toroidal["a"]["axis"]["origin"], [0.0, 0.0, 100.0]);
+    near_point(&toroidal["a"]["axis"]["direction"], [0.0, 0.0, 1.0]);
+
+    // The Pin's face as the same ring, turned by its occurrence: the same
+    // sizes, measured on the body as it is.
+    surface(&doc, "F2:side0", ring);
+    let copies = doc.kernel().count("transform");
+    let turned = measure(&doc, face("F2.b0", "F2:side0"), Value::Null);
+    assert_eq!(turned["a"]["torus"], toroidal["a"]["torus"], "{turned}");
+    near_point(&turned["a"]["axis"]["direction"], [0.0, -1.0, 0.0]);
+    assert_eq!(doc.kernel().count("transform"), copies, "no moved copy");
+
+    // Both picks of a pair get their ring.
+    let pair = measure(&doc, face("F5.b0", "F5:side0"), face("F1.b0", "F1:side0"));
+    near(&pair["a"]["torus"]["outer_diameter"], 60.0);
+    assert!(pair["b"].get("torus").is_none(), "{pair}");
+
+    // As text.
+    let text = doc
+        .analysis(
+            &json!({"query": "measure", "a": face("F5.b0", "F5:side0")}).to_string(),
+            false,
+        )
+        .unwrap();
+    assert!(
+        text.contains(
+            "inner diameter 40.000000 mm, outer diameter 60.000000 mm, tube radius 5.000000 mm"
+        ),
+        "{text}"
+    );
+
+    // A ring whose tube reaches its axis has no opening: no inner
+    // diameter, its outer one twice the sum of the radii.
+    surface(
+        &doc,
+        "F5:side0",
+        SurfaceGeometry::Torus {
+            center: [0.0, 0.0, 100.0],
+            axis: [0.0, 0.0, 1.0],
+            major_radius: 5.0,
+            minor_radius: 5.0,
+        },
+    );
+    let horn = measure(&doc, face("F5.b0", "F5:side0"), Value::Null);
+    assert!(horn["a"]["torus"].get("inner_diameter").is_none(), "{horn}");
+    near(&horn["a"]["torus"]["outer_diameter"], 20.0);
+
+    // A cylindrical face and a circular edge: their axes as before, no
+    // ring.
+    let round = measure(&doc, face("F1.b0", "F1:side0"), Value::Null);
+    assert!(round["a"].get("torus").is_none(), "{round}");
+    near_point(&round["a"]["axis"]["origin"], [-30.0, 10.0, 15.0]);
+    let rim = "E{F1:top|F1:side0}";
+    curve(
+        &doc,
+        rim,
+        CurveGeometry::Circle {
+            center: [-30.0, 10.0, 30.0],
+            normal: [0.0, 0.0, 1.0],
+            radius: 5.0,
+            start: [-25.0, 10.0, 30.0],
+            end: [-25.0, 10.0, 30.0],
+        },
+    );
+    let edge = measure(&doc, json!({"body": "F1.b0", "edge": rim}), Value::Null);
+    assert!(edge["a"].get("torus").is_none(), "{edge}");
+    near_point(&edge["a"]["axis"]["origin"], [-30.0, 10.0, 30.0]);
+}

@@ -7,4 +7,4 @@ add_test(NAME app.ui-windows-shortcut-sequences
           -App "$<TARGET_FILE:mitcad>" -Cli "$<TARGET_FILE:mitcad-cli>"
           -Out "${CMAKE_BINARY_DIR}/ui-windows-shortcut-sequences"
           -QtBin "$<TARGET_FILE_DIR:Qt6::Core>")
-set_tests_properties(app.ui-windows-shortcut-sequences PROPERTIES TIMEOUT 300)
+set_tests_properties(app.ui-windows-shortcut-sequences PROPERTIES TIMEOUT 480)

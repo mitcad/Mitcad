@@ -51,6 +51,8 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("export_flat_pattern_dxf", FileIo),
     ("export_bend_table", FileIo),
     ("mark_saved", FileIo),
+    // An installed library's component is the model's own
+    // (`command_class_with`, mitcad#2691).
     ("insert_component", FileIo),
     ("update_links", FileIo),
     ("sketch.import_dxf", FileIo),
@@ -618,6 +620,12 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     // part that replaces; another component of the design reads nothing
     // (`command_class_with`).
     ("replace_component", FileIo),
+    // The form properties of parameter groups (mitcad#2691).
+    ("set_parameter_group_properties", Model),
+    ("order_parameter_group", Model),
+    // Values an occurrence of an inserted component keeps of its own
+    // (mitcad#2691).
+    ("set_occurrence_parameters", Model),
     // A fit point spline's tangent handle (mitcad#2627).
     ("sketch.set_spline_tangent", Model),
     // Circuit boards linked from their .kicad_pcb files (mitcad#2648): both
@@ -652,6 +660,10 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("remove_purchased_item", Model),
     // A body's print orientation: a face or a direction (mitcad#2910).
     ("set_print_orientation", Model),
+    // Casework: a cabinet, a box or a drawer of panels (mitcad#2604).
+    ("add_casework", Model),
+    // A copy of a CAM operation right after it (mitcad#3019).
+    ("cam_operation_duplicate", Model),
 ];
 
 /// Every query (its `query`) with its class. A `cache` query with `disk`
@@ -753,7 +765,8 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("property_types", Model),
     ("property_search", Model),
     // Mount frames (mitcad#525); a preview reads its part as
-    // insert_component does: from a library or a file.
+    // insert_component does: from a library or a file; a library's
+    // component is the model's own (`query_class_with`, mitcad#2691).
     ("mount_frames", Model),
     ("mount_preview", FileIo),
     // Pulleys: derived values and belts (mitcad#562).
@@ -993,6 +1006,11 @@ const QUERIES: &[(&str, ApiClass)] = &[
     // Gear Drive's values and the drive a component is (mitcad#2608).
     ("gear_drive_values", Model),
     ("gear_drive", Model),
+    // The design's form (mitcad#2691).
+    ("form", Model),
+    // The component libraries on this computer, read through the library
+    // resolver, which never fetches (mitcad#2691).
+    ("installed_libraries", Model),
     // Accessibility Analysis (mitcad#2638).
     ("accessibility_analysis", Model),
     // Thickness Analysis (mitcad#2639).
@@ -1027,6 +1045,12 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("cam_tools_export", Model),
     // Purchased items of a design (mitcad#2913).
     ("purchased_items", Model),
+    // A Contour's outlines and their arrows (mitcad#3018).
+    ("cam_contour_outlines", Model),
+    // The loop of an edge for a contour's Select Chain (mitcad#3013).
+    ("cam_edge_chain", Model),
+    // A Kerf Cuts feature's layout (mitcad/Mitcad#964).
+    ("kerf_cuts", Model),
 ];
 
 fn class_in(table: &[(&str, ApiClass)], name: &str) -> Option<ApiClass> {
@@ -1216,7 +1240,92 @@ pub fn command_class_with(request: &serde_json::Value) -> Option<ApiClass> {
     {
         return Some(Model);
     }
+    // An installed library's component inserted (mitcad#2691): the
+    // library resolver reads only the libraries on this computer and never
+    // fetches; a design file stays file IO.
+    if name == "insert_component" && installed_library_form(request) {
+        return Some(Model);
+    }
     command_class(name)
+}
+
+/// The fields of `insert_component` and `mount_preview` that name or read
+/// a design file instead of a library's component.
+const FILE_FIELDS: [&str; 4] = ["path", "base", "copy_into_project", "parts"];
+
+/// Whether a call reads a library's component and no design file
+/// (mitcad#2691): `library` is an object, and no field of
+/// [`FILE_FIELDS`] is given (null and false give none).
+fn installed_library_form(request: &serde_json::Value) -> bool {
+    request
+        .get("library")
+        .is_some_and(serde_json::Value::is_object)
+        && FILE_FIELDS.iter().all(|field| {
+            request
+                .get(*field)
+                .is_none_or(|value| value.is_null() || value.as_bool() == Some(false))
+        })
+}
+
+/// The class of a query with its fields: `mount_preview` of a library's
+/// component reads no design file and is the model's own (mitcad#2691);
+/// others as [`query_class`].
+pub fn query_class_with(request: &serde_json::Value) -> Option<ApiClass> {
+    let name = request.get("query")?.as_str()?;
+    if name == "mount_preview" && installed_library_form(request) {
+        return Some(Model);
+    }
+    query_class(name)
+}
+
+/// The library part a call's model form reads through the library
+/// resolver (mitcad#2691): `insert_component` and the queries
+/// `mount_preview`, `configure` and `form` with `library` (`{"id", "url",
+/// "rev", "component"}`); None for every other call and for a `library`
+/// without its `id` and `component`, which the API refuses itself.
+pub fn library_read(request: &serde_json::Value) -> Option<mitcad_model::LibraryRequest> {
+    let reads = request.get("cmd").and_then(serde_json::Value::as_str) == Some("insert_component")
+        || matches!(
+            request.get("query").and_then(serde_json::Value::as_str),
+            Some("mount_preview" | "configure" | "form")
+        );
+    if !reads {
+        return None;
+    }
+    let library = request.get("library")?.as_object()?;
+    let text = |field: &str| {
+        library
+            .get(field)
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned)
+    };
+    Some(mitcad_model::LibraryRequest {
+        library: text("id")?,
+        url: text("url").unwrap_or_default(),
+        rev: text("rev").unwrap_or_default(),
+        component: text("component")?,
+    })
+}
+
+/// The library a call's model form reads ([`library_read`]) when it is not
+/// installed on this computer (mitcad#2691): its id, with the version
+/// asked for. None when the call reads no library or `resolver` has it at
+/// that version. The resolver reads only the libraries on this computer;
+/// an external client cannot fetch or install one, so it is refused with
+/// this instead of the resolver's own words.
+pub fn uninstalled_library(
+    resolver: Option<&dyn mitcad_model::LinkResolver>,
+    request: &serde_json::Value,
+) -> Option<String> {
+    let wanted = library_read(request)?;
+    if resolver.is_some_and(|resolver| resolver.installed(&wanted)) {
+        return None;
+    }
+    Some(if wanted.rev.trim().is_empty() {
+        wanted.library
+    } else {
+        format!("{} {}", wanted.library, wanted.rev.trim())
+    })
 }
 
 /// The class of a query (its `query`), or None for a name the API lacks.
@@ -1380,7 +1489,13 @@ const MODEL_FORMS: &[&str] = &[
     "build_swap_fasteners",
     // With the points' text, not a path (mitcad#2232).
     "sketch.import_points",
+    // An installed library's component, not a design file (mitcad#2691).
+    "insert_component",
 ];
+
+/// The queries of another class that are the model's own in some form
+/// ([`query_class_with`]: without a design file to read, mitcad#2691).
+const QUERY_MODEL_FORMS: &[&str] = &["mount_preview"];
 
 /// The commands an external client may run, in some form (mitcad#714:
 /// what MCP lists and names in its errors), in the order of the table.
@@ -1392,12 +1507,12 @@ pub fn external_commands() -> Vec<&'static str> {
         .collect()
 }
 
-/// The queries an external client may run (mitcad#714), in the order of
-/// the table.
+/// The queries an external client may run, in some form (mitcad#714), in
+/// the order of the table.
 pub fn external_queries() -> Vec<&'static str> {
     QUERIES
         .iter()
-        .filter(|(_, class)| *class == Model)
+        .filter(|(name, class)| *class == Model || QUERY_MODEL_FORMS.contains(name))
         .map(|(name, _)| *name)
         .collect()
 }
@@ -1763,13 +1878,14 @@ mod tests {
             json!({"cmd": "build_panel", "part": {"source": "S1"}}),
             json!({"cmd": "build_swap_fasteners", "part": {"source": "S1"}}),
             json!({"cmd": "sketch.import_points", "sketch": "F1", "text": "0 0\n1 1"}),
+            json!({"cmd": "insert_component", "library": {"id": "test-boxes", "component": "box"}}),
         ] {
             let name = request["cmd"].as_str().unwrap();
             assert!(MODEL_FORMS.contains(&name), "{name}");
             assert!(commands.contains(&name), "{name}");
             assert_eq!(command_class_with(&request), Some(Model), "{name}");
         }
-        assert_eq!(MODEL_FORMS.len(), 8);
+        assert_eq!(MODEL_FORMS.len(), 9);
         assert!(commands.contains(&"add_feature"));
         assert!(commands.contains(&"sketch.add_line"));
         for name in [
@@ -1783,11 +1899,118 @@ mod tests {
         let queries = external_queries();
         assert!(queries.contains(&"bodies") && queries.contains(&"faces"));
         assert!(!queries.contains(&"dxf_info") && !queries.contains(&"compare_step"));
-        assert!(queries.iter().all(|name| external_query_allowed(name)));
+        assert!(
+            queries
+                .iter()
+                .all(|name| external_query_allowed(name) || QUERY_MODEL_FORMS.contains(name))
+        );
+        assert!(queries.contains(&"mount_preview") && !external_query_allowed("mount_preview"));
         let features = <mitcad_model::features::FeatureDef>::TYPE_NAMES;
         assert_eq!(features[0], "sketch");
         assert!(features.contains(&"construction_plane") && features.contains(&"split_body"));
         let unique: BTreeSet<&str> = features.iter().copied().collect();
         assert_eq!(unique.len(), features.len());
+    }
+
+    /// A resolver of one installed library, `test-boxes` at v1.0.0 (its
+    /// newest version when none is asked for).
+    struct Installed;
+
+    impl mitcad_model::LinkResolver for Installed {
+        fn library_source(
+            &self,
+            _: &mitcad_model::LibraryRequest,
+        ) -> Result<mitcad_model::LibrarySource, String> {
+            Err("not read here".to_owned())
+        }
+
+        fn installed(&self, request: &mitcad_model::LibraryRequest) -> bool {
+            request.library == "test-boxes" && matches!(request.rev.as_str(), "" | "v1.0.0")
+        }
+    }
+
+    /// An installed library's configurable component through MCP
+    /// (mitcad#2691): inserted, previewed and configured in its library
+    /// form; a design file and a library not on this computer are refused.
+    #[test]
+    fn an_installed_library_component_is_the_models_own_and_a_file_is_not() {
+        let library = json!({"id": "test-boxes", "rev": "v1.0.0", "component": "box"});
+        let insert = json!({"cmd": "insert_component", "library": library,
+                            "parameters": {"Width": 120, "Lid": true}, "link": true,
+                            "name": "Cable box", "transform": {"translation": [0, 0, 10]}});
+        assert_eq!(command_class_with(&insert), Some(Model));
+        // A field that reads no file, given as null or false, keeps it so.
+        let mut unset = insert.clone();
+        unset["path"] = json!(null);
+        unset["copy_into_project"] = json!(false);
+        assert_eq!(command_class_with(&unset), Some(Model));
+        // A design file, by path or with a library beside it.
+        for file in [
+            json!({"cmd": "insert_component", "path": "box.mitcad"}),
+            json!({"cmd": "insert_component", "path": "box.mitcad", "library": library}),
+            json!({"cmd": "insert_component", "library": library, "base": "/designs"}),
+            json!({"cmd": "insert_component", "library": library, "copy_into_project": true}),
+            json!({"cmd": "insert_component", "library": library, "parts": {"bodies": ["F1.b0"]}}),
+            json!({"cmd": "insert_component", "library": "test-boxes"}),
+            json!({"cmd": "insert_component"}),
+        ] {
+            assert_eq!(command_class_with(&file), Some(FileIo), "{file}");
+        }
+        // The queries that read the part before it is inserted.
+        let preview = json!({"query": "mount_preview", "library": library});
+        assert_eq!(query_class_with(&preview), Some(Model));
+        assert_eq!(
+            query_class_with(&json!({"query": "mount_preview", "path": "box.mitcad"})),
+            Some(FileIo)
+        );
+        let configure = json!({"query": "configure", "library": library, "values": {"Width": 90}});
+        assert_eq!(query_class_with(&configure), Some(Model));
+        assert_eq!(query_class_with(&json!({"query": "bodies"})), Some(Model));
+        // Installed: nothing refused. Not installed, or another version:
+        // the library, as the refusal names it.
+        let resolver: &dyn mitcad_model::LinkResolver = &Installed;
+        for call in [&insert, &preview, &configure] {
+            assert_eq!(uninstalled_library(Some(resolver), call), None, "{call}");
+        }
+        let newest = json!({"cmd": "insert_component",
+                            "library": {"id": "test-boxes", "component": "box"}});
+        assert_eq!(uninstalled_library(Some(resolver), &newest), None);
+        let other = json!({"cmd": "insert_component",
+                           "library": {"id": "test-shelves", "component": "board"}});
+        assert_eq!(
+            uninstalled_library(Some(resolver), &other).as_deref(),
+            Some("test-shelves")
+        );
+        let version = json!({"query": "mount_preview", "library": {"id": "test-boxes",
+                             "rev": "v2.0.0", "component": "box"}});
+        assert_eq!(
+            uninstalled_library(Some(resolver), &version).as_deref(),
+            Some("test-boxes v2.0.0")
+        );
+        // Without libraries (the headless server) every library is refused.
+        assert_eq!(
+            uninstalled_library(None, &insert).as_deref(),
+            Some("test-boxes v1.0.0")
+        );
+        // A call that reads no library is not looked at.
+        for call in [
+            json!({"cmd": "set_component_parameters", "component": "Cable box",
+                   "parameters": {"Width": 150}}),
+            json!({"query": "configure", "component": "Cable box"}),
+            json!({"cmd": "add_feature", "library": library}),
+        ] {
+            assert_eq!(library_read(&call), None, "{call}");
+            assert_eq!(uninstalled_library(None, &call), None, "{call}");
+        }
+        // Changing an inserted component's options reads only the source the
+        // design keeps.
+        assert_eq!(command_class("set_component_parameters"), Some(Model));
+        assert_eq!(query_class("configure"), Some(Model));
+        assert_eq!(query_class("form"), Some(Model));
+        // What is installed is listed without a library to read.
+        assert!(external_query_allowed("installed_libraries"));
+        // The name-based checks stay those of the class.
+        assert!(!external_command_allowed("insert_component"));
+        assert!(external_commands().contains(&"insert_component"));
     }
 }

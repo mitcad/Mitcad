@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: MIT
+# A design left on the Start page comes back on the first click on its tab
+# (mitcad#3041) through the real UI, on part.mitcad (a 20 mm cube in
+# MITCAD_TEST_WORK, opened by the runner) and an untitled design beside
+# it, in one window:
+#   1. A (the cube) shown, Home: its Start page.
+#   2. A click on B's tab shows B, which shows its design: nothing leaves
+#      a Start page.
+#   3. One click on A's tab shows A and leaves its Start page in the same
+#      click ("Start page left by the design's tab", "Start page hidden").
+#   4. Home again; a click on A's tab, the selected one, still leaves the
+#      page.
+#   5. A design that shows its design switches as before: B, then A, and
+#      no Start page is left.
+# Run by tools/ui-document-tab-home-test.sh (Linux) in the Docked and the
+# Floating layout.
+expect-ever 'View area' 30
+wait-idle
+expect-ever '^Ribbon tab START at ' 30
+capture-document-window A
+mark
+command file.new_design
+wait-log '^Document window created: ' 30
+wait-idle
+capture-document-window B
+expect-document-frame-tabs 2
+expect-ever '^Document tab shown at ' 30
+
+# 1. A shown, Home: its Start page.
+mark
+document-tab-click 0
+expect-document-window-active A
+wait-idle
+sleep 300
+mark
+click-logged '^Ribbon tab START at '
+wait-log '^Start page shown$'
+wait-idle
+expect-document-window-active A
+
+# 2. B's tab: B shows its design, no Start page is left.
+mark
+document-tab-click 1
+expect-document-window-active B
+wait-idle
+sleep 300
+expect-no-log '^Start page (left by the design.s tab|hidden|shown)$'
+
+# 3. One click on A's tab: A's design, its Start page left.
+mark
+document-tab-click 0
+wait-log '^Start page left by the design.s tab$' 10
+wait-log '^Start page hidden$' 10
+expect-document-window-active A
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/document-tab-home-back.png'
+
+# 4. Home again; the selected design's tab still leaves the page.
+sleep 300
+mark
+click-logged '^Ribbon tab START at '
+wait-log '^Start page shown$'
+wait-idle
+mark
+document-tab-click 0
+wait-log '^Start page left by the design.s tab$' 10
+wait-log '^Start page hidden$' 10
+expect-document-window-active A
+wait-idle
+
+# 5. Designs that show their design switch as before.
+mark
+document-tab-click 1
+expect-document-window-active B
+wait-idle
+document-tab-click 0
+expect-document-window-active A
+wait-idle
+sleep 300
+expect-no-log '^Start page (left by the design.s tab|hidden|shown)$'
+expect-never 'TestDriver: FAIL'

@@ -24,6 +24,7 @@
 #include <windows.h>
 #endif
 
+#include "UpdatePlatform.hpp"
 #include "UpdateSettings.hpp"
 #include "UpdaterChecks.hpp"
 
@@ -238,9 +239,13 @@ QString Installation::downloadPath(const QString& version) const {
       settings.setValue(kDownloadFolders, folders);
     }
   }
-  return QDir(folder).filePath((kind == Kind::MacBundle ? QStringLiteral("Mitcad-%1-macos-arm64.dmg")
-                                                        : QStringLiteral("mitcad-%1-windows-x64.exe"))
-                                   .arg(version));
+  // The disk image is named as the release names this build's asset:
+  // macos-arm64 on Apple Silicon, macos-x64 on Intel (mitcad#2994).
+  return QDir(folder).filePath(kind == Kind::MacBundle
+                                   ? QStringLiteral("Mitcad-%1-%2.dmg")
+                                         .arg(version, updatePlatform(QStringLiteral("macos"),
+                                                                      QSysInfo::buildCpuArchitecture()))
+                                   : QStringLiteral("mitcad-%1-windows-x64.exe").arg(version));
 }
 
 void Installation::removeLeftovers() const {

@@ -47,6 +47,8 @@ void registerModifyCommands(CommandRegistry& registry, const CommandContext& con
   // Moving bodies and components.
   registry.add(moveCommand(context));
   registry.add(alignCommand(context));
+  // Kerf Cuts, above Joinery (mitcad/Mitcad#964).
+  registry.add(kerfCutsCommand(context));
   // Joinery.
   registry.add(dogboneCommand(context));      // mitcad#1011
   registry.add(mortiseTenonCommand(context)); // mitcad#1012

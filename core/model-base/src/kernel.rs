@@ -330,8 +330,10 @@ pub trait Kernel: Send {
         Err(KernelError::Unsupported("unions"))
     }
 
-    /// The closed solid that faces of a body bound together with planar
-    /// caps across the openings where they meet the rest of the body, for
+    /// The closed solid that faces of a body bound together with caps
+    /// across the openings where they meet the rest of the body (planes, or
+    /// the body's own surface beside an opening that does not lie in a
+    /// plane, mitcad#3002), for
     /// patterns and mirrors of faces. The faces keep their names. Join when
     /// the solid is material of the body (a boss), Cut when it is empty (a
     /// pocket or a hole).
@@ -2630,6 +2632,18 @@ pub trait Kernel: Send {
         _distance: f64,
     ) -> Result<Self::Shape, KernelError> {
         Err(KernelError::Unsupported("solid offsets"))
+    }
+
+    // What a shape's validity check finds (Convert Mesh's refusal of an
+    // invalid solid says why, mitcad#3085).
+
+    /// What the geometry kernel's checker finds wrong with the shape, each
+    /// problem once, as `<sub-shape kind> <problem>` keys in snake case
+    /// (`face self_intersecting_wire`, `edge free_edge`, `shell
+    /// not_closed`); empty when [`Kernel::is_valid`] finds it valid. The
+    /// keys are not for display: the model says them in words.
+    fn validity_problems(&self, _shape: &Self::Shape) -> Result<Vec<String>, KernelError> {
+        Err(KernelError::Unsupported("validity problems"))
     }
 }
 

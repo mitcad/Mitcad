@@ -13,8 +13,10 @@
 #      at its left, with the bar's choosers in it (not in the browser's).
 #   3. A tall window, Root/Bodies opened: the rows scroll, and the browser's
 #      card reaches the timeline's card (less the gap) before it does.
-#   4. The boundary between the two cards dragged 40 px up: the
-#      Configuration card 40 px lower, the browser's 40 px higher; the split
+#   4. The boundary between the two cards dragged 20 px up: the
+#      Configuration card 20 px lower, the browser's 20 px higher (the card,
+#      at its content's height with no rows, cannot lose 40 px: its least
+#      height is its header and its scroll area's minimum); the split
 #      is remembered and the same after a restart; a double-click on the
 #      boundary gives the automatic split (the heights of the start) again.
 #   5. The Configuration card collapsed by its chevron: its height goes to
@@ -239,9 +241,9 @@ echo "ok   at the start: Configuration $CH0 px, browser $BH0 px high"
 echo "--- 4. The boundary dragged up: height from the Configuration card to the browser's"
 ui_expect_log "Floating split configurationDock/browserDock at " "the boundary's place is logged"
 ui_mark
-ui_step "drag the boundary 40 px up"     ui_drag_from "Floating split configurationDock/browserDock" 0 -40
+ui_step "drag the boundary 20 px up"     ui_drag_from "Floating split configurationDock/browserDock" 0 -20
 ui_expect_new "Floating split remembered: configurationDock " "the split is remembered"
-wait_for "the Configuration card 40 px lower, the browser's 40 px higher" heights_are $((CH0 - 40)) $((BH0 + 40))
+wait_for "the Configuration card 20 px lower, the browser's 20 px higher" heights_are $((CH0 - 20)) $((BH0 + 20))
 wait_for "the browser's card still reaches the timeline's" browser_reaches_timeline
 SPLIT=$(sed -n 's/^Floating split remembered: //p' "$UI_LOG" | tail -1)
 heights
@@ -363,7 +365,7 @@ start_below_projects() {
   ui_expect_log "Configuration bar: SizeX = 42 mm" "the bar shows the options"
   ui_step "a tall window"                  xdotool windowsize "$UI_WINDOW" 1400 980
   ui_sync
-  ui_expect_log "Projects panel: 0 projects" "the empty projects folder is read"
+  ui_expect_log "Projects panel: 0 projects" "no project open: the panel read (mitcad#2469)"
   ui_expect_log "Browser arrow Root/Bodies at" "the Bodies folder's arrow"
   ui_wait_idle
   ui_sync

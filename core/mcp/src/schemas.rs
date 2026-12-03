@@ -51,6 +51,8 @@ mod construction_sets;
 mod sketch_paste;
 // Purchased items of a design (mitcad#2913).
 mod purchased_items;
+// Casework: a cabinet, a box or a drawer of panels (mitcad#2604).
+mod casework;
 
 /// A family's module: its commands with a schema, in the reference's
 /// order, and its schemas as [`spec`] writes them.
@@ -76,6 +78,7 @@ const FAMILIES: &[Family] = &[
     (construction_sets::COMMANDS, construction_sets::spec),
     (sketch_paste::COMMANDS, sketch_paste::spec),
     (purchased_items::COMMANDS, purchased_items::spec),
+    (casework::COMMANDS, casework::spec),
 ];
 
 /// The JSON Schema dialect of the schemas.
@@ -98,6 +101,9 @@ pub(crate) const COMMANDS: &[&str] = &[
     "rename_parameter_group",
     "delete_parameter_group",
     "set_parameter_group",
+    // The form properties of groups (mitcad#2691).
+    "set_parameter_group_properties",
+    "order_parameter_group",
     "undo",
     "redo",
     "address_comment",
@@ -147,6 +153,27 @@ fn value_input(description: &str) -> Value {
 /// remove it.
 fn limit(description: &str) -> Value {
     json!({"type": ["number", "string", "null"], "description": format!("{description} (a value or an expression; null or \"\" removes it; model_reference {{\"section\": \"Parameter limits\"}})")})
+}
+
+/// A parameter's type (mitcad#2691), or null or "" for the derived one.
+fn parameter_type() -> Value {
+    json!({"type": ["string", "null"], "enum": ["number", "integer", "boolean", "choice", "text", "", null], "description": "Its type: number, integer (a unitless whole number), boolean (1 or 0), choice (one of its values) or text; null or \"\": the type its unit and values give. A type that does not fit the unit or values is refused"})
+}
+
+/// A text form property (mitcad#2691): a text, null or "" to clear it.
+fn form_text(description: &str) -> Value {
+    json!({"type": ["string", "null"], "description": description})
+}
+
+/// The control the form gives a field (mitcad#2691).
+fn widget() -> Value {
+    json!({"type": ["string", "null"], "enum": ["field", "slider", "checkbox", "dropdown", "pictures", "", null], "description": "The form's control: field, slider (needs min and max), checkbox (a boolean), dropdown or pictures (a choice); null or \"\": its type's default"})
+}
+
+/// Texts by allowed value (mitcad#2691): keyed by the value's expression
+/// as written in `values`.
+fn value_texts(description: &str) -> Value {
+    json!({"type": ["object", "null"], "additionalProperties": {"type": "string"}, "description": format!("{description}, keyed by the value's expression as written in values ({{\"'flat'\": \"Flat base\"}})")})
 }
 
 /// A list of ids or names.
@@ -282,29 +309,51 @@ pub(crate) fn spec(name: &str) -> Option<Value> {
                 "step": limit("The step between allowed values"),
                 "strict": {"type": "boolean", "description": "Refuse values outside the limits instead of warning"},
                 "values": {"type": ["array", "null"], "description": "The allowed values (expression texts or numbers); null or [] removes them"},
-                "group": {"type": "string", "default": "", "description": "Its group: a path nested with / (Cabinet/Doors), made when it does not exist; empty for none"}
+                "group": {"type": "string", "default": "", "description": "Its group: a path nested with / (Cabinet/Doors), made when it does not exist; empty for none"},
+                "type": parameter_type(),
+                "published": {"type": ["boolean", "null"], "description": "On the design's form (true or false); null or left out: as its group"},
+                "favorite": {"type": "boolean", "description": "Another name of published"},
+                "label": form_text("The name the form shows; empty: the name with _ as spaces"),
+                "help": form_text("A sentence or two the form shows as the field's help"),
+                "widget": widget(),
+                "value_labels": value_texts("A label per allowed value"),
+                "value_pictures": value_texts("A picture per allowed value: an image file beside the design (a relative path) or an icon name of the app"),
+                "visible_when": form_text("A condition (Holes, Width > 100 mm): the field is shown only while it holds"),
+                "formula": form_text("The default expression of a driven default; without value or expression it is the expression too"),
+                "per_occurrence": {"type": "boolean", "description": "Kept per occurrence of an inserted component of this design (a label's text): set with set_occurrence_parameters"}
             },
             "required": ["name"],
-            "examples": [{"cmd": "add_parameter", "name": "w", "value": "40 mm", "comment": "Width"}, {"cmd": "add_parameter", "name": "half", "expression": "w / 2"}]
+            "examples": [{"cmd": "add_parameter", "name": "w", "value": "40 mm", "comment": "Width"}, {"cmd": "add_parameter", "name": "half", "expression": "w / 2"}, {"cmd": "add_parameter", "name": "Holes", "expression": "1", "type": "boolean", "published": true, "label": "Mounting holes"}]
         }),
         "set_parameter" => json!({
-            "description": "Changes a parameter. Result: changed (the parameters whose values changed).",
+            "description": "Changes a parameter, all its fields in one undo step. Result: changed (the parameters whose values changed).",
             "properties": {
                 "name": {"type": "string", "minLength": 1, "description": "The parameter"},
-                "value": value_input("Its new value, written in the parameter's unit"),
+                "value": {"type": ["number", "string", "boolean"], "description": "Its new value, written in the parameter's unit: a number in mm (a length) or radians (an angle), or text read as an expression with units and parameters (\"40 mm\", \"w / 2\"); a boolean's true or false is written 1 or 0"},
                 "expression": {"type": "string", "description": "Instead of value: an expression"},
                 "unit": {"type": "string", "description": "Its unit"},
                 "comment": {"type": "string", "description": "Its comment"},
-                "favorite": {"type": "boolean", "description": "A favourite"},
+                "favorite": {"type": "boolean", "description": "Another name of published"},
                 "min": limit("The least value"),
                 "max": limit("The greatest value"),
                 "step": limit("The step between allowed values"),
                 "strict": {"type": "boolean", "description": "Refuse values outside the limits instead of warning"},
                 "values": {"type": ["array", "null"], "description": "The allowed values; null or [] removes them"},
-                "group": {"type": "string", "description": "A user parameter's group: a path nested with / (Cabinet/Doors), made when it does not exist; \"\" takes it out of its group"}
+                "group": {"type": "string", "description": "A user parameter's group: a path nested with / (Cabinet/Doors), made when it does not exist; \"\" takes it out of its group"},
+                "type": parameter_type(),
+                "published": {"type": ["boolean", "null"], "description": "A user parameter on the design's form (true or false), or null to follow its group"},
+                "label": form_text("The name the form shows; null or \"\": the name with _ as spaces"),
+                "help": form_text("A sentence or two the form shows as the field's help; null or \"\" clears it"),
+                "widget": widget(),
+                "value_labels": value_texts("A label per allowed value; null clears them"),
+                "value_pictures": value_texts("A picture per allowed value (an image file beside the design, or an icon name of the app); null clears them"),
+                "visible_when": form_text("A condition (Holes, Width > 100 mm): the field is shown only while it holds; null or \"\" removes it"),
+                "formula": form_text("The default expression of a driven default; without value or expression it becomes the expression; null or \"\" removes it"),
+                "reset": {"type": "boolean", "default": false, "description": "Puts the formula back as the expression"},
+                "per_occurrence": {"type": "boolean", "description": "A user parameter kept per occurrence of an inserted component of this design (a label's text): each occurrence may have its own value, set with set_occurrence_parameters"}
             },
             "required": ["name"],
-            "examples": [{"cmd": "set_parameter", "name": "w", "value": 50}, {"cmd": "set_parameter", "name": "w", "expression": "2 * h"}, {"cmd": "set_parameter", "name": "w", "group": "Cabinet"}]
+            "examples": [{"cmd": "set_parameter", "name": "w", "value": 50}, {"cmd": "set_parameter", "name": "w", "expression": "2 * h"}, {"cmd": "set_parameter", "name": "w", "group": "Cabinet"}, {"cmd": "set_parameter", "name": "w", "published": true, "label": "Width", "help": "The bracket's width"}]
         }),
         // Groups of user parameters (mitcad#2180): organization only,
         // nothing recomputed.
@@ -341,6 +390,32 @@ pub(crate) fn spec(name: &str) -> Option<Value> {
             },
             "required": ["names"],
             "examples": [{"cmd": "set_parameter_group", "names": ["width", "depth"], "group": "Cabinet"}]
+        }),
+        // The form properties of groups (mitcad#2691): nothing recomputed.
+        "set_parameter_group_properties" => json!({
+            "description": "Changes a parameter group's properties as a section of the design's form, in one undo step that recomputes nothing. Result: group.",
+            "properties": {
+                "group": {"type": "string", "minLength": 1, "description": "The group's path"},
+                "label": form_text("The section's title; null or \"\": the group's own name"),
+                "help": form_text("A sentence shown under the title; null or \"\" clears it"),
+                "icon": form_text("An icon name of the app's icon set; null or \"\" clears it"),
+                "collapsed": {"type": "boolean", "description": "The section starts collapsed"},
+                "visible_when": form_text("A condition: the section and everything in it is shown only while it holds; null or \"\" removes it"),
+                "published": {"type": ["boolean", "null"], "description": "Its parameters are on the form (true) or not (false); null: as its parent group. A parameter's own flag goes first"},
+                "order": {"type": "array", "items": {"type": "string"}, "description": "The group's own parameters in form order; those not listed follow in the order they were made"}
+            },
+            "required": ["group"],
+            "examples": [{"cmd": "set_parameter_group_properties", "group": "Size", "label": "Overall size", "published": true}]
+        }),
+        "order_parameter_group" => json!({
+            "description": "Puts a group's own parameters and/or its subgroups in a new form order, in one undo step that recomputes nothing; those not listed follow in their order. Result: group.",
+            "properties": {
+                "group": {"type": "string", "default": "", "description": "The group's path; \"\" for the top level (the parameters of no group and the groups at the top)"},
+                "parameters": {"type": "array", "items": {"type": "string"}, "description": "The group's own parameters in the new order"},
+                "subgroups": {"type": "array", "items": {"type": "string"}, "description": "Its subgroups' own names in the new order"}
+            },
+            "required": [],
+            "examples": [{"cmd": "order_parameter_group", "group": "", "subgroups": ["Size", "Holes"]}]
         }),
         "undo" => json!({
             "description": "Undoes the last undo step. Result: label (null when there was none).",

@@ -137,7 +137,8 @@ fn every_dialect_is_listed_once_by_its_id() {
             "linuxcnc",
             "carvera",
             "carvera_air",
-            "estlcam"
+            "estlcam",
+            "haas_pre_ngc"
         ]
     );
     assert!(dialect("fanuc").is_none());
@@ -544,6 +545,8 @@ fn every_program_starts_with_the_notice_that_cam_is_experimental() {
             };
             let g = post(&program_for(d.id()), d.as_ref(), &settings, None).unwrap();
             let body = g.strip_prefix("%\n").unwrap_or(&g);
+            // The classic Haas control's program number after the tape mark.
+            let body = body.strip_prefix("O1000\n").unwrap_or(body);
             let notice = match d.comment_style() {
                 CommentStyle::Parentheses => NOTICE,
                 CommentStyle::Semicolon => NOTICE_SEMICOLON,
@@ -842,6 +845,10 @@ fn golden(id: &str) -> (&'static str, &'static str) {
         "estlcam" => (
             include_str!("golden/estlcam-inch.nc"),
             include_str!("golden/estlcam-peck.nc"),
+        ),
+        "haas_pre_ngc" => (
+            include_str!("golden/haas_pre_ngc-inch.nc"),
+            include_str!("golden/haas_pre_ngc-peck.nc"),
         ),
         _ => panic!("no golden files for {id}"),
     }

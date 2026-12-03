@@ -103,12 +103,36 @@ pub struct Entry {
     pub size: u64,
     pub crc32: u32,
     pub flags: u16,
+    /// The central directory's "version made by" (its high byte the system:
+    /// 3 is Unix).
+    pub version_made_by: u16,
+    /// The central directory's external file attributes (on Unix the mode
+    /// in the high 16 bits).
+    pub external_attributes: u32,
     local_header_offset: u64,
 }
 
 impl Entry {
     pub fn is_dir(&self) -> bool {
         self.name.ends_with('/')
+    }
+
+    /// The Unix mode of an entry made on Unix (None: another system, or no
+    /// mode recorded).
+    pub fn unix_mode(&self) -> Option<u32> {
+        let mode = self.external_attributes >> 16;
+        (self.version_made_by >> 8 == 3 && mode != 0).then_some(mode)
+    }
+
+    /// Whether the entry is a symbolic link (or another special file: a
+    /// device, a pipe, a socket) by its Unix mode; a plain file or folder,
+    /// or an entry without a Unix mode, is not.
+    pub fn is_special(&self) -> bool {
+        const KIND: u32 = 0o170_000;
+        const FILE: u32 = 0o100_000;
+        const FOLDER: u32 = 0o040_000;
+        self.unix_mode()
+            .is_some_and(|mode| !matches!(mode & KIND, 0 | FILE | FOLDER))
     }
 }
 
@@ -438,6 +462,7 @@ fn read_central_directory(data: &[u8]) -> Result<Vec<Entry>, ZipError> {
             |off: usize| u16_at(data, pos + off).ok_or_else(|| corrupt("central directory"));
         let field32 =
             |off: usize| u32_at(data, pos + off).ok_or_else(|| corrupt("central directory"));
+        let version_made_by = field16(4)?;
         let flags = field16(8)?;
         let method = Method::from_code(field16(10)?);
         let crc = field32(16)?;
@@ -446,6 +471,7 @@ fn read_central_directory(data: &[u8]) -> Result<Vec<Entry>, ZipError> {
         let name_len = field16(28)? as usize;
         let extra_len = field16(30)? as usize;
         let comment_len = field16(32)? as usize;
+        let external_attributes = field32(38)?;
         let mut offset = u64::from(field32(42)?);
         let name_bytes = data
             .get(pos + 46..pos + 46 + name_len)
@@ -484,6 +510,8 @@ fn read_central_directory(data: &[u8]) -> Result<Vec<Entry>, ZipError> {
             size,
             crc32: crc,
             flags,
+            version_made_by,
+            external_attributes,
             local_header_offset: offset,
         });
         pos += 46 + name_len + extra_len + comment_len;
@@ -576,6 +604,19 @@ impl Writer {
         method: Method,
     ) -> Result<(), ZipError> {
         self.add_entry(name, data, method, 1, Some(0o100755))
+    }
+
+    /// Adds an entry with the Unix mode `mode` (its kind and permissions,
+    /// as `0o120777` for a symbolic link): the tests of readers that refuse
+    /// such entries.
+    pub fn add_with_unix_mode(
+        &mut self,
+        name: &str,
+        data: &[u8],
+        method: Method,
+        mode: u32,
+    ) -> Result<(), ZipError> {
+        self.add_entry(name, data, method, 1, Some(mode))
     }
 
     /// Adds a stored entry whose data starts at a multiple of `alignment`
@@ -725,6 +766,32 @@ mod tests {
             archive.read_by_name("server/launcher").unwrap(),
             b"native executable"
         );
+        // The mode as the reader sees it.
+        let entry = archive.find("server/launcher").unwrap();
+        assert_eq!(entry.unix_mode(), Some(0o100755));
+        assert!(!entry.is_special());
+        assert_eq!(archive.find("manifest.json").unwrap().unix_mode(), None);
+    }
+
+    #[test]
+    fn symbolic_links_and_special_files_are_told_apart() {
+        let mut writer = Writer::new();
+        writer.add("plain.txt", b"text", Method::Stored).unwrap();
+        writer
+            .add_with_unix_mode("link", b"../../outside", Method::Stored, 0o120777)
+            .unwrap();
+        writer
+            .add_with_unix_mode("pipe", b"", Method::Stored, 0o010644)
+            .unwrap();
+        writer
+            .add_with_unix_mode("folder/", b"", Method::Stored, 0o040755)
+            .unwrap();
+        let archive = Archive::new(writer.finish().unwrap()).unwrap();
+        let special = |name: &str| archive.find(name).unwrap().is_special();
+        assert!(!special("plain.txt"));
+        assert!(special("link"));
+        assert!(special("pipe"));
+        assert!(!special("folder/"));
     }
 
     /// Zstandard frames containing RLE blocks, authored here rather than

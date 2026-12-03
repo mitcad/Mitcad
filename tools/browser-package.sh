@@ -35,12 +35,13 @@ key=${3-}
 # shellcheck source=tools/dev-env/versions.sh
 . "$repo/tools/dev-env/versions.sh"
 
-# The platform names of the automatic updates (app/update/UpdateSettings.cpp).
+# The platform names of the automatic updates (app/update/UpdatePlatform.hpp).
 case "$(uname -s)-$(uname -m)" in
   Linux-x86_64) platform=linux-x64 ;;
   Linux-aarch64) platform=linux-arm64 ;;
-  Darwin-*) platform=macos-arm64 ;;
-  *) echo "browser-package.sh: Linux (x86-64, aarch64) and macOS only (Windows: browser-package.ps1)" >&2; exit 1 ;;
+  Darwin-arm64) platform=macos-arm64 ;;
+  Darwin-x86_64) platform=macos-x64 ;;
+  *) echo "browser-package.sh: Linux (x86-64, aarch64) and macOS (arm64, x86_64) only (Windows: browser-package.ps1)" >&2; exit 1 ;;
 esac
 abi=$(sed -n 's/.*constexpr int kComponentBrowserAbi = \([0-9]*\);.*/\1/p' "$repo/app/webbrowser/ComponentBrowserHost.hpp")
 [ -n "$abi" ] || { echo "browser-package.sh: no kComponentBrowserAbi in ComponentBrowserHost.hpp" >&2; exit 1; }
@@ -81,7 +82,7 @@ component="$build/browser-component"
 # (the AppImage's files are stripped as well, make-appimage.sh; the app on
 # macOS has no dSYM). The symbols the module is loaded by stay. Before the
 # signing, which stripping would break.
-if [ "$platform" = macos-arm64 ]; then
+if [ "${platform%%-*}" = macos ]; then
   binaries=("$component/mitcad-webbrowser.so")
   for helper in "$component"/*.app; do
     binaries+=("$helper/Contents/MacOS/$(basename "$helper" .app)")
@@ -113,7 +114,7 @@ for binary in "${binaries[@]}"; do
   fi
 done
 echo "browser-package.sh: the module and the helpers stripped, no build folder named in them"
-if [ "$platform" = macos-arm64 ]; then
+if [ "${platform%%-*}" = macos ]; then
   identity=${MITCAD_SIGN_IDENTITY:--}
   options=()
   [ "$identity" = - ] || options=(--options runtime --timestamp)

@@ -128,9 +128,9 @@ ui_expect_new "Configurations options: none" "no options yet"
 # empty list, sheet or canvas shows in its place.
 ui_expect_new "Configurations lead Options: Options are the choices a user of this design makes, such as Color or Length. Each option is a user parameter." \
   "the Options tab's lead line"
-ui_expect_new "Configurations lead Rows: A row is a ready-made combination of the options, with its designation and part number." \
+ui_expect_new "Configurations lead Rows: A row is a ready-made combination of the options, with its designation and part number. Without Only these rows, a row is a preset that fills in the options." \
   "the Rows tab's lead line"
-ui_expect_new "Configurations lead Rules: Rules take away values and combinations that are not allowed. Most designs need none." \
+ui_expect_new "Configurations lead Rules: Rules take away values and combinations that are not allowed, or warn about them. Most designs need none." \
   "the Rules tab's lead line"
 ui_expect_new "Configurations empty Options: No options yet. Add Option… makes a parameter an option." \
   "the empty Options list says how to add one"

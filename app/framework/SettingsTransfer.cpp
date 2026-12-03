@@ -94,6 +94,7 @@ const SettingsRule kRules[] = {
     {"view/orthographicFaces", "preferences", PathKind::None}, // mitcad#2473
     {"view/cubeProjection", "preferences", PathKind::None},
     {"view/cubeSize", "preferences", PathKind::None},
+    {"view/cubeLabelHeight", "preferences", PathKind::None}, // mitcad#3131
     {"view/focalLength", "preferences", PathKind::None},
     {"view/anaglyph", "preferences", PathKind::None},
     {"view/anaglyphFocalLength", "preferences", PathKind::None},
@@ -123,6 +124,7 @@ const SettingsRule kRules[] = {
     {"timeline/presentation", "preferences", PathKind::None}, // mitcad#2427
     {"browser/rowSpacing", "preferences", PathKind::None},    // mitcad#2513
     {"browser/highlightActiveComponent", "preferences", PathKind::None}, // mitcad#2618
+    {"view/compactView", "preferences", PathKind::None},                // mitcad#3093
     // The View menu.
     {"view/style", "preferences", PathKind::None},
     {"view/componentColors", "preferences", PathKind::None},

@@ -171,7 +171,11 @@ struct ThreadSpec {
 // small one. The tools of faces far apart from each other are built at
 // once on all cores and applied together (mitcad#843,
 // geometry/src/thread_options.hpp); the result is the one made face by
-// face.
+// face. Grooves of many turns (more than 128 over all the starts, mitcad#2973)
+// are built and cut out of the body in batches of whole turns, one after
+// another, so that the memory a thread takes does not grow with its
+// length beyond its result: the faces and names are those of the grooves
+// in one piece, the volume within the sweeps' accuracy (1e-6 mm).
 ShapePtr modeled_thread(const Shape& body, const ThreadSpec& spec);
 
 } // namespace mitcad::geometry

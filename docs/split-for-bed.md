@@ -1,0 +1,52 @@
+<!-- SPDX-License-Identifier: MIT -->
+# Split for the print bed (mitcad#2691)
+
+`split_for_bed` (`features/split_for_bed.rs`, `document/bed_split.rs`)
+cuts a body larger than the printer's bed into pieces that fit it, joined
+by connectors of MitCad's own design (a long shelf, a sign, a tray). The
+body is removed; pieces and pins become bodies of the feature.
+
+```json
+{"type": "split_for_bed", "body": "F2.b0", "connector": "pins", "count": 2, "clearance": "connector_clearance"}
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `body` | (required) | the body to split |
+| `bed_x`, `bed_y`, `bed_z` | the printer's | the bed's size and the highest print; left out, the design's printer's (`build_volume`: its bed's box, `max_print_height`), else 256 × 256 mm and no limit; `bed_x` and `bed_y` together |
+| `margin` | 5 mm | kept free on each side of the bed |
+| `cuts` | automatic | `{"x": [...], "y": [...], "z": [...]}`: cut distances from the body's lowest side; given, nothing is cut automatically |
+| `connector` | `pins` | `pins` (holes and a printed pin), `dovetail` (a tenon in a socket) or `none` |
+| `count`, `size`, `length` | from the cut face | connectors per shared face (1 to 20); a pin's diameter or a dovetail's depth; a pin's length |
+| `clearance` | 0.15 mm | the fit on each side; the panel offers `connector_clearance` |
+
+Automatic cuts split the body's box into equal pieces, as few as fit the
+bed less the margin; pieces print as the body lies (Z up), each may lie
+turned 90°, and Z is cut only above `bed_z`. A dovetail's depth is taken
+from the room. A body that fits stays whole (`The body fits the bed as it
+is: nothing to split.`); a piece of given cuts still too large warns.
+Each pair of pieces that meet gets `count` connectors spread along the
+longer side of the shared face (face `t` × `u`), moved where the body has
+no material around them, else left out with a warning. Pins: size 0.4 `t`
+(3 to 8 mm; a face under 5 mm fails), length 3 × size, one per 50 mm of
+`u` (2 to 8), holes `clearance` wider and deeper. Dovetail: a tenon of
+the lower piece through the body along `t`, 1.2 × size wide, flaring
+15°, in a socket `clearance` larger; one per 60 mm of `u`, size `u` / 4
+`count` (4 to 12 mm).
+
+Bodies `<F>.b0`, … in box order, named `<body> piece 1`, …; pins
+`<F>.b1000`, … named `<body> pin 1`, …. Pieces of one split alike up to a
+rigid motion (`rigid_copies`), and its pins, print as copies of the first
+on the first plate when no plate item names them: `print_plates` lists it
+once in `unplaced` with `count` and `copies` (the bodies it stands for).
+The printer's bed is read as a parameter is: changing the printer splits
+again. Its information is in sentences with no-break spaces inside each
+size (mitcad#2691): `4 pieces, 200 × 150 × 20 mm each, within 246 × 246
+mm (the bed less the margin).`, `Pieces 1, 2 are alike: a print plate
+prints 2 copies of piece 1.`, and without a printer `No printer chosen: using
+a 256 × 256 mm bed.`; a piece of given cuts too
+large warns `piece 2 is 250 × 120 mm: larger than 210 × 210 mm, the bed
+less the margin`. Failures are in words (`a cut along X at 450 mm lies outside the
+body: it is 400 mm long along X`, `pins 500 mm long reach through piece
+1, 200 mm long along X: make them shorter`). Tests:
+`core/model-tests/print/src/split_for_bed_tests.rs`.

@@ -9,16 +9,17 @@
 //! The file changed (a part moved, a value changed) is noticed by the
 //! `links` query and read again by `update_link`, keeping the board's
 //! placement and its options; `set_board_options` reads it again with
-//! other holes and the copper. Through the application:
+//! other holes, the copper and the silkscreen with its texts, and the
+//! `components` query gives a board's options. Through the application:
 //! `tools/ui-board-import-test.sh` and its Windows and macOS wrappers.
 
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use mitcad_model::Document;
-use mitcad_model::exchange::ImportBody;
+use mitcad_model::exchange::{FaceColor, ImportBody};
 use mitcad_model::testing::{MockKernel, MockShape};
+use mitcad_model::{Document, FileFormat};
 use mitcad_model_api::DocumentApi;
 
 fn command(doc: &mut Document<MockKernel>, command: Value) -> Result<Value, String> {
@@ -240,12 +241,293 @@ fn board_options_read_the_board_again_with_the_copper() {
                "base": base(&dir)}),
     );
     assert_eq!(same["changed"], false, "{same}");
+    // The components query gives a linked board's options, which the
+    // application's Board Options… shows (mitcad#2847); a part has none.
+    let components = query(&doc, json!({"query": "components"}));
+    let listed = |name: &str| {
+        components["components"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["name"] == name)
+            .cloned()
+            .unwrap_or_else(|| panic!("no component {name}: {components}"))
+    };
+    assert_eq!(
+        listed("sample")["board"],
+        json!({"holes": "all", "copper": true, "silkscreen": false})
+    );
+    assert!(listed("R1").get("board").is_none());
+    // The silkscreen of both sides: the bottom's is J1's reference, a
+    // text (mitcad#2847).
+    let silkscreen = run(
+        &mut doc,
+        json!({"cmd": "set_board_options", "component": "sample", "silkscreen": true,
+               "base": base(&dir)}),
+    );
+    assert_eq!(silkscreen["changed"], true, "{silkscreen}");
+    // Its texts are drawn: no line says one is left out.
+    assert!(
+        silkscreen["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|m| !m.as_str().unwrap().contains("text")),
+        "{silkscreen}"
+    );
+    assert_eq!(doc.component_bodies(component).len(), before + 4);
     // Another component has none.
     let refused = command(
         &mut doc,
         json!({"cmd": "set_board_options", "component": "R1", "copper": true}),
     );
     assert!(refused.unwrap_err().contains("not a linked circuit board"));
+}
+
+/// The copper and the silkscreen are made after the drills, with the holes
+/// taken out of their outlines (mitcad#3006): the drills cut the board
+/// alone, so each side's copper and the top silkscreen stay one body each
+/// with their looks (a drill that split a silkscreen line used to leave
+/// its pieces grey), and no message says an outline is missing. The real
+/// kernel: `core.board_layers` (core/tests/test_board_layers.cpp).
+#[test]
+fn copper_and_silkscreen_are_one_body_each_with_their_looks() {
+    let (mut doc, dir) = setup("board-thin-bodies");
+    let reply = run(
+        &mut doc,
+        json!({"cmd": "insert_board", "path": "sample.kicad_pcb", "base": base(&dir),
+               "copper": true, "silkscreen": true}),
+    );
+    let messages = reply["messages"].to_string();
+    assert!(!messages.contains("is missing"), "{messages}");
+    assert!(!messages.contains("could not be built"), "{messages}");
+    let bodies = query(&doc, json!({"query": "bodies"}));
+    let looks = |prefix: &str| -> Vec<Value> {
+        bodies
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|b| b["name"].as_str().is_some_and(|n| n.starts_with(prefix)))
+            .map(|b| b["appearance"].clone())
+            .collect()
+    };
+    assert_eq!(
+        looks("Copper"),
+        vec![json!("copper"), json!("copper")],
+        "{bodies}"
+    );
+    // The top's lines and texts, the bottom's text (J1's reference,
+    // mitcad#2847).
+    assert_eq!(
+        looks("Silkscreen"),
+        vec![json!("paint_white"), json!("paint_white")],
+        "{bodies}"
+    );
+    // Each named after its layer (the link carries the names the board's
+    // design gives them), kept when the board is read again.
+    let names = |doc: &Document<MockKernel>| -> Vec<String> {
+        let bodies = query(doc, json!({"query": "bodies"}));
+        bodies
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|b| b["name"].as_str().map(str::to_owned))
+            .filter(|n| n.starts_with("Copper") || n.starts_with("Silkscreen"))
+            .collect()
+    };
+    let layers = [
+        "Copper top",
+        "Copper bottom",
+        "Silkscreen top",
+        "Silkscreen bottom",
+    ];
+    assert_eq!(names(&doc), layers);
+    run(
+        &mut doc,
+        json!({"cmd": "set_board_options", "component": "sample", "holes": "mounting",
+               "base": base(&dir)}),
+    );
+    assert_eq!(names(&doc), layers);
+    // Without the copper, the silkscreen's bodies move up and keep their
+    // own names.
+    run(
+        &mut doc,
+        json!({"cmd": "set_board_options", "component": "sample", "copper": false,
+               "base": base(&dir)}),
+    );
+    assert_eq!(names(&doc), ["Silkscreen top", "Silkscreen bottom"]);
+}
+
+/// The header's model file with its colours, as a STEP file has them
+/// (mitcad#3007): the housing dark grey with two gold faces (and one of
+/// its own grey, which is no face of its own), the pins of no colour of
+/// their own with one red face.
+fn colored_header(doc: &Document<MockKernel>, dir: &Path) {
+    let model = format!("{}/3d/PinHeader_1x02.step", base(dir)).replace('\\', "/");
+    let gold = [1.0, 0.8, 0.0];
+    let grey = [0.2, 0.2, 0.2];
+    doc.kernel().files.borrow_mut().insert(
+        model,
+        vec![
+            ImportBody {
+                name: Some("Housing".to_owned()),
+                color: Some(grey),
+                shape: MockShape::imported("housing", 6),
+                face_colors: vec![
+                    FaceColor {
+                        face: 1,
+                        color: gold,
+                    },
+                    FaceColor {
+                        face: 4,
+                        color: gold,
+                    },
+                    FaceColor {
+                        face: 5,
+                        color: grey,
+                    },
+                ],
+            },
+            ImportBody {
+                name: Some("Pins".to_owned()),
+                color: None,
+                shape: MockShape::imported("pins", 4),
+                face_colors: vec![FaceColor {
+                    face: 2,
+                    color: [1.0, 0.0, 0.0],
+                }],
+            },
+        ],
+    );
+}
+
+/// A body's look by its appearance's name, and its faces with looks of
+/// their own by their places among the body's faces.
+type BodyLooks = (Option<String>, Vec<(usize, String)>);
+
+/// The appearance names of a component's bodies.
+fn component_looks(doc: &Document<MockKernel>, name: &str) -> Vec<BodyLooks> {
+    let component = doc
+        .assembly()
+        .components
+        .iter()
+        .find(|c| c.name == name)
+        .unwrap_or_else(|| panic!("no component {name}"))
+        .uid;
+    let named = |id: &str| {
+        doc.appearance(id)
+            .map_or_else(|| id.to_owned(), |a| a.name.clone())
+    };
+    doc.component_bodies(component)
+        .into_iter()
+        .map(|body| {
+            let faces: Vec<String> = doc
+                .body_shape(body)
+                .unwrap()
+                .faces
+                .iter()
+                .map(ToString::to_string)
+                .collect();
+            let mut painted = Vec::new();
+            for assigned in doc.face_appearances(body) {
+                for face in &assigned.faces {
+                    let at = faces
+                        .iter()
+                        .position(|f| f == face)
+                        .unwrap_or_else(|| panic!("{face} is no face of {body}: {faces:?}"));
+                    painted.push((at, named(&assigned.appearance)));
+                }
+            }
+            painted.sort();
+            let own = doc.body_attributes(body).appearance.map(|id| named(&id));
+            (own, painted)
+        })
+        .collect()
+}
+
+#[test]
+fn a_parts_model_keeps_its_step_colors_on_its_bodies_and_faces() {
+    // The header's model is turned 90° in its footprint: its faces keep
+    // their colours through the placement (mitcad#3007).
+    let (mut doc, dir) = setup("board-colors");
+    colored_header(&doc, &dir);
+    let reply = insert(&mut doc, &dir);
+    assert_eq!(reply["boxes"], 2, "{reply}");
+    let gold = "Imported color 255 204 0".to_owned();
+    let expected = vec![
+        (
+            Some("Imported color 51 51 51".to_owned()),
+            vec![(1, gold.clone()), (4, gold)],
+        ),
+        (None, vec![(2, "Imported color 255 0 0".to_owned())]),
+    ];
+    assert_eq!(component_looks(&doc, "J1"), expected);
+    // Read again (the board changed): the same.
+    let file = dir.join("sample.kicad_pcb");
+    let text = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, text.replace("(at 30 15)", "(at 35 15)")).unwrap();
+    let reply = run(
+        &mut doc,
+        json!({"cmd": "update_link", "component": "sample", "base": base(&dir)}),
+    );
+    assert_eq!(reply["updated"].as_array().unwrap().len(), 1, "{reply}");
+    assert!(near(placed(&doc, "R2"), [35.0, 15.0, 1.6]));
+    assert_eq!(component_looks(&doc, "J1"), expected);
+    // Other options read it again too.
+    run(
+        &mut doc,
+        json!({"cmd": "set_board_options", "component": "sample", "holes": "mounting",
+               "base": base(&dir)}),
+    );
+    assert_eq!(component_looks(&doc, "J1"), expected);
+    // Saved and opened again as the application opens a design: its
+    // links followed (the board unchanged), then evaluated (a design read
+    // from its text has no bodies until then).
+    let saved = dir.join("holder.mitcad");
+    doc.save_file(&saved, FileFormat::Auto).unwrap();
+    let text = std::fs::read_to_string(&saved).unwrap();
+    let mut again = Document::from_json_at(&text, &saved, MockKernel::default()).unwrap();
+    colored_header(&again, &dir);
+    again.update_links(Some(&dir)).unwrap();
+    again.recompute();
+    assert_eq!(component_looks(&again, "J1"), expected);
+}
+
+#[test]
+fn a_copper_layer_that_cannot_be_built_leaves_the_board_without_it() {
+    // mitcad#3009: the top copper cannot be built; the board comes in
+    // with its holes, its parts and the bottom copper, and the answer says
+    // which layer is left out and why.
+    let (mut doc, dir) = setup("board-layer-left-out");
+    doc.kernel().extrude_fail_starts.borrow_mut().push(1.6);
+    let reply = run(
+        &mut doc,
+        json!({"cmd": "insert_board", "path": "sample.kicad_pcb", "base": base(&dir),
+               "copper": true}),
+    );
+    assert_eq!(reply["holes"], 5, "{reply}");
+    assert_eq!(reply["components"].as_array().unwrap().len(), 3, "{reply}");
+    assert_eq!(reply["layers_left_out"], json!(["copper_top"]), "{reply}");
+    assert!(
+        reply["messages"].as_array().unwrap().iter().any(|m| m
+            == "the copper of the board's top could not be built, so it is left out: the profile \
+                produced an invalid shape"),
+        "{reply}"
+    );
+    // One body fewer than with both sides' copper: the top's.
+    let (mut whole, dir) = setup("board-layer-kept");
+    let full = run(
+        &mut whole,
+        json!({"cmd": "insert_board", "path": "sample.kicad_pcb", "base": base(&dir),
+               "copper": true}),
+    );
+    assert_eq!(full["layers_left_out"], json!([]), "{full}");
+    assert_eq!(
+        reply["bodies"].as_array().unwrap().len() + 1,
+        full["bodies"].as_array().unwrap().len(),
+        "{reply} {full}"
+    );
+    assert!(near(placed(&doc, "R1"), [20.0, 15.0, 1.6]));
 }
 
 #[test]
@@ -274,4 +556,101 @@ fn a_file_that_is_not_a_board_is_refused_in_words() {
             .iter()
             .all(|c| c.name != "empty" && c.name != "board")
     );
+}
+
+/// The variable naming the header's model folder in the test below: no
+/// environment sets it, and no other test uses it.
+const PARTS_VARIABLE: &str = "MITCAD_TEST_3110_PARTS";
+
+#[test]
+fn a_footprint_s_model_folder_from_mitcad_s_setting_holds_on_update_and_reopening() {
+    // The header's model in a folder of its own, its path naming a
+    // variable that MitCad's setting gives (mitcad#3110).
+    let (mut doc, dir) = setup("board-model-folders");
+    let parts = dir.join("parts");
+    std::fs::create_dir_all(&parts).unwrap();
+    let model_file = parts.join("PinHeader_1x02.step");
+    std::fs::write(&model_file, "a model").unwrap();
+    let header = |doc: &Document<MockKernel>| {
+        let model = format!("{}/PinHeader_1x02.step", base(&parts)).replace('\\', "/");
+        doc.kernel().files.borrow_mut().insert(
+            model,
+            vec![ImportBody {
+                name: Some("Header".to_owned()),
+                color: None,
+                shape: MockShape::imported("header", 6),
+                face_colors: Vec::new(),
+            }],
+        );
+    };
+    header(&doc);
+    let text = mitcad_pcb::SAMPLE_BOARD.replace(
+        "${KIPRJMOD}/3d/PinHeader_1x02.step",
+        &format!("${{{PARTS_VARIABLE}}}/PinHeader_1x02.step"),
+    );
+    std::fs::write(dir.join("sample.kicad_pcb"), text).unwrap();
+    let folders = || {
+        [(PARTS_VARIABLE.to_owned(), base(&parts))]
+            .into_iter()
+            .collect()
+    };
+    mitcad_model::set_board_model_folders(folders());
+    let says_j1 = |messages: &Value| {
+        messages
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|m| m.as_str().unwrap().contains("J1:"))
+    };
+    // Insert Board finds it, and the links' check finds it unchanged.
+    let reply = insert(&mut doc, &dir);
+    assert_eq!(reply["boxes"], 2, "{reply}");
+    assert!(!says_j1(&reply["messages"]), "{reply}");
+    let links = |doc: &Document<MockKernel>| {
+        let links = query(doc, json!({"query": "links", "base": base(&dir)}));
+        links["links"][0]["changed"].as_bool().unwrap()
+    };
+    assert!(!links(&doc));
+    // The model changed in that folder: noticed and read again from it.
+    std::fs::write(&model_file, "a changed model, longer").unwrap();
+    assert!(links(&doc));
+    let reply = run(
+        &mut doc,
+        json!({"cmd": "update_link", "component": "sample", "base": base(&dir)}),
+    );
+    assert_eq!(reply["updated"].as_array().unwrap().len(), 1, "{reply}");
+    assert!(!says_j1(&reply["messages"]), "{reply}");
+    assert!(!links(&doc));
+    // Reopened: unchanged, its model found the same way.
+    let mut reopened = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
+    header(&reopened);
+    assert!(!links(&reopened));
+    let messages = reopened.update_links(Some(&dir)).unwrap();
+    assert!(!messages.iter().any(|m| m.contains("J1:")), "{messages:?}");
+    // Without the setting the variable is not set: the change is noticed,
+    // and Update Link puts a box in the model's place, said in words.
+    mitcad_model::set_board_model_folders(Default::default());
+    assert!(links(&reopened));
+    let reply = run(
+        &mut reopened,
+        json!({"cmd": "update_link", "component": "sample", "base": base(&dir)}),
+    );
+    assert!(
+        reply["messages"].as_array().unwrap().iter().any(|m| {
+            m.as_str().unwrap().contains(
+                "J1: its 3D model's path uses a variable that is not set on this computer, so a \
+                 box of its courtyard stands for it",
+            )
+        }),
+        "{reply}"
+    );
+    // Set again: found again.
+    mitcad_model::set_board_model_folders(folders());
+    assert!(links(&reopened));
+    let reply = run(
+        &mut reopened,
+        json!({"cmd": "update_link", "component": "sample", "base": base(&dir)}),
+    );
+    assert!(!says_j1(&reply["messages"]), "{reply}");
+    mitcad_model::set_board_model_folders(Default::default());
 }

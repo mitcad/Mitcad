@@ -429,4 +429,26 @@ void loadPartsPlacement(const QJsonObject& feature, CommandState& state, const C
                         const QString& firstInput, const char* firstPath, const QString& secondInput,
                         const char* secondPath);
 
+// --- Free edges of surface bodies as paths and axes (mitcad#2820,
+// mitcad#2889; defined in SurfaceCommands.cpp)
+
+// A path whose picks may be free edges (InputDef::withFreeEdges): named
+// and free edges of one body as `edges` and `openings`; without free edges
+// as pathOf writes it.
+QJsonValue edgePathOf(const Selection& items, bool chain, Built& error, const QString& input,
+                      const CommandContext& context, bool reversed = false);
+// Its picks back, as pathItems gives them, free edges as single free edges;
+// none when the panel cannot show it.
+std::optional<Selection> edgePathItems(const QJsonValue& path, const CommandContext& context,
+                                       bool* chain = nullptr);
+// An axis pick as a definition refers to it: a free edge as
+// {"body", "openings": [one free edge]}, anything else as reference().
+QJsonValue axisReference(const SelectionItem& item);
+// The pick of a definition's axis (itemOf's, or the single free edge);
+// invalid when it cannot be shown.
+SelectionItem axisItem(const QJsonValue& axis, const CommandContext& context);
+// Whether the panel can show a definition's axis (isShowable's, or one
+// single free edge).
+bool isShowableAxis(const QJsonValue& axis, const CommandContext& context);
+
 } // namespace mitcad::cmd

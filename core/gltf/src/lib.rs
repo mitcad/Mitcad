@@ -22,7 +22,10 @@ use std::path::{Component, Path, PathBuf};
 use serde_json::{Value, json};
 
 mod base64;
+pub mod join;
 pub mod testfile;
+
+pub use join::{GlbPart, join_glb};
 
 #[cfg(test)]
 mod tests;

@@ -121,6 +121,60 @@ pub(crate) fn distance_to(contours: &[Contour], p: [f64; 2]) -> f64 {
         .fold(f64::INFINITY, f64::min)
 }
 
+/// The point of a segment nearest `p`, with the segment's unit direction
+/// there (at an end of an arc, the direction at that end).
+fn seg_nearest(s: &Segment, p: [f64; 2]) -> ([f64; 2], [f64; 2]) {
+    let len = seg_length(s);
+    match s.arc {
+        None => {
+            let d = [s.end[0] - s.start[0], s.end[1] - s.start[1]];
+            let len2 = d[0] * d[0] + d[1] * d[1];
+            let t = if len2 > 0.0 {
+                (((p[0] - s.start[0]) * d[0] + (p[1] - s.start[1]) * d[1]) / len2).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            (lerp(s.start, s.end, t), seg_tangent(s, len, 0.0))
+        }
+        Some((c, ccw)) => {
+            let r = dist2(s.start, c);
+            let dp = dist2(p, c);
+            let total = arc_sweep(s.start, s.end, c, ccw).abs();
+            let a0 = (s.start[1] - c[1]).atan2(s.start[0] - c[0]);
+            let ap = (p[1] - c[1]).atan2(p[0] - c[0]);
+            let along = if ccw { ap - a0 } else { a0 - ap }.rem_euclid(TAU);
+            if dp > 1e-12 && r > 0.0 && along <= total + 1e-12 {
+                let u = [(p[0] - c[0]) / dp, (p[1] - c[1]) / dp];
+                let q = [c[0] + r * u[0], c[1] + r * u[1]];
+                (q, if ccw { [-u[1], u[0]] } else { [u[1], -u[0]] })
+            } else if dist2(p, s.start) <= dist2(p, s.end) {
+                (s.start, seg_tangent(s, len, 0.0))
+            } else {
+                (s.end, seg_tangent(s, len, len))
+            }
+        }
+    }
+}
+
+/// The distance from `p` to an outline and which side of it `p` lies on,
+/// by the outline's direction at its nearest point: the cross product of
+/// that direction and the way to `p`, positive on the left of the
+/// outline's run, negative on its right, zero on it or straight on beyond
+/// an open end. `None` for an outline without segments.
+pub(crate) fn side_of(c: &Contour, p: [f64; 2]) -> Option<(f64, f64)> {
+    let mut best: Option<(f64, f64)> = None;
+    for s in c.segments() {
+        let (q, t) = seg_nearest(&s, p);
+        let dist = dist2(p, q);
+        let cross = t[0] * (p[1] - q[1]) - t[1] * (p[0] - q[0]);
+        match best {
+            Some((b, _)) if b <= dist => {}
+            _ => best = Some((dist, cross)),
+        }
+    }
+    best
+}
+
 /// The distance from `p` to the nearest outline of a region.
 pub(crate) fn region_distance(region: &Region, p: [f64; 2]) -> f64 {
     distance_to(std::slice::from_ref(&region.outer), p).min(distance_to(&region.islands, p))

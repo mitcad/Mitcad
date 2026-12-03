@@ -7,8 +7,9 @@ cmake_minimum_required(VERSION 3.24)
 # case's script, tests/fillet_slot_notch_reported_<case>.json: the saved
 # 5/5, the right edge at 6 and at 7, 7 on the left alone against 7 on the
 # right alone, both at 7 as two features and as one, and a rounding wider
-# than the slot. The checks are sections across the slot and through the
-# walls where they are only 5 high, so a feature that only reports success
+# than the floor (built at its size, taking the floor away). The checks
+# are sections across the slot and through the walls where they are only
+# 5 high, so a feature that only reports success
 # cannot pass. Every case runs, and each failing one is listed with the
 # report of what its commands alone built, saved and opened again by
 # mitcad-cli info --names (the features, their errors, the body and its face

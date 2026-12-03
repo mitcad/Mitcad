@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: MIT
+# Restart for the preferences read only at a start (mitcad#3008, GitHub
+# mitcad/Mitcad#998) in macOS's shared Qt Settings window, which saves each
+# change as it is made and has no OK: instead of a question, its footer's
+# Restart Now shows while such a change waits.
+#   1. Text size moved three steps: each step saved, Restart Now shown,
+#      no question in between.
+#   2. Moved back to this run's 100 %: Restart Now hidden again.
+#   3. The Theme alone (applied at once): Restart Now stays hidden.
+#   4. Interface size 125 % and Text size one step up: Restart Now shown;
+#      clicked, the window closes and MitCad would start again with the
+#      design (MITCAD_TEST_NO_RESTART=1 logs the command).
+# Run by tools/ui-macos-startup-restart-test.sh, which counts the lines.
+wait-idle
+mark
+command tools.preferences.display
+focus-dialog '^Settings$'
+expect-widget-property settingsRestartNow visible false
+
+# 1. Text size step by step.
+focus-widget preferencesTextSize
+key Right
+expect-log '^Preferences: text size 105% [(]at the next start[)]$' 10
+expect-log '^Settings: Restart Now shown [(]text size at the next start[)]$' 10
+key Right
+expect-log '^Preferences: text size 110% [(]at the next start[)]$' 10
+key Right
+expect-log '^Preferences: text size 115% [(]at the next start[)]$' 10
+expect-widget-property settingsRestartNow visible true
+expect-no-log '^Startup restart: asked'
+
+# 2. Back to this run's 100 %.
+key Left
+key Left
+key Left
+expect-log '^Preferences: text size 100% [(]at the next start[)]$' 10
+expect-log '^Settings: Restart Now hidden$' 10
+expect-widget-property settingsRestartNow visible false
+
+# 3. The Theme alone.
+qt-choice preferencesTheme 'Dark'
+expect-log '^Preferences: theme dark$' 10
+expect-widget-property settingsRestartNow visible false
+
+# 4. Interface size and Text size; Restart Now.
+qt-choice preferencesInterfaceSize '125%'
+expect-log '^Preferences: interface size 125% [(]at the next start[)]$' 10
+expect-log '^Settings: Restart Now shown [(]interface size at the next start[)]$' 10
+focus-widget preferencesTextSize
+key Right
+expect-log '^Preferences: text size 105% [(]at the next start[)]$' 10
+expect-widget-property settingsRestartNow visible true
+expect-no-log '^Startup restart: asked'
+# The last step: MitCad quits to restart; the test's script checks the
+# lines that follow (Startup restart: now, the restart's command).
+button '^Restart Now$' settingsRestartNow

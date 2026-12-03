@@ -19,7 +19,8 @@
 #   - Part active: its block is drawn normally, the shield is a ghost.
 #     Seen from the front, a click where the shield covers the block takes
 #     the block's front face (the active component first); with Preferences
-#     > Display, Pick the active component first off, the shield's face.
+#     > Display, Pick the active component first (Alt+K) off, the shield's
+#     face.
 #   - Preferences > Display, Ghost inactive components off: no ghosts with
 #     Cover active; on again: the ghosts are back. The settings are saved.
 #
@@ -133,7 +134,7 @@ ui_step "click where the shield covers the block" ui_click_logged "Body F2.b0 in
 ui_expect_new "Pick priority: active Part:1" "the active component's item taken first"
 ui_expect_new "Selected: 1 face [face F2:side(" "the block's front face, behind the shield's ghost"
 ui_step "clear the selection (Esc)"      ui_key Escape
-preferences alt+p "Preferences: active component first in picks off"
+preferences alt+k "Preferences: active component first in picks off"
 grep -q '^activePickPriority=false' "$CONF" || ui_fail "the pick priority is not saved off"
 echo "ok   saved off"
 ui_mark
@@ -142,7 +143,7 @@ ui_expect_new "of F3.b0 in O2]" "the nearest item, the shield's face, taken"
 tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "Pick priority:" && ui_fail "a pick priority with the setting off"
 echo "ok   no pick priority"
 ui_step "clear the selection (Esc)"      ui_key Escape
-preferences alt+p "Preferences: active component first in picks on"
+preferences alt+k "Preferences: active component first in picks on"
 grep -q '^activePickPriority=true' "$CONF" || ui_fail "the pick priority is not saved on"
 echo "ok   saved on"
 

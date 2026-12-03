@@ -2,7 +2,8 @@
 # File > Save to Project (mitcad#503): after Save As, no Move to a
 # Project in the menu; the old command id's saved shortcut still starts
 # it; a loose design saved in a project under a typed name (the
-# original stays); Save with Description's question opens the picker.
+# original stays); the command search's Save to Project opens the picker
+# (Save with Description is off outside a project, mitcad#2634).
 add_test(NAME app.ui-windows-save-to-project
   COMMAND powershell -NoProfile -ExecutionPolicy Bypass
           -File "${CMAKE_SOURCE_DIR}/tools/ui-windows-save-to-project-test.ps1"

@@ -4,6 +4,7 @@
 //! placement's preview and its shape. Placing is `insert_component` with
 //! `mount` (`components.rs`).
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use serde::Deserialize;
@@ -12,12 +13,12 @@ use serde_json::{Map, Value, json};
 use super::ApiError;
 use super::libraries::LibraryInput;
 use mitcad_model::assembly::{matrix_rows, matrix4};
-use mitcad_model::features::OccurrencePath;
 use mitcad_model::features::joint::MountSpec;
+use mitcad_model::features::{OccurrencePath, ValueInput};
 use mitcad_model::internal::joints::{find_path_from, frame_parts, path_component};
 use mitcad_model::kernel::Kernel;
 use mitcad_model::transform::Transform;
-use mitcad_model::{Document, Inserted, MountInput, MountPlan, MountSource};
+use mitcad_model::{Document, Inserted, MountInput, MountOptions, MountPlan, MountSource};
 
 /// `mount_frames`: the frames of an occurrence's part (a path from the
 /// active component; empty: the active component's own).
@@ -28,8 +29,9 @@ pub(crate) struct MountFramesQuery {
     occurrence: String,
 }
 
-/// `mount_preview`: `insert_component`'s fields; `link`, `name` and
-/// `transform` are taken and not used.
+/// `mount_preview`: `insert_component`'s fields; `parameters` and `config`
+/// configure the part as the insert would; `link`, `name` and `transform`
+/// are taken and not used.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct MountPreviewQuery {
@@ -41,6 +43,10 @@ pub(crate) struct MountPreviewQuery {
     base: Option<String>,
     #[serde(default)]
     mount: Option<MountInput>,
+    #[serde(default)]
+    parameters: Option<BTreeMap<String, ValueInput>>,
+    #[serde(default)]
+    config: Option<String>,
     #[serde(default)]
     #[allow(dead_code)]
     link: Option<bool>,
@@ -58,18 +64,22 @@ fn frame_json(frame: &Transform) -> Value {
 }
 
 /// A mount as the answers give it: `name`, `kind`, `joint` and a grid's
-/// or foot's `pitch`, `cells`, `footprint`.
+/// or foot's `pitch`, `cells`, `footprint`, `height`, the numbers its
+/// values give with the design's parameters now (mitcad#2691).
 pub(crate) fn spec_json(spec: &MountSpec) -> Value {
     let mut value = json!({"name": spec.name, "kind": spec.kind.as_str(),
                            "joint": spec.joint.as_str()});
-    if let Some(pitch) = spec.pitch {
+    if let Some(pitch) = spec.pitch_mm() {
         value["pitch"] = json!(pitch);
     }
-    if let Some(cells) = spec.cells {
+    if let Some(cells) = spec.cell_counts() {
         value["cells"] = json!(cells);
     }
-    if let Some(footprint) = spec.footprint {
+    if let Some(footprint) = spec.footprint_counts() {
         value["footprint"] = json!(footprint);
+    }
+    if let Some(height) = spec.height {
+        value["height"] = json!(height);
     }
     value
 }
@@ -110,7 +120,7 @@ pub(crate) fn plan_fields<K: Kernel>(
             json!({"feature": g.feature, "occurrence": a.path_name(&g.path),
                    "path": OccurrencePath(g.path.clone()), "pitch": g.pitch, "cells": g.cells,
                    "cell": g.cell, "footprint": g.footprint, "turns": g.turns,
-                   "covers": covers})
+                   "covers": covers, "height": g.height, "part_height": g.part_height})
         }
         None => Value::Null,
     };
@@ -159,6 +169,27 @@ pub(crate) fn inserted_json<K: Kernel>(doc: &Document<K>, inserted: &Inserted) -
             .broken
             .as_ref()
             .map_or(Value::Null, mitcad_model::part_options::BrokenRule::json);
+        // Another occurrence of a component the design has in those
+        // values (mitcad#2691).
+        value["reused"] = json!(inserted.reused);
+    }
+    // A part of a library design of several parts (mitcad#2909): its id,
+    // and the parts inserted with it, each as this answer gives one.
+    if let Some(part) = a
+        .component(inserted.component)
+        .and_then(|c| c.library.as_ref())
+        .and_then(|l| l.part.as_ref())
+    {
+        value["part"] = json!(part.id);
+    }
+    if !inserted.others.is_empty() {
+        value["together"] = Value::Array(
+            inserted
+                .others
+                .iter()
+                .map(|other| inserted_json(doc, other))
+                .collect(),
+        );
     }
     value
 }
@@ -170,9 +201,24 @@ struct PreviewParts {
     path: String,
     base: Option<PathBuf>,
     mount: Option<MountInput>,
+    parameters: Option<BTreeMap<String, ValueInput>>,
+    config: Option<String>,
 }
 
 impl PreviewParts {
+    /// The options it is inserted with: with `parameters` or `config`
+    /// (`parameters: {}` with a row alone), as `insert_component`.
+    fn options(&self) -> Option<MountOptions<'_>> {
+        static NONE: BTreeMap<String, ValueInput> = BTreeMap::new();
+        if self.parameters.is_none() && self.config.is_none() {
+            return None;
+        }
+        Some(MountOptions {
+            parameters: self.parameters.as_ref().unwrap_or(&NONE),
+            config: self.config.as_deref(),
+        })
+    }
+
     fn source(&self) -> MountSource<'_> {
         match &self.part {
             Some(part) => MountSource::Library(part),
@@ -200,6 +246,8 @@ impl MountPreviewQuery {
             path,
             base: self.base.map(PathBuf::from),
             mount: self.mount,
+            parameters: self.parameters,
+            config: self.config,
         })
     }
 }
@@ -217,7 +265,8 @@ pub(crate) trait MountsCrateOps<K: Kernel> {
     fn mount_preview_json(&self, query: MountPreviewQuery) -> Result<Value, ApiError>;
 
     /// `analysis_shape` with `{"shape": "mount_preview", ...}`: the part's
-    /// bodies where the placement puts them, in the design's coordinates.
+    /// bodies where the placement puts them, in the design's coordinates;
+    /// without `mount` where the insert drops it in (at the origin).
     fn mount_preview_shape(&self, fields: Map<String, Value>)
     -> Result<Option<K::Shape>, ApiError>;
 }
@@ -255,7 +304,7 @@ impl<K: Kernel> MountsCrateOps<K> for Document<K> {
 
     fn mount_preview_json(&self, query: MountPreviewQuery) -> Result<Value, ApiError> {
         let parts = query.parts()?;
-        let preview = self.mount_preview(parts.source(), parts.mount.as_ref())?;
+        let preview = self.mount_preview(parts.source(), parts.options(), parts.mount.as_ref())?;
         let frames: Vec<Value> = preview
             .frames
             .iter()
@@ -284,10 +333,9 @@ impl<K: Kernel> MountsCrateOps<K> for Document<K> {
     ) -> Result<Option<K::Shape>, ApiError> {
         let query: MountPreviewQuery = super::parse(Value::Object(fields), "mount_preview")?;
         let parts = query.parts()?;
-        let Some(mount) = &parts.mount else {
-            return Ok(None);
-        };
-        let mut shapes = self.mount_preview_shapes(parts.source(), mount)?;
+        // Without `mount`: where the insert drops it, at the origin.
+        let mut shapes =
+            self.mount_preview_shapes(parts.source(), parts.options(), parts.mount.as_ref())?;
         Ok(match shapes.len() {
             0 => None,
             1 => shapes.pop(),

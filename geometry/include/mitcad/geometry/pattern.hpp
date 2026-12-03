@@ -20,11 +20,13 @@ namespace mitcad::geometry {
 // union that works exactly stays exact.
 ShapePtr unite(const std::vector<const Shape*>& shapes, double within = 0.0);
 
-// The closed solid the named faces of a body bound together with planar
-// caps across the openings where they meet the rest of the body; the faces
-// keep their names, the caps have none. `material` tells whether the solid
-// is material of the body (a boss, to join) or empty space (a pocket or a
-// hole, to cut). Throws when an opening does not lie in a plane.
+// The closed solid the named faces of a body bound together with caps
+// across the openings where they meet the rest of the body: a plane, or
+// where an opening does not lie in a plane the body's own surface beside it
+// (mitcad#3002); the faces keep their names, the caps have none. `material`
+// tells whether the solid is material of the body (a boss, to join) or
+// empty space (a pocket or a hole, to cut). Throws when an opening lies
+// neither in a plane nor on one surface of the body.
 struct FaceTool {
   ShapePtr tool;
   bool material = true;

@@ -39,9 +39,32 @@ mod explode_destination_2572_tests;
 // Gear Drive: planetary sets, trains, racks and bevel pairs with their
 // joints and motion links (mitcad#2608).
 mod gear_drive_tests;
+// Mount frames whose pitch and cells follow the parameters (mitcad#2691).
+mod mount_expression_tests;
 // Joints into an occurrence given a copy of its component (mitcad#2705).
 mod make_unique_joint_2705_tests;
 // A slide that returns to its rest value when a drag lets go (mitcad#2812).
 mod return_on_release_2812_tests;
 // Gear Drive's housing, lists, edit in place and worm drive (mitcad#2827).
 mod gear_drive_2827_tests;
+// Gear Drive's crown drive, driven values kept by an edit and the worm's
+// turn direction (mitcad#2932).
+mod gear_drive_2932_tests;
+
+// A grid mount frame's free height: parts too tall refused (mitcad#2912).
+mod grid_height_2912_tests;
+// Rigid Groups hold their members where they were made, also for the
+// joints before them (mitcad#2946).
+mod rigid_group_2946_tests;
+
+// A unit a rigid joint holds to the origin stops a solve as a grounded one
+// does (mitcad#3001).
+mod held_by_rigid_3001_tests;
+
+// Drive Joint's ring stops at a turn's limits: the joints query's
+// evaluated limits and drives to a bound (mitcad#3098).
+mod drive_limits_3098_tests;
+
+// Drags checked against contact sets go on from their last preview and
+// stop on a cancel (mitcad#3048).
+mod contact_drag_3048_tests;

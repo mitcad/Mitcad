@@ -25,6 +25,15 @@
 //! view, else of another view of the sheet. A balloon whose component is
 //! gone, or that no parts list lists, is broken.
 //!
+//! A parts list lists the parts to buy as the `parts_list` query does
+//! (mitcad#2941): the purchased items of the designs its view shows and a
+//! printable bearing's balls, each a row of its own (`Hinge pin, 98 mm`)
+//! with the quantity per placement times the placements of its component
+//! the view shows at any depth (the subject's own once), its part number
+//! and supplier; sorted and numbered with the other rows, without a
+//! balloon. Grouping identical parts, one article is one row whichever
+//! components it is in.
+//!
 //! The components' BOM Structures act on both (mitcad#1985): a Phantom's
 //! children are listed and numbered at its level; at `parts` a Purchased
 //! or Inseparable component is one item, its children not listed; a
@@ -36,6 +45,7 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 use super::annotations::present;
+use super::bearings::Purchased;
 use super::drawing::ThreadOf;
 use super::drawing_annotations::ViewAt;
 use super::drawings::Shown;
@@ -115,12 +125,15 @@ impl TableEdit {
 /// (mitcad#1985).
 const REFERENCE_QUANTITY: &str = "REF";
 
-/// What a row of a parts list stands for: a component, or a body of the
-/// drawing's own component.
+/// What a row of a parts list stands for: a component, a body of the
+/// drawing's own component, or a part to buy (mitcad#2941: a purchased
+/// item of a design, a printable bearing's balls), by its place in the
+/// list's purchased parts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum RowKey {
     Component(ComponentUid),
     Body(BodyUid),
+    Purchased(usize),
 }
 
 /// A parts list worked out: its view, its levels, each row's key with its
@@ -466,6 +479,7 @@ impl<K: Kernel> DrawingTablesOps<K> for Document<K> {
         let structure = |key: &RowKey| match key {
             RowKey::Component(c) => structures.get(c).copied().unwrap_or_default(),
             RowKey::Body(_) => BomStructure::Normal,
+            RowKey::Purchased(_) => BomStructure::Purchased,
         };
         let mut keys: Vec<(RowKey, Vec<Vec<OccurrenceUid>>)> = Vec::new();
         let seen = self.bodies_seen(view);
@@ -504,6 +518,7 @@ impl<K: Kernel> DrawingTablesOps<K> for Document<K> {
             let bodies = match key {
                 RowKey::Body(body) => vec![*body],
                 RowKey::Component(component) => self.component_bodies(*component),
+                RowKey::Purchased(_) => Vec::new(),
             };
             // A row of a whole component with what it holds: at `top`, and
             // a Purchased, Inseparable or Reference one at `parts`
@@ -518,7 +533,7 @@ impl<K: Kernel> DrawingTablesOps<K> for Document<K> {
                                 | BomStructure::Reference
                         ) && self.assembly().children(*component).next().is_some())
                 }
-                RowKey::Body(_) => false,
+                RowKey::Body(_) | RowKey::Purchased(_) => false,
             };
             for placement in placements {
                 let mut signature = if !settings.group_identical {
@@ -591,6 +606,28 @@ impl<K: Kernel> DrawingTablesOps<K> for Document<K> {
                 }
             }
         }
+        // The parts to buy of what the view shows (mitcad#2941), as the
+        // parts list has them: each of its component's placements the
+        // view shows times the quantity per placement; the subject's own
+        // once. Grouping identical parts, one row per article.
+        let purchased =
+            self.shown_purchased(&seen, view.component, depth, settings.group_identical);
+        for (index, (_, quantity)) in purchased.iter().enumerate() {
+            groups.push((
+                RowKey::Purchased(index),
+                Vec::new(),
+                *quantity,
+                None,
+                Vec::new(),
+            ));
+        }
+        let cell = |key: RowKey, column: &str, quantity: usize| match key {
+            RowKey::Purchased(index) => purchased
+                .get(index)
+                .map(|(part, _)| purchased_cell(part, column, quantity))
+                .unwrap_or_default(),
+            _ => self.parts_cell(key, column, quantity, &list),
+        };
         let mut columns = settings.shown_columns(false);
         let shown = columns.len();
         // Sorted by a column it does not show too: its cells, left off.
@@ -625,7 +662,7 @@ impl<K: Kernel> DrawingTablesOps<K> for Document<K> {
                                 .collect::<Vec<_>>()
                                 .join(", ");
                         }
-                        self.parts_cell(*key, c, *quantity, &list)
+                        cell(*key, c, *quantity)
                     })
                     .collect();
                 (index, cells)
@@ -662,7 +699,7 @@ impl<K: Kernel> DrawingTablesOps<K> for Document<K> {
                 references.extend(group.1.iter().map(|(key, _)| *key));
                 words.push(format!(
                     "{REFERENCE_QUANTITY} {}",
-                    self.parts_cell(group.0, "name", group.2, &list)
+                    cell(group.0, "name", group.2)
                 ));
                 continue;
             }
@@ -684,7 +721,7 @@ impl<K: Kernel> DrawingTablesOps<K> for Document<K> {
             let quantity = group.2;
             words.push(format!(
                 "{number} {} x{quantity}",
-                self.parts_cell(group.0, "name", quantity, &list)
+                cell(group.0, "name", quantity)
             ));
         }
         Ok(PartsList {
@@ -731,6 +768,34 @@ trait DrawingTablesLocal<K: Kernel> {
     /// name, `density`), in the design's units, temperatures in the
     /// preferred unit; empty for another column or a value not given.
     fn material_cell(&self, material: &mitcad_model::material::Material, column: &str) -> String;
+
+    /// The parts to buy a parts list lists (mitcad#2941), each with its
+    /// quantity: those of the components of the bodies `seen` below the
+    /// subject (`depth` occurrences below the drawing's `component`), per
+    /// placement the view shows, and the subject's own once when the view
+    /// shows anything; one row per article and component, or per article
+    /// when `grouped`. A part whose quantity comes to 0 is left out.
+    fn shown_purchased(
+        &self,
+        seen: &[Shown],
+        component: ComponentUid,
+        depth: usize,
+        grouped: bool,
+    ) -> Vec<(Purchased, usize)>;
+}
+
+/// A parts list's cell of a part to buy (mitcad#2941): its quantity, its
+/// name (`Hinge pin, 98 mm`), its part number and supplier; empty for
+/// another column.
+fn purchased_cell(part: &Purchased, column: &str, quantity: usize) -> String {
+    match column {
+        "quantity" => quantity.to_string(),
+        "name" => part.name(),
+        "part_number" => part.part_number.clone(),
+        "supplier" | "Supplier" => part.supplier.clone(),
+        "supplier_url" => part.supplier_url.clone(),
+        _ => String::new(),
+    }
 }
 
 impl<K: Kernel> DrawingTablesLocal<K> for Document<K> {
@@ -785,7 +850,64 @@ impl<K: Kernel> DrawingTablesLocal<K> for Document<K> {
                         .unwrap_or_default(),
                 }
             }
+            // A part to buy's cells come from its part (`purchased_cell`).
+            RowKey::Purchased(_) => String::new(),
         }
+    }
+
+    fn shown_purchased(
+        &self,
+        seen: &[Shown],
+        component: ComponentUid,
+        depth: usize,
+        grouped: bool,
+    ) -> Vec<(Purchased, usize)> {
+        if seen.is_empty() {
+            return Vec::new();
+        }
+        let assembly = self.assembly();
+        let component_at = |o: &OccurrenceUid| assembly.occurrence(*o).map(|o| o.component);
+        // The view's subject: the drawing's component, or the occurrence
+        // its view shows.
+        let subject = match depth {
+            0 => Some(component),
+            _ => seen
+                .iter()
+                .find_map(|s| s.path.get(depth - 1))
+                .and_then(component_at),
+        };
+        let mut out: Vec<(Purchased, usize)> = Vec::new();
+        for part in self.purchased_parts() {
+            let placed = if Some(part.component) == subject {
+                1
+            } else {
+                // Each placement once, however many bodies it shows.
+                let mut paths: Vec<&[OccurrenceUid]> = Vec::new();
+                for s in seen {
+                    for i in depth..s.path.len() {
+                        if component_at(&s.path[i]) == Some(part.component) {
+                            let path = &s.path[..=i];
+                            if !paths.contains(&path) {
+                                paths.push(path);
+                            }
+                        }
+                    }
+                }
+                paths.len()
+            };
+            let quantity = part.quantity.saturating_mul(placed);
+            if quantity == 0 {
+                continue;
+            }
+            let same = |other: &Purchased| {
+                other.same_article(&part) && (grouped || other.component == part.component)
+            };
+            match out.iter_mut().find(|(other, _)| same(other)) {
+                Some((_, total)) => *total = total.saturating_add(quantity),
+                None => out.push((part, quantity)),
+            }
+        }
+        out
     }
 
     fn material_cell(&self, material: &mitcad_model::material::Material, column: &str) -> String {

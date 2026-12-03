@@ -652,6 +652,90 @@ The same edge rounded alone with radius 1 or 2 failed at the same corner
 (its section a quarter circle in the same plane); it builds valid now too,
 5675.220 and 5666.660 mm³, eight faces.
 
+## 2993: a guide whose end span runs along the spine's straight extension
+
+### 2993-chfi3d-guide-straight-past-an-end-span-on-the-spines-extension
+
+mitcad#2993, GitHub #978: a plate 60 × 50, 10 thick, with an opening of an
+elliptical arc (semiaxes 20 and 17.5 about (0, -22.5)) round the bottom from
+(-17.186, -13.550) to (17.186, -13.550), two arcs of radius 6 up to a line
+at y = -11.550 that they touch, and that line. The arcs meet the ellipse at
+7.59 degrees (slightly concave vertical edges there). The start face's
+edges chamfered by 0.3, Equal Distance: "compute of chamfer failed"; 1
+built only with the ellipse's edge given before the opening's straight
+chain, 2 always.
+
+Traced in the OCCT lab: the opening's rim fails alone, the outline builds;
+the ellipse's edge alone and the chain of the arcs and the line alone
+build. With both, the ellipse's stripe throws "PerformSurf : Fail of
+approximation!": the approximation finds no section at w 78.434 of its
+walked line. At each corner the two chamfers meet on the common face
+(OnSame at both ends), and ExtentSpineOnCommonFace extends each spine by
+its tangent past the vertex as far as the bevels' contacts on that face
+cross, times 3 (1.5 for the second): for edges meeting at 172.4 degrees
+only 3 × 0.3 / tan(86.2°) = 0.06. The ellipse's guide is a B-spline of
+degree 9 over -0.06 to 78.08 (the spine's arc length 78.019), its end spans
+exactly those 0.06 along the straight extensions. The walk of a stripe whose
+ends meet other stripes goes on past the guide's end (its target is beyond
+the guide, and the line is extended by about a hundredth of the guide past
+the vertices), and ChFiDS_ElSpine evaluated the curve there: its end span's
+polynomial, continued. On a span that short that is the approximation's
+error raised to the ninth power: 0.3 past the end the guide's derivative
+was 5.7 times too long, 0.5 past it turned back to the vertex. The walk
+from w 76.28 stepped past the end, and its section on the vertical edge at
+the vertex (the restriction) was solved on the turned-back guide at w
+78.59 instead of 78.019; the line's sections from there to its extension
+jumped about (contacts 20 mm apart, on the far side of the ellipse), and no
+surface approximates them. At 1 and 2 the extension is longer (0.2, 0.4)
+and the walk's steps fell otherwise.
+
+A guide whose first (last) span runs along the spine's straight extension
+before its start (past its end) now runs on straight past that end of the
+guide, along the curve's derivative there, as the spine does
+(ChFiDS_ElSpine::SetStraightPastEnds, set in ChFi3d_PerformElSpine where
+the spine has the tangent extension, ChFiDS_Spine::FirstTgtParameter and
+LastTgtParameter, and the guide's end span starts on it), where that end
+span is shorter than a hundredth of the guide's length. That is the stretch
+PerformSetOfSurfOnElSpine extends every guide by at each end ("to help
+rsnld"), so the walk evaluates the guide there: past more than a whole span
+the polynomial is the approximation's error multiplied, within about a
+span it follows the curve. A guide whose end span is longer, or also holds
+a stretch of the spine's edges, keeps its own continuation.
+
+Two earlier forms were too wide. The first ran every guide on a spine with
+a tangent extension straight: it moved the corner of three blends of the
+lab's fillet-wall-run-on tower (the top rounded with 2 and 1 and the legs'
+0.5) 0.002 to 0.003 mm off the stored body, which
+`test_fillet_top_chains`'s tower test holds within 0.001 (that guide's end
+span holds edge too). The second, without the length rule, changed a
+corpus design's chamfer along a fin's top chains (0.263 at 45 degrees,
+item 86 of the design in round 19 of mitcad#343): its guides end in spans
+of 1.5 and 45 on extensions of 18 and 115, against a hundredth of 0.22 and
+1.3 (read in the lab on the dressup dump's input body of that item). Its
+chamfer faces came out 0.17 mm² smaller, and a rounding after it built
+only on the file's stored state (the bundle check's f3d.corpus_designs).
+It also moved two fin-end roundings of the lab's set by 0.001 mm³. With the
+length rule none of these guides runs straight: the fin-end cases are as
+without the patch to the last digit, and the chamfer's guides are not
+touched.
+
+The walk now ends exactly at the vertex (w 78.019) and the line runs on
+straight 0.84 past it. The start face builds valid at 0.1, 0.2, 0.3, 0.4,
+0.5, 0.7, 1, 1.5, 2 and 3 in either order of the edges, 18 faces (the
+plate's ten and eight bevels); the rim alone likewise (14 faces). The
+volume taken away agrees with the bevels' (d²/2 times the edges' length,
+d³/6 times the angle the opening's curves turn through, less d³/3 at each
+of the outline's four corners and d³/3 tan(φ/2) more at each of the
+opening's two concave corners, φ = 7.59 degrees) within 2e-3 d mm³: at 0.3
+15.0016 against 15.0016, at 1 166.4843 against 166.4838. Unchanged: the
+ellipse's edge alone at 0.1 fails, and the straight chain alone at 3 gives
+an invalid solid, with and without the patch (neither is a face pick).
+The plate's end spans are 0.01 to 0.6 against a hundredth of 78 to 79. Of
+the lab's shared set (100 cases) only the plate's case changes. OCCT's
+blend, chamfer and draft groups (867 cases: 766 same, 48 failing in both,
+53 skipped) against the chain without the patch: nothing fixed, broken or
+changed.
+
 ## Reports and tests
 
 - 0140 to 0149: mitcad#240, mitcad#263 and
@@ -716,3 +800,15 @@ The same edge rounded alone with radius 1 or 2 failed at the same corner
   MitCad's chamfer of that edge by name at 1 and 2 on the extrusion of the
   two regions and of the one region, valid, no note, the exact volume);
   the OCCT lab's case 2933-chamfer-end-section-at-reflex-vertex.
+- 2993: mitcad#2993 and
+  `geometry/tests/port/p2993-guide-straight-past-an-end-span-on-the-spines-extension.cpp`
+  (ctest geometry.port.2993: the plate's start face and the opening's rim,
+  in two orders, at 0.1, 0.3, 0.5 and 1, and the face at 2, with OCCT's
+  chamfer alone: one valid solid, every edge bevelled, the volume of the
+  bevels), `geometry/tests/test_chamfer_elliptic_opening.cpp` (MitCad's
+  extrusion of the plate and Chamfer of its start face with the tangent
+  chain at 0.3 and 1: valid, eighteen faces, both boundaries at the
+  distance, the opening through, the volume) and
+  `tools/cli/tests/chamfer_elliptic_opening.json` (cli.chamfer_elliptic_opening:
+  the reported design's sketch rebuilt, chamfered at 0.3, edited to 1 and
+  back); the OCCT lab's case 2993-elliptic-opening-start-face-chamfer.

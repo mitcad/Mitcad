@@ -31,6 +31,8 @@
 #include "projects.hpp"
 // Live updates (mitcad#89).
 #include "live.hpp"
+// MitCad Cloud projects (mitcad#1957).
+#include "cloud.hpp"
 // Headless Model Context Protocol (mitcad#124).
 #include "mcp.hpp"
 // Drawings with views, dimensions and a hole table (mitcad#471).
@@ -585,7 +587,7 @@ int fail(const std::string& message) {
 int usage(const std::string& problem) {
   std::cerr << "mitcad-cli: " << problem << "\n"
             << kUsage << mitcad::cli::kLibraryUsage << mitcad::cli::kProjectsUsage << mitcad::cli::kLiveUsage
-            << mitcad::cli::kMeshCompareUsage << kExitStatus;
+            << mitcad::cli::kMeshCompareUsage << mitcad::cli::kCloudUsage << kExitStatus;
   return 2;
 }
 
@@ -1678,6 +1680,10 @@ int run(int argc, char* argv[]) {
     // Display meshings compared face by face (mitcad#644).
     if (mode == "mesh-compare") {
       return mitcad::cli::mesh_compare(args, [](const std::string& path) { return open_part(path); });
+    }
+    // MitCad Cloud projects (mitcad#1957).
+    if (mode == "cloud") {
+      return mitcad::cli::cloud(args);
     }
   } catch (const rust::Error& error) {
     return fail(error.what());

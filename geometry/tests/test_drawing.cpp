@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <memory>
 #include <string>
 #include <utility>
@@ -3112,32 +3113,31 @@ void write_svg(const DrawnView& drawn, const std::string& path) {
       y1 = std::max(y1, p[1]);
     }
   }
-  std::FILE* f = std::fopen(path.c_str(), "w");
-  if (f == nullptr || polylines.empty()) {
-    if (f != nullptr) {
-      std::fclose(f);
-    }
+  std::ofstream f(path);
+  if (!f || polylines.empty()) {
     return;
   }
   constexpr double k = 10.0;
-  std::fprintf(f,
-               "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%.0f\" height=\"%.0f\">\n<rect width=\"100%%\" "
-               "height=\"100%%\" fill=\"white\"/>\n",
-               (x1 - x0) * k + 40.0, (y1 - y0) * k + 40.0);
+  char text[1024];
+  std::snprintf(text, sizeof text,
+                "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%.0f\" height=\"%.0f\">\n<rect width=\"100%%\" "
+                "height=\"100%%\" fill=\"white\"/>\n",
+                (x1 - x0) * k + 40.0, (y1 - y0) * k + 40.0);
+  f << text;
   for (std::size_t i = 0; i < polylines.size(); ++i) {
     const DrawnCurve& c = drawn.curves[i];
     const char* style = !c.visible ? "stroke=\"#999\" stroke-width=\"1\" stroke-dasharray=\"6,4\""
                         : c.kind == DrawnKind::Smooth ? "stroke=\"#0050c0\" stroke-width=\"1\""
                         : c.kind == DrawnKind::Outline ? "stroke=\"#000\" stroke-width=\"2\""
                                                        : "stroke=\"#a00000\" stroke-width=\"2\"";
-    std::fprintf(f, "<polyline fill=\"none\" %s points=\"", style);
+    f << "<polyline fill=\"none\" " << style << " points=\"";
     for (const Point2& p : polylines[i]) {
-      std::fprintf(f, "%.2f,%.2f ", (p[0] - x0) * k + 20.0, (y1 - p[1]) * k + 20.0);
+      std::snprintf(text, sizeof text, "%.2f,%.2f ", (p[0] - x0) * k + 20.0, (y1 - p[1]) * k + 20.0);
+      f << text;
     }
-    std::fprintf(f, "\"/>\n");
+    f << "\"/>\n";
   }
-  std::fprintf(f, "</svg>\n");
-  std::fclose(f);
+  f << "</svg>\n";
 }
 
 // How long on the sheet a run of a line must be to count (mitcad#2612): a

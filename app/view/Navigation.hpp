@@ -85,10 +85,13 @@ struct NavigationSettings {
   bool reversePanHorizontal = false;
   bool reversePanVertical = false;
   bool reverseScrollOrbit = false;
-  // Turning straight onto a face (mitcad#2684, GitHub mitcad/Mitcad#794;
-  // `view/keepZoomOnFaces`): a face of the orientation cube, the six
-  // standard face views and Look At fit the view (off, the default) or
-  // keep the height it shows at the target (on).
+  // Keep zoom on cube turns and face views (mitcad#2684, GitHub
+  // mitcad/Mitcad#794; `view/keepZoomOnFaces`, the key kept so that earlier
+  // choices carry over): a face, an edge or a corner of the orientation
+  // cube (edges and corners since mitcad#3096, GitHub mitcad/Mitcad#945),
+  // the six standard face views and Look At fit the view (off, the default)
+  // or keep the height it shows at the target (on). Isometric and Home
+  // always fit.
   bool keepZoomOnFaces = false;
 };
 

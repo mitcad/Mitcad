@@ -31,6 +31,14 @@ Handle(Geom_Surface) rolling_ball_surface(const BlendSupport& first, const Blend
                                           const Handle(Geom_Curve)& spine, double radius, double v0, double v1,
                                           double n0, double n1);
 
+// A surface of rolling_ball_surface continued past its contacts along the
+// ball (u below 0 and past 1, the same circle arcs; v as it was): a blend's
+// surface as the support of another blend, whose ball may touch it a hair
+// beyond the face's contact with its own support, where the two surfaces
+// meet tangentially (mitcad#2929). The surface over [0, 1] is unchanged.
+// Other surfaces are returned as they are.
+Handle(Geom_Surface) continued_past_contacts(const Handle(Geom_Surface)& surface);
+
 // The surface along a curve in its parameter space, at the curve's
 // parameter: the surface's iso curve where the parameter curve is one along
 // the other parameter, else its approximation. Throws std::runtime_error.

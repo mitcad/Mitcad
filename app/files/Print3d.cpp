@@ -54,6 +54,8 @@ struct KnownSlicer {
   const char* windowsProgram;
   // The program's names on PATH.
   const char* programs;
+  // The Flatpak app IDs, comma-separated: OrcaSlicer's current one and its
+  // older one (mitcad#3004).
   const char* flatpak;
   // macOS: the application bundles' names in the Applications folders.
   const char* bundles;
@@ -63,7 +65,7 @@ const KnownSlicer kKnownSlicers[] = {
     {"Bambu Studio", "Bambu Studio", "Bambu Studio", "bambu-studio.exe", "bambu-studio,BambuStudio",
      "com.bambulab.BambuStudio", "BambuStudio.app,Bambu Studio.app"},
     {"OrcaSlicer", "OrcaSlicer", "OrcaSlicer", "orca-slicer.exe", "orca-slicer,OrcaSlicer,orcaslicer",
-     "io.github.softfever.OrcaSlicer", "OrcaSlicer.app"},
+     "com.orcaslicer.OrcaSlicer,io.github.softfever.OrcaSlicer", "OrcaSlicer.app"},
     // QIDI Studio (mitcad#640): no Flatpak.
     {"QIDI Studio", "QIDI Studio", "QIDIStudio", "qidi-studio.exe", "qidi-studio,QIDIStudio,qidistudio", "",
      "QIDIStudio.app,QIDI Studio.app"},
@@ -180,6 +182,70 @@ DesktopEntry readDesktopEntry(const QString& path) {
   return entry;
 }
 
+QStringList flatpakIds(const KnownSlicer& known) {
+  return QString::fromLatin1(known.flatpak).split(QLatin1Char(','), Qt::SkipEmptyParts);
+}
+
+// A known slicer's Flatpak, run by `flatpak` with the files forwarded into
+// the sandbox (its /tmp is its own): flatpak run --file-forwarding <id> @@
+// <files> @@.
+Slicer flatpakSlicer(const KnownSlicer& known, const QString& id, const QString& flatpak) {
+  return Slicer{QStringLiteral("%1 (Flatpak)").arg(QString::fromLatin1(known.name)), QDir::toNativeSeparators(flatpak),
+                {QStringLiteral("run"), QStringLiteral("--file-forwarding"), id, QStringLiteral("@@")},
+                {QStringLiteral("@@")}};
+}
+
+// A Flatpak's exported launcher of a known slicer (mitcad#3004): the shell
+// script Flatpak puts into exports/bin, "exec /usr/bin/flatpak run
+// --branch=stable --arch=x86_64 <id> "$@"", which hands the files on as
+// they are, so that the sandbox does not see them. It runs the app's
+// current branch, as `flatpak run <id>` does: the slicer is that Flatpak
+// with the files forwarded, as findSlicers finds it. None for any other
+// program, also a script of the user's that already forwards the files.
+Slicer flatpakLauncherSlicer(const QString& program) {
+  QFile file(program);
+  if (!QFileInfo(program).isFile() || !file.open(QIODevice::ReadOnly)) {
+    return Slicer{};
+  }
+  // A launcher is a few lines; a program's first bytes are not a script's.
+  const QByteArray head = file.read(4096);
+  if (!head.startsWith("#!")) {
+    return Slicer{};
+  }
+  for (const QByteArray& line : head.split('\n')) {
+    QStringList words = QProcess::splitCommand(QString::fromUtf8(line).trimmed());
+    if (!words.isEmpty() && words.first() == QStringLiteral("exec")) {
+      words.removeFirst();
+    }
+    // <flatpak> run [--branch=… --arch=…] <id> "$@"
+    if (words.size() < 4 || QFileInfo(words.first()).fileName() != QStringLiteral("flatpak") ||
+        words.at(1) != QStringLiteral("run") || words.constLast() != QStringLiteral("$@")) {
+      continue;
+    }
+    const QStringList options = words.mid(2, words.size() - 4);
+    const bool exported = std::all_of(options.cbegin(), options.cend(), [](const QString& option) {
+      return option.startsWith(QStringLiteral("--branch=")) || option.startsWith(QStringLiteral("--arch="));
+    });
+    if (!exported) {
+      continue;
+    }
+    QString flatpak = words.first();
+    if (QFileInfo(flatpak).isRelative()) {
+      flatpak = QStandardPaths::findExecutable(flatpak);
+    }
+    if (flatpak.isEmpty() || !QFileInfo(flatpak).isFile()) {
+      continue;
+    }
+    const QString id = words.at(words.size() - 2);
+    for (const KnownSlicer& known : kKnownSlicers) {
+      if (flatpakIds(known).contains(id)) {
+        return flatpakSlicer(known, id, flatpak);
+      }
+    }
+  }
+  return Slicer{};
+}
+
 // An instance's placement: its path of occurrence uids ("O1/O4"), as a
 // pick names it; empty in the root component.
 QString placementOf(const QJsonObject& instance) {
@@ -263,7 +329,18 @@ Slicer slicerForProgram(const QString& name, const QString& chosen) {
   if (program.endsWith(QStringLiteral(".app"), Qt::CaseInsensitive) && QFileInfo(program).isDir()) {
     return Slicer{name, kOpen, {QStringLiteral("-a"), program}, {}};
   }
+  // A slicer's exported Flatpak launcher hands the files on unforwarded
+  // (mitcad#3004).
+  const Slicer flatpak = flatpakLauncherSlicer(program);
+  if (flatpak.isValid()) {
+    return flatpak;
+  }
   return Slicer{name, QDir::toNativeSeparators(program), {}, {}};
+}
+
+QString slicerPickedFolderPath(const QString& picked, const Slicer& slicer) {
+  // A Flatpak launcher's slicer runs `flatpak`: the launcher's folder.
+  return slicer.arguments.contains(QStringLiteral("--file-forwarding")) ? picked : slicer.location();
 }
 
 Slicer slicerForChosenProgram(const QString& program) {
@@ -278,10 +355,12 @@ Slicer upgradedSavedSlicer(const Slicer& saved) {
   if (launcher) {
     slicer.arguments.last() = withoutTrailingSeparator(slicer.arguments.last());
   } else if (slicer.isValid() && slicer.arguments.isEmpty() && slicer.argumentsAfter.isEmpty()) {
-    // A direct bundle path: the app launcher while the bundle is there.
-    const Slicer bundle = slicerForProgram(slicer.name, slicer.program);
-    if (bundle.program == kOpen) {
-      slicer = bundle;
+    // A direct bundle path: the app launcher while the bundle is there; a
+    // slicer's exported Flatpak launcher: the Flatpak with the files
+    // forwarded (mitcad#3004).
+    const Slicer started = slicerForProgram(slicer.name, slicer.program);
+    if (started.program == kOpen || !started.arguments.isEmpty()) {
+      slicer = started;
     }
   }
   // Picked as "Name.app/", an older version saved no name.
@@ -439,11 +518,10 @@ QVector<Slicer> findSlicers(const SlicerSearch& search) {
   const QString flatpak = QStandardPaths::findExecutable(QStringLiteral("flatpak"), search.path);
   for (const QString& dir : search.flatpakDirectories) {
     for (const KnownSlicer& known : kKnownSlicers) {
-      const QString id = QString::fromLatin1(known.flatpak);
-      if (!flatpak.isEmpty() && !id.isEmpty() && QFileInfo(dir + QLatin1Char('/') + id).isDir()) {
-        addSlicer(found, Slicer{QStringLiteral("%1 (Flatpak)").arg(QString::fromLatin1(known.name)), flatpak,
-                                {QStringLiteral("run"), QStringLiteral("--file-forwarding"), id, QStringLiteral("@@")},
-                                {QStringLiteral("@@")}});
+      for (const QString& id : flatpakIds(known)) {
+        if (!flatpak.isEmpty() && QFileInfo(dir + QLatin1Char('/') + id).isDir()) {
+          addSlicer(found, flatpakSlicer(known, id, flatpak));
+        }
       }
     }
   }
@@ -919,8 +997,9 @@ QComboBox* slicerComboBox(const QVector<Slicer>& found, const Slicer& current, c
       return;
     }
     const Slicer chosenSlicer = slicerForChosenProgram(program);
-    // The bundle's folder, not the inside of a bundle picked as "Name.app/".
-    rememberDialogFolder(DialogGroup::Program, chosenSlicer.location());
+    // The bundle's folder, not the inside of a bundle picked as "Name.app/";
+    // a Flatpak launcher's, not flatpak's.
+    rememberDialogFolder(DialogGroup::Program, slicerPickedFolderPath(program, chosenSlicer));
     combo->insertItem(index, itemLabel(chosenSlicer), slicerData(chosenSlicer));
     combo->setCurrentIndex(index);
     combo->setProperty("previous", index);

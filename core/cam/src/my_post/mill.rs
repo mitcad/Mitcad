@@ -167,6 +167,14 @@ pub struct MillTemplate {
     /// The same in a program in inches.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub notices_inch: Vec<String>,
+    /// The next tool selected ahead of its change (mitcad#3014), after a
+    /// change by the controller's changer and its tool length offset, unless
+    /// the setup says otherwise: `{tool}`, `{name}`, `{name_q}`, `{length}`,
+    /// `{diameter}` of the next tool. Empty (a copy saved before it, and the
+    /// copies of the dialects that have none): the post has no command for
+    /// it, and a setup that asks for it is refused.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub preload: Vec<String>,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -246,6 +254,7 @@ impl MillTemplate {
         check_lines(&self.manual_first, TOOL, "first manual tool")?;
         check_lines(&self.manual_change, TOOL, "manual tool change")?;
         check_lines(&self.length_offset, LENGTH, "tool length offset")?;
+        check_lines(&self.preload, TOOL, "next tool")?;
         check_lines(&self.pause, MESSAGE, "pause")?;
         for line in self.spindle_cw.iter().chain(&self.spindle_ccw) {
             check_line(line, RPM, "spindle start")?;
@@ -302,6 +311,7 @@ impl MillTemplate {
             .chain(&self.manual_first)
             .chain(&self.manual_change)
             .chain(&self.length_offset)
+            .chain(&self.preload)
             .chain(&self.pause)
             .chain(&self.spindle_cw)
             .chain(&self.spindle_ccw)
@@ -584,6 +594,16 @@ impl PostProcessor for MillPost<'_> {
         };
         emit_all(out, &self.0.length_offset, &v)
     }
+    fn preloads_next_tool(&self) -> bool {
+        !self.0.preload.is_empty()
+    }
+    fn preload(&self, out: &mut Output, tool: &Tool) -> Result<(), CamError> {
+        let v = Values {
+            tool: Some(tool),
+            ..Values::default()
+        };
+        emit_all(out, &self.0.preload, &v)
+    }
     fn pause(&self, out: &mut Output, message: &str) {
         let v = Values {
             message: Some(message),
@@ -701,6 +721,7 @@ fn defaults() -> MillTemplate {
         one_work_zero: false,
         notices_mm: Vec::new(),
         notices_inch: Vec::new(),
+        preload: Vec::new(),
     }
 }
 
@@ -776,6 +797,8 @@ pub(super) fn template_of(id: &str) -> Option<MillTemplate> {
             ]),
             program_end: lines(&["M2"]),
             footer: lines(&["%"]),
+            // The next tool selected ahead of its change (mitcad#3014).
+            preload: lines(&["T{tool}"]),
             ..d
         },
         "reprapfirmware" => MillTemplate {

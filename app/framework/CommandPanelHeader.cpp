@@ -18,6 +18,7 @@
 #include <QPoint>
 #include <QPointer>
 #include <QPushButton>
+#include <QSizePolicy>
 #include <QToolButton>
 #include <QWidget>
 #include <QtLogging>
@@ -109,6 +110,10 @@ void CommandPanel::addSection(QWidget* section, std::function<QStringList()> pla
   // order of the task, the picks, what they measure, what to do with it
   // (mitcad#1010); after the button beside the message (mitcad#1634).
   const int at = box->indexOf(m_messageAction);
+  // As wide as the panel, with no minimum width of its own in its column:
+  // its height is then the one for the panel's width, not for a wider
+  // minimum, where its rows would be cut in height (mitcad#2956).
+  section->setSizePolicy(QSizePolicy::Ignored, section->sizePolicy().verticalPolicy());
   box->insertWidget(at < 0 ? box->count() : at + 1, section);
   // Its moves move what it logs (mitcad#528), as the rows' do.
   section->installEventFilter(this);

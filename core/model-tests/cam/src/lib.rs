@@ -64,6 +64,8 @@ mod text_outline_2588_tests;
 // Contour on the line with an engraving cutter or a chamfer mill
 // (mitcad#2589).
 mod v_bit_contour_tests;
+// A Contour's finishing passes and finish feedrate (the Passes heading).
+mod finishing_passes_tests;
 // Estlcam's CNC controller as a milling post (mitcad#2625).
 mod estlcam_2625_tests;
 // Turn Roughing and Turn Finishing within limits along Z, the spun target
@@ -113,3 +115,34 @@ mod generate_failures_2841_tests;
 // Save as My Post for MillenniumOS and Estlcam: the tool table, probing,
 // one work zero and the notices by the units (mitcad#2880).
 mod my_post_2880_tests;
+// Haas mills on the classic control and the example Mini Mill
+// (mitcad#2901).
+mod haas_pre_ngc_2901_tests;
+// A setup that cannot be computed for want of a machine gives its error in
+// cam_setups, as one whose work is not found does (mitcad#2891).
+mod setup_error_2891_tests;
+// Duplicate: a copy of an operation right after it, to change and use
+// again (mitcad#3019).
+mod duplicate_3019_tests;
+// A Contour's ramp down the contour: kept, generated, posted, simulated,
+// cleared and refused (mitcad#3017, GitHub mitcad/Mitcad#1028).
+mod contour_ramp_3017_tests;
+// A Contour's outlines each on its own side, flipped by their arrows
+// (mitcad#3018).
+mod contour_sides_3018_tests;
+// Post Process of some of a setup's operations: their moves from the whole
+// program, a lathe finish without its roughing as moves (mitcad#2806).
+mod post_selection_2806_tests;
+// Select Chain: the loop of edges round the level face beside a picked
+// edge, `cam_edge_chain` (mitcad#3013).
+mod edge_chain_3013_tests;
+// A mill setup's work axes: the orientation (Z and X, Z and Y, X and Y),
+// a Y pick and a flip of each given axis (mitcad#3012, GitHub
+// mitcad/Mitcad#1024).
+mod mill_axes_3012_tests;
+// A Contour's leads and tangential extension beside an open outline
+// checked against the setup's bodies (mitcad#3079).
+mod open_contour_part_3079_tests;
+// The ramp down the contour and flipped outlines beside open outlines
+// (mitcad#3045).
+mod open_contour_3045_tests;

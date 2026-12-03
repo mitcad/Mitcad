@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "mitcad-cloud"
+description = "MitCad Cloud projects: the REST client, sign-in, working copies, uploads, edit locks, rights and live events"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+# The in-process stand-in for the service (`fake`): the crate's tests and
+# mitcad-cli's `cloud-test-server` for the UI tests. Never a real service.
+fake-server = []
+
+[dependencies]
+mitcad-model.workspace = true
+# A publication's 3D view: the designs' .glb files joined into one
+# (mitcad#2387).
+mitcad-gltf = { path = "../gltf" }
+# The progress and cancel request shared with the application's remote
+# work (`mitcad_vcs::remote::Control`).
+mitcad-vcs = { path = "../vcs" }
+# Tutorial courses' packages (mitcad#2401): the zip the service wrote,
+# unpacked into the course's own folder.
+mitcad-zip = { path = "../zip" }
+serde.workspace = true
+serde_json.workspace = true
+# The REST client: blocking reqwest with rustls and no crypto provider of
+# its own, as core/vcs (ring is installed; the system's roots are checked
+# by rustls-platform-verifier; no OpenSSL).
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls-no-provider"] }
+# TLS of the live events' WebSocket, as core/vcs's live updates: ring and
+# the system's root certificates.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-native-certs = "0.8.4"
+# SHA-256 of blobs, the PKCE challenge and random state.
+ring = "0.17.14"
+base64 = "0.22.1"
+# The B-rep files' own SHA-256 is of their decompressed data.
+miniz_oxide = { version = "0.8.9", default-features = false, features = ["with-alloc"] }
+# WebSocket frames of the live events; the HTTP upgrade is done here, so
+# none of its optional features (handshake, TLS) is used.
+tungstenite = { version = "0.27", default-features = false }

@@ -4,6 +4,7 @@
 # context, source, disambiguation, found (in the walk's language: found,
 # without-context, missing, - for none loaded); \t \n \r \\ escaped. The ctest
 # repo.translation-lookups checks every catalogue against it.
+BrowserComponent	The update manifest could not be read: %1		-
 Choice	+X		-
 Choice	+Y		-
 Choice	+Z		-
@@ -76,6 +77,7 @@ Choice	Bend Deduction		-
 Choice	Bend Line		-
 Choice	Between two members: on a member's side, to the member it meets		-
 Choice	Bevel		-
+Choice	Bevel Pair		-
 Choice	Biscuit		-
 Choice	Bisect		-
 Choice	Blend		-
@@ -101,6 +103,7 @@ Choice	By Radius		-
 Choice	By Shape		-
 Choice	By clicks: on a plane, a face, a side or an end		-
 Choice	C		-
+Choice	Carrier		-
 Choice	Cast Iron		-
 Choice	Center		-
 Choice	Center distance		-
@@ -139,6 +142,8 @@ Choice	Counterdrill		-
 Choice	Countersink		-
 Choice	Crease Table		-
 Choice	Cross Lap		-
+Choice	Crown		-
+Choice	Crown Drive		-
 Choice	Crush Ribs		-
 Choice	Curvature		-
 Choice	Curvature (G2)		-
@@ -160,6 +165,7 @@ Choice	Distance		-
 Choice	Distance and Angle		-
 Choice	Distance and Distance		-
 Choice	Dogbone		-
+Choice	Dovetail		-
 Choice	Dowel		-
 Choice	Draft		-
 Choice	Dumbbell		-
@@ -228,6 +234,7 @@ Choice	GT2 3 mm		-
 Choice	Gable		-
 Choice	Gap: a board row		-
 Choice	Gaussian		-
+Choice	Gear Train		-
 Choice	Glass		-
 Choice	Grid of cells		-
 Choice	Groove		-
@@ -347,10 +354,12 @@ Choice	Perpendicular		-
 Choice	Perpendicular to Chord		-
 Choice	Picked Geometry		-
 Choice	Pin-Slot		-
+Choice	Pins		-
 Choice	Plain		-
 Choice	Plain number		-
 Choice	Planar		-
 Choice	Plane		-
+Choice	Planetary		-
 Choice	Plastic Rule		-
 Choice	Pocket Hole		-
 Choice	Point Cloud		-
@@ -367,6 +376,7 @@ Choice	Projection		-
 Choice	Q (25 %)		-
 Choice	Rabbet		-
 Choice	Rack		-
+Choice	Rack and Pinion		-
 Choice	Rails		-
 Choice	Raise		-
 Choice	Rectangle		-
@@ -436,6 +446,7 @@ Choice	Stock top, front left corner		-
 Choice	Stock top, front right corner		-
 Choice	Straight		-
 Choice	Stretch		-
+Choice	Sun		-
 Choice	Symmetric		-
 Choice	T5		-
 Choice	Tangent		-
@@ -489,6 +500,9 @@ Choice	Whole		-
 Choice	Whole Length		-
 Choice	Whole Mesh		-
 Choice	Whole Teeth		-
+Choice	Worm		-
+Choice	Worm Drive		-
+Choice	Worm Wheel		-
 Choice	Wrap		-
 Choice	X		-
 Choice	X: along X only		-
@@ -504,6 +518,20 @@ Choice	d: Loose		-
 Choice	e: Easy		-
 Choice	f: Close		-
 Choice	h: No Clearance		-
+CloudController	MitCad Cloud notice		-
+CloudDialogs	Anyone may do anything with it if they keep your notice.		-
+CloudDialogs	Anyone may do anything with it if they keep your notices; patents granted.		-
+CloudDialogs	Anyone may do anything with it; no credit needed.		-
+CloudDialogs	Anyone may use and change it, not sell it, if they name you and share changes alike.		-
+CloudDialogs	Anyone may use and change it, not sell it, if they name you.		-
+CloudDialogs	Anyone may use, change and sell it, if they name you and share changes alike.		-
+CloudDialogs	Anyone may use, change and sell it, if they name you.		-
+CloudDialogs	Open hardware: anyone may make and change it if they keep your notice.		-
+CloudDialogs	Open hardware: changed designs and what is built on them are shared alike.		-
+CloudDialogs	Open hardware: changes to your design itself are shared alike.		-
+ConfigurationRows	Choose a preset: it fills in the options' values, which can still be changed		-
+ConfigurationRows	Custom		-
+ConfigurationRows	Preset		-
 DisplayMeshes	Meshing the bodies for display		-
 Drawing	DWG (*.dwg)		-
 Drawing	DXF (*.dxf)		-
@@ -745,11 +773,11 @@ FileCommands	Close		-
 FileCommands	Closes the design and starts an untitled one		-
 FileCommands	Ends MitCad, asking about unsaved changes first		-
 FileCommands	Exit		-
-FileCommands	Opens a MitCad design, or a file Import takes as a new design		-
+FileCommands	Opens a design from this computer, a project, MitCad Cloud or a git address		-
 FileCommands	Open…		-
 FileCommands	Save		-
 FileCommands	Save As…		-
-FileCommands	Writes the design to another file or project		-
+FileCommands	Saves the design in another file, a project or MitCad Cloud		-
 FileCommands	Writes the design to its file; an untitled one asks for a name		-
 JointHolder	Ask		-
 JointHolder	Keep the active component		-
@@ -775,6 +803,29 @@ MaterialName	Water		-
 MaterialName	Wood - Birch		-
 MaterialName	Wood - Oak		-
 MaterialName	Wood - Pine		-
+PlaceDialogs	%1 is saved in a project, which keeps its versions. The project, the folder in it and the name are chosen next, or a new project.		-
+PlaceDialogs	&Browse…		-
+PlaceDialogs	&Open		-
+PlaceDialogs	&Read-only		-
+PlaceDialogs	&Save		-
+PlaceDialogs	A design, or a file Open imports as a new design:		-
+PlaceDialogs	A project		-
+PlaceDialogs	A project's folder not listed, or a folder of designs to make a project		-
+PlaceDialogs	A&nother Folder…		-
+PlaceDialogs	Browse and &Search…		-
+PlaceDialogs	Git address		-
+PlaceDialogs	No projects yet: Another Folder… opens a folder as a project.		-
+PlaceDialogs	Open		-
+PlaceDialogs	Opens a design without its edit lock, to look at it while someone else edits it		-
+PlaceDialogs	Projects		-
+PlaceDialogs	Reading the projects…		-
+PlaceDialogs	Recent on this computer:		-
+PlaceDialogs	Save As		-
+PlaceDialogs	The address of a project's git repository, as https://… or git@…. Its folder on this computer is asked next.		-
+PlaceDialogs	The file of %1 on this computer:		-
+PlaceDialogs	The projects' folders and designs, with their versions and a search		-
+PlaceDialogs	This computer		-
+PlaceDialogs	Type a path, or choose Browse…		-
 ProjectBrowser	&In:		-
 ProjectBrowser	&Search:		-
 ProjectBrowser	All Projects		-
@@ -795,13 +846,16 @@ ProjectBrowser	Version		-
 ProjectBrowser	Where the search looks: every project, or the project shown		-
 ProjectPicker	&Name:		-
 ProjectPicker	New &Folder		-
+ProjectPicker	No projects are listed.		-
 ProjectPicker	No projects with versions are listed.		-
 ProjectPicker	Reading the projects…		-
 ProjectPicker	Select a project or a folder to hold the new folder.		-
 ProjectPicker	Waiting for the projects to be read.		-
+QLocalSocket	%1: Invalid name		-
 QObject	 fps		-
 QObject	 px		-
 QObject	 s		-
+QObject	%1 (no printer chosen), margin %2		-
 QObject	%1 Bulge		-
 QObject	%1 Continuity		-
 QObject	%1 Edges		-
@@ -906,6 +960,7 @@ QObject	A circle tangent to two lines		-
 QObject	A circle through three points		-
 QObject	A circular edge or sketch circle, a sphere or a torus		-
 QObject	A click on a profile near a junction chooses that junction; Shift+click connects it at once		-
+QObject	A closed casing round the gears, a bore at each shaft		-
 QObject	A closed mesh keeps the volume it encloses		-
 QObject	A component in the browser, or a body it places		-
 QObject	A component or bodies of one occurrence; none: the active component and the components placed in it		-
@@ -928,11 +983,11 @@ QObject	A cylindrical or conical face to wrap the profiles onto		-
 QObject	A drawing of views, or a cut sheet of flat components at 1:1 for cutting		-
 QObject	A face inside the cavity: only its pockets are filled. Without one, every pocket the cap closes		-
 QObject	A face of a frame's profile, inside or outside, or a timber member's face		-
-QObject	A face of a shaft's spline whose sizes the bore's spline takes		-
+QObject	A face of a shaft's spline, in this component or another, whose sizes the bore's spline takes		-
 QObject	A face of a surface body bounded by its surface's four sides		-
 QObject	A face or a plane		-
 QObject	A face's u or v curve as a 3D curve that follows the face		-
-QObject	A face, a hole's round face or rim, or a grid; none drops the component in		-
+QObject	A face, a plane, a hole or a baseplate grid; none drops it in		-
 QObject	A face, edge, point, axis or plane of another component		-
 QObject	A face, edge, point, axis or plane of the active component itself		-
 QObject	A face, edge, point, axis or plane of the component that moves		-
@@ -949,7 +1004,6 @@ QObject	A formula of t and the parameters, such as 10 * cos(t); angles in radian
 QObject	A formula of x (in the length unit) and the parameters, such as x^2 / 20		-
 QObject	A frame at a point with its axes along edges, for sketches, joints and exports		-
 QObject	A frame on geometry of the active component for joints to use		-
-QObject	A gear, ring or rack with involute or cycloidal teeth, or a bevel gear		-
 QObject	A grid of quads when the opening has an even number of edges; else one face		-
 QObject	A helical 3D curve about an axis, a path for Sweep and Pipe		-
 QObject	A helical or spiral coil about an axis, a point or a spot on a face		-
@@ -973,6 +1027,7 @@ QObject	A parameter other places use too: change it everywhere, or give the dime
 QObject	A partition's openings get a flat header, a load-bearing wall's trimmers		-
 QObject	A picture file reflected in the faces; empty: the studio picture		-
 QObject	A picture reflected in the faces as the view turns, to judge their smoothness		-
+QObject	A pin's diameter or a dovetail's depth; empty: from the cut face		-
 QObject	A placed or inserted component's configuration, length, values and end cuts		-
 QObject	A planar face or plane: gravity pulls against its normal. An axis, edge or line: along it.		-
 QObject	A planar face: its outline is the cage		-
@@ -1096,6 +1151,7 @@ QObject	Add Control Radius		-
 QObject	Add Corner		-
 QObject	Add Faces		-
 QObject	Add Mid Radius		-
+QObject	Add Parameter		-
 QObject	Add Rail		-
 QObject	Add Rib End		-
 QObject	Add Row		-
@@ -1111,6 +1167,7 @@ QObject	Adds the relations the geometry already has within the tolerances		-
 QObject	Adds the relations the sketch has, then dimensions until it is fully constrained		-
 QObject	Adjust computes each copy where it is; Identical moves the original's result		-
 QObject	Affected components		-
+QObject	After a drag, the motion springs back to its rest value		-
 QObject	After the Middle		-
 QObject	Align		-
 QObject	Align Mesh		-
@@ -1161,6 +1218,7 @@ QObject	Also take the edges that continue the selected ones smoothly		-
 QObject	Also the Component It Meets		-
 QObject	Also the faces joined to them through smooth edges		-
 QObject	Also the triangles inside the lasso that face away from the view		-
+QObject	Also turns the objects about the Base Point; positive turns counter-clockwise		-
 QObject	Also write the sketch's construction curves and center lines, on the layer construction		-
 QObject	Also write the sketch's points that stand alone, such as hole marks, on the layer POINTS		-
 QObject	Alternating fingers along the edges where laser-cut plates meet		-
@@ -1188,6 +1246,7 @@ QObject	Anchor		-
 QObject	Anchor Point		-
 QObject	Angle		-
 QObject	Angle 2		-
+QObject	Angle Column		-
 QObject	Angle Tolerance		-
 QObject	Animate		-
 QObject	Annotations:		-
@@ -1227,6 +1286,8 @@ QObject	Base Point		-
 QObject	Bead		-
 QObject	Bearing		-
 QObject	Bed Face		-
+QObject	Bed X		-
+QObject	Bed Y		-
 QObject	Before the Middle		-
 QObject	Belt		-
 QObject	Belt Clearance		-
@@ -1250,6 +1311,7 @@ QObject	Bends to open for the cut, so that it runs on across them		-
 QObject	Best Fit		-
 QObject	Between 0 and 1: a number, a parameter's name or an expression		-
 QObject	Between frames:		-
+QObject	Between the casing's inside and the gears		-
 QObject	Between the normals or axes, 0 to 180 degrees		-
 QObject	Between two members, or over the faces the members lie on		-
 QObject	Bevel edges or a face's edges; click a selected item to remove it; ✕ clears the input		-
@@ -1288,7 +1350,8 @@ QObject	Bold		-
 QObject	Bore		-
 QObject	Bore Clearance		-
 QObject	Bore Diameter		-
-QObject	Bore and Hub		-
+QObject	Bore and hub		-
+QObject	Bores		-
 QObject	Both ends cut on the bisector, as a corner placement does		-
 QObject	Both parts' fingers along the end face; 0: an odd count near its length over its thickness		-
 QObject	Bound To		-
@@ -1356,10 +1419,10 @@ QObject	Changes a Form's control cage		-
 QObject	Changes a spacing set's distance, count and members' size		-
 QObject	Changes a timber frame's length, height, spacing, openings and members' size		-
 QObject	Changes an equal spacing's objects, order, measurement and spacing		-
+QObject	Changes an inserted component's options, shown in the view as they are chosen		-
 QObject	Changes the face of a surface body where it is, instead of a new surface		-
 QObject	Character Spacing (%)		-
 QObject	ChatGPT / Codex		-
-QObject	ChatGPT's desktop app or the Codex CLI		-
 QObject	Check Belt		-
 QObject	Check Clearance		-
 QObject	Choose a material…		-
@@ -1403,6 +1466,7 @@ QObject	Collinear		-
 QObject	Color Limit		-
 QObject	Color Scale		-
 QObject	Color by Curvature		-
+QObject	Column		-
 QObject	Combine		-
 QObject	Combine Meshes		-
 QObject	Command Panel		-
@@ -1417,10 +1481,10 @@ QObject	Components in the browser, or a body a component's occurrence places		-
 QObject	Components in the browser, or bodies they place		-
 QObject	Components that move as one		-
 QObject	Components that stop each other where they touch while joints move		-
+QObject	Compound stages		-
 QObject	Compute Option		-
 QObject	Concentric		-
 QObject	Cone		-
-QObject	Configuration		-
 QObject	Conic		-
 QObject	Conic Curve		-
 QObject	Conic Curve: click the start (Tab: Rho).		-
@@ -1434,6 +1498,7 @@ QObject	Constraints		-
 QObject	Construction		-
 QObject	Construction geometry, left out of profiles		-
 QObject	Contact Set		-
+QObject	Contact set		-
 QObject	Content		-
 QObject	Continue		-
 QObject	Continue the curves' free ends to the bodies' faces; an end past a wall is cut back to it		-
@@ -1456,6 +1521,7 @@ QObject	Copies along sketch curves, a chain of lines and arcs, or edges of a bod
 QObject	Copies along the second direction; Symmetric: on both sides (an odd quantity)		-
 QObject	Copies around a center point (the origin when none is picked)		-
 QObject	Copies faces out along their normals as a new surface		-
+QObject	Copies features to each row of a table, with the row's sizes		-
 QObject	Copies features, bodies or components to selected points		-
 QObject	Copies in rows and columns along a line (the sketch x axis when none is picked)		-
 QObject	Copies in rows, columns and layers along up to three directions		-
@@ -1503,6 +1569,8 @@ QObject	Create Drawing		-
 QObject	Create the feature (Enter; Shift-click: create it and start another)		-
 QObject	Crop		-
 QObject	Crossing Curves		-
+QObject	Crown Bore		-
+QObject	Crown Teeth		-
 QObject	Cubes along the cloud's longest side, 8 to 256: more gives a finer mesh and takes longer		-
 QObject	Curvature		-
 QObject	Curvature (%)		-
@@ -1527,7 +1595,9 @@ QObject	Cut Text		-
 QObject	Cut a cone at the free ends the thread runs out through		-
 QObject	Cut along the sketch normal instead of into the face		-
 QObject	Cut away the other side		-
+QObject	Cut sheet		-
 QObject	Cut the thread into the geometry; otherwise only listed		-
+QObject	Cuts a body too large for the printer's bed into pieces joined by connectors		-
 QObject	Cuts a grid of holes through a sheet or within a sketch outline		-
 QObject	Cuts a mesh body by a plane into a sketch of lines and arcs		-
 QObject	Cuts a mesh body by a plane into two mesh bodies, the cut capped or open		-
@@ -1554,6 +1624,7 @@ QObject	Density		-
 QObject	Depth		-
 QObject	Depth Type		-
 QObject	Derived Component		-
+QObject	Design (%1)		-
 QObject	Designation		-
 QObject	Detail		-
 QObject	Detail Size		-
@@ -1639,6 +1710,7 @@ QObject	Edit Equal Spacing		-
 QObject	Edit Equation Curve		-
 QObject	Edit Form		-
 QObject	Edit Offset		-
+QObject	Edit Options		-
 QObject	Edit Pattern		-
 QObject	Edit QR Code		-
 QObject	Edit Rho		-
@@ -1652,10 +1724,16 @@ QObject	Ellipse: click the center.		-
 QObject	Emboss		-
 QObject	Empty: Component1, Component2, …		-
 QObject	Empty: a plain bore		-
+QObject	Empty: as many as the pinion has		-
+QObject	Empty: for a worm 10 modules across		-
+QObject	Empty: long enough for the wheel's teeth		-
+QObject	Empty: no bore		-
+QObject	Empty: no bore; a bore puts pins of its diameter on the carrier		-
 QObject	End		-
 QObject	End A		-
 QObject	End B		-
 QObject	End Cap		-
+QObject	End Cap Plates		-
 QObject	End Condition		-
 QObject	End Face		-
 QObject	End Inset		-
@@ -1763,6 +1841,7 @@ QObject	Faceted Solid: any closed mesh, flat faces. Analytic: one straight extru
 QObject	Facets		-
 QObject	Facets By		-
 QObject	Failed		-
+QObject	Failed: %1		-
 QObject	Fair Surface		-
 QObject	Fastener		-
 QObject	Fasteners		-
@@ -1799,6 +1878,7 @@ QObject	First Curves		-
 QObject	First Line		-
 QObject	First Offset		-
 QObject	First Profile		-
+QObject	First Teeth		-
 QObject	Fit		-
 QObject	Fit Clearance		-
 QObject	Fit Point Spline		-
@@ -1858,6 +1938,7 @@ QObject	Form		-
 QObject	Frame		-
 QObject	Frame Face		-
 QObject	Frame ra&te:		-
+QObject	Free Height		-
 QObject	Free Nodes On		-
 QObject	From		-
 QObject	From one point to another		-
@@ -1890,6 +1971,7 @@ QObject	Gaps and holes narrower than this are closed over; wider openings stay o
 QObject	Gaussian curvature		-
 QObject	Gaussian: the two principal curvatures multiplied (1/mm²); mean, largest or smallest: in 1/mm		-
 QObject	Gear		-
+QObject	Gear Drive		-
 QObject	Gear Pair		-
 QObject	Gears		-
 QObject	General Plastic		-
@@ -1910,10 +1992,12 @@ QObject	Guide Curves		-
 QObject	Guide Rail		-
 QObject	Guide Surface		-
 QObject	Guide Type		-
+QObject	Half in each piece; empty: three times the pin's diameter		-
 QObject	Half of the thickness to each side		-
 QObject	Handedness		-
 QObject	Height		-
 QObject	Helical Teeth		-
+QObject	Helical teeth		-
 QObject	Helix		-
 QObject	Helix Angle		-
 QObject	Helix Curve		-
@@ -1939,6 +2023,7 @@ QObject	Hollows a body: the faces picked are removed, the rest become walls		-
 QObject	Horizontal Alignment		-
 QObject	Horizontal/Vertical		-
 QObject	Horizontal/Vertical alignment		-
+QObject	Housing		-
 QObject	How a fold's flat length is worked out		-
 QObject	How a patch of edges meets the faces beside them		-
 QObject	How bodies look		-
@@ -1951,6 +2036,7 @@ QObject	How far apart the parts are at the groove's root		-
 QObject	How far apart the rows of slits are across the bend		-
 QObject	How far apart two places may be and still count as one, and how far a point may move		-
 QObject	How far before the wall the rib stops		-
+QObject	How far each copy turns about the plane's normal		-
 QObject	How far each end of the flap slants in		-
 QObject	How far each face of the mesh moves		-
 QObject	How far each new wall leans from its edge on the face, outward positive		-
@@ -1966,6 +2052,7 @@ QObject	How far the curve moves out from the axis per turn, a conical helix; neg
 QObject	How far the curve rises along the axis		-
 QObject	How far the curves move out from the axis per turn, a conical helicoid; negative narrows it		-
 QObject	How far the curves rise along the axis		-
+QObject	How far the cut reaches along the sketch's normal: All, or a Distance		-
 QObject	How far the flap keeps in from each end of the edge		-
 QObject	How far the folded-back wall ends short of the hem's first wall		-
 QObject	How far the helix turns while its pitch falls from the pitch to zero		-
@@ -1989,7 +2076,9 @@ QObject	How long the hanging item is; it stays as it is unless changed here		-
 QObject	How many at each junction, in a row along the contact		-
 QObject	How many cage faces along each side; a cylinder's rows		-
 QObject	How many cage faces round the cylinder		-
+QObject	How many connectors join two pieces at a cut; empty: by the cut's length		-
 QObject	How many curves, evenly spaced across the face		-
+QObject	How many planets, spaced evenly round the sun		-
 QObject	How many screws or nails, in a row along the contact		-
 QObject	How many stripes over the half turn from the direction to its reverse: their density		-
 QObject	How many subdivision steps the edges stay sharp; more is sharper		-
@@ -2009,6 +2098,7 @@ QObject	How much of the end goes through the other part; 0: half		-
 QObject	How much of the inside is filled, in per cent		-
 QObject	How much smaller than the Diameter, on the diameter, the flats or the ribs' tips are		-
 QObject	How much the tails or the tongue widen on each side; 0: 1 in 8		-
+QObject	How much wider a hole or socket is on each side		-
 QObject	How much wider each slot is on each side of its finger		-
 QObject	How near the rail's end A the component may slide, from end A; empty: flush with end A		-
 QObject	How quickly it stops swinging, from 0 to 1; 0.5 gives a slight swing		-
@@ -2032,6 +2122,7 @@ QObject	Hybrid		-
 QObject	ISO		-
 QObject	ISO 273's clearance: Fine, Normal (the medium series) or Coarse		-
 QObject	ISO: values along the line. ASME: horizontal in a break, inches without leading zero		-
+QObject	Imperial		-
 QObject	In Place		-
 QObject	In a component of its own, a part to save into a library		-
 QObject	Include construction geometry		-
@@ -2081,6 +2172,7 @@ QObject	Keep Tools		-
 QObject	Keep Volume		-
 QObject	Keep Where They Are		-
 QObject	Keep appearances set by hand		-
+QObject	Kept free on every side of the bed		-
 QObject	Kept whole at each end of an edge		-
 QObject	Kerf		-
 QObject	Kerf Bend		-
@@ -2099,8 +2191,10 @@ QObject	Last Board		-
 QObject	Layer Height		-
 QObject	Lays a wire, cable, hose or strip through the model by clicks		-
 QObject	Lead		-
+QObject	Lead Angle		-
 QObject	Left drag		-
 QObject	Left-Handed		-
+QObject	Left-handed		-
 QObject	Leg		-
 QObject	Length		-
 QObject	Length (mm)		-
@@ -2175,6 +2269,7 @@ QObject	Merge Overlapping Lines		-
 QObject	Merge puts the meshes into one body as they are, without a boolean		-
 QObject	Merge: a section's smoothly joined curves make one face; Keep: a face per curve		-
 QObject	Merge: a section's smoothly joined edges make one face; Keep: a face per edge		-
+QObject	Mesh Angle		-
 QObject	Mesh Body		-
 QObject	Mesh Section		-
 QObject	Mesh With		-
@@ -2184,6 +2279,7 @@ QObject	Metal		-
 QObject	Metal folds with bend allowances, board at creases; laser sheet is joined		-
 QObject	Metals		-
 QObject	Method		-
+QObject	Metric		-
 QObject	Mid %1		-
 QObject	Mid Radii		-
 QObject	Middle drag		-
@@ -2212,11 +2308,13 @@ QObject	Module		-
 QObject	Module Size		-
 QObject	Modules		-
 QObject	More		-
+QObject	More than the pinion has		-
 QObject	Mortise Body		-
 QObject	Mortise and Tenon		-
 QObject	Motion		-
 QObject	Motion Link		-
 QObject	Motion Origin		-
+QObject	Motions stop where the teeth would pass through each other		-
 QObject	Mount Frame		-
 QObject	Mounts		-
 QObject	Mouse and trackpad navigation		-
@@ -2270,11 +2368,13 @@ QObject	No face bends: every face analysed is flat.		-
 QObject	No material		-
 QObject	No maximum: set one, or give the Plastic Rules a largest thickness.		-
 QObject	No nodes yet		-
+QObject	No place columns · %1		-
 QObject	No wood fasteners		-
 QObject	Nominal Radius		-
 QObject	Nominal Wall		-
 QObject	None		-
 QObject	None (all)		-
+QObject	None (click a dot)		-
 QObject	None (slicer's own)		-
 QObject	None, or the triangles a brush touches taken out and the wall left open there		-
 QObject	None, or two or more crossing every curve one way		-
@@ -2327,10 +2427,12 @@ QObject	On an end: by the click, straight on, or turned to a side of the compone
 QObject	On the print bed		-
 QObject	On this computer		-
 QObject	On: a click on an open edge takes its whole opening. Off: only that edge		-
+QObject	On: cuts against the sketch's normal		-
 QObject	On: the folds are bends of the rules' bend radius; off: sharp folds		-
 QObject	One Direction: copies along the direction; Symmetric: on both sides (an odd quantity)		-
 QObject	One Direction: copies along the direction; Symmetric: on both sides of the original		-
 QObject	One bend, or two opposite bends joining parallel faces of two sheets		-
+QObject	One copy for each row of this table		-
 QObject	One dimension for every interval; without it their size is free		-
 QObject	One dimension for the equal intervals between three or more objects		-
 QObject	One or two top plates		-
@@ -2394,9 +2496,13 @@ QObject	Pan		-
 QObject	Pan: slide the view		-
 QObject	Panel		-
 QObject	Panelize		-
+QObject	Panels		-
 QObject	Panels as bodies, or each in a component of its own		-
 QObject	Parallel		-
 QObject	Parallel to the reference line		-
+QObject	Parameter		-
+QObject	Parameter %1		-
+QObject	Parameters each copy takes from its row		-
 QObject	Part		-
 QObject	Part Number		-
 QObject	Part way along a path		-
@@ -2427,8 +2533,13 @@ QObject	Pieces		-
 QObject	Pieces (mm, in cutting order; | between stock pieces)		-
 QObject	Pilot Diameter		-
 QObject	Pilot Length		-
+QObject	Pin Diameter		-
+QObject	Pin Length		-
 QObject	Pinch: Zoom		-
 QObject	Pinion Radius		-
+QObject	Pinion Teeth		-
+QObject	Pinion Width		-
+QObject	Pins per Cut		-
 QObject	Pipe		-
 QObject	Pitch		-
 QObject	Pitch Correction		-
@@ -2442,11 +2553,12 @@ QObject	Place Component		-
 QObject	Place On		-
 QObject	Place and size		-
 QObject	Placement		-
-QObject	Places a library component by its mount frame on a face, a hole or a grid		-
+QObject	Places a library component on a face, a plane, a hole or a baseplate grid		-
 QObject	Places a timber floor or ceiling frame, or a roof on two wall frames		-
 QObject	Places a timber wall frame: plates, studs and the framing of its openings		-
 QObject	Places an instance of one of the design's blocks, which follows every edit of the block		-
 QObject	Places copied sketch geometry where you click, in this or another sketch		-
+QObject	Places gears that turn together, on joints with motion links		-
 QObject	Places loose timber: on a member, at a spacing, by two points or along an edge		-
 QObject	Places rails, carriages, bearings and motor plates		-
 QObject	Places slot profiles; their length runs to the component in the way		-
@@ -2464,7 +2576,11 @@ QObject	Plane Through Edge and Point		-
 QObject	Plane Through Three Points		-
 QObject	Plane Through Two Edges		-
 QObject	Plane at Angle		-
+QObject	Plane origin		-
 QObject	Planes and circles the same way instead of facing; a tangent inside		-
+QObject	Planet Bore		-
+QObject	Planet Teeth		-
+QObject	Planets		-
 QObject	Plastic Feature		-
 QObject	Plastic Rule		-
 QObject	Plates		-
@@ -2488,6 +2604,7 @@ QObject	Point at Center of Circle/Sphere/Torus		-
 QObject	Point at Edge and Plane		-
 QObject	Point at Vertex		-
 QObject	Point: click where it goes.		-
+QObject	Pointer move		-
 QObject	Points		-
 QObject	Points farther than this from the target are left out; 0: the far ones		-
 QObject	Points, circles and arcs (their centers) and lines (their midpoints): three or more, in order		-
@@ -2505,6 +2622,7 @@ QObject	Pressure Angle		-
 QObject	Price €/kg		-
 QObject	Print Analysis		-
 QObject	Print Shape		-
+QObject	Print bed		-
 QObject	Printing		-
 QObject	Process		-
 QObject	Process, thickness, bend radius, allowance and reliefs that sheet faces use		-
@@ -2519,6 +2637,7 @@ QObject	Profiles of one sketch, or one planar face		-
 QObject	Profiles of one sketch; a text's letters are profiles too		-
 QObject	Profiles or Edges		-
 QObject	Profiles or one planar face; for a thin extrusion, sketch curves instead		-
+QObject	Profiles: square to the material; Straight: along the sketch's normal; To Plane: trims flat faces		-
 QObject	Project		-
 QObject	Project Again		-
 QObject	Project Axis		-
@@ -2539,6 +2658,7 @@ QObject	Quads		-
 QObject	Quantity		-
 QObject	Quantity 2		-
 QObject	Quantity 3		-
+QObject	Rack Teeth		-
 QObject	Radial Clearance		-
 QObject	Radial Quantity		-
 QObject	Radial Spacing		-
@@ -2600,6 +2720,7 @@ QObject	Rest		-
 QObject	Rest Value		-
 QObject	Restores a face towards its surface: holes closed, outline put back		-
 QObject	Result		-
+QObject	Return on Release		-
 QObject	Reveal Height		-
 QObject	Reverse		-
 QObject	Reverse Normal		-
@@ -2643,9 +2764,13 @@ QObject	Rounds corners of lines, arcs and conics: two curves, a chain or corner 
 QObject	Rounds corners of the sheet through its thickness		-
 QObject	Rounds edges, each set of edges with its own radius		-
 QObject	Route		-
+QObject	Row		-
 QObject	Row %1		-
 QObject	Row Pitch		-
+QObject	Row Values		-
+QObject	Row values		-
 QObject	Rows		-
+QObject	Rows left out, by number (2, 5): click the dots in the view		-
 QObject	Rows of faces across the bridge		-
 QObject	Rows outward from the center, the first row included		-
 QObject	Ruled		-
@@ -2682,6 +2807,7 @@ QObject	Second Line		-
 QObject	Second Offset		-
 QObject	Second Profile		-
 QObject	Second Rail		-
+QObject	Second Teeth		-
 QObject	Section		-
 QObject	Section Analysis		-
 QObject	Section Position		-
@@ -2721,6 +2847,7 @@ QObject	Shaft Spline		-
 QObject	Shape		-
 QObject	Shared Parameter		-
 QObject	Sharp Edge Angle		-
+QObject	Sharp edges between flat faces where the sheet bends; none: a plate, or the body's own round bends		-
 QObject	Sharp keeps the edges sharp; Semi-Sharp rounds them a little		-
 QObject	Sharpness		-
 QObject	Sheet Cut		-
@@ -2735,6 +2862,7 @@ QObject	Show All Junctions		-
 QObject	Show Flat		-
 QObject	Show Unconstrained		-
 QObject	Show hidden		-
+QObject	Show the values in the design's units, in metric or in imperial units		-
 QObject	Shows the bodies cut at a plane, with the cut's area		-
 QObject	Si&ze:		-
 QObject	Side		-
@@ -2769,9 +2897,9 @@ QObject	Sketch:		-
 QObject	Slide %1		-
 QObject	Slide Along		-
 QObject	Slit Gap		-
-QObject	Slit Lattice		-
 QObject	Slit Length		-
 QObject	Slit Width		-
+QObject	Slit lattice		-
 QObject	Slot Length		-
 QObject	Smallest Draft		-
 QObject	Smallest Wall		-
@@ -2795,6 +2923,7 @@ QObject	Split Face		-
 QObject	Split Type		-
 QObject	Split at Point		-
 QObject	Split at Point: click a curve where it is to be split.		-
+QObject	Split for Print Bed		-
 QObject	Splits a curve at a point, keeping both pieces		-
 QObject	Splits a curve where the curves around the click cross it, keeping every piece		-
 QObject	Splits a mesh body into planes, cylinders and free-form regions		-
@@ -2803,6 +2932,7 @@ QObject	Splits planar faces off a body as panels of a set thickness, one step at
 QObject	Splitting Tool		-
 QObject	Spot Pitch		-
 QObject	Spread		-
+QObject	Spur, helical, ring, rack, bevel, crown, cycloidal gears, worms and worm wheels		-
 QObject	St&yle:		-
 QObject	Standard		-
 QObject	Standard Box		-
@@ -2825,7 +2955,6 @@ QObject	Stock		-
 QObject	Stock Length (mm)		-
 QObject	Stock Pieces		-
 QObject	Straight between neighboring sections		-
-QObject	Straight edges between flat faces where the sheet bends; none: a plate		-
 QObject	Straight edges or side faces of the sheet; edges connected at their ends meet mitered		-
 QObject	Strength		-
 QObject	Stripe Width %		-
@@ -2833,6 +2962,8 @@ QObject	Stripes		-
 QObject	Stripes from %1: %2 over the half turn, %3 % of each dark.		-
 QObject	Stripes from a direction over the faces, to see how smoothly they join		-
 QObject	Style		-
+QObject	Sun Bore		-
+QObject	Sun Teeth		-
 QObject	Supplier		-
 QObject	Supplier Part Numbers		-
 QObject	Supported files (%1%2 %3 %4)		-
@@ -2857,6 +2988,8 @@ QObject	Symmetric 2		-
 QObject	Symmetry		-
 QObject	System		-
 QObject	T-Nut Slot		-
+QObject	Table		-
+QObject	Table Pattern		-
 QObject	Tabs		-
 QObject	Tail Width		-
 QObject	Tails		-
@@ -2903,6 +3036,7 @@ QObject	Text Parameter		-
 QObject	Text: click where it starts, type it and its height		-
 QObject	Text: click where the text starts, or drag its frame.		-
 QObject	The Claude app		-
+QObject	The Codex CLI or the Codex app on this computer; ChatGPT's chat window cannot connect		-
 QObject	The ISO metric screw the hole is for; it sizes the hole and its recesses		-
 QObject	The Rho of a conic: 0.5 a parabola, less an ellipse, more a hyperbola		-
 QObject	The Unfold whose bends close		-
@@ -2916,6 +3050,8 @@ QObject	The axis of the joint's frame the slider moves along		-
 QObject	The axis the component runs along from where it goes		-
 QObject	The axis through the picks' middle they turn about		-
 QObject	The bead stands out of the sketch's face, or is pressed into it		-
+QObject	The bed's size along X; empty: the printer's		-
+QObject	The bed's size along Y; empty: the printer's		-
 QObject	The bend's rotation from flat; positive towards the sheet's back		-
 QObject	The bends to close; none: every bend the Unfold still holds open		-
 QObject	The bevel's angle from the reference face		-
@@ -2932,6 +3068,7 @@ QObject	The bodies, without plates		-
 QObject	The body the mesh is moved onto: a mesh, a solid or a surface body		-
 QObject	The body the mortise is cut into		-
 QObject	The body the points are moved onto; a mesh body's triangles		-
+QObject	The body to split; its pieces and pins become bodies		-
 QObject	The body whose every edge the set takes		-
 QObject	The body whose faces the points are measured from		-
 QObject	The box is the room inside the plates		-
@@ -2951,10 +3088,12 @@ QObject	The colors reach their full strength at this curvature either way; 0: at
 QObject	The colors reach their full strength at this distance; 0: at the farthest point		-
 QObject	The colors run from %1 mm to %2 mm.		-
 QObject	The colors' full strength at this curvature (1/mm) either way; 0: the largest found		-
+QObject	The column whose cells set the parameter		-
 QObject	The component A moves against		-
 QObject	The component chosen; a click (or Enter) opens the component picker		-
 QObject	The component that runs through to the outer corner; As it is keeps it		-
 QObject	The component's frame that goes on the pick (a lamp's ceiling or wall frame)		-
+QObject	The component's height above its foot when its size gives a wrong one; 0: from its size		-
 QObject	The component's length: typed, in the box at the cursor, or dragged by its handle		-
 QObject	The component's length; a length bound to another component becomes this number		-
 QObject	The components to cut, with their lengths, end angles and stock		-
@@ -3039,8 +3178,11 @@ QObject	The gap at the seam of a closed transition		-
 QObject	The gap between the hem and the face		-
 QObject	The gap between two faces at a rip, or at the seam of a closed curved face		-
 QObject	The gap between two walls where they meet; 0 where they only touch along a line		-
+QObject	The gap the cut leaves around the tool bodies on every side		-
 QObject	The grid's cells along X, from the frame's origin		-
 QObject	The grid's cells along Y, from the frame's origin		-
+QObject	The hands are set so that every mesh works		-
+QObject	The highest print; empty: the printer's, else no limit		-
 QObject	The hole narrows towards its bottom by a draft of its own		-
 QObject	The hole's angle to the part's side		-
 QObject	The hole's distance from the line of the first edge		-
@@ -3076,6 +3218,7 @@ QObject	The measured bend deduction of a 90° fold (may be close to 0 for a shar
 QObject	The measured deduction of a 90° crease of this board		-
 QObject	The measured deduction or flat length of a 90° crease		-
 QObject	The measured flat length of a 90° fold; other angles in proportion		-
+QObject	The member held still; the other two turn		-
 QObject	The members' size (studs, joists, rafters)		-
 QObject	The members' size: every member of the set is made in it		-
 QObject	The mesh body the tools are joined to, cut from or intersected with		-
@@ -3089,6 +3232,7 @@ QObject	The narrowest gap the printer keeps open between bodies, or print_in_pla
 QObject	The nearest points each point is compared with		-
 QObject	The nearest points each point's direction across the surface is found of		-
 QObject	The new component's end from the corner's outer side, positive towards the turn		-
+QObject	The next window asks where the file goes.		-
 QObject	The nominal size		-
 QObject	The number of crush ribs, evenly spaced round the bore		-
 QObject	The number of parallel sections, each in a sketch of its own		-
@@ -3105,6 +3249,7 @@ QObject	The other end: closed if the first is closed, open if it is open		-
 QObject	The other mesh bodies		-
 QObject	The other plate takes the fingers at the ends		-
 QObject	The other side leans: a lip narrows as it rises, a groove as it goes down		-
+QObject	The parameter each copy is built with		-
 QObject	The part it is welded to		-
 QObject	The part of the path before the profile, 0 to 1		-
 QObject	The part of the path beyond the profile, 0 to 1		-
@@ -3122,6 +3267,7 @@ QObject	The plane of the first section: a plane or a planar face; a new sketch g
 QObject	The plane the cage is mirrored about: the half on the side it faces is kept		-
 QObject	The plane the cavity is filled up to: a plane or a planar face		-
 QObject	The plane the faces are trimmed to		-
+QObject	The plane the places are measured on; none: the XY plane		-
 QObject	The plane the tool comes from, on either side of it		-
 QObject	The plane's other side, or the hole's other end		-
 QObject	The plane, face, point or straight line the profiles start at		-
@@ -3131,6 +3277,7 @@ QObject	The plate that gets the screw's hole (optional)		-
 QObject	The plate's corners chamfered, at least as much as their round; 0: none		-
 QObject	The plate's planar end face the slot starts from		-
 QObject	The point cloud the points are moved onto		-
+QObject	The point put on each row's place; none: the plane's origin		-
 QObject	The point that stays: a point, an end, a middle or a center; none: the sketch origin		-
 QObject	The point that stays; the origin at first		-
 QObject	The point to turn about; none: the middle of the objects		-
@@ -3151,6 +3298,7 @@ QObject	The rise per turn		-
 QObject	The roller's radius		-
 QObject	The roof points away from the print bed face, or up (+Z) if none is set; see Set as Print Bed Face		-
 QObject	The roof's slope		-
+QObject	The room above the grid for the components on it; 0: no limit		-
 QObject	The router bit's axis: faces and bodies give the corners along it		-
 QObject	The scanned points to build the mesh of		-
 QObject	The scanned points to clean; they are kept, hidden		-
@@ -3165,6 +3313,7 @@ QObject	The shape across the bead: round, U, V or trapezoid		-
 QObject	The shape turned about the hole's axis		-
 QObject	The share of a full smoothing step each iteration takes, up to 1		-
 QObject	The share of the mesh's triangles to keep, in percent		-
+QObject	The sheet-metal body to cut, or one of its faces		-
 QObject	The side along the edge goes on from the face beside it, along its tangent		-
 QObject	The side of one square of the code		-
 QObject	The side of the sheet the drawing shows; bends up are folded towards it		-
@@ -3175,7 +3324,7 @@ QObject	The slicer whose print settings go with the bodies		-
 QObject	The smallest curvature radius of the faces, and the faces under a radius		-
 QObject	The smallest radius the item bends to over its edge; empty: it does not		-
 QObject	The smallest radius the item bends to; over its flat side when not round		-
-QObject	The source's configuration row the component is made in		-
+QObject	The source's preset or configuration row the component is made in		-
 QObject	The source's value: a constant, or a formula of this design's parameters		-
 QObject	The spline set (1, 2, …) the control radius is of		-
 QObject	The spline's knots from 0 to 1; empty: evenly spaced		-
@@ -3186,6 +3335,8 @@ QObject	The studio picture reflected in the faces; turn the view to see it move 
 QObject	The studs' center distance, from the start		-
 QObject	The surface continued, or leaving the edge tangent to it or also with its curvature		-
 QObject	The surface leaves the curves of planar sketches along their sketch's plane		-
+QObject	The teeth in pairs: the driven gear of a stage and the driving gear of the next share a shaft		-
+QObject	The teeth of the gears in order, such as 20, 40, 30		-
 QObject	The tenon reaches the mortise body's far face		-
 QObject	The tenon's middle from the end face's middle		-
 QObject	The text; Enter starts a new line, Ctrl+Enter is OK		-
@@ -3218,6 +3369,8 @@ QObject	The whole way to the Target Point, or only along X, Y or Z		-
 QObject	The width across the end face's longest edge		-
 QObject	The width the cutting beam takes away: kerf compensation and a kerf bend's slit width		-
 QObject	The wood screw or nail; a click (or Enter) opens the component picker		-
+QObject	The worm and the wheel left-handed		-
+QObject	The worm's threads, 1 to 8		-
 QObject	Then moves the mesh to lie as close to the target as it can		-
 QObject	Thicken		-
 QObject	Thickest %1 mm		-
@@ -3326,6 +3479,7 @@ QObject	Under %1 mm		-
 QObject	Under %1 mm%2: %3		-
 QObject	Unfold		-
 QObject	Unit:		-
+QObject	Units		-
 QObject	Unstitch		-
 QObject	Untrim		-
 QObject	Up in the view		-
@@ -3351,6 +3505,7 @@ QObject	Walls		-
 QObject	Walls thicker than this are marked; 0: none		-
 QObject	Walls thinner than the printer can make		-
 QObject	Walls thinner than this are marked		-
+QObject	Warning		-
 QObject	Web		-
 QObject	Web	Cell Grid: the wall between neighboring cells	-
 QObject	WebM video		-
@@ -3363,8 +3518,8 @@ QObject	Welds of one length at a pitch along each joint edge		-
 QObject	Welds, orients and closes the holes of a mesh body, as a new body		-
 QObject	What Apply does to the picks		-
 QObject	What a click on the cage picks		-
-QObject	What cuts the sheet: sketch profiles, or a plane that trims flat faces square		-
 QObject	What is in the tool's way besides the checked bodies		-
+QObject	What joins the pieces at each cut		-
 QObject	What the colors run between: the walls found, or the limits		-
 QObject	What the constraint holds; Automatic follows the picks		-
 QObject	What the frame mounts on: z points out of the component towards it		-
@@ -3373,10 +3528,14 @@ QObject	What the offset is measured from; the component stays bound to it when w
 QObject	What the points are moved onto: a body's faces or another point cloud		-
 QObject	What the row holds; Automatic follows the picks		-
 QObject	What x or t is in the formulas and the range: a plain number, a length or an angle		-
+QObject	Wheel Teeth		-
+QObject	Wheel Width		-
 QObject	Where a line ends on another one's side, it stops at that side unless Square		-
 QObject	Where a line meets a plane		-
 QObject	Where along the chain, 0 at the start to 1 at the end		-
 QObject	Where bodies overlap, and by how much; OK keeps the check to run again		-
+QObject	Where each copy goes along the plane's x axis		-
+QObject	Where each copy goes along the plane's y axis		-
 QObject	Where each rib ends, the first rib first; ribs without a row end at their length		-
 QObject	Where it goes		-
 QObject	Where t ends, beyond its start		-
@@ -3440,6 +3599,8 @@ QObject	Without an end clicked: to the wall its run meets (else Length), or Leng
 QObject	Wood		-
 QObject	Wood Joint		-
 QObject	Words of the component's name, size, system, slots, supplier or part number		-
+QObject	Worm Bore		-
+QObject	Worm Length		-
 QObject	Wrap Onto		-
 QObject	Wrap in Frame		-
 QObject	Wrap keeps the profiles' lengths around the face; Projection projects them onto it		-
@@ -3447,13 +3608,16 @@ QObject	Wraps a component, an occurrence or bodies in one light body of flat fac
 QObject	X		-
 QObject	X Angle		-
 QObject	X Axis		-
+QObject	X Column		-
 QObject	X Distance		-
 QObject	X From		-
 QObject	X Scale		-
 QObject	X To		-
 QObject	X axis of the design		-
+QObject	XY plane		-
 QObject	Y		-
 QObject	Y Angle		-
+QObject	Y Column		-
 QObject	Y Distance		-
 QObject	Y From		-
 QObject	Y Scale		-
@@ -3501,19 +3665,26 @@ RemoteController	S&ync Now		-
 RibbonLabel	Add		-
 RibbonLabel	Analysis		-
 RibbonLabel	Angle		-
+RibbonLabel	Animate		-
+RibbonLabel	Appearances		-
 RibbonLabel	Arc		-
+RibbonLabel	As-Built		-
+RibbonLabel	Auto Constrain		-
 RibbonLabel	BOM		-
+RibbonLabel	Bend Table		-
 RibbonLabel	Cancel		-
 RibbonLabel	Center		-
 RibbonLabel	Circle		-
 RibbonLabel	Close		-
 RibbonLabel	Component		-
+RibbonLabel	Components		-
 RibbonLabel	Configs		-
 RibbonLabel	DXF		-
 RibbonLabel	Dimension		-
+RibbonLabel	Drive		-
 RibbonLabel	Extrude		-
 RibbonLabel	Face DXF		-
-RibbonLabel	Favorites		-
+RibbonLabel	Fasteners		-
 RibbonLabel	Fillet		-
 RibbonLabel	Finish		-
 RibbonLabel	Flat		-
@@ -3523,31 +3694,43 @@ RibbonLabel	Floor/Roof		-
 RibbonLabel	Frame		-
 RibbonLabel	Horiz/Vert		-
 RibbonLabel	Insert		-
+RibbonLabel	Library		-
 RibbonLabel	Linear		-
+RibbonLabel	Materials		-
 RibbonLabel	Mesh		-
 RibbonLabel	Nest		-
+RibbonLabel	New Setup		-
 RibbonLabel	Notes		-
 RibbonLabel	Offset		-
+RibbonLabel	Origin		-
 RibbonLabel	Parameters		-
 RibbonLabel	Paths		-
 RibbonLabel	Perpend.		-
 RibbonLabel	Plastic		-
+RibbonLabel	Press Pull		-
 RibbonLabel	Program		-
 RibbonLabel	Projected		-
+RibbonLabel	Properties		-
+RibbonLabel	Publish		-
+RibbonLabel	Published		-
 RibbonLabel	Recompute		-
 RibbonLabel	Rectangle		-
+RibbonLabel	Rigid		-
 RibbonLabel	Rules		-
 RibbonLabel	Section		-
 RibbonLabel	Send to Slicer		-
 RibbonLabel	Sketch		-
 RibbonLabel	Spacing		-
+RibbonLabel	Split		-
 RibbonLabel	Weld		-
+RibbonLabel	Wood Joint		-
 RibbonName	2D Milling		-
 RibbonName	3D Milling		-
 RibbonName	3D Print		-
 RibbonName	Annotate		-
 RibbonName	Arcs		-
 RibbonName	Assemble		-
+RibbonName	Assembly		-
 RibbonName	Blocks		-
 RibbonName	Build		-
 RibbonName	CNC		-
@@ -3572,6 +3755,7 @@ RibbonName	Insert		-
 RibbonName	Inspect		-
 RibbonName	Joinery		-
 RibbonName	Laser		-
+RibbonName	Libraries		-
 RibbonName	Lines		-
 RibbonName	Look		-
 RibbonName	Machine Elements		-
@@ -3596,6 +3780,7 @@ RibbonName	Render		-
 RibbonName	Rules		-
 RibbonName	Select		-
 RibbonName	Setup		-
+RibbonName	Share		-
 RibbonName	Sheet		-
 RibbonName	Sheet Parts		-
 RibbonName	Sketch		-
@@ -3677,7 +3862,6 @@ View	Automatic Background (follow system)		-
 View	Back View		-
 View	Bottom View		-
 View	Cache		-
-View	Cloud		-
 View	Custom		-
 View	Custom Background		-
 View	Dark Background		-
@@ -3686,6 +3870,7 @@ View	Display		-
 View	Fonts		-
 View	Front View		-
 View	General		-
+View	Git		-
 View	Gradient Background		-
 View	Isometric View		-
 View	Left View		-
@@ -3700,6 +3885,7 @@ View	Looks at the design from the top		-
 View	Middle orbits, Ctrl + middle pans, Shift + middle zooms		-
 View	Middle pans, Shift + middle or F4 + left orbits		-
 View	Middle pans, Shift + middle orbits		-
+View	Move without a click: Shift pans, Alt orbits, Ctrl + Shift zooms		-
 View	Navigation		-
 View	Right View		-
 View	Right orbits, middle or Shift + right pans		-
@@ -3724,6 +3910,14 @@ ViewCube	LEFT		-
 ViewCube	RIGHT		-
 ViewCube	TOP		-
 main	Assistants are switched off (MitCad was started with --no-mcp)		-
+mitcad::AccountIndicator	&Turn on MitCad Cloud…		-
+mitcad::AccountIndicator	Click for the account's menu		-
+mitcad::AccountIndicator	MitCad Cloud &Preferences…		-
+mitcad::AccountIndicator	MitCad Cloud account: %1		-
+mitcad::AccountIndicator	MitCad Cloud is off: Turn on MitCad Cloud connects it		-
+mitcad::AccountIndicator	MitCad Cloud off		-
+mitcad::AccountIndicator	Sign &In to MitCad Cloud…		-
+mitcad::AccountIndicator	Sign &Out of MitCad Cloud		-
 mitcad::AnnotationsWindow	&Color…		-
 mitcad::AnnotationsWindow	&Decimals…		-
 mitcad::AnnotationsWindow	&Edit…		-
@@ -3930,6 +4124,7 @@ mitcad::CacheDiagnosticsDialog	Drops the computed results the design does not sh
 mitcad::CacheDiagnosticsDialog	Each feature of the last recompute, in timeline order: computed, from the memory cache or from the disk, and the time it took:		-
 mitcad::CacheDiagnosticsDialog	Feature		-
 mitcad::CacheDiagnosticsDialog	Features		-
+mitcad::CacheDiagnosticsDialog	Graphics		-
 mitcad::CacheDiagnosticsDialog	Last Recompute		-
 mitcad::CacheDiagnosticsDialog	Last recompute		-
 mitcad::CacheDiagnosticsDialog	Memory		-
@@ -3956,35 +4151,72 @@ mitcad::CachePreferencesBox	Removes every computed result kept on disk		-
 mitcad::CachePreferencesBox	Results folder:		-
 mitcad::CachePreferencesBox	The results used longest ago go when there is more than the size above		-
 mitcad::CamMachinesDialog	Add Tool…		-
+mitcad::CamMachinesDialog	Add to Design		-
+mitcad::CamMachinesDialog	Adds a copy of the machine with its tools to the library		-
+mitcad::CamMachinesDialog	Adds a file's tools to the machine: MitCad tools or machine files, tool libraries		-
 mitcad::CamMachinesDialog	Adds a machine to the design		-
+mitcad::CamMachinesDialog	Adds a machine to the library		-
 mitcad::CamMachinesDialog	Adds a tool to the machine's library		-
 mitcad::CamMachinesDialog	Changes machine settings and keep-out zones		-
 mitcad::CamMachinesDialog	Changes the selected tool		-
+mitcad::CamMachinesDialog	Click a heading to sort; right-click to choose the columns		-
 mitcad::CamMachinesDialog	Copies a machine with its tools and zones from your or the project's library		-
+mitcad::CamMachinesDialog	Copies the machine with its tools and zones into the design		-
+mitcad::CamMachinesDialog	Default for new setups		-
 mitcad::CamMachinesDialog	Delete Machine		-
 mitcad::CamMachinesDialog	Delete Tool		-
 mitcad::CamMachinesDialog	Diameter		-
+mitcad::CamMachinesDialog	Drag tools onto a machine to copy them there; hold Shift to move them		-
+mitcad::CamMachinesDialog	Duplicate Machine		-
+mitcad::CamMachinesDialog	Duplicate, copy, paste, copy or move to another machine, renumber		-
 mitcad::CamMachinesDialog	Edit Machine…		-
 mitcad::CamMachinesDialog	Edit Tool…		-
+mitcad::CamMachinesDialog	Edits the machines and tools of your or the project's library		-
+mitcad::CamMachinesDialog	Export		-
 mitcad::CamMachinesDialog	Flute Length		-
 mitcad::CamMachinesDialog	Holder		-
+mitcad::CamMachinesDialog	Import		-
 mitcad::CamMachinesDialog	Import from Library…		-
+mitcad::CamMachinesDialog	Library:		-
+mitcad::CamMachinesDialog	Library…		-
+mitcad::CamMachinesDialog	Machine Library		-
+mitcad::CamMachinesDialog	Machine from File…		-
+mitcad::CamMachinesDialog	Machine to File…		-
 mitcad::CamMachinesDialog	Machines and Tools		-
 mitcad::CamMachinesDialog	Machines of this design		-
+mitcad::CamMachinesDialog	Machines of your library		-
 mitcad::CamMachinesDialog	My library		-
 mitcad::CamMachinesDialog	Name		-
 mitcad::CamMachinesDialog	New Machine…		-
+mitcad::CamMachinesDialog	New setups start with this machine of your library, copied into each design		-
+mitcad::CamMachinesDialog	New setups start with this machine, saved to your library and copied into each design		-
+mitcad::CamMachinesDialog	No machine in this library yet: New Machine…, or Save to Library in a design's Machines and Tools…		-
 mitcad::CamMachinesDialog	No machine yet: New Machine… or Import from Library…		-
 mitcad::CamMachinesDialog	Number		-
+mitcad::CamMachinesDialog	Reads tools or a machine from a file		-
 mitcad::CamMachinesDialog	Save to Library		-
+mitcad::CamMachinesDialog	Search tools: number, name, holder, size…		-
 mitcad::CamMachinesDialog	Shank		-
 mitcad::CamMachinesDialog	Shape		-
+mitcad::CamMachinesDialog	Shows the tools of one shape only		-
+mitcad::CamMachinesDialog	Shows the tools with all these words in their number, name, shape, sizes or holder (Ctrl+F)		-
 mitcad::CamMachinesDialog	Speeds and Feeds		-
 mitcad::CamMachinesDialog	Stick-Out		-
 mitcad::CamMachinesDialog	Takes the machine out of the design		-
+mitcad::CamMachinesDialog	Takes the machine out of the library		-
 mitcad::CamMachinesDialog	Takes the selected tool out of the library		-
+mitcad::CamMachinesDialog	The machine library this window edits		-
+mitcad::CamMachinesDialog	The machine with its tools and zones, to read back with Import › Machine from File…		-
 mitcad::CamMachinesDialog	This project		-
+mitcad::CamMachinesDialog	Tools		-
+mitcad::CamMachinesDialog	Tools from File…		-
 mitcad::CamMachinesDialog	Writes the machine with its tools and zones to your or the project's library		-
+mitcad::CamMachinesDialog	Writes the tools or the machine to a file: a backup, another computer, a spreadsheet		-
+mitcad::CloudController	MitCad Cloud		-
+mitcad::CloudLinkPanel	Cancel		-
+mitcad::CloudLinkPanel	Designs		-
+mitcad::CloudLinkPanel	Open as Copy		-
+mitcad::CloudLinkPanel	Opens the selected design as a copy in a new tab; its license and attribution stay with it.		-
 mitcad::CommandPanel	%1 (Enter)		-
 mitcad::CommandPanel	A value or an expression, such as 20, 2 in or d1 * 2		-
 mitcad::CommandPanel	Auto		-
@@ -4004,6 +4236,7 @@ mitcad::CommandPanel	Move up		-
 mitcad::CommandPanel	OK		-
 mitcad::CommandPanel	Remove		-
 mitcad::CommandPanel	Remove this row		-
+mitcad::CommandPanel	Shows or hides %1		-
 mitcad::CommandSearch	Command Search		-
 mitcad::CommandSearch	Commands		-
 mitcad::CommandSearch	Menu bar		-
@@ -4048,9 +4281,7 @@ mitcad::CommentsWindow	Status		-
 mitcad::CommentsWindow	The comment is done: its pin goes		-
 mitcad::CommentsWindow	The comment needs more work: open again, with a reply if you give one		-
 mitcad::CommentsWindow	The selected comment or reply in full, to read and copy		-
-mitcad::ConfigurationBar	Choose a row: a saved combination of the options' values		-
 mitcad::ConfigurationBar	Configuration		-
-mitcad::ConfigurationBar	Row		-
 mitcad::ConfigurationBindingsPage	%1 bindings		-
 mitcad::ConfigurationBindingsPage	All options		-
 mitcad::ConfigurationBindingsPage	Edit…		-
@@ -4142,7 +4373,6 @@ mitcad::DiscordButton	MitCad on Discord		-
 mitcad::DiscordButton	Opens MitCad's Discord server		-
 mitcad::DocumentFrame	Close Tab		-
 mitcad::DocumentFrame	Close the design		-
-mitcad::DocumentFrame	Untitled		-
 mitcad::DocumentSession	Meshing the bodies for display		-
 mitcad::DocumentSession	Preview of %1		-
 mitcad::DocumentSession	Untitled		-
@@ -4175,8 +4405,8 @@ mitcad::ExplodeViewDialog	Thin dashed lines from each moved component back to it
 mitcad::ExplodeViewDialog	Time		-
 mitcad::ExplodeViewDialog	Turn		-
 mitcad::FavoriteParametersCard	Open Parameters…		-
-mitcad::FavoriteParametersCard	Opens the Parameters window, whose star column marks the favorites		-
-mitcad::FavoriteParametersCard	Star parameters in the Parameters window to edit them here.		-
+mitcad::FavoriteParametersCard	Opens the Parameters window, whose ★ column publishes parameters		-
+mitcad::FavoriteParametersCard	Publish parameters with the ★ of the Parameters window to edit them here.		-
 mitcad::FindDialog	Appearance…		-
 mitcad::FindDialog	Bodies		-
 mitcad::FindDialog	Close		-
@@ -4224,6 +4454,7 @@ mitcad::LibraryBrowser	&Update		-
 mitcad::LibraryBrowser	&Version:		-
 mitcad::LibraryBrowser	<p>No library is fetched yet. Press <b>Update</b> to fetch the enabled libraries; add sources in <b>Library Sources…</b>.</p>		-
 mitcad::LibraryBrowser	Accepted licenses		-
+mitcad::LibraryBrowser	All sources		-
 mitcad::LibraryBrowser	Any license		-
 mitcad::LibraryBrowser	Browse Components		-
 mitcad::LibraryBrowser	Close		-
@@ -4235,17 +4466,23 @@ mitcad::LibraryBrowser	Components to browse		-
 mitcad::LibraryBrowser	Editable, with its history		-
 mitcad::LibraryBrowser	Fetch newer versions of all enabled libraries		-
 mitcad::LibraryBrowser	I&nstalled		-
+mitcad::LibraryBrowser	Insert every part of the design, or one part alone		-
 mitcad::LibraryBrowser	Installed		-
 mitcad::LibraryBrowser	Li&brary Sources…		-
 mitcad::LibraryBrowser	Libraries and components the community indexes list; Get Library fetches them		-
+mitcad::LibraryBrowser	My own		-
+mitcad::LibraryBrowser	Pa&rt:		-
 mitcad::LibraryBrowser	Place the component in the design		-
 mitcad::LibraryBrowser	Read only; follows the version chosen for it		-
 mitcad::LibraryBrowser	Search: name, standard, size, tag (e.g. 4762, washer, M5)		-
 mitcad::LibraryBrowser	Show items &without a license		-
+mitcad::LibraryBrowser	Source		-
 mitcad::LibraryBrowser	The component keeps this version; it changes only with Components in This Design › Update		-
 mitcad::LibraryBrowser	The component libraries and community indexes to use; fetch them		-
 mitcad::LibraryBrowser	The components you starred		-
 mitcad::LibraryBrowser	The licenses a component may have to be shown		-
+mitcad::LibraryBrowser	Version		-
+mitcad::LibraryBrowser	Where the components shown come from		-
 mitcad::LibraryPartsDialog	&Copy as CSV		-
 mitcad::LibraryPartsDialog	&Get Missing Libraries		-
 mitcad::LibraryPartsDialog	&Show Changes		-
@@ -4255,14 +4492,14 @@ mitcad::LibraryPartsDialog	Bill of Materials		-
 mitcad::LibraryPartsDialog	Check for &Newer Versions		-
 mitcad::LibraryPartsDialog	Component		-
 mitcad::LibraryPartsDialog	Components in This Design		-
-mitcad::LibraryPartsDialog	Each component keeps the library version chosen for it, also when the library has moved on. Choose another version or size and Update; nothing changes on its own.		-
+mitcad::LibraryPartsDialog	Configuration Row		-
+mitcad::LibraryPartsDialog	Each component keeps the library version chosen for it, also when the library has moved on. Choose another version or configuration row and Update; nothing changes on its own.		-
 mitcad::LibraryPartsDialog	Fetches the libraries these components come from; nothing changes until you update		-
 mitcad::LibraryPartsDialog	Library		-
 mitcad::LibraryPartsDialog	Library Components		-
 mitcad::LibraryPartsDialog	License		-
 mitcad::LibraryPartsDialog	Qty		-
 mitcad::LibraryPartsDialog	Show Changes lists what an update changes.		-
-mitcad::LibraryPartsDialog	Size		-
 mitcad::LibraryPartsDialog	Status		-
 mitcad::LibraryPartsDialog	Supplier Part Numbers		-
 mitcad::LibraryPartsDialog	Version		-
@@ -4280,6 +4517,7 @@ mitcad::MainWindow	&Another Folder…		-
 mitcad::MainWindow	&Browse Components…		-
 mitcad::MainWindow	&Check for Newer Versions		-
 mitcad::MainWindow	&Close		-
+mitcad::MainWindow	&Close Project		-
 mitcad::MainWindow	&Don't Save		-
 mitcad::MainWindow	&Edit		-
 mitcad::MainWindow	&Export…		-
@@ -4291,12 +4529,12 @@ mitcad::MainWindow	&Libraries		-
 mitcad::MainWindow	&Macro		-
 mitcad::MainWindow	&Material Library…		-
 mitcad::MainWindow	&New Design…		-
-mitcad::MainWindow	&New Project…		-
 mitcad::MainWindow	&Open		-
 mitcad::MainWindow	&Open Project…		-
 mitcad::MainWindow	&Open…		-
 mitcad::MainWindow	&Panels		-
 mitcad::MainWindow	&Project		-
+mitcad::MainWindow	&Publish Design to MitCad Cloud…		-
 mitcad::MainWindow	&Read-only		-
 mitcad::MainWindow	&Save		-
 mitcad::MainWindow	&Save to Project…		-
@@ -4317,7 +4555,7 @@ mitcad::MainWindow	A comment on the design as a whole, with nothing to pick		-
 mitcad::MainWindow	A debug log is written to %1 (Help › Open Log Folder). Preferences: Diagnostics or this menu turns it off.		-
 mitcad::MainWindow	A face, edge, vertex, body, sketch curve or point, or construction geometry		-
 mitcad::MainWindow	A file with more points is thinned evenly to this many, with a warning		-
-mitcad::MainWindow	A folder whose designs keep their versions, on this computer or shared		-
+mitcad::MainWindow	A folder whose designs keep their versions: Local, Git or MitCad Cloud		-
 mitcad::MainWindow	A length per minute for going down; empty: the tool's		-
 mitcad::MainWindow	A length per minute: 1200 mm or 40 in; empty: the tool's		-
 mitcad::MainWindow	A macro is being recorded: click to stop the recording		-
@@ -4329,6 +4567,7 @@ mitcad::MainWindow	A radius (R2, or 2) or a chamfer (C1) at this point's corner;
 mitcad::MainWindow	A setup on a lathe the operation belongs to		-
 mitcad::MainWindow	A sketch in its plane, whose loops are profiles		-
 mitcad::MainWindow	A sketch whose points and curves can leave its plane		-
+mitcad::MainWindow	A standard thread from the thread table fills Pitch and X1		-
 mitcad::MainWindow	A straight edge or an axis along X; none: the plane's own		-
 mitcad::MainWindow	A tool of the setup's machine		-
 mitcad::MainWindow	A tool of the setup's machine that this operation cuts with		-
@@ -4367,7 +4606,7 @@ mitcad::MainWindow	Adds a row to the drawing's revision table		-
 mitcad::MainWindow	Adds a thread cut in passes on a lathe		-
 mitcad::MainWindow	Adds bodies as flat components, each seen along its largest planar face		-
 mitcad::MainWindow	Adds clearing of the stock round the bodies, level by level		-
-mitcad::MainWindow	Adds clearing of what a bigger tool left in an area		-
+mitcad::MainWindow	Adds clearing of what earlier cutting left in an area		-
 mitcad::MainWindow	Adds clearing that keeps the tool's engagement even		-
 mitcad::MainWindow	Adds facing of the part's front on a lathe		-
 mitcad::MainWindow	Adds finishing passes round the bodies' steep walls, level by level		-
@@ -4430,12 +4669,15 @@ mitcad::MainWindow	Choose File…		-
 mitcad::MainWindow	Choose Image…		-
 mitcad::MainWindow	Choose a point cloud file.		-
 mitcad::MainWindow	Choose another open design to insert as a component.		-
+mitcad::MainWindow	Circuit boards (*.kicad_pcb *.KICAD_PCB);;All files (*)		-
 mitcad::MainWindow	Clear Selection		-
 mitcad::MainWindow	Clearance		-
 mitcad::MainWindow	Clearance Height		-
 mitcad::MainWindow	Clears each level keeping the tool's engagement even		-
 mitcad::MainWindow	Climb or conventional milling		-
 mitcad::MainWindow	Close Drawing		-
+mitcad::MainWindow	Close Project		-
+mitcad::MainWindow	Closes the project's designs; the Projects panel no longer lists it		-
 mitcad::MainWindow	Command		-
 mitcad::MainWindow	Command Search		-
 mitcad::MainWindow	Command canceled.		-
@@ -4472,11 +4714,13 @@ mitcad::MainWindow	Create Sketch		-
 mitcad::MainWindow	Create Sketch: pick a plane, a planar face or a cylindrical or conical face. Esc cancels.		-
 mitcad::MainWindow	Create Sketch: select a plane, a planar face or a cylindrical or conical face (Esc cancels).		-
 mitcad::MainWindow	Create a sketch to start modeling. %1 finds commands.		-
+mitcad::MainWindow	Creates a Hybrid, Assembly or Component design		-
 mitcad::MainWindow	Creates, edits and deletes appearances		-
 mitcad::MainWindow	Creates, edits, imports and deletes materials		-
 mitcad::MainWindow	Creates, edits, imports and deletes print processes		-
 mitcad::MainWindow	Creates, edits, imports and deletes printers		-
 mitcad::MainWindow	Current		-
+mitcad::MainWindow	Cut depth in work Z or on the live-tool diameter, with Auto from the picks		-
 mitcad::MainWindow	Cuts only where the surface is at least this steep; empty: every slope		-
 mitcad::MainWindow	Cuts only where the surface is at most this steep; empty: every slope		-
 mitcad::MainWindow	Cuts the part's back after the sub-spindle has taken it over		-
@@ -4501,6 +4745,7 @@ mitcad::MainWindow	Drag to the right: what lies inside; to the left: what it cro
 mitcad::MainWindow	Draw the image over the bodies instead of hidden behind them		-
 mitcad::MainWindow	Drawing &Book…		-
 mitcad::MainWindow	Drawing Book…		-
+mitcad::MainWindow	Drawings		-
 mitcad::MainWindow	Draws the torch's paths, lead-ins and cutting order over the sheet		-
 mitcad::MainWindow	Drill		-
 mitcad::MainWindow	Drilling		-
@@ -4543,11 +4788,10 @@ mitcad::MainWindow	Face		-
 mitcad::MainWindow	Faces		-
 mitcad::MainWindow	Faces, sketch profiles, edges or sketch curves the tool goes along		-
 mitcad::MainWindow	Facing		-
-mitcad::MainWindow	Favorite Parameters		-
 mitcad::MainWindow	Feature Control Frame		-
 mitcad::MainWindow	Feed per Minute		-
 mitcad::MainWindow	Feed per Revolution		-
-mitcad::MainWindow	Feeds and Speeds		-
+mitcad::MainWindow	Feeds and speeds		-
 mitcad::MainWindow	Filament changes		-
 mitcad::MainWindow	Filament changes and pauses at heights, planes or faces		-
 mitcad::MainWindow	File		-
@@ -4572,6 +4816,7 @@ mitcad::MainWindow	G-code of your own between the operations, such as pulling th
 mitcad::MainWindow	Generate		-
 mitcad::MainWindow	Geometry		-
 mitcad::MainWindow	Geometry only: the slicer keeps its own printer, process and filaments.		-
+mitcad::MainWindow	Get Newer Versions		-
 mitcad::MainWindow	Groove		-
 mitcad::MainWindow	Grooving		-
 mitcad::MainWindow	Groups new sketches, construction geometry and surfaces in the Browser		-
@@ -4590,8 +4835,7 @@ mitcad::MainWindow	Hole Callout		-
 mitcad::MainWindow	Holes		-
 mitcad::MainWindow	Home		-
 mitcad::MainWindow	How deep each plunge goes before the tool backs out		-
-mitcad::MainWindow	How deep the cut goes, in the work's Z (a diameter on the diameter); empty: from what is picked		-
-mitcad::MainWindow	How deep the thread is cut on its radius; empty: from the pitch		-
+mitcad::MainWindow	How deep the thread is cut on its radius; empty: from its standard or the pitch		-
 mitcad::MainWindow	How far above the stock the tool travels and changes		-
 mitcad::MainWindow	How far from the stock the tool starts and comes back		-
 mitcad::MainWindow	How far the tool backs off after each pass		-
@@ -4606,12 +4850,15 @@ mitcad::MainWindow	Import		-
 mitcad::MainWindow	Import from Slicer…		-
 mitcad::MainWindow	Import…		-
 mitcad::MainWindow	In proportion		-
+mitcad::MainWindow	Insert Board		-
+mitcad::MainWindow	Insert Board…		-
 mitcad::MainWindow	Insert Component		-
 mitcad::MainWindow	Insert DXF		-
 mitcad::MainWindow	Insert Mesh		-
 mitcad::MainWindow	Insert Points		-
 mitcad::MainWindow	Insert SVG		-
 mitcad::MainWindow	Insert a point cloud first (Insert › Point Cloud).		-
+mitcad::MainWindow	Insert from Community…		-
 mitcad::MainWindow	Insert from Library		-
 mitcad::MainWindow	Insert from an Open Design		-
 mitcad::MainWindow	Inserts another open design from its saved file, linked or as a copy		-
@@ -4632,21 +4879,31 @@ mitcad::MainWindow	Lead in and out		-
 mitcad::MainWindow	Leave Tutorial		-
 mitcad::MainWindow	Leaves bridges that hold the part in the stock		-
 mitcad::MainWindow	Leaves the sketch and takes back every change made since it was opened		-
+mitcad::MainWindow	Lets Auto find the depth from the selected geometry		-
 mitcad::MainWindow	Letter		-
 mitcad::MainWindow	Library &Sources…		-
+mitcad::MainWindow	Library Ma&nager…		-
+mitcad::MainWindow	Library Manager…		-
 mitcad::MainWindow	Library Sources…		-
 mitcad::MainWindow	Limit X		-
 mitcad::MainWindow	Limit from Z		-
 mitcad::MainWindow	Limit to Z		-
 mitcad::MainWindow	Limits		-
+mitcad::MainWindow	Links a circuit board from its .kicad_pcb file with its components		-
 mitcad::MainWindow	Lists the comments for AI agents: resolve, reopen, reply to and delete them		-
 mitcad::MainWindow	Live Tool		-
 mitcad::MainWindow	Lock Aspect		-
 mitcad::MainWindow	Look At: select a plane, a planar face or a sketch first.		-
+mitcad::MainWindow	Mac&hine Library…		-
 mitcad::MainWindow	Machine		-
+mitcad::MainWindow	Machine Library…		-
+mitcad::MainWindow	Machine X		-
+mitcad::MainWindow	Machine Y		-
+mitcad::MainWindow	Machine Z		-
 mitcad::MainWindow	Machines and Tools…		-
 mitcad::MainWindow	Macro recorded: %1 steps. Save Macro writes it to a file.		-
 mitcad::MainWindow	Macro recording		-
+mitcad::MainWindow	Makes a project in MitCad Cloud: in your own space or an organization's		-
 mitcad::MainWindow	Manual G-code		-
 mitcad::MainWindow	Manual code: not simulated, not read back. Before it the program stops the coolant and the spindle and takes the tool to its change position; after it the program sets the modes, the work offset, the next tool and its spindle again.		-
 mitcad::MainWindow	Material		-
@@ -4655,11 +4912,14 @@ mitcad::MainWindow	Material Note		-
 mitcad::MainWindow	Material left on the diameters for finishing		-
 mitcad::MainWindow	Material left on the shoulders for finishing		-
 mitcad::MainWindow	Material left on the walls for a finishing pass		-
+mitcad::MainWindow	Maximum Engagement		-
+mitcad::MainWindow	Message History		-
 mitcad::MainWindow	Message history		-
 mitcad::MainWindow	Message history: this session's messages		-
 mitcad::MainWindow	Meters per minute at the cut, kept constant as the diameter changes		-
 mitcad::MainWindow	Mirror the image left to right		-
 mitcad::MainWindow	MitCad		-
+mitcad::MainWindow	MitCad Cloud is off: the account indicator's Turn on MitCad Cloud… connects it		-
 mitcad::MainWindow	MitCad designs (*.%1)		-
 mitcad::MainWindow	MitCad designs (*.mitcad)		-
 mitcad::MainWindow	MitCad on Discord		-
@@ -4667,6 +4927,7 @@ mitcad::MainWindow	MitCad scripts (*.json)		-
 mitcad::MainWindow	Most Points		-
 mitcad::MainWindow	Motion Study…		-
 mitcad::MainWindow	Move Point Cloud		-
+mitcad::MainWindow	Move Project to MitCad Cloud…		-
 mitcad::MainWindow	Moves a point cloud onto the design: a turn about Z, then along X, Y and Z		-
 mitcad::MainWindow	Moves components apart in steps, with trail lines, and plays the steps		-
 mitcad::MainWindow	Name		-
@@ -4675,6 +4936,8 @@ mitcad::MainWindow	Nest Flat Patterns…		-
 mitcad::MainWindow	New &Project…		-
 mitcad::MainWindow	New Construction Set		-
 mitcad::MainWindow	New Design…		-
+mitcad::MainWindow	New Pro&ject…		-
+mitcad::MainWindow	New Project in MitCad Cloud…		-
 mitcad::MainWindow	New Project…		-
 mitcad::MainWindow	New Setup		-
 mitcad::MainWindow	New Window		-
@@ -4694,6 +4957,8 @@ mitcad::MainWindow	Nothing is isolated.		-
 mitcad::MainWindow	OK		-
 mitcad::MainWindow	On		-
 mitcad::MainWindow	On Plane or Normal: the next point moves along the plane's normal		-
+mitcad::MainWindow	On a mill, Auto needs a blind hole with a clear depth		-
+mitcad::MainWindow	On a mill, Auto uses the picked floor or the stock bottom for an outside cutout		-
 mitcad::MainWindow	On the sub-spindle		-
 mitcad::MainWindow	Opacity %		-
 mitcad::MainWindow	Open		-
@@ -4704,24 +4969,29 @@ mitcad::MainWindow	Open Project…		-
 mitcad::MainWindow	Open Rea&d-Only…		-
 mitcad::MainWindow	Open Read-Only		-
 mitcad::MainWindow	Open Read-Only…		-
+mitcad::MainWindow	Open a Project		-
 mitcad::MainWindow	Open another design first.		-
 mitcad::MainWindow	Open design		-
-mitcad::MainWindow	Open from C&loud…		-
-mitcad::MainWindow	Open from Cloud…		-
+mitcad::MainWindow	Open from &Git…		-
+mitcad::MainWindow	Open from Git…		-
+mitcad::MainWindow	Open from MitCad Cloud…		-
 mitcad::MainWindow	Open from Project		-
 mitcad::MainWindow	Open from Project…		-
 mitcad::MainWindow	Open in		-
 mitcad::MainWindow	Open in &Browser		-
+mitcad::MainWindow	Open the Parameters window		-
 mitcad::MainWindow	OpenGL: %1		-
 mitcad::MainWindow	Opens MitCad's Discord server		-
-mitcad::MainWindow	Opens a Cloud project from its git repository into a new folder		-
+mitcad::MainWindow	Opens a Git project from its git repository into a new folder		-
 mitcad::MainWindow	Opens a browser whose downloads come into the design as components		-
 mitcad::MainWindow	Opens a design of a project: its folders browsed, or its name searched		-
 mitcad::MainWindow	Opens a design without its edit lock: to look at it while someone else edits it		-
+mitcad::MainWindow	Opens a project or a file shared with you from MitCad Cloud		-
 mitcad::MainWindow	Opens a project's folder, or makes a folder of designs a project		-
 mitcad::MainWindow	Opens another document window		-
 mitcad::MainWindow	Opens the folder of the session logs, debug logs and crash dumps		-
 mitcad::MainWindow	Opens the user guide of this version in the web browser		-
+mitcad::MainWindow	Operation		-
 mitcad::MainWindow	Options, rows and rules: the design as a family of products		-
 mitcad::MainWindow	Origin Z		-
 mitcad::MainWindow	Origins		-
@@ -4743,6 +5013,7 @@ mitcad::MainWindow	Pins it to the point clicked, not to the whole face or edge		
 mitcad::MainWindow	Pins the chosen comment to another face, edge, body or point		-
 mitcad::MainWindow	Pitch		-
 mitcad::MainWindow	Placement Along Normal		-
+mitcad::MainWindow	Places a component from the MitCad Cloud Community in the design, linked		-
 mitcad::MainWindow	Places a library component, linked or as a copy		-
 mitcad::MainWindow	Places an image on a plane or a face to model from		-
 mitcad::MainWindow	Places another MitCad design here, linked or as a copy		-
@@ -4795,11 +5066,16 @@ mitcad::MainWindow	Project Settings		-
 mitcad::MainWindow	Project Settings…		-
 mitcad::MainWindow	Projects		-
 mitcad::MainWindow	Property Sets…		-
+mitcad::MainWindow	Publish Design to MitCad Cloud…		-
 mitcad::MainWindow	Publish to Library…		-
+mitcad::MainWindow	Published Parameters		-
+mitcad::MainWindow	Publishes the open design as a MitCad Cloud project of its own		-
 mitcad::MainWindow	Purge volumes		-
 mitcad::MainWindow	Puts an image on a face: a label, a logo or a sign		-
 mitcad::MainWindow	Puts bodies on print plates, each plate with its own settings		-
 mitcad::MainWindow	Puts the item back on the first plate; hiding a body keeps it off the plates		-
+mitcad::MainWindow	Puts your own libraries together: components, their groups and details		-
+mitcad::MainWindow	Quick New		-
 mitcad::MainWindow	Ramp Angle		-
 mitcad::MainWindow	Raster Finishing		-
 mitcad::MainWindow	Recompute All		-
@@ -4817,18 +5093,22 @@ mitcad::MainWindow	Reorient Design…		-
 mitcad::MainWindow	Repeat		-
 mitcad::MainWindow	Replace Component…		-
 mitcad::MainWindow	Resolve %1		-
+mitcad::MainWindow	Rest From		-
 mitcad::MainWindow	Rest Machining		-
 mitcad::MainWindow	Restores changes that were not saved when MitCad last ended without closing		-
 mitcad::MainWindow	Retarget Comment		-
 mitcad::MainWindow	Retract		-
 mitcad::MainWindow	Retract Height		-
+mitcad::MainWindow	Retry Uploads Now		-
 mitcad::MainWindow	Returns to the assembly, which takes the linked design's changes		-
 mitcad::MainWindow	Reverse Z		-
 mitcad::MainWindow	Revolutions per minute; empty: from the surface speed		-
 mitcad::MainWindow	Revolutions per minute; empty: the tool's		-
+mitcad::MainWindow	Rights…		-
 mitcad::MainWindow	Run Script		-
 mitcad::MainWindow	Run Script…		-
 mitcad::MainWindow	Runs a script file's commands in the open design as one undo step		-
+mitcad::MainWindow	S&hare		-
 mitcad::MainWindow	SVG drawings (*.svg);;All files (*)		-
 mitcad::MainWindow	SVG…		-
 mitcad::MainWindow	Safe Height		-
@@ -4843,6 +5123,7 @@ mitcad::MainWindow	Save to Project		-
 mitcad::MainWindow	Save to Project puts the design in a project that keeps its versions.		-
 mitcad::MainWindow	Save to Project…		-
 mitcad::MainWindow	Save with Description		-
+mitcad::MainWindow	Save with Description records a version, which a project keeps		-
 mitcad::MainWindow	Save with Description…		-
 mitcad::MainWindow	Saves the design and records a version of it with a description you write		-
 mitcad::MainWindow	Saves the design in a project, so that its versions are kept		-
@@ -4863,7 +5144,9 @@ mitcad::MainWindow	Send		-
 mitcad::MainWindow	Send as assembled		-
 mitcad::MainWindow	Send the Design's Plates		-
 mitcad::MainWindow	Send to Slicer		-
+mitcad::MainWindow	Sends a library of your own to the MitCad Cloud Community library for review		-
 mitcad::MainWindow	Sends bodies to a slicer as 3MF or STL		-
+mitcad::MainWindow	Set the work zero's machine position		-
 mitcad::MainWindow	Set to all		-
 mitcad::MainWindow	Sets the design's length unit		-
 mitcad::MainWindow	Sets what the active component may hold and link to		-
@@ -4879,7 +5162,7 @@ mitcad::MainWindow	Show Flat Pattern		-
 mitcad::MainWindow	Shows a marker at the center of mass of the design's bodies		-
 mitcad::MainWindow	Shows everything again as its own visibility says		-
 mitcad::MainWindow	Shows only the selected bodies and components until Unisolate		-
-mitcad::MainWindow	Shows or hides a card that edits the starred parameters' values		-
+mitcad::MainWindow	Shows or hides a card that edits the published parameters' values		-
 mitcad::MainWindow	Shows or hides the Projects panel: your projects, their folders and designs		-
 mitcad::MainWindow	Shows or hides the comments' pins in the view		-
 mitcad::MainWindow	Shows or hides the construction planes, axes and points of every component		-
@@ -4888,23 +5171,32 @@ mitcad::MainWindow	Shows or hides the sketches of every component		-
 mitcad::MainWindow	Shows or hides the toolbar panel; hidden, the view's top edge shows it		-
 mitcad::MainWindow	Shows the 3D view again		-
 mitcad::MainWindow	Shows the Start page: recent designs, new designs and projects		-
+mitcad::MainWindow	Shows the messages of this session, the newest first		-
 mitcad::MainWindow	Shows the other side of the section		-
 mitcad::MainWindow	Shows the selected sheet flat, or folded again		-
 mitcad::MainWindow	Shows the tutorials on the Start page, where one starts in a design of its own		-
 mitcad::MainWindow	Side		-
 mitcad::MainWindow	Side Margin		-
+mitcad::MainWindow	Sign In to MitCad Cloud…		-
+mitcad::MainWindow	Sign Out of MitCad Cloud		-
+mitcad::MainWindow	Signs in to MitCad Cloud in your browser and accepts its Terms of Service		-
+mitcad::MainWindow	Signs in to MitCad Cloud in your browser; kept in the system keychain		-
+mitcad::MainWindow	Signs out of MitCad Cloud and turns it off; saves stay on this computer		-
 mitcad::MainWindow	Simulate		-
+mitcad::MainWindow	Size		-
 mitcad::MainWindow	Sketch Curves		-
 mitcad::MainWindow	Sketch Points		-
 mitcad::MainWindow	Sketch type		-
 mitcad::MainWindow	Sketch: %1, %2, %3, %4; %5.		-
 mitcad::MainWindow	Sketches		-
 mitcad::MainWindow	Slicer default		-
+mitcad::MainWindow	Snapshot of the view (*.png)		-
 mitcad::MainWindow	Spindle		-
 mitcad::MainWindow	Spindle Limit (rpm)		-
 mitcad::MainWindow	Spindle Speed (rpm)		-
 mitcad::MainWindow	Spiral Vase		-
 mitcad::MainWindow	Spun target		-
+mitcad::MainWindow	Standard		-
 mitcad::MainWindow	Starts a 3D sketch, whose points and curves can leave its plane		-
 mitcad::MainWindow	Starts a sketch on a plane, a planar face, or a cylindrical or conical face		-
 mitcad::MainWindow	Starts the last command again with the settings of its last OK		-
@@ -4920,6 +5212,8 @@ mitcad::MainWindow	Stock added on the four sides of the bodies; on a lathe, on t
 mitcad::MainWindow	Stock to Leave		-
 mitcad::MainWindow	Stock to Leave along Z		-
 mitcad::MainWindow	Stop Recording		-
+mitcad::MainWindow	Submit to &Community Library…		-
+mitcad::MainWindow	Submit to Community Library…		-
 mitcad::MainWindow	Surface Speed (m/min)		-
 mitcad::MainWindow	Surfaces		-
 mitcad::MainWindow	Swaps a component for another design or component and keeps its joints		-
@@ -4928,6 +5222,7 @@ mitcad::MainWindow	Tab Height		-
 mitcad::MainWindow	Tab Width		-
 mitcad::MainWindow	Tabs		-
 mitcad::MainWindow	Take Off Plate		-
+mitcad::MainWindow	Takes the newer versions others saved in MitCad Cloud		-
 mitcad::MainWindow	Takes the profile out of the setup		-
 mitcad::MainWindow	Text		-
 mitcad::MainWindow	The G-code the program is written in		-
@@ -4938,7 +5233,8 @@ mitcad::MainWindow	The bodies whose surfaces are machined; none: the setup's bod
 mitcad::MainWindow	The component libraries and community indexes to use; fetch them		-
 mitcad::MainWindow	The contour it follows: the model's section, or a points profile of the setup		-
 mitcad::MainWindow	The controller's work coordinate system the program uses		-
-mitcad::MainWindow	The current project's storage, sharing, edit locks and syncing		-
+mitcad::MainWindow	The crest at Z End; empty: a taper pipe thread's 1:16 from X1, else X1		-
+mitcad::MainWindow	The crest at Z Start: the major diameter, or the bore; empty: from the face		-
 mitcad::MainWindow	The decal's height along the face		-
 mitcad::MainWindow	The decal's width along the face		-
 mitcad::MainWindow	The deepest pass		-
@@ -4951,6 +5247,7 @@ mitcad::MainWindow	The diameter not cut past: the tool runs along it where the p
 mitcad::MainWindow	The diameter of the stock's hole: a tube or a drilled hole		-
 mitcad::MainWindow	The diameter; empty: from Z and the angle		-
 mitcad::MainWindow	The distance between rows or loops; empty: a share of the diameter		-
+mitcad::MainWindow	The earlier operation of the setup whose cut is cleaned up		-
 mitcad::MainWindow	The face on the print bed		-
 mitcad::MainWindow	The fastest the spindle turns near the center		-
 mitcad::MainWindow	The first pass's depth		-
@@ -4959,11 +5256,12 @@ mitcad::MainWindow	The groove's wall towards the chuck; empty: from the face		-
 mitcad::MainWindow	The groove's wall towards the face, in the work's Z; empty: from the face		-
 mitcad::MainWindow	The height between levels; empty: a tenth of the diameter		-
 mitcad::MainWindow	The image's width; calibrate it by two points afterwards		-
+mitcad::MainWindow	The larger tool that cleared the area before this one		-
+mitcad::MainWindow	The largest arc of the tool's edge in the material; empty: 45°		-
 mitcad::MainWindow	The lathe setup that keeps the profile		-
 mitcad::MainWindow	The length unit the file's numbers are in: point cloud files do not say		-
 mitcad::MainWindow	The line's angle from the point before, for an empty X or Z: 180° to the chuck, 90° out, 270° in		-
 mitcad::MainWindow	The machine with the tools; Machines and Tools… adds one		-
-mitcad::MainWindow	The major diameter outside, the minor in a bore; empty: from the face		-
 mitcad::MainWindow	The material the body is sent with		-
 mitcad::MainWindow	The number the lathe's control keeps the program under		-
 mitcad::MainWindow	The operation the block follows in the program		-
@@ -4972,25 +5270,28 @@ mitcad::MainWindow	The passes' direction from the work's X axis		-
 mitcad::MainWindow	The planar face whose body's outline is written, seen along the face		-
 mitcad::MainWindow	The program starts by probing the work zero on the stock		-
 mitcad::MainWindow	The project and the folder for %1, and its name there:		-
+mitcad::MainWindow	The project to open:		-
+mitcad::MainWindow	The project's storage (Local, Git, MitCad Cloud), sharing, locks and syncing		-
 mitcad::MainWindow	The setup the operation belongs to		-
 mitcad::MainWindow	The sheet's size, projection, units, template and title block		-
 mitcad::MainWindow	The stock bar's diameter, in place of the side margin		-
 mitcad::MainWindow	The stock bar's length from its face towards the chuck, in place of the bottom margin		-
 mitcad::MainWindow	The sub-spindle grips the part before it is parted off and turns its back		-
 mitcad::MainWindow	The thread's lead per turn		-
-mitcad::MainWindow	The threaded face; or give the thread's diameter, start and end		-
-mitcad::MainWindow	The tool that cleared the area before		-
+mitcad::MainWindow	The thread's size: it fills Pitch and X1 and keeps the Z		-
+mitcad::MainWindow	The threaded face: it fills Z Start, Z End and X1		-
 mitcad::MainWindow	The tool's tilt from the spindle axis: 0 on the face, 90 across it, between them with a B head		-
 mitcad::MainWindow	The units of the written program		-
 mitcad::MainWindow	The versions of this design: compare, open, restore or save a copy		-
+mitcad::MainWindow	The work zero's X coordinate on the machine		-
+mitcad::MainWindow	The work zero's Y coordinate on the machine		-
+mitcad::MainWindow	The work zero's Z coordinate on the machine		-
 mitcad::MainWindow	Thread		-
 mitcad::MainWindow	Thread Depth		-
-mitcad::MainWindow	Thread Diameter		-
-mitcad::MainWindow	Thread End		-
-mitcad::MainWindow	Thread Start		-
 mitcad::MainWindow	Threading		-
 mitcad::MainWindow	Through Bodies		-
 mitcad::MainWindow	Timeline		-
+mitcad::MainWindow	Timeline as a script (*.json)		-
 mitcad::MainWindow	Tolerance		-
 mitcad::MainWindow	Tolerance…		-
 mitcad::MainWindow	Tool		-
@@ -5004,6 +5305,7 @@ mitcad::MainWindow	Turn Facing		-
 mitcad::MainWindow	Turn Finishing		-
 mitcad::MainWindow	Turn Off Debug Log		-
 mitcad::MainWindow	Turn Roughing		-
+mitcad::MainWindow	Turn on MitCad Cloud…		-
 mitcad::MainWindow	Turns at a set speed instead of a constant surface speed		-
 mitcad::MainWindow	Turns off the light bulb of every sketch in the design		-
 mitcad::MainWindow	Turns on the light bulb of every sketch in the design		-
@@ -5012,6 +5314,7 @@ mitcad::MainWindow	Turns the part from its other end, as after turning it round 
 mitcad::MainWindow	Turns the part's back after the sub-spindle has taken it over		-
 mitcad::MainWindow	Turns the whole design by 90, 180 or 270 degrees about an origin axis		-
 mitcad::MainWindow	Turns to the bodies spun about the axis, leaving features at any angle for milling		-
+mitcad::MainWindow	Turntable of the view (*.mp4 *.webm *.png)		-
 mitcad::MainWindow	Tutorials…		-
 mitcad::MainWindow	Typed properties of the selected body or component and its definition		-
 mitcad::MainWindow	Undo		-
@@ -5021,10 +5324,14 @@ mitcad::MainWindow	Units…		-
 mitcad::MainWindow	Untitled		-
 mitcad::MainWindow	Up the face; along the axis on a curved face		-
 mitcad::MainWindow	Update Web Viewer		-
+mitcad::MainWindow	Uploads the project's designs as a new MitCad Cloud project		-
+mitcad::MainWindow	Uploads the saves that wait for MitCad Cloud now		-
+mitcad::MainWindow	Use picks to resolve Bottom		-
 mitcad::MainWindow	Use the open slicer window		-
 mitcad::MainWindow	User Guide		-
 mitcad::MainWindow	User and model parameters: names, expressions, units and comments		-
 mitcad::MainWindow	User and model parameters; the sketch stays open and follows them		-
+mitcad::MainWindow	Uses the work zero's machine coordinates to check travel and keep-out zones		-
 mitcad::MainWindow	Version &History…		-
 mitcad::MainWindow	Version History		-
 mitcad::MainWindow	Version History…		-
@@ -5034,9 +5341,9 @@ mitcad::MainWindow	Waterline Finishing		-
 mitcad::MainWindow	Web Viewer…		-
 mitcad::MainWindow	What a click and a window select in the sketch		-
 mitcad::MainWindow	What a click in the view can select		-
+mitcad::MainWindow	What left the material to clean up		-
 mitcad::MainWindow	What should change there, for the agent to read		-
 mitcad::MainWindow	What the caches of computed results hold and do, and the program's memory		-
-mitcad::MainWindow	Where X, Y and Z are zero for the machine		-
 mitcad::MainWindow	Where Z is zero along the spindle axis; X is zero on the axis		-
 mitcad::MainWindow	Where rapids end before a cut; empty: a little above the top		-
 mitcad::MainWindow	Where the C axis turns the part for the plane, from the work X		-
@@ -5045,15 +5352,18 @@ mitcad::MainWindow	Where the cut starts towards the face, in the work's Z		-
 mitcad::MainWindow	Where the cut starts, in the work's Z (a diameter on the diameter); empty: the stock's top		-
 mitcad::MainWindow	Where the lathe's live tool cuts: the part's face, its diameter, or a plane with the Y axis		-
 mitcad::MainWindow	Where the part is cut off, in the work's Z		-
+mitcad::MainWindow	Where the program's coordinates are zero in the design		-
 mitcad::MainWindow	Where the thread ends, towards the chuck; empty: from the face		-
 mitcad::MainWindow	Where the thread starts, towards the face; empty: from the face		-
 mitcad::MainWindow	Where the tool travels between cuts; empty: the setup's safe height		-
 mitcad::MainWindow	Which side of the outline the tool runs on		-
+mitcad::MainWindow	Who has access to the design or the MitCad Cloud project, and why		-
 mitcad::MainWindow	Whole Design		-
 mitcad::MainWindow	Width		-
 mitcad::MainWindow	Window Selection		-
 mitcad::MainWindow	Work Offset		-
 mitcad::MainWindow	Work Zero		-
+mitcad::MainWindow	Work zero		-
 mitcad::MainWindow	Writes a setup's program as G-code for its machine's controller		-
 mitcad::MainWindow	Writes every design's web page and the index again		-
 mitcad::MainWindow	Writes the body's outline seen along the selected planar face as DXF		-
@@ -5071,22 +5381,28 @@ mitcad::MainWindow	X		-
 mitcad::MainWindow	X Axis		-
 mitcad::MainWindow	X Distance		-
 mitcad::MainWindow	X ⌀		-
+mitcad::MainWindow	X1 Start Diameter		-
+mitcad::MainWindow	X2 End Diameter		-
 mitcad::MainWindow	Y		-
 mitcad::MainWindow	Y Distance		-
 mitcad::MainWindow	Your changes will be lost if you don't save them.		-
+mitcad::MainWindow	Your own CNC machines and their tools: create, edit, import and delete them		-
 mitcad::MainWindow	Your own materials: create, edit, import and delete them		-
 mitcad::MainWindow	Your own print processes: create, edit, import and delete them		-
 mitcad::MainWindow	Your own printers: create, edit, import and delete them		-
 mitcad::MainWindow	Z		-
 mitcad::MainWindow	Z Axis		-
 mitcad::MainWindow	Z Distance		-
+mitcad::MainWindow	Z End		-
 mitcad::MainWindow	Z From		-
+mitcad::MainWindow	Z Start		-
 mitcad::MainWindow	Z To		-
 mitcad::MainWindow	Zero Point		-
 mitcad::MainWindow	a macro is being recorded		-
 mitcad::MainWindow	close %1 first		-
 mitcad::MainWindow	finish or cancel the open command first		-
 mitcad::MainWindow	no macro is being recorded		-
+mitcad::MainWindow	no project is open		-
 mitcad::MainWindow	not available now		-
 mitcad::MainWindow	nothing recorded		-
 mitcad::MainWindow	nothing to print		-
@@ -5183,6 +5499,7 @@ mitcad::NavigationPreferences	Fly		-
 mitcad::NavigationPreferences	How far an arrow key turns the 3D view		-
 mitcad::NavigationPreferences	Ignore weaker axes:		-
 mitcad::NavigationPreferences	Input		-
+mitcad::NavigationPreferences	Keep zoom on face views		-
 mitcad::NavigationPreferences	Keeps Z upright and the view level; the roll axis does nothing		-
 mitcad::NavigationPreferences	Left drags used for selection and component movement are reserved. The orientation cube keeps its own gestures.		-
 mitcad::NavigationPreferences	Lock horizon		-
@@ -5190,6 +5507,7 @@ mitcad::NavigationPreferences	Lock rotation		-
 mitcad::NavigationPreferences	Lock translation		-
 mitcad::NavigationPreferences	Model		-
 mitcad::NavigationPreferences	Mouse and Trackpad		-
+mitcad::NavigationPreferences	Moves the view while the keys are held and every pointer button is up		-
 mitcad::NavigationPreferences	Navigation bindings		-
 mitcad::NavigationPreferences	Navigation mode:		-
 mitcad::NavigationPreferences	None		-
@@ -5205,6 +5523,7 @@ mitcad::NavigationPreferences	Pan up and down		-
 mitcad::NavigationPreferences	Pan, zoom, orbit shortcuts:		-
 mitcad::NavigationPreferences	Press a button on the 3D mouse while this tab is shown to show its row		-
 mitcad::NavigationPreferences	Reserved for selection and component movement		-
+mitcad::NavigationPreferences	Reserved for showing what a click would select		-
 mitcad::NavigationPreferences	Reset		-
 mitcad::NavigationPreferences	Restores the default 3D mouse speed		-
 mitcad::NavigationPreferences	Restores the default navigation speed		-
@@ -5217,6 +5536,7 @@ mitcad::NavigationPreferences	Roll sideways		-
 mitcad::NavigationPreferences	Smooth view transitions		-
 mitcad::NavigationPreferences	Spin		-
 mitcad::NavigationPreferences	Start from		-
+mitcad::NavigationPreferences	The cube's faces, the standard face views and Look At turn the view without fitting it		-
 mitcad::NavigationPreferences	Tilt forward and back		-
 mitcad::NavigationPreferences	Trackpad scroll speed:		-
 mitcad::NavigationPreferences	Use a 3D mouse		-
@@ -5244,6 +5564,7 @@ mitcad::PanelTitleBar	Float the panel		-
 mitcad::ParameterField	Edit Formula (fx). Type part of a name to see the parameters.		-
 mitcad::ParameterField	Insert a parameter (fx), or type part of its name. name = value names this value.		-
 mitcad::ParameterField	Insert a parameter (fx). Type part of a name to see the parameters.		-
+mitcad::ParameterForm	No published parameters yet.		-
 mitcad::ParametersDialog	&Parameters		-
 mitcad::ParametersDialog	&Tables		-
 mitcad::ParametersDialog	A new user parameter: its name, Tab, its expression, Enter		-
@@ -5255,10 +5576,8 @@ mitcad::ParametersDialog	Edit the selected parameter's formula and limits		-
 mitcad::ParametersDialog	Export the parameters to a CSV file		-
 mitcad::ParametersDialog	Export…		-
 mitcad::ParametersDialog	Expression		-
-mitcad::ParametersDialog	Favorite		-
-mitcad::ParametersDialog	Favorites		-
-mitcad::ParametersDialog	Favorites: listed first		-
 mitcad::ParametersDialog	Finish the sketch or the command to import parameters		-
+mitcad::ParametersDialog	For&m		-
 mitcad::ParametersDialog	Import parameters from a CSV file		-
 mitcad::ParametersDialog	Import…		-
 mitcad::ParametersDialog	Make a group of user parameters (in the selected group)		-
@@ -5268,10 +5587,13 @@ mitcad::ParametersDialog	Model Parameters		-
 mitcad::ParametersDialog	Name		-
 mitcad::ParametersDialog	New Group…		-
 mitcad::ParametersDialog	New parameter		-
+mitcad::ParametersDialog	No published parameters yet. Click a parameter's ★ in the Parameters tab to put it on the form.		-
 mitcad::ParametersDialog	Number for a number without a unit; Text for a text		-
 mitcad::ParametersDialog	OK		-
 mitcad::ParametersDialog	Only limited		-
 mitcad::ParametersDialog	Parameters		-
+mitcad::ParametersDialog	Published		-
+mitcad::ParametersDialog	Published: on the design's form and listed first		-
 mitcad::ParametersDialog	Refuse a value outside the limits instead of limiting it		-
 mitcad::ParametersDialog	Search		-
 mitcad::ParametersDialog	Search parameters		-
@@ -5319,7 +5641,7 @@ mitcad::PolicyDialog	Contents		-
 mitcad::PolicyDialog	Design Policy of %1		-
 mitcad::PolicyDialog	F&eatures		-
 mitcad::PolicyDialog	F&irst sketch may attach to other components		-
-mitcad::PolicyDialog	Hybrid (the defaults): everything allowed. Component: sketches and features, no components. Assembly: components only. Component and Assembly refuse sketch attachment in both directions, except a component's first sketch, and allow references.		-
+mitcad::PolicyDialog	Hybrid (the defaults): everything allowed. Component: sketches and features, no components, with outgoing references and first-sketch attachment disabled. Assembly: components only, with assembly-level modeling available on request.		-
 mitcad::PolicyDialog	Incoming, first sketches only: the first sketch of another component can lie on faces and planes of %1, also when it allows no other sketch attachments.		-
 mitcad::PolicyDialog	Incoming: other components can keep links to the geometry of %1. Both sides must allow a reference.		-
 mitcad::PolicyDialog	Incoming: sketches of other components can lie on faces and planes of %1. Both sides must allow an attachment.		-
@@ -5355,6 +5677,8 @@ mitcad::ProjectIndicator	Click for the project's menu		-
 mitcad::ProjectIndicator	Not in a project		-
 mitcad::ProjectIndicator	Project: %1		-
 mitcad::ProjectIndicator	The design is in no project: its versions are not kept. Click for Save to Project.		-
+mitcad::ProjectMenu	&Project		-
+mitcad::ProjectMenu	no project is open		-
 mitcad::ProjectsPanel	A new folder in the selected folder, named here		-
 mitcad::ProjectsPanel	Add Existing Project Folder…		-
 mitcad::ProjectsPanel	Add Files…		-
@@ -5364,15 +5688,15 @@ mitcad::ProjectsPanel	New Design		-
 mitcad::ProjectsPanel	New Design: a design in the selected project folder, named here		-
 mitcad::ProjectsPanel	New Folder		-
 mitcad::ProjectsPanel	New Project		-
-mitcad::ProjectsPanel	New Project: create a Local or Cloud project		-
+mitcad::ProjectsPanel	New Project: Local, Git or MitCad Cloud		-
 mitcad::ProjectsPanel	New Project…		-
-mitcad::ProjectsPanel	New, open or add a project; Add Files, Record Changes, Show in Folder, Remove from List or Project		-
-mitcad::ProjectsPanel	Open from Cloud…		-
+mitcad::ProjectsPanel	New, open or add a project; Add Files, Record Changes, Show in Folder, Remove Project		-
+mitcad::ProjectsPanel	No project is open. Open a project's design, or a project with Open Project or from the Start page, and it is listed here.		-
+mitcad::ProjectsPanel	Open from Git…		-
 mitcad::ProjectsPanel	Project Settings…		-
 mitcad::ProjectsPanel	Projects		-
 mitcad::ProjectsPanel	Record Changes		-
 mitcad::ProjectsPanel	Remove Project…		-
-mitcad::ProjectsPanel	Remove from List		-
 mitcad::ProjectsPanel	Show in Folder		-
 mitcad::ProjectsPanel	Sync Now		-
 mitcad::ProjectsPanel	Takes the project's newer versions and sends yours		-
@@ -5400,32 +5724,45 @@ mitcad::PropertySetsDialog	Types…		-
 mitcad::PropertySetsDialog	Value		-
 mitcad::PropertySetsDialog	material %1		-
 mitcad::PropertySetsDialog	none chosen		-
-mitcad::PublishLibraryDialog	&Author:		-
-mitcad::PublishLibraryDialog	&Push		-
+mitcad::PublishLibraryDialog	&Group:		-
+mitcad::PublishLibraryDialog	&Library:		-
+mitcad::PublishLibraryDialog	&Publish		-
 mitcad::PublishLibraryDialog	&Remote:		-
 mitcad::PublishLibraryDialog	&Standard:		-
 mitcad::PublishLibraryDialog	&Tags:		-
 mitcad::PublishLibraryDialog	A folder for a new library, or one of yours.		-
-mitcad::PublishLibraryDialog	Add to &Library		-
-mitcad::PublishLibraryDialog	Adds this design to a library of your own: a folder that is a MitCad project with version history. Push it to a git host, then others add its URL in Libraries; a community index lists it when its maintainers take the entry.		-
+mitcad::PublishLibraryDialog	A library folder of your own choosing, pushed to a git host, with an entry for a community index		-
+mitcad::PublishLibraryDialog	Add to Fold&er		-
+mitcad::PublishLibraryDialog	Adds the design to a library folder you choose: a MitCad project with version history. Push it to a git host; others add its address in Library Sources, and a community index lists it when its maintainers take the entry. A new library there takes the name and license given for New library.		-
+mitcad::PublishLibraryDialog	Adds the design to the library and sends the library to MitCad Cloud for review		-
+mitcad::PublishLibraryDialog	Adds the design to the library on this computer and sends nothing; Publish sends it later		-
+mitcad::PublishLibraryDialog	Adds this design to a library of your own and sends the library to the Community library of MitCad Cloud, where a curator reviews it before it is public.		-
 mitcad::PublishLibraryDialog	Bro&wse…		-
-mitcad::PublishLibraryDialog	Cate&gory:		-
+mitcad::PublishLibraryDialog	C&hoose…		-
+mitcad::PublishLibraryDialog	Chooses the group in the tree of groups, or proposes a new one		-
 mitcad::PublishLibraryDialog	Close		-
-mitcad::PublishLibraryDialog	Component i&d:		-
+mitcad::PublishLibraryDialog	Component		-
+mitcad::PublishLibraryDialog	Fasteners/Screws		-
+mitcad::PublishLibraryDialog	Git library (a&dvanced)		-
+mitcad::PublishLibraryDialog	Id: %1		-
 mitcad::PublishLibraryDialog	Inde&x Entry		-
+mitcad::PublishLibraryDialog	Librar&y Manager		-
+mitcad::PublishLibraryDialog	Library		-
 mitcad::PublishLibraryDialog	Library &folder:		-
-mitcad::PublishLibraryDialog	Library &id:		-
 mitcad::PublishLibraryDialog	Library &name:		-
-mitcad::PublishLibraryDialog	Library component		-
 mitcad::PublishLibraryDialog	Licen&ce:		-
+mitcad::PublishLibraryDialog	MitCad makes the library's folder in your MitCad documents folder.		-
+mitcad::PublishLibraryDialog	My parts		-
+mitcad::PublishLibraryDialog	N&otes for the reviewers (optional):		-
 mitcad::PublishLibraryDialog	Na&me:		-
-mitcad::PublishLibraryDialog	New library		-
+mitcad::PublishLibraryDialog	New library…		-
+mitcad::PublishLibraryDialog	Opens the Library Manager on this library: its components, groups and details		-
+mitcad::PublishLibraryDialog	P&ush		-
 mitcad::PublishLibraryDialog	Publish to Library		-
+mitcad::PublishLibraryDialog	Save to Li&brary Only		-
+mitcad::PublishLibraryDialog	What the component is for, where its data came from		-
 mitcad::PublishLibraryDialog	With an image of the &view as its preview		-
-mitcad::PublishLibraryDialog	bracket-20 (a-z, 0-9, -)		-
-mitcad::PublishLibraryDialog	brackets		-
 mitcad::PublishLibraryDialog	https://host/you/my-parts.git (optional)		-
-mitcad::PublishLibraryDialog	my-parts (a-z, 0-9, -)		-
 mitcad::PublishLibraryDialog	tags, separated by commas		-
 mitcad::QuickAccessGroup	Add or remove the commands of this group		-
 mitcad::QuickAccessGroup	Choose the commands of this group		-
@@ -5433,11 +5770,11 @@ mitcad::QuickAccessGroup	File		-
 mitcad::QuickAccessGroup	New, open, save, import and export designs		-
 mitcad::RemoteController	Asks the remote whether it has versions this project lacks		-
 mitcad::RemoteController	Check for Newer Versions		-
+mitcad::RemoteController	Gets the project's newer versions and sends yours		-
 mitcad::RemoteController	Open in Browser		-
 mitcad::RemoteController	Remote		-
 mitcad::RemoteController	Sync		-
-mitcad::RemoteController	Takes the remote's newer versions and sends yours		-
-mitcad::RemoteController	The Cloud project's repository on its service's web page		-
+mitcad::RemoteController	The project's page: its Git repository's or its MitCad Cloud page		-
 mitcad::RemotePreferencesBox	 min		-
 mitcad::RemotePreferencesBox	&Forget		-
 mitcad::RemotePreferencesBox	&Known brokers:		-
@@ -5448,18 +5785,20 @@ mitcad::RemotePreferencesBox	Answer		-
 mitcad::RemotePreferencesBox	Bro&wse…		-
 mitcad::RemotePreferencesBox	Broker		-
 mitcad::RemotePreferencesBox	Check for newer versions e&very:		-
-mitcad::RemotePreferencesBox	Cloud		-
 mitcad::RemotePreferencesBox	Default &author:		-
-mitcad::RemotePreferencesBox	Default b&roker for new Cloud projects:		-
+mitcad::RemotePreferencesBox	Default b&roker for new git projects:		-
 mitcad::RemotePreferencesBox	Edit locks and new versions reach the others at once through a broker		-
 mitcad::RemotePreferencesBox	Found automatically		-
+mitcad::RemotePreferencesBox	Get &newer versions automatically (default for projects)		-
 mitcad::RemotePreferencesBox	Gi&t program:		-
+mitcad::RemotePreferencesBox	Git		-
 mitcad::RemotePreferencesBox	How often MitCad asks the remote for newer versions; never: only when you ask		-
 mitcad::RemotePreferencesBox	Off: only Sync sends the versions		-
+mitcad::RemotePreferencesBox	Projects take them while they, or the files they change, are not open. Off: only Sync takes them		-
 mitcad::RemotePreferencesBox	Send each saved version at &once (default for projects)		-
 mitcad::RemotePreferencesBox	Si&gn Out		-
 mitcad::RemotePreferencesBox	The brokers you answered the trust question for, with the user you signed in as		-
-mitcad::RemotePreferencesBox	The git program that sends and gets the versions of Cloud projects		-
+mitcad::RemotePreferencesBox	The git program that sends and gets the versions of git projects		-
 mitcad::RemotePreferencesBox	User		-
 mitcad::RemotePreferencesBox	When git has none. The name and email address go into every version of a project; anyone who gets its history sees them.		-
 mitcad::RemotePreferencesBox	Your Name		-
@@ -5706,13 +6045,16 @@ mitcad::ReorientDialog	Reorient Design		-
 mitcad::ReorientDialog	Turns the whole design. Sketches, construction geometry and features turn with it: references to the origin planes and axes become the turned ones, and imported bodies and components turn by their placement.		-
 mitcad::ReorientDialog	XZ (front)		-
 mitcad::ReorientDialog	YZ (side)		-
+mitcad::ReportCenter	My Reports…		-
 mitcad::ReportCenter	Report a problem or suggest an improvement		-
 mitcad::ReportCenter	Reports a problem with the part of MitCad you drag over as the screenshot		-
 mitcad::ReportCenter	Send Feedback on a Region…		-
 mitcad::ReportCenter	Send Feedback…		-
+mitcad::ReportCenter	The reports you sent to MitCad Cloud, their status and the replies		-
 mitcad::Ribbon	%1 commands		-
 mitcad::Ribbon	%1; its arrow opens %2		-
 mitcad::Ribbon	3D Print: printers, processes and plates, a part checked and sent to the slicer		-
+mitcad::Ribbon	Assembly: components, joints, constraints, motion and exploded views		-
 mitcad::Ribbon	Build: frames of slot profiles with their connectors, panels and linear components		-
 mitcad::Ribbon	CNC: setups, milling and turning operations and their toolpaths		-
 mitcad::Ribbon	Design		-
@@ -5769,41 +6111,94 @@ mitcad::SlicerPreferencesBox	Folder only		-
 mitcad::SlicerPreferencesBox	Open &in:		-
 mitcad::SlicerPreferencesBox	The program 3D Print sends the files to		-
 mitcad::SpaceMouseController	No 3D mouse found		-
+mitcad::StartAddCard	A copy of a remote, with its versions		-
+mitcad::StartAddCard	A project folder on this computer		-
+mitcad::StartAddCard	A project per folder		-
+mitcad::StartAddCard	Address		-
+mitcad::StartAddCard	An empty project in a new folder		-
+mitcad::StartAddCard	Author		-
+mitcad::StartAddCard	Author's email		-
+mitcad::StartAddCard	Author's name		-
+mitcad::StartAddCard	Browse…		-
+mitcad::StartAddCard	Cancel		-
+mitcad::StartAddCard	Category		-
+mitcad::StartAddCard	Clone from a Git Remote		-
+mitcad::StartAddCard	Create		-
+mitcad::StartAddCard	Description		-
+mitcad::StartAddCard	Designs that go to MitCad Cloud		-
+mitcad::StartAddCard	Each project takes the versions of its own designs with it.		-
+mitcad::StartAddCard	Filled in by the AI: check it before you publish.		-
+mitcad::StartAddCard	Folder		-
+mitcad::StartAddCard	Goes into every version, with its name and email		-
+mitcad::StartAddCard	Group		-
+mitcad::StartAddCard	License		-
+mitcad::StartAddCard	Location		-
+mitcad::StartAddCard	More Options…		-
+mitcad::StartAddCard	Name		-
+mitcad::StartAddCard	New		-
+mitcad::StartAddCard	One project		-
+mitcad::StartAddCard	Open a Folder		-
+mitcad::StartAddCard	Projects		-
+mitcad::StartAddCard	Projects in an organization's space are private to the organization.		-
+mitcad::StartAddCard	Public from the first save: everyone can see every version you save.		-
+mitcad::StartAddCard	Suggest with AI		-
+mitcad::StartAddCard	Tags		-
+mitcad::StartAddCard	The New Project dialog: Git or MitCad Cloud storage, a shared folder		-
+mitcad::StartAddCard	The chat's AI fills in the fields from a look at the design; you publish		-
+mitcad::StartAddCard	What it is, what it is for, how to make it		-
+mitcad::StartAddCard	What to upload		-
+mitcad::StartAddCard	e.g. cabinet, storage, 3d-print		-
+mitcad::StartCommunity	Asks MitCad Cloud again		-
+mitcad::StartCommunity	Back to the community's publications		-
+mitcad::StartCommunity	Community		-
+mitcad::StartCommunity	Copy to My Projects		-
+mitcad::StartCommunity	Design		-
+mitcad::StartCommunity	Open		-
+mitcad::StartCommunity	Opens it read-only in a tab of its own, without copying it into your projects		-
+mitcad::StartCommunity	Opens the publication's page in the web browser		-
+mitcad::StartCommunity	Reading more publications…		-
+mitcad::StartCommunity	Retry		-
+mitcad::StartCommunity	Tags		-
+mitcad::StartCommunity	The design Open shows		-
+mitcad::StartCommunity	View on the Web		-
+mitcad::StartGroups	A new project, a project folder on this computer, or a copy of a git remote		-
+mitcad::StartGroups	No projects yet. Add Project… makes one.		-
+mitcad::StartGroups	Reading the projects…		-
+mitcad::StartGroups	The project folders on this computer, Local or Git		-
 mitcad::StartPage	A project and its designs		-
-mitcad::StartPage	Add project		-
 mitcad::StartPage	Browse your files		-
+mitcad::StartPage	Close		-
+mitcad::StartPage	Closes the notice		-
+mitcad::StartPage	Community		-
 mitcad::StartPage	Component Libraries		-
 mitcad::StartPage	Connect AI Assistant		-
 mitcad::StartPage	Create a design or pick up where you left off.		-
 mitcad::StartPage	Default units: %1		-
+mitcad::StartPage	Downloads the project to this computer and opens it		-
 mitcad::StartPage	Every key and the mouse		-
 mitcad::StartPage	Every recent design		-
-mitcad::StartPage	Finds the designs whose name holds the text, in every project and in the recent designs		-
+mitcad::StartPage	Finds the designs, projects and cloud folders whose name holds the text		-
 mitcad::StartPage	Import File…		-
 mitcad::StartPage	Keyboard Shortcuts		-
 mitcad::StartPage	Learn step by step in a design		-
 mitcad::StartPage	New Design		-
-mitcad::StartPage	New Project: create a Local or Cloud project		-
-mitcad::StartPage	No projects yet. Add project makes one.		-
 mitcad::StartPage	No recent designs yet. A design you open or save shows here.		-
 mitcad::StartPage	Only the designs pinned with their star		-
+mitcad::StartPage	Open		-
 mitcad::StartPage	Open Design…		-
 mitcad::StartPage	Open Project…		-
-mitcad::StartPage	Opens MitCad's issue list in the web browser		-
 mitcad::StartPage	Opens this version's release page in the web browser		-
 mitcad::StartPage	Pinned		-
-mitcad::StartPage	Preferences…		-
 mitcad::StartPage	Project folders		-
 mitcad::StartPage	Projects		-
+mitcad::StartPage	Publications shared in the MitCad Cloud community		-
 mitcad::StartPage	Reading the projects…		-
 mitcad::StartPage	Recent		-
 mitcad::StartPage	Recent designs		-
-mitcad::StartPage	Report an Issue		-
 mitcad::StartPage	Resources		-
 mitcad::StartPage	STEP, IGES, DXF and more		-
-mitcad::StartPage	Search designs in all projects		-
+mitcad::StartPage	Search designs, projects and folders		-
 mitcad::StartPage	Set up your preferred agent		-
-mitcad::StartPage	Show start page at launch		-
 mitcad::StartPage	Show the designs as a compact list		-
 mitcad::StartPage	Show the designs as cards		-
 mitcad::StartPage	Show the project one folder at a time		-
@@ -5811,9 +6206,32 @@ mitcad::StartPage	Show the project's folders as a tree		-
 mitcad::StartPage	Standard components to place		-
 mitcad::StartPage	Tools and workflows		-
 mitcad::StartPage	Tutorials		-
+mitcad::StartPage	Undo		-
+mitcad::StartPage	Undoes the last move, rename or delete		-
 mitcad::StartPage	User Guide		-
 mitcad::StartPage	Welcome to MitCad		-
 mitcad::StartPage	What's New in %1		-
+mitcad::StartProjectCard	Cancel		-
+mitcad::StartProjectCard	Category		-
+mitcad::StartProjectCard	Description		-
+mitcad::StartProjectCard	Edit description		-
+mitcad::StartProjectCard	Edit tags		-
+mitcad::StartProjectCard	Edit the description shown on the project's page in the Community		-
+mitcad::StartProjectCard	Edit the tags others find the project by		-
+mitcad::StartProjectCard	Filled in by the AI: check it before you publish.		-
+mitcad::StartProjectCard	Publish		-
+mitcad::StartProjectCard	Publishes the project's designs with their pictures to the Community gallery		-
+mitcad::StartProjectCard	Publish…		-
+mitcad::StartProjectCard	Save		-
+mitcad::StartProjectCard	Shown on the project's page in the Community; Ctrl+Enter saves it		-
+mitcad::StartProjectCard	Suggest with AI		-
+mitcad::StartProjectCard	Tags		-
+mitcad::StartProjectCard	Tags, separated by commas		-
+mitcad::StartProjectCard	The chat's AI fills in the fields from a look at the design; you publish		-
+mitcad::StartProjectCard	Title		-
+mitcad::StartProjectCard	View in Community		-
+mitcad::StartProjectCard	What it is, what it is for, how to make it		-
+mitcad::StartProjectCard	Words others find the project by, separated by commas: lower case, spaces become hyphens, at most 12		-
 mitcad::SupplierPartsDialog	Supplier &Articles (%1)…		-
 mitcad::SupplierPartsDialog	The suppliers' articles of this size in a table: part numbers, materials, finishes and links		-
 mitcad::SupplierPreferencesBox	&Region:		-
@@ -5888,6 +6306,7 @@ mitcad::TitleBar	The version of MitCad running		-
 mitcad::TutorialChoice	Add Source…		-
 mitcad::TutorialChoice	Could not fetch these sources: %1		-
 mitcad::TutorialChoice	Fetches the sources' newest tutorials		-
+mitcad::TutorialChoice	Fetches the sources' newest tutorials and the courses' from MitCad Cloud		-
 mitcad::TutorialChoice	Language		-
 mitcad::TutorialChoice	No tutorials yet. Sources › Update fetches them.		-
 mitcad::TutorialChoice	Recent designs		-
@@ -6333,6 +6752,7 @@ mitcad::build::BuildListsDialog	Mixed		-
 mitcad::build::BuildListsDialog	New Cut Sheet		-
 mitcad::build::BuildListsDialog	Normal		-
 mitcad::build::BuildListsDialog	Other components		-
+mitcad::build::BuildListsDialog	Panels		-
 mitcad::build::BuildListsDialog	Parts only		-
 mitcad::build::BuildListsDialog	Phantom		-
 mitcad::build::BuildListsDialog	Pr&int…		-
@@ -6436,6 +6856,15 @@ mitcad::drawings::DrawingWorkspace	Title		-
 mitcad::drawings::DrawingWorkspace	Today		-
 mitcad::drawings::DrawingWorkspace	Units		-
 mitcad::drawings::DrawingWorkspace	Views		-
+mitcad::drawings::DrawingsPanel	%1: %n sheet(s)		-
+mitcad::drawings::DrawingsPanel	+ Drawing		-
+mitcad::drawings::DrawingsPanel	Adds a drawing of the design and opens its sheet		-
+mitcad::drawings::DrawingsPanel	Edit Title Block		-
+mitcad::drawings::DrawingsPanel	Frame		-
+mitcad::drawings::DrawingsPanel	The sheet's frame: Edit Title Block sets whether it is drawn		-
+mitcad::drawings::DrawingsPanel	The sheet's title block: a click edits it on the sheet		-
+mitcad::drawings::DrawingsPanel	Title Block		-
+mitcad::links	MitCad Cloud Link		-
 mitcad::mcp::AgentIndicator	&Connect AI Assistant…		-
 mitcad::mcp::AgentIndicator	&Folders Assistants May Use…		-
 mitcad::mcp::AgentIndicator	AI assistant: %1		-
@@ -6475,32 +6904,51 @@ mitcad::mcp::ConnectAssistantDialog	Folder for designs: %1		-
 mitcad::mcp::ConnectAssistantDialog	Open Claude Desktop		-
 mitcad::mcp::ConnectAssistantDialog	Ready to connect %1		-
 mitcad::mcp::ConnectAssistantDialog	The folder the assistant can open designs from and save them to		-
-mitcad::report::FeedbackDialog	&Description:		-
-mitcad::report::FeedbackDialog	&Kind:		-
+mitcad::moving	All saved history (every saved version, oldest first)		-
+mitcad::moving	The local folder stays as it is; MitCad works in the MitCad Cloud copy from now on.		-
+mitcad::moving	The newest version of each design		-
+mitcad::moving	The project is made at once, with no review; Submit to Community Library sends a library to review first.		-
+mitcad::report::FeedbackDialog	&Bug		-
+mitcad::report::FeedbackDialog	&Diagnostics		-
+mitcad::report::FeedbackDialog	&Logs		-
 mitcad::report::FeedbackDialog	&Preview…		-
-mitcad::report::FeedbackDialog	&Summary:		-
-mitcad::report::FeedbackDialog	&Whole Window		-
+mitcad::report::FeedbackDialog	&Question		-
+mitcad::report::FeedbackDialog	&Summary		-
+mitcad::report::FeedbackDialog	&Tweak		-
+mitcad::report::FeedbackDialog	A screenshot of the window; drag over the part to keep		-
 mitcad::report::FeedbackDialog	A short title		-
 mitcad::report::FeedbackDialog	A zip of the design, the files it refers to, the report and the screenshot, to attach or e-mail		-
+mitcad::report::FeedbackDialog	A zip with its linked files		-
+mitcad::report::FeedbackDialog	Add &Files…		-
+mitcad::report::FeedbackDialog	Already reported		-
 mitcad::report::FeedbackDialog	An e-mail address or name for questions about the report; the report is public		-
-mitcad::report::FeedbackDialog	Bug		-
+mitcad::report::FeedbackDialog	Ask how something works; the answer comes as a reply		-
+mitcad::report::FeedbackDialog	Attach		-
+mitcad::report::FeedbackDialog	Attach other files that show the problem: an exported model, a picture		-
 mitcad::report::FeedbackDialog	C&ontact:		-
 mitcad::report::FeedbackDialog	Changes how an existing tool works		-
-mitcad::report::FeedbackDialog	Feature		-
-mitcad::report::FeedbackDialog	Include &diagnostics (MitCad's version, the system, the graphics)		-
-mitcad::report::FeedbackDialog	Include a &screenshot of the window		-
-mitcad::report::FeedbackDialog	Include the &logs of this session and the last one		-
-mitcad::report::FeedbackDialog	Include the desi&gn (a zip to attach to the issue)		-
+mitcad::report::FeedbackDialog	Drag on it to crop		-
+mitcad::report::FeedbackDialog	Feat&ure		-
+mitcad::report::FeedbackDialog	Goes to the public issue list in your browser.		-
 mitcad::report::FeedbackDialog	Makes a wholly new tool in MitCad		-
 mitcad::report::FeedbackDialog	MitCad's log files, to attach to the issue; they may contain file and design names		-
+mitcad::report::FeedbackDialog	MitCad's version, the system and the graphics		-
 mitcad::report::FeedbackDialog	Optional; the report is public		-
-mitcad::report::FeedbackDialog	Report a problem or suggest an improvement. You will see everything the report contains before anything is sent.		-
+mitcad::report::FeedbackDialog	Refine with AI		-
+mitcad::report::FeedbackDialog	Refined with the AI: check it before you send.		-
+mitcad::report::FeedbackDialog	S&creenshot		-
 mitcad::report::FeedbackDialog	See and edit everything the report contains before sending it		-
 mitcad::report::FeedbackDialog	Send Feedback		-
 mitcad::report::FeedbackDialog	Something is broken		-
-mitcad::report::FeedbackDialog	Tweak		-
+mitcad::report::FeedbackDialog	The chat's AI asks what is missing and fills in the request; you send it		-
+mitcad::report::FeedbackDialog	The desi&gn		-
+mitcad::report::FeedbackDialog	This session and the last		-
 mitcad::report::FeedbackDialog	Undo the crop		-
-mitcad::report::FeedbackDialog	What happened, what you expected, or what you would like		-
+mitcad::report::FeedbackDialog	Version, system, graphics		-
+mitcad::report::FeedbackDialog	What &happened		-
+mitcad::report::FeedbackDialog	What you did, what you expected, and what happened instead		-
+mitcad::report::FeedbackDialog	Whol&e Window		-
+mitcad::report::FeedbackDialog	You see everything the report holds before anything is sent.		-
 mitcad::report::RegionPicker	Drag over the part to report. Esc cancels.		-
 mitcad::report::ScreenshotView	Drag over the part of the screenshot to keep		-
 mitcad::sketch::FontPreferencesBox	Add…		-
@@ -6526,6 +6974,7 @@ mitcad::sketch::Sketch3dController	Width		-
 mitcad::sketch::Sketch3dPalette	3D Sketch		-
 mitcad::sketch::Sketch3dPalette	<b>Linked references</b>		-
 mitcad::sketch::Sketch3dPalette	<b>Relations and dimensions</b>		-
+mitcad::sketch::Sketch3dPalette	Align lines along		-
 mitcad::sketch::Sketch3dPalette	Along X		-
 mitcad::sketch::Sketch3dPalette	Along Y		-
 mitcad::sketch::Sketch3dPalette	Along Z		-
@@ -6541,6 +6990,7 @@ mitcad::sketch::Sketch3dPalette	Back to the sketch's XY plane at the anchor, not
 mitcad::sketch::Sketch3dPalette	Construction		-
 mitcad::sketch::Sketch3dPalette	Delete with Dependents		-
 mitcad::sketch::Sketch3dPalette	Deletes the selected points with the curves, relations and dimensions that use them		-
+mitcad::sketch::Sketch3dPalette	Design axes		-
 mitcad::sketch::Sketch3dPalette	Dimensions		-
 mitcad::sketch::Sketch3dPalette	Drag along %1 through the place grabbed		-
 mitcad::sketch::Sketch3dPalette	Drag on		-
@@ -6568,7 +7018,7 @@ mitcad::sketch::Sketch3dPalette	Place points on the XY plane through the anchor	
 mitcad::sketch::Sketch3dPalette	Place points on the YZ plane through the anchor		-
 mitcad::sketch::Sketch3dPalette	Place points on the ZX plane through the anchor		-
 mitcad::sketch::Sketch3dPalette	Plane		-
-mitcad::sketch::Sketch3dPalette	Point, Line, the arcs and the splines of the SKETCH tab draw in space, and Sketch Fillet rounds corners of lines; Coincident, Tangent, Equal, Fix, Midpoint and Sketch Dimension apply to the selection, and the relations and dimensions above (Parallel, Perpendicular, Angle, Symmetric, Concentric, Curvature, On Plane among them); the other 2D sketch tools do not apply to a 3D sketch. Drag a point, a curve or a tangent handle to move it.		-
+mitcad::sketch::Sketch3dPalette	Point, Line, the arcs and the splines of the SKETCH tab draw in space, and Sketch Fillet rounds corners of lines; Coincident, Tangent, Equal, Fix, Midpoint and Sketch Dimension apply to the selection, Align lines along sets lines along X, Y or Z of the sketch's or the design's axes, and the relations and dimensions above (Parallel, Perpendicular, Angle, Symmetric, Concentric, Curvature, On Plane among them); the other 2D sketch tools do not apply to a 3D sketch. Drag a point, a curve or a tangent handle to move it.		-
 mitcad::sketch::Sketch3dPalette	Relations		-
 mitcad::sketch::Sketch3dPalette	Release from Plane		-
 mitcad::sketch::Sketch3dPalette	Reset		-
@@ -6699,3 +7149,5 @@ mitcad::sketch::SketchPalette	Snap to line extensions		-
 mitcad::sketch::SketchPalette	Turns this sketch into a 3D sketch in place, keeping all its geometry		-
 mitcad::sketch::SketchPalette	Value		-
 mitcad::sketch::SketchPalette	What a dimension shows: its value, its parameter's name (d3) or both		-
+mitcad::spaces	Add Project…		-
+mitcad::spaces	Projects		-

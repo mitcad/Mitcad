@@ -53,13 +53,110 @@ impl SurfaceKind {
         SurfaceKind::BSpline,
     ];
 
-    pub fn name(self) -> &'static str {
+    // The messages naming a kind: one whole message per kind, no kind's
+    // word put in as a value (mitcad#3148).
+
+    /// No surface of this kind fits the region.
+    pub fn none_fits(self) -> &'static str {
         match self {
-            Self::Plane => "plane",
-            Self::Cylinder => "cylinder",
-            Self::Cone => "cone",
-            Self::Sphere => "sphere",
-            Self::BSpline => "B-spline surface",
+            Self::Plane => "no plane fits the region",
+            Self::Cylinder => "no cylinder fits the region",
+            Self::Cone => "no cone fits the region",
+            Self::Sphere => "no sphere fits the region",
+            Self::BSpline => "no B-spline surface fits the region",
+        }
+    }
+
+    /// Auto found none within `tolerance`; this kind came closest, up to
+    /// `deviation` (both with their unit).
+    pub fn closest(self, tolerance: &str, deviation: &str) -> String {
+        match self {
+            Self::Plane => format!(
+                "no surface lies within the tolerance {tolerance} of the region; the closest, a \
+                 plane, lies up to {deviation} from it"
+            ),
+            Self::Cylinder => format!(
+                "no surface lies within the tolerance {tolerance} of the region; the closest, a \
+                 cylinder, lies up to {deviation} from it"
+            ),
+            Self::Cone => format!(
+                "no surface lies within the tolerance {tolerance} of the region; the closest, a \
+                 cone, lies up to {deviation} from it"
+            ),
+            Self::Sphere => format!(
+                "no surface lies within the tolerance {tolerance} of the region; the closest, a \
+                 sphere, lies up to {deviation} from it"
+            ),
+            Self::BSpline => format!(
+                "no surface lies within the tolerance {tolerance} of the region; the closest, a \
+                 B-spline surface, lies up to {deviation} from it"
+            ),
+        }
+    }
+
+    /// The fitted surface lies farther from the mesh than the tolerance
+    /// (mm).
+    pub fn beyond_tolerance(self, deviation: f64, tolerance: f64) -> String {
+        match self {
+            Self::Plane => format!(
+                "the fitted plane lies up to {deviation} mm from the mesh, more than the \
+                 tolerance {tolerance} mm"
+            ),
+            Self::Cylinder => format!(
+                "the fitted cylinder lies up to {deviation} mm from the mesh, more than the \
+                 tolerance {tolerance} mm"
+            ),
+            Self::Cone => format!(
+                "the fitted cone lies up to {deviation} mm from the mesh, more than the \
+                 tolerance {tolerance} mm"
+            ),
+            Self::Sphere => format!(
+                "the fitted sphere lies up to {deviation} mm from the mesh, more than the \
+                 tolerance {tolerance} mm"
+            ),
+            Self::BSpline => format!(
+                "the fitted B-spline surface lies up to {deviation} mm from the mesh, more than \
+                 the tolerance {tolerance} mm"
+            ),
+        }
+    }
+
+    /// The fitted surface's face did not build: with the kernel's first
+    /// message after a colon when it gave one.
+    pub fn face_not_built(self, first: Option<&str>) -> String {
+        match (self, first) {
+            (Self::Plane, None) => {
+                "the fitted plane's face could not be built; no surface was made".to_owned()
+            }
+            (Self::Cylinder, None) => {
+                "the fitted cylinder's face could not be built; no surface was made".to_owned()
+            }
+            (Self::Cone, None) => {
+                "the fitted cone's face could not be built; no surface was made".to_owned()
+            }
+            (Self::Sphere, None) => {
+                "the fitted sphere's face could not be built; no surface was made".to_owned()
+            }
+            (Self::BSpline, None) => {
+                "the fitted B-spline surface's face could not be built; no surface was made"
+                    .to_owned()
+            }
+            (Self::Plane, Some(first)) => {
+                format!("the fitted plane's face could not be built; no surface was made: {first}")
+            }
+            (Self::Cylinder, Some(first)) => format!(
+                "the fitted cylinder's face could not be built; no surface was made: {first}"
+            ),
+            (Self::Cone, Some(first)) => {
+                format!("the fitted cone's face could not be built; no surface was made: {first}")
+            }
+            (Self::Sphere, Some(first)) => {
+                format!("the fitted sphere's face could not be built; no surface was made: {first}")
+            }
+            (Self::BSpline, Some(first)) => format!(
+                "the fitted B-spline surface's face could not be built; no surface was made: \
+                 {first}"
+            ),
         }
     }
 }
@@ -240,7 +337,7 @@ pub fn fit_surface(mesh: &TriangleMesh, kind: SurfaceKind) -> Result<FittedSurfa
         SurfaceKind::BSpline => fit_bspline(&region)?,
     };
     if !deviation.is_finite() {
-        return Err(format!("no {} fits the region", kind.name()));
+        return Err(kind.none_fits().to_owned());
     }
     Ok(FittedSurface {
         kind,
@@ -269,13 +366,7 @@ pub fn fit_auto(mesh: &TriangleMesh, tolerance: f64) -> Result<FittedSurface, St
         }
     }
     match closest {
-        Some(c) => Err(format!(
-            "no surface lies within the tolerance {} of the region; the closest, {}, lies up to {} \
-             from it",
-            mm(tolerance),
-            c.kind.name(),
-            mm(c.deviation)
-        )),
+        Some(c) => Err(c.kind.closest(&mm(tolerance), &mm(c.deviation))),
         None => Err(last_error.unwrap_or_else(|| "no surface fits the region".to_owned())),
     }
 }

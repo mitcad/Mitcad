@@ -31,3 +31,5 @@ mod rib_normal_tests;
 // Thin walls along open and closed splines and chains with splines
 // (mitcad#2594).
 mod thin_spline_tests;
+// FreeCAD 0.21's construction of growing helices (mitcad#2818).
+mod freecad_0_21_helix_tests;

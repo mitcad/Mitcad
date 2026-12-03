@@ -777,10 +777,19 @@ bool placeholderSpec(const std::string& inner) {
   return inner.find_first_of("{}", j) == std::string::npos;
 }
 
+// The format argument that is a message's count (mitcad#3005). Its template
+// is listed as any other (the count a numbered value, "%1 edges were left
+// out"), and its plural form beside it in a list of its own (pluralForm,
+// kPluralTemplatesFile): the count as %n, the other values numbered without
+// it ("%n edges were left out"), a plural entry of the catalogues, so each
+// language gives its own forms for the number.
+const char* const kPluralCount = "plural_count";
+
 // The template of a literal's text, or "" when it is no message: a text
 // with two words of letters side by side, not markup, not a value list.
 // With `names`, the name of each placeholder's argument ("{face}": "face";
-// "" for {}, {0} or one with a format spec).
+// "" for {}, {0} or one with a format spec). A count ({plural_count}) is a
+// value like any other here (%1, ...); its plural form is pluralForm's.
 std::string messageTemplate(const std::string& text, std::vector<std::string>* names = nullptr) {
   std::string out;
   std::string fixed; // the text with a space for each placeholder
@@ -898,12 +907,15 @@ unsigned long hexValue(const std::string& digits) {
 }
 
 std::vector<std::string> kindedTemplates(const std::string& text, const std::vector<std::string>& names);
+std::string pluralForm(const std::string& text, const std::vector<std::string>& names);
 
 // The message templates of one Rust source: its string literals outside
 // comments, test modules and the arguments of panics, assertions,
 // expectations and logs, as messageTemplate takes them, and each one's forms
 // with the names of kinds put in (kindedTemplates, mitcad#1638, #1650).
-void scanRust(const std::string& s, std::set<std::string>& found) {
+// With `plurals`, the plural form of each one with a count (pluralForm,
+// mitcad#3005).
+void scanRust(const std::string& s, std::set<std::string>& found, std::set<std::string>* plurals = nullptr) {
   static const std::set<std::string> excluded = {
       "panic!", "unreachable!", "unimplemented!", "todo!", "assert!", "assert_eq!", "assert_ne!",
       "debug_assert!", "debug_assert_eq!", "debug_assert_ne!", "expect", "expect_err", "debug!", "trace!",
@@ -929,6 +941,10 @@ void scanRust(const std::string& s, std::set<std::string>& found) {
     if (t.empty()) return;
     found.insert(t);
     for (const std::string& kinded : kindedTemplates(t, names)) found.insert(kinded);
+    if (plurals != nullptr) {
+      const std::string plural = pluralForm(t, names);
+      if (!plural.empty()) plurals->insert(plural);
+    }
   };
   std::size_t i = 0;
   while (i < n) {
@@ -1120,7 +1136,7 @@ bool scannedSource(const std::string& relative) {
   return true;
 }
 
-std::set<std::string> scanCore(const fs::path& root, int& files) {
+std::set<std::string> scanCore(const fs::path& root, int& files, std::set<std::string>* plurals = nullptr) {
   std::set<std::string> found;
   files = 0;
   std::vector<std::string> sources;
@@ -1136,7 +1152,7 @@ std::set<std::string> scanCore(const fs::path& root, int& files) {
     const std::string text = readFile(root / relative, ok);
     if (!ok) continue;
     ++files;
-    scanRust(text, found);
+    scanRust(text, found, plurals);
   }
   return found;
 }
@@ -1539,6 +1555,30 @@ std::vector<std::string> kindedTemplates(const std::string& text, const std::vec
   return {kinded};
 }
 
+// The plural form of a template whose value `names` says is its count
+// ({plural_count}, mitcad#3005): the count as %n, the values after it
+// numbered one lower ("%1; %2 edges left out" with the count second is "%1;
+// %n edges left out"), or "" without one count.
+std::string pluralForm(const std::string& text, const std::vector<std::string>& names) {
+  const auto count = static_cast<std::size_t>(std::count(names.begin(), names.end(), std::string(kPluralCount)));
+  if (count != 1) return std::string();
+  const auto which =
+      static_cast<std::size_t>(std::find(names.begin(), names.end(), std::string(kPluralCount)) - names.begin()) + 1;
+  std::string out;
+  for (std::size_t i = 0; i < text.size();) {
+    const std::size_t length = templatePlaceholderAt(text, i);
+    if (length == 0) {
+      out += text[i++];
+      continue;
+    }
+    const auto number = static_cast<std::size_t>(std::stoul(text.substr(i + 1, length - 1)));
+    if (number == which) out += "%n";
+    else out += "%" + std::to_string(number > which ? number - 1 : number);
+    i += length;
+  }
+  return out;
+}
+
 // The templates with their cleaned forms, and theirs in turn: a value that
 // follows a name taken out comes after the word of its kind then ("feature
 // edge %1 %2": "a feature edge %1", "a feature edge").
@@ -1597,10 +1637,46 @@ std::string lineForm(const std::string& text) {
 
 const char* const kTemplatesFile = "app/framework/ModelMessageTemplates.cpp";
 const char* const kTemplateLine = "    QT_TRANSLATE_NOOP(\"ModelMessage\", \"";
+// The plural forms of the templates with a count (mitcad#3005), a list of
+// their own: the main list stays as it was without them (a refresh with an
+// earlier build of this tool writes it the same), and lupdate makes each
+// line of this one a plural entry.
+const char* const kPluralTemplatesFile = "app/framework/ModelMessagePluralTemplates.h";
+const char* const kPluralTemplateLine = "    QT_TRANSLATE_N_NOOP(\"ModelMessage\", \"";
 
-std::string templatesSource(const std::set<std::string>& templates) {
+// The lines of a generated list, in its order, each beginning with `head`.
+std::string templateLines(const std::set<std::string>& templates, const char* head) {
   std::map<std::string, std::string> ordered;
   for (const std::string& text : templates) ordered.emplace(lineForm(text), text);
+  std::string out;
+  for (const auto& entry : ordered) {
+    std::string literal;
+    for (const char c : entry.second) {
+      if (c == '\\') literal += "\\\\";
+      else if (c == '"') literal += "\\\"";
+      else if (c == '\n') literal += "\\n";
+      else literal += c;
+    }
+    out += head + literal + "\"),\n";
+  }
+  return out;
+}
+
+std::string pluralTemplatesSource(const std::set<std::string>& plurals) {
+  return "// SPDX-License-Identifier: MIT\n"
+         "// The plural forms of the model's message templates with a count (mitcad#3005,\n"
+         "// docs/translations.md \"The model's messages\"): a Rust message's\n"
+         "// {plural_count} as %n, so that each language gives its forms for the\n"
+         "// number. Generated, do not edit: `mitcad-translations messages --write`\n"
+         "// writes it with ModelMessageTemplates.cpp, and the ctest\n"
+         "// repo.model-messages fails while it differs from the sources.\n"
+         "#pragma once\n\n#include <QCoreApplication>\n\nnamespace mitcad {\n\n"
+         "// Ends with nullptr.\n"
+         "inline const char* const kModelMessagePluralTemplates[] = {\n" +
+         templateLines(plurals, kPluralTemplateLine) + "    nullptr};\n\n} // namespace mitcad\n";
+}
+
+std::string templatesSource(const std::set<std::string>& templates) {
   std::string out =
       "// SPDX-License-Identifier: MIT\n"
       "// The templates of the model's user-facing messages (mitcad#1284,\n"
@@ -1611,16 +1687,7 @@ std::string templatesSource(const std::set<std::string>& templates) {
       "// and the ctest repo.model-messages fails while it differs from the sources.\n"
       "#include \"ModelMessages.hpp\"\n\n#include <QCoreApplication>\n\nnamespace mitcad {\n\n"
       "const char* const kModelMessageTemplates[] = {\n";
-  for (const auto& entry : ordered) {
-    std::string literal;
-    for (const char c : entry.second) {
-      if (c == '\\') literal += "\\\\";
-      else if (c == '"') literal += "\\\"";
-      else if (c == '\n') literal += "\\n";
-      else literal += c;
-    }
-    out += kTemplateLine + literal + "\"),\n";
-  }
+  out += templateLines(templates, kTemplateLine);
   out += "};\n\nconst int kModelMessageTemplateCount =\n"
          "    static_cast<int>(sizeof(kModelMessageTemplates) / sizeof(kModelMessageTemplates[0]));\n\n"
          "} // namespace mitcad\n";
@@ -1632,8 +1699,10 @@ std::set<std::string> templatesOf(const std::string& source) {
   std::set<std::string> found;
   std::istringstream lines(source);
   std::string line;
-  const std::string head = kTemplateLine;
   while (std::getline(lines, line)) {
+    const std::string head = line.compare(0, std::strlen(kPluralTemplateLine), kPluralTemplateLine) == 0
+                                 ? std::string(kPluralTemplateLine)
+                                 : std::string(kTemplateLine);
     if (line.compare(0, head.size(), head) != 0 || line.size() < head.size() + 3 ||
         line.compare(line.size() - 3, 3, "\"),") != 0) {
       continue;
@@ -1658,7 +1727,9 @@ std::set<std::string> templatesOf(const std::string& source) {
 int messages(const fs::path& root, bool write) {
   int files = 0;
   // The messages as the sources write them and as they are shown cleaned.
-  const std::set<std::string> scanned = withCleanedForms(scanCore(root, files));
+  // With the plural forms of those with a count (mitcad#3005).
+  std::set<std::string> plurals;
+  const std::set<std::string> scanned = withCleanedForms(scanCore(root, files, &plurals));
   const fs::path list = root / kTemplatesFile;
   if (files == 0) {
     std::cerr << (root / "core").string() << ": no Rust sources\n";
@@ -1679,34 +1750,44 @@ int messages(const fs::path& root, bool write) {
                  "for one and for several in core/, or the count after a colon (docs/translations.md)\n";
     return 1;
   }
+  const fs::path pluralList = root / kPluralTemplatesFile;
   if (write) {
     if (!writeFile(list, templatesSource(scanned))) {
       std::cerr << list.string() << ": cannot write\n";
       return 1;
     }
-    std::cout << scanned.size() << " model message templates of " << files << " sources written to " << list.string()
-              << "\n";
+    if (!writeFile(pluralList, pluralTemplatesSource(plurals))) {
+      std::cerr << pluralList.string() << ": cannot write\n";
+      return 1;
+    }
+    std::cout << scanned.size() << " model message templates (" << plurals.size() << " with a count) of " << files
+              << " sources written to " << list.string() << " and " << pluralList.string() << "\n";
     return 0;
   }
-  bool ok = false;
-  const std::set<std::string> listed = templatesOf(readFile(list, ok));
-  if (!ok) {
-    std::cerr << list.string() << ": cannot read\n";
-    return 1;
-  }
-  std::vector<std::string> added;
-  std::vector<std::string> gone;
-  std::set_difference(scanned.begin(), scanned.end(), listed.begin(), listed.end(), std::back_inserter(added));
-  std::set_difference(listed.begin(), listed.end(), scanned.begin(), scanned.end(), std::back_inserter(gone));
-  std::cout << scanned.size() << " model message templates in " << files << " sources, " << listed.size()
-            << " listed\n";
-  if (added.empty() && gone.empty()) return 0;
-  for (std::size_t i = 0; i < added.size() && i < 20; ++i) std::cerr << "new: " << lineForm(added[i]) << "\n";
-  for (std::size_t i = 0; i < gone.size() && i < 20; ++i) std::cerr << "gone: " << lineForm(gone[i]) << "\n";
-  std::cerr << list.string() << ": " << added.size() << " templates new in core/, " << gone.size()
-            << " no longer there: refresh it and the model_<code>.ts files with the target update_translations "
-               "(docs/translations.md), then translate the new ones\n";
-  return 1;
+  // Each list against the sources: true when it holds them, no more.
+  const auto compared = [&files](const fs::path& path, const std::set<std::string>& wanted, const char* what) {
+    bool ok = false;
+    const std::set<std::string> listed = templatesOf(readFile(path, ok));
+    if (!ok) {
+      std::cerr << path.string() << ": cannot read\n";
+      return false;
+    }
+    std::vector<std::string> added;
+    std::vector<std::string> gone;
+    std::set_difference(wanted.begin(), wanted.end(), listed.begin(), listed.end(), std::back_inserter(added));
+    std::set_difference(listed.begin(), listed.end(), wanted.begin(), wanted.end(), std::back_inserter(gone));
+    std::cout << wanted.size() << " " << what << " in " << files << " sources, " << listed.size() << " listed\n";
+    if (added.empty() && gone.empty()) return true;
+    for (std::size_t i = 0; i < added.size() && i < 20; ++i) std::cerr << "new: " << lineForm(added[i]) << "\n";
+    for (std::size_t i = 0; i < gone.size() && i < 20; ++i) std::cerr << "gone: " << lineForm(gone[i]) << "\n";
+    std::cerr << path.string() << ": " << added.size() << " templates new in core/, " << gone.size()
+              << " no longer there: refresh it and the model_<code>.ts files with the target update_translations "
+                 "(docs/translations.md), then translate the new ones\n";
+    return false;
+  };
+  const bool listOk = compared(list, scanned, "model message templates");
+  const bool pluralOk = compared(pluralList, plurals, "plural model message templates");
+  return listOk && pluralOk ? 0 : 1;
 }
 
 int selfTest() {
@@ -1828,6 +1909,24 @@ int selfTest() {
   expect(messageTemplate("{a}0 mm left over").empty(), "a digit after a placeholder");
   expect(messageTemplate("at 5%2 of the length").empty(), "a percent and a digit");
   expect(messageTemplate("a tab\there in it").empty(), "a control character");
+  // A message's count (mitcad#3005): a numbered value in its template, %n in
+  // its plural form, the values after it numbered one lower.
+  {
+    std::vector<std::string> names;
+    const std::string t = messageTemplate("{feature}: {plural_count} edges of {face} left out", &names);
+    expect(t == "%1: %2 edges of %3 left out" &&
+               names == (std::vector<std::string>{"feature", "plural_count", "face"}),
+           "a count numbered in its template");
+    expect(pluralForm(t, names) == "%1: %n edges of %2 left out", "a count as %n in the plural form");
+    expect(pluralForm("%1 edges left out", {"count"}).empty(), "no plural form without plural_count");
+    expect(pluralForm("%1 edges and %2 faces", {"plural_count", "plural_count"}).empty(), "two counts");
+    std::set<std::string> found;
+    std::set<std::string> plurals;
+    scanRust("fn f() { let m = format!(\"{plural_count} keys of {scan} were not shown\"); }\n", found, &plurals);
+    expect(found == std::set<std::string>{"%1 keys of %2 were not shown"} &&
+               plurals == std::set<std::string>{"%n keys of %1 were not shown"},
+           "a template with a count and its plural form");
+  }
   // A count before a bracketed plural is refused (mitcad#1759); a name before
   // one, a plural of its own and a count after a colon are not.
   expect(countedBracketedPlural("%1 face(s) left out") && countedBracketedPlural("%1: %2 key(s) of the scan") &&
@@ -1874,6 +1973,13 @@ int selfTest() {
   {
     const std::set<std::string> some = {"a \"quoted\" text here", "a back\\slash text", "two lines\nof text"};
     expect(templatesOf(templatesSource(some)) == some, "the generated list read back");
+    // mitcad#3005: the plural forms' list, its lines plural entries.
+    const std::set<std::string> plurals = {"%n edges of %1 were left out", "%n \"keys\" were not shown"};
+    expect(templatesOf(pluralTemplatesSource(plurals)) == plurals, "the plural list read back");
+    expect(pluralTemplatesSource(plurals).find(
+               "QT_TRANSLATE_N_NOOP(\"ModelMessage\", \"%n edges of %1 were left out\")") != std::string::npos,
+           "a template with a count listed as a plural entry");
+    expect(templatesOf(pluralTemplatesSource({})).empty(), "an empty plural list");
   }
   // The cleaned forms (mitcad#1635), as notice.rs's cleaner shows them.
   {

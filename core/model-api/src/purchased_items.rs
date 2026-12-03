@@ -174,7 +174,7 @@ pub(crate) fn items_json<K: Kernel>(
     let items: Vec<EvaluatedItem> = doc.purchased_items_of(uid).ok_or_else(|| {
         ApiError(format!(
             "{} has no purchased items of its own: the design has them, and the components \
-             inserted with options have their design's",
+             inserted from a design that has them",
             doc.assembly().name(uid)
         ))
     })?;

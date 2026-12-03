@@ -141,16 +141,23 @@ fn objects_come_in_as_bodies_with_names_colours_and_layer_folders() {
         assert!(!doc.body_attributes(body_named(&doc, "Spare")).visible);
         assert!(doc.body_attributes(body_named(&doc, "Block")).visible);
 
-        // What is left out, in one line, in words.
+        // What is left out, a whole message for each kind (mitcad#3077).
         let warnings = result["warnings"].as_array().unwrap();
-        let line = warnings
+        let lines: Vec<&str> = warnings
             .iter()
             .filter_map(Value::as_str)
-            .find(|w| w.starts_with("not imported:"))
-            .unwrap_or_else(|| panic!("{name}: {warnings:?}"));
+            .filter(|w| w.starts_with("not imported:"))
+            .collect();
         assert_eq!(
-            line,
-            "not imported: 1 curve or point, 1 point cloud, 1 text, 1 layout, 1 history record"
+            lines,
+            [
+                "not imported: 1 curve or point",
+                "not imported: 1 point cloud",
+                "not imported: 1 text",
+                "not imported: 1 layout",
+                "not imported: 1 history record"
+            ],
+            "{name}"
         );
 
         // One undo step takes it all back.

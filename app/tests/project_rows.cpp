@@ -96,7 +96,9 @@ void projectMarkTests() {
   marks = projectMarks(cloud, 0, 0, QString(), false);
   CHECK(marks.icon == QStringLiteral("cloud-synced"));
   CHECK(marks.text.isEmpty());
-  CHECK(marks.full == QStringLiteral("Cloud") + kDot + QString(QChar(0x2713)));
+  // "Git" for people (mitcad#2336, the storage's name since mitcad#2628);
+  // the logs' words stay "cloud".
+  CHECK(marks.full == QStringLiteral("Git") + kDot + QString(QChar(0x2713)));
   CHECK(marks.words == QStringLiteral("cloud, synced"));
   marks = projectMarks(cloud, 2, 1, QString(), false);
   CHECK(marks.icon == QStringLiteral("cloud"));
@@ -115,6 +117,24 @@ void projectMarkTests() {
   marks = projectMarks(cloud, 0, 0, QString(), true);
   CHECK(marks.icon == QStringLiteral("warning"));
   CHECK(marks.words == QStringLiteral("cloud, conflict"));
+  // A MitCad Cloud project (mitcad#1957): its space, saves that wait, a
+  // save that needs a choice.
+  ProjectRow mitcadCloud;
+  mitcadCloud.kind = ProjectRow::Kind::MitCadCloud;
+  mitcadCloud.cloudSpace = QStringLiteral("Example Machines");
+  marks = projectMarks(mitcadCloud, -1, -1, QString(), false);
+  CHECK(marks.icon == QStringLiteral("cloud-synced"));
+  CHECK(marks.full == QStringLiteral("MitCad Cloud") + kDot + QStringLiteral("Example Machines"));
+  CHECK(marks.words == QStringLiteral("mitcad cloud, Example Machines"));
+  mitcadCloud.cloudWaiting = 2;
+  marks = projectMarks(mitcadCloud, -1, -1, QString(), false);
+  CHECK(marks.icon == QStringLiteral("cloud-offline"));
+  CHECK(marks.text == QString(QChar(0x2191)) + QStringLiteral("2"));
+  CHECK(marks.words == QStringLiteral("mitcad cloud, Example Machines, 2 waiting"));
+  mitcadCloud.cloudNeedsChoice = 1;
+  marks = projectMarks(mitcadCloud, -1, -1, QString(), false);
+  CHECK(marks.icon == QStringLiteral("warning"));
+  CHECK(marks.words == QStringLiteral("mitcad cloud, Example Machines, needs a choice"));
   ProjectRow unchosen;
   unchosen.kind = ProjectRow::Kind::Local;
   unchosen.noRemoteChosen = true;

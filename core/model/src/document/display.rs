@@ -283,29 +283,21 @@ impl<K: Kernel> Document<K> {
         })
     }
 
-    /// Marks a parameter a favourite or not (Change Parameters' star): an
-    /// undo step unless nothing changes.
+    /// Marks a parameter a favourite or not (Change Parameters' star): its
+    /// own `published` flag since mitcad#2691
+    /// ([`Document::set_parameter_form`]); an undo step unless nothing
+    /// changes.
     pub fn set_parameter_favorite(&mut self, name: &str, favorite: bool) -> Result<(), ModelError> {
-        let id = self.param_id(name)?;
-        if self.state.favorites.contains(&id) == favorite {
-            return Ok(());
-        }
-        let verb = if favorite { "Add" } else { "Remove" };
-        self.apply_with(|state| {
-            if favorite {
-                state.favorites.insert(id);
-            } else {
-                state.favorites.remove(&id);
-            }
-            Ok((format!("{verb} Favorite {name}"), (), false))
-        })
+        let edit = super::FieldEdit {
+            published: Some(Some(favorite)),
+            ..super::FieldEdit::default()
+        };
+        self.set_parameter_form(name, &edit).map(|_| ())
     }
 
-    /// Whether a parameter is a favourite.
+    /// Whether a parameter is a favourite: published (mitcad#2691).
     pub fn is_favorite_parameter(&self, name: &str) -> bool {
-        self.parameters()
-            .find(name)
-            .is_some_and(|id| self.state.favorites.contains(&id))
+        self.is_published_parameter(name)
     }
 
     // The Center of Mass marker (mitcad#1094): display state as the Origin

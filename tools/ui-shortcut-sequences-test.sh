@@ -5,6 +5,7 @@
 # check-all sources: app/printing/PaperPrint.cpp app/framework/TestDriver.cpp tools/cli
 # check-all sources: tools/ui-scripts/shortcut-sequences.mitcad-ui tools/ui-scripts/shortcut-sequences.json
 # check-all sources: tools/ui-scripts/shortcut-sequences-driver.mitcad-ui app/framework/SettingsTransfer.cpp
+# check-all sources: app/framework/ShortcutSequenceWait.cpp tools/ui-scripts/shortcut-sequences-wait.mitcad-ui
 # Key sequences in Keyboard Shortcuts and the Keyboard and Mouse Overview's
 # cheat sheet (mitcad#2095) through the real UI, the shared input script
 # tools/ui-scripts/shortcut-sequences.mitcad-ui (also run by
@@ -19,6 +20,11 @@
 # size, the overview's and the cheat sheet's captions as the toolbar shows
 # them, and the driver dropping a started sequence at a `type` step and in
 # another window (tools/ui-scripts/shortcut-sequences-driver.mitcad-ui).
+# mitcad#2900: G, R and G, R, R saved for the sketch's 2-Point Rectangle
+# and 2-Point Rounded Rectangle; after a restart, in a sketch, the pause
+# after G, R starts only the first, the third R only the second, and a text
+# field, another window or leaving the sketch gives started keys up
+# (tools/ui-scripts/shortcut-sequences-wait.mitcad-ui).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-shortcut-sequences-test.sh
@@ -100,4 +106,18 @@ wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log 'TestDriver: key sequence dropped: G (typed text)' 'a type step drops a started sequence'
 ui_expect_log 'TestDriver: key sequence dropped: G (another window)' 'a key in another window drops it'
 ui_expect_log 'TestDriver: done' 'every step of the driver sequences passed'
+
+# A two-key shortcut that starts a three-key one (mitcad#2900), after a
+# restart with G, R and G, R, R saved by the first run.
+export MITCAD_TEST_INPUT=$here/ui-scripts/shortcut-sequences-wait.mitcad-ui
+ui_start_app --ui=qt --no-mcp --open "$work/sequences.mitcad"
+for _ in $(seq 1 600); do
+  kill -0 "$UI_RUNNER" 2> /dev/null || break
+  sleep 0.2
+done
+kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'the waiting sequence steps timed out'; exit 1; }
+wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
+ui_expect_log 'Shortcut sequence after the pause: G, R' 'G, R and a pause start 2-Point Rectangle'
+ui_expect_log 'Shortcut sequence: G, R, R' 'G, R, R starts 2-Point Rounded Rectangle'
+ui_expect_log 'TestDriver: done' 'every step of the waiting sequences passed'
 ui_finish 'UI Shortcut sequences'

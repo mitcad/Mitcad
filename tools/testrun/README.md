@@ -319,11 +319,28 @@ Whenever a test ends, and every 0.5 s:
    ctest (`core.cargo_build`, `core.cargo_build_release`) in the
    background, and names it here. Such a test is predicted light (256 MiB,
    0.1 cores, `profile::built_beside`) with its wall time kept, so it
-   keeps its rank, starts at once, waits on cargo's lock of the target
-   folder for the rest of that build and then finds it done, without
-   claiming the memory the build beside already takes (the free budget
-   counts that as used). Its run is not recorded in its profile: the
-   profile keeps the runs that did the build, for the runs without it.
+   keeps its rank and finds the build done, without claiming the memory
+   the build beside already takes (the free budget counts that as used).
+   With `--built-beside-phase FILE` (the check script's
+   `check-logs/cargo-tests.phase`, mitcad#3025) it does not start while
+   the file's first word is `planning` or `running` (`gate::beside_read`;
+   any other word, an empty file or none lets it start): bundle-dev-255's
+   check started it while the build beside still ran, the two builds took
+   13.2 and 9.3 GB at once beside the C++ build, and the machine's
+   memory-pressure killer stopped the check. The crates' tests whose
+   binaries the build beside has linked start meanwhile
+   (`--cargo-messages`), the wait in a cycle is not reported while it
+   holds, and the run says when it lets go (`the crates' test build
+   beside the run has ended at …; core.cargo_build may start`). After a
+   failed build beside, or one whose group was killed (the file still says
+   it builds, but the process its second word names is gone), it is not
+   built again in the same run (2.12.2026, one owner per build: rebuilds
+   after a kill were killed again under the same memory pressure): it is
+   not run, and says why. Its run is not recorded in its
+   profile: the profile keeps the runs that did the build, for the runs
+   without it. Tested in `gate.rs` (the states) and
+   `tests/runs/built_beside.rs` (a build tree whose build beside ends
+   with `ok`, then with `failed`).
 4. **Complementary pairing:** among the tests ranked within 60 % of the
    longest, the one whose memory and cores leave the remaining memory and
    CPU in the most even shares (a memory-heavy CPU-light test when much
@@ -700,6 +717,28 @@ switch, off by default:
   ssh's input, the node's side sees its input end and kills the test. The
   test's result, its profile run (with the node's load) and its quoted
   failure lines are taken as for a test here.
+- **Files written a moment ago.** A node's NFS client may keep a file's
+  absence cached for up to a minute after an earlier lookup missed it: a
+  crate's test binaries linked on the runner's machine just before their
+  tests start were "no such file or directory" on a node (bundle-dev-214,
+  mitcad#2906). The job names the files its command reads that the
+  runner's machine sees as it sends it (`needs`: ctest when given by its
+  path, and for a crate's test its table of test binaries and the package's
+  binaries in it, `crates::reads`). Before it starts the command the node
+  waits until it sees each of them: while one is missing, it opens and
+  reads the nearest folder of it that exists (which makes the client check
+  the folder with the server and drop the cached absence) and looks again,
+  twice a second, for at most 90 s (`remote::wait_visible`). A file still
+  not visible then is the node's fault: it answers with the reason, and the
+  node is lost for the run and the test runs again elsewhere. A file the
+  runner's machine does not see is not named, so a really missing file
+  fails the test at once, as before; a runner that names none (an older
+  one) is understood too. Being there is not enough (mitcad#3021): the job
+  carries each file's modification time as the runner's machine saw it
+  (`modified`), and the node waits until the file it sees is that new too
+  (within 2 s, for file systems that keep coarser times), so that a binary
+  an earlier build left at the same path, still in the node's cache, does
+  not run in place of the one linked a moment ago.
 - **Placement: the nodes first** (the default since mitcad#2870). At each
   decision the nodes are asked first: a node that admits a ready test takes
   it, and only when no node takes any is the machine of the run asked. Of
@@ -942,10 +981,69 @@ tests of one check never filled the nodes the other left idle. The queue
   timing-sensitive tests never share a node: a node running UI entries
   takes no timing-sensitive test, a node running one takes no UI entry
   (`geometry.port.0007` got 8.5 s of CPU in 12.3 s beside a dozen UI tests
-  on a node, bundle-dev-205). A UI entry sensitive to load (its room below
-  the cap, or a rerun) runs only on the machine of the runs. The fixed
-  split of the nodes between the UI tests and the runner (`--no-node`) is
-  not used with the queue.
+  on a node, bundle-dev-205). A UI rerun (after failing among the others)
+  runs only on the machine of the runs. The fixed split of the nodes
+  between the UI tests and the runner (`--no-node`) is not used with the
+  queue.
+- **Entries sensitive to load on the nodes (mitcad#2953).** Until then a
+  UI entry whose room was below the cap ran only on the machine of the
+  runs, and the timed CLI tests (RUN_SERIAL) only there, alone across every
+  host, at the end of the check: on 1.12.2026 twenty such entries waited
+  while all nine nodes ran nothing. Now:
+  - A UI entry with a room goes to a node that then holds at most its room
+    of UI entries, itself counted (one fewer beside it than its room allows
+    on the machine of the runs, where the room was mostly learnt); the UI
+    entries placed beside it later keep its room as on any host
+    (`concurrency::admits`), so that a run on a node can have its whole
+    room beside it and the room can rise. (A room of 0: below.)
+  - A UI entry whose room is 0 (mitcad#2965; `ui-command-walk`) is never
+    started among other UI entries. Until then it stayed on the machine of
+    the runs beside the check's tests and corpus, and when it failed there
+    the step that runs the failed UI entries again ran it once more, alone
+    at the end, while the nodes idled. Now its client places it before its
+    other entries, on a node with no UI entry and no timing-sensitive entry
+    running (plain tests may run there); its room keeps every other UI
+    entry off that node while it runs, and the UI entry keeps the
+    timing-sensitive ones off. While every node it may use has one, the
+    node with the fewest UI and timing-sensitive entries (then the fewest
+    entries) is held for it: that node takes nothing else, of any check,
+    until the entry has started there, so that the older checks and its own
+    check's test runs, placed before it, neither fill the free nodes first
+    nor keep the held one busy. Only a client without a node that could take
+    it (none it may use, a fixture, two lost nodes, too large for every
+    node) starts it on the machine of the runs, where no other UI entry
+    runs. With `--local-first` (the old order) nothing is held: it starts
+    on the first host, this machine first, with no other UI entry there. A
+    pass is its run: it is not run again.
+  - A timing-sensitive entry (the profile's mark, `--sensitive`, or a timed
+    test) goes to a node whose load is below the sensitive threshold
+    (`--sensitive-load`, as on any host), and nothing else is placed on
+    that node while it runs: no test, no UI entry, of any check.
+  - At most two nodes hold a timing-sensitive entry at once, counted over
+    all the checks (mitcad#2984, `SENSITIVE_NODES` in `queue.rs`): each one
+    keeps a whole node to itself, and on 1.12.2026 four of the nine nodes
+    ran one entry each while 982 entries waited. A timing-sensitive entry is
+    placed before its client's other entries, on the least loaded node that
+    takes it (then the one with fewer entries, then the first listed), so
+    that the other entries fill the other nodes; a node is free again as
+    soon as its entry ends. While two nodes hold one, a further
+    timing-sensitive entry goes to no third node: it waits for one of those
+    two, or starts on the machine of the runs when that is calm (below
+    `--sensitive-load` there). Reruns keep their own rule (alone on an idle
+    node), and count among the two.
+  - A timed test is a RUN_SERIAL test with the CTest label `timing`
+    (`TestDef::timed`; the CLI's recompute, meshing and sketch pattern
+    timings): the runner counts it as timing-sensitive and runs it alone on
+    its own host, not alone across every host of the run (its RUN_SERIAL
+    keeps the processors to itself, not the build tree); plain `ctest -j`
+    keeps its RUN_SERIAL.
+  - Each `--queue-ui` answer also says, for each running UI entry, how many
+    UI entries of every check run beside it on its host
+    (`beside<TAB>NAME<TAB>N`); the check script keeps the most for the
+    entry's run record, so that its room's update (`update_room`) counts
+    what ran beside it on a node or on the machine of the runs, the other
+    checks' entries included. A runner with `--queue` takes the same counts
+    for its own UI entries (`Reply::beside`).
 - **Fallback.** Without the service, with `--no-queue`, a format the
   service does not speak, or an answer that does not come within 5 s, a
   run places its own tests exactly as before (`Placement: the cluster's
@@ -964,9 +1062,11 @@ tests of one check never filled the nodes the other left idle. The queue
 The decisions are tested as pure functions (`queue.rs`: the older check
 first and a newer one filling what is left, a place held for the older
 check until it asks, a client whose process ended holding nothing, UI
-entries and timing-sensitive tests apart, a UI entry sensitive to load only
-here, locks within a check but not between checks, a check's tests at once
-counting only its own, the older check's claim on memory) and by two runs
+entries and timing-sensitive tests apart, a UI rerun only here and a UI
+entry with a room on a node within it, a timing-sensitive entry on a calm
+node to itself, at most two nodes holding one, the UI entries beside each on its host, locks within a
+check but not between checks, a check's tests at once counting only its
+own, the older check's claim on memory) and by two runs
 of a build tree at once through a service of the test's own, with the UI
 entries' question and a run without an answer (`tests/runs/queue.rs`).
 
@@ -982,7 +1082,8 @@ tests start as soon as that crate's test binaries are linked (`src/crates.rs`):
 - With `MITCAD_CARGO_MESSAGES` naming a folder, the build writes cargo's
   JSON messages into `<folder>/<debug|release>.json` as cargo prints them.
   The runner gives each such build test of its run a folder of its own
-  (`<out>/cargo/<test>/`, emptied before it starts), and `--cargo-messages
+  (`<out>/cargo/<test>/`, emptied when the run starts and again before the
+  build test starts), and `--cargo-messages
   DIR` names the folder of a build beside the run (the check script's,
   started with its build step).
 - At the start the runner reads the workspace's test targets once (`cargo
@@ -1005,12 +1106,80 @@ tests start as soon as that crate's test binaries are linked (`src/crates.rs`):
   lines say how many tests start so (`Crates' tests by crate: 120 tests of
   60 crates start as soon as their crate's test binaries are linked`), or
   why none does (the metadata could not be read).
+- On a cluster node such a test starts only once the node sees its table
+  and its binaries (above, "Cluster nodes", files written a moment ago).
+- **Only this run's build counts** (mitcad#3021). The run's own messages
+  file is emptied when the run starts, not only when its build test
+  starts: the file the check slot's previous run left there named every
+  crate complete, the runner read it at its first look while its build test
+  still waited for its turn, and each crate's tests started at once with
+  the previous check's binaries (five checks in a row ran the test counts
+  of the check before; after `cargo clean` `core.model` failed on a
+  binary that was not there). A file that cannot be emptied is not read
+  (those tests wait for the build's end). The folders of
+  `--cargo-messages` are the caller's to empty (the check script does at
+  its start). A package whose messages name a binary this machine does
+  not see yet is held (`  mitcad-model: its test binaries are linked by
+  the messages, but … is not there yet; its tests wait for it`) and looked
+  at again at each tick until it is there.
 
 The parsing and the completion are tested in `crates.rs` (the scripts'
 commands, package ids, the metadata's test targets, a package complete with
-each of its test binaries, a file read as it grows), and a run with a fake
-build and a fake cargo checks that a crate's test starts before the build
-has ended, with its table (`tests/runs/crates_early.rs`).
+each of its test binaries, a file read as it grows, the files a crate's
+test reads, an earlier run's messages emptied, a binary not yet there), the
+node's wait for them in `remote.rs` (also for a binary older than the
+runner saw it), and runs with a fake build and a fake cargo check that a
+crate's test starts before the build has ended, with its table, and only
+after this run's build has linked its binary: with an earlier run's
+messages and binary left in the run's folder, and with the message before
+its binary (`tests/runs/crates_early.rs`).
+
+## Tests beside the build step
+
+With the cluster's test queue the check script starts its ctest step right
+after the configure, beside its build step (mitcad#2964): in bundle-dev-228's
+check no test ran anywhere for the whole C++ build step (527 s) and the
+nodes idled, though many crates' test binaries were already linked. The
+runner then gets `--build-gate FILE`, the build step's state file
+(`check-logs/build.phase`: `running`, then `ok` or `failed`; `src/gate.rs`):
+
+- While the file does not read `ok` (a missing or empty file holds too),
+  only the early tests may start: a crate's test (`cargo-tests.cmake
+  run|parts <package>`, above) whose crate's test binaries cargo has
+  reported linked, of a crate that does not link the C++ bridge, and with
+  no variable of its own (ENVIRONMENT) naming a path in the build folder.
+  A crate links the bridge when it, or a workspace crate it depends on
+  (directly or not; normal, dev and build dependencies alike), is named
+  `mitcad-ffi…`, has a `links` key or has a build script (`cargo metadata
+  --no-deps`, `crates::bridged`). Every other test, the cargo test builds
+  and the documentation tests included, waits: what it runs is made by the
+  build step (C++ test programs, the bridge library, `mitcad-cli`, the
+  application, generated files), and when in doubt a test waits. The
+  early tests are placed like any other, through the queue when it
+  answers; this machine's CPU gate and free memory keep them off it while
+  the build loads it.
+- Once the file reads `ok` (`the build step beside the run has passed at
+  …`) every test may start by the usual rules; the wait in a cycle is not
+  reported while the gate holds.
+- When it reads `failed` the runner stops its running tests (`stopped by
+  the runner: the build step beside the run failed`, not kept in their
+  profiles), leaves the waiting ones not run (`not started: the build step
+  failed`), notes it in `status.txt` and the report (`Stopped early`) and
+  ends; the check script gives it 30 seconds before it stops the group
+  itself and ends the run as before.
+- The run's first lines say it: `Build step beside the run (…): until it has passed …`,
+  and the crates' line counts the early tests (`…; 40 of them may start
+  before the build step beside the run has passed, the other tests wait for
+  it`).
+
+The state's reading and the split are tested in `gate.rs` (the states, the
+variables that name the build folder, the bridge rule) and `crates.rs`
+(the crates that link the bridge, through the workspace's dependencies),
+and two runs of a build tree of their own check that only the linked
+crate's test runs while the build step runs, the crate that links native
+code, the cargo test build and a test that is no crate's after it has
+passed, and that nothing more starts after it failed
+(`tests/runs/build_gate.rs`).
 
 ## Known limits
 

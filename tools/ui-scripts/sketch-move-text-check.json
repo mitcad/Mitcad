@@ -1,11 +1,12 @@
 [
   {"comment":"SPDX-License-Identifier: MIT"},
-  {"comment":"The UI saved Sketch1 after a text was placed at the origin, moved by 10 mm in X with Move/Copy, dragged onto the point at (10, 10) and placed at (-12.5, 7.25) by Edit Text's Position (mitcad#1911): one text, there; the points where they were."},
+  {"comment":"The UI saved Sketch1 after a text was placed at the origin, moved by 10 mm in X with Move/Copy, dragged onto the point at (10, 10) and placed at (-12.5, 7.25) by Edit Text's Position (mitcad#1911), then placed at (0, 0) with its Angle stepped to 3 deg and at (5, -3) with its Angle stepped to 4 deg, and a further edit cancelled (mitcad#3084): one text, at (5, -3) and 4 deg; the points where they were. Then a QR code \"MC\" made at (-15, -12) with 0.5 mm modules, its Module Size stepped to 1.5 mm, placed at (-16, -13) with its Module Size stepped down, up and down to 0.5 mm, and a further edit cancelled (mitcad#3146): at (-16, -13), 0.5 mm modules."},
   {"expect":{"query":{"query":"sketch","uid":"F1"},"result":{"entities":[
     {"at":[-20,-15]},
     {"at":[20,15]},
     {"at":[10,10]}
   ],"texts":[
-    {"text":"I","at":[-12.5,7.25]}
+    {"text":"I","at":[5,-3],"angle":0.06981317007977318},
+    {"text":"MC","at":[-16,-13],"height":0.5}
   ]},"tolerance":0.000001}}
 ]

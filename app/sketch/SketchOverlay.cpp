@@ -28,6 +28,7 @@
 #include "../framework/TestSync.hpp"
 #include "../framework/UiSizes.hpp"
 #include "../view/SelectionLook.hpp"
+#include "../view/SketchDashes.hpp"
 #include "../view/ViewPaintLayer.hpp"
 
 namespace mitcad::sketch {
@@ -405,6 +406,50 @@ std::optional<Linear> linearOf(const DimensionData& d, const SketchModel& model,
 // without (before mitcad#296) measures the angle closer to its value.
 bool hasSide(const DimensionData& d) {
   return d.json.contains(QStringLiteral("reverse_a")) || d.json.contains(QStringLiteral("reverse_b"));
+}
+
+// A curve's own length: exact for lines, circles and arcs, else that of
+// its points (`sampled`, the length of curve.sample's polyline, fine
+// enough for ellipses and splines).
+double curveLength(const Curve2& curve, double sampled) {
+  switch (curve.type) {
+  case Curve2::Type::Line:
+    return dist(curve.a, curve.b);
+  case Curve2::Type::Circle:
+  case Curve2::Type::Arc:
+    return curve.radius * (curve.t1() - curve.t0());
+  case Curve2::Type::Ellipse:
+  case Curve2::Type::EllipticalArc:
+  case Curve2::Type::Spline:
+    break;
+  }
+  return sampled;
+}
+
+// The pieces of a dashed or dash-dot curve's highlight (mitcad#3076):
+// `points` (curve.sample's, in sketch coordinates) cut as the view cuts the
+// curve's line (view/SketchDashes.hpp: the same period, measured along the
+// curve from the same place), so that the highlight's dashes cover the
+// view's and its gaps are the view's gaps, whatever the camera does.
+std::vector<std::vector<V2>> laidDashes(const Curve2& curve, const std::vector<V2>& points, Qt::PenStyle style,
+                                        double period) {
+  std::vector<std::vector<V2>> pieces;
+  if (points.size() < 2) {
+    return pieces;
+  }
+  std::vector<double> along(points.size(), 0.0);
+  for (std::size_t i = 1; i < points.size(); ++i) {
+    along[i] = along[i - 1] + dist(points[i - 1], points[i]);
+  }
+  scaleAlong(along, curveLength(curve, along.back()));
+  // Closed where the view's edge is (its ends within OCCT's confusion
+  // distance, 1e-7 mm).
+  const bool closed = points.size() > 2 && dist(points.front(), points.back()) <= 1e-7;
+  const SketchDash dash = style == Qt::DashDotLine ? SketchDash::DashDot : SketchDash::Dashed;
+  cutAlong(
+      points, along, sketchDashSpans(dash, along.back(), period, closed),
+      [](const V2& a, const V2& b, double t) { return a + (b - a) * t; }, pieces);
+  return pieces;
 }
 
 } // namespace
@@ -1686,7 +1731,7 @@ HighlightLayers SketchOverlay::highlightLayers(const std::vector<std::pair<QStri
   QStringList curveLines; // the sketch curves' line types, once per curve (mitcad#1619)
   const auto strokeOf = [&layers, &stroked](const QString& id, const QPolygonF& path, const QColor& tone,
                                             Qt::PenStyle pattern) {
-    layers.strokes.push_back({path, tone, false, pattern});
+    layers.strokes.push_back({path, tone, false, pattern, {}});
     if (!stroked.contains(id)) {
       stroked << id;
     }
@@ -1721,7 +1766,7 @@ HighlightLayers SketchOverlay::highlightLayers(const std::vector<std::pair<QStri
     // A body edge or vertex out of the plane (mitcad#866): where it is, thin
     // and dashed, and below what it projects to, as for one in the plane.
     if (const BodyItem* item = onBody ? body.item(entity) : nullptr; item != nullptr && !item->inPlane) {
-      layers.strokes.push_back({m_c.bodyPath(*item), color, true, Qt::SolidLine});
+      layers.strokes.push_back({m_c.bodyPath(*item), color, true, Qt::SolidLine, {}});
     }
     if (const auto p = onBody ? body.pointAt(entity) : model.pointAt(entity)) {
       ballOf(entity, m_c.toScreen(*p), color);
@@ -1733,12 +1778,22 @@ HighlightLayers SketchOverlay::highlightLayers(const std::vector<std::pair<QStri
     const CurveData* c = onBody ? nullptr : model.curve(entity);
     if (const Curve2* curve = onBody ? body.curve(entity) : c != nullptr ? &c->curve : nullptr) {
       // Bent with a curved face's sketch (mitcad#1768).
-      const QPolygonF polyline = m_c.screenPath(curve->sample(2.0 * m_c.pixel()));
+      const std::vector<V2> points = curve->sample(2.0 * m_c.pixel());
+      const QPolygonF polyline = m_c.screenPath(points);
       // A sketch curve's highlight in the curve's own line type
       // (mitcad#1619): a selected or hovered construction line stays
       // dashed, a centre line dash-dot; a body's edge solid.
       const Qt::PenStyle lineStyle = c != nullptr ? sketchCurvePenStyle(c->construction, c->centerline) : Qt::SolidLine;
       strokeOf(entity, polyline, color, lineStyle);
+      // Its dashes the view's own pieces of the curve (mitcad#3076): one
+      // clean stroke over the curve's dashes, not Qt's pattern from the
+      // curve's start, which lengthens with the pen.
+      if (lineStyle != Qt::SolidLine) {
+        for (const std::vector<V2>& piece :
+             laidDashes(*curve, points, lineStyle, m_c.viewer().sketchDashPeriod())) {
+          layers.strokes.back().dashes.push_back(m_c.screenPath(piece));
+        }
+      }
       if (c != nullptr && !curves.contains(entity)) {
         curves << entity;
         curveLines << penStyleName(lineStyle);
@@ -1777,6 +1832,12 @@ HighlightLayers SketchOverlay::highlightLayers(const std::vector<std::pair<QStri
     summary->points = static_cast<int>(balled.size());
     summary->markers = static_cast<int>(layers.markers.size());
     summary->curveLines = curveLines;
+    for (const HighlightStroke& stroke : layers.strokes) {
+      if (!stroke.dashes.empty()) {
+        ++summary->laidStrokes;
+        summary->laidPieces += static_cast<int>(stroke.dashes.size());
+      }
+    }
     // The order paintHighlightLayers paints in.
     summary->markersOver = markersOverHighlights(highlightPassOrder());
   }
@@ -1825,6 +1886,19 @@ void SketchOverlay::logHighlightSummary(const HighlightSummary& summary) {
   if (lines != m_loggedHighlightLines) {
     m_loggedHighlightLines = lines;
     qDebug().noquote() << QStringLiteral("Sketch overlay lines: %1").arg(lines);
+  }
+  // "Sketch overlay laid dashes: 2 strokes, 14 pieces" (mitcad#3076): the
+  // highlights of dashed and dash-dot curves painted as the view's pieces
+  // of the curve (the hover over the selection is a second stroke).
+  const QString laid = summary.laidStrokes == 0
+                           ? QStringLiteral("none")
+                           : QStringLiteral("%1 stroke%2, %3 pieces")
+                                 .arg(summary.laidStrokes)
+                                 .arg(summary.laidStrokes == 1 ? QString() : QStringLiteral("s"))
+                                 .arg(summary.laidPieces);
+  if (laid != m_loggedLaidDashes) {
+    m_loggedLaidDashes = laid;
+    qDebug().noquote() << QStringLiteral("Sketch overlay laid dashes: %1").arg(laid);
   }
   // "Sketch overlay highlight look: 4 px, selection color #1f7aff"
   // (mitcad#1803): the width the highlighted curves are painted with and

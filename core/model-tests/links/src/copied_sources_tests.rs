@@ -105,6 +105,7 @@ impl LinkResolver for Library {
             build: None,
             rows: Default::default(),
             non_printable: false,
+            parts: Vec::new(),
         })
     }
 }

@@ -51,8 +51,8 @@
 //! the offset number) per offset number, all different. Each tool change
 //! must load the station's tool with the station's geometry and the
 //! offset number's wear added once (the threading tool's station and
-//! offset number differ); the block's M6 after the remap's own change
-//! changes nothing. The same run in the order of LinuxCNC's own
+//! offset number differ); the T word is the whole change, with no M6
+//! after it. The same run in the order of LinuxCNC's own
 //! `lathe-fanucy` sample configuration, on that sample's own files where
 //! the interpreter's installation has them ("lathe-fanucy sample:
 //! skipped" otherwise); and a program of one order run on the other
@@ -565,14 +565,14 @@ fn tool_table(program: &TurningProgram) -> String {
 /// them parsed (the rest, as `CANON_PLANE_XZ`, as text), and the line
 /// number of the block that made it (none without one: `N.....`).
 #[derive(Debug)]
-struct Call {
-    name: String,
-    args: Vec<String>,
+pub(crate) struct Call {
+    pub(crate) name: String,
+    pub(crate) args: Vec<String>,
     block: Option<u32>,
 }
 
 impl Call {
-    fn num(&self, i: usize) -> f64 {
+    pub(crate) fn num(&self, i: usize) -> f64 {
         self.args
             .get(i)
             .and_then(|a| a.parse::<f64>().ok())
@@ -588,7 +588,12 @@ fn interpret(sim: &Path, name: &str, text: &str, table: &str, config: &Config) -
 
 /// Runs the interpreter on `text`: its calls, or what it said when it
 /// stopped (a block it refuses: exit status 1) with its calls up to there.
-fn run_interpreter(sim: &Path, name: &str, text: &str, table: &str) -> Result<Vec<Call>, String> {
+pub(crate) fn run_interpreter(
+    sim: &Path,
+    name: &str,
+    text: &str,
+    table: &str,
+) -> Result<Vec<Call>, String> {
     run_interpreter_with(sim, name, text, table, "")
 }
 
@@ -817,10 +822,10 @@ fn replay(calls: &[Call], inches: bool) -> Run {
             "MIST_ON" => mist = true,
             "MIST_OFF" => mist = false,
             "SELECT_TOOL" => selected = Some(c.num(0) as u32),
-            // A remapped T word's block (mitcad#2804): its M6 after the
-            // remap's own change, to the same tool before any motion, is
-            // part of that change and leaves its offsets as they are.
-            "CHANGE_TOOL" if changing && tool.is_some() && tool == selected => {}
+            // Every change counts, a remapped T word's too (mitcad#2804,
+            // GitHub mitcad/Mitcad#949): the T word is the whole change, so
+            // a second change after the remap's own (an M6 in the block)
+            // shows as one change too many against the program's tools.
             "CHANGE_TOOL" => {
                 tool = selected;
                 run.changes.push((selected.expect("T before M6"), None));

@@ -1,0 +1,78 @@
+# SPDX-License-Identifier: MIT
+# Surface Revolve's and Surface Helix's Axis take a straight free edge of a
+# surface body (mitcad#2889, a follow-up of mitcad#2820), on
+# surface-revolve-free-edge.json (a box whose top face was unstitched and
+# deleted, its rim edge along y = 0 from (0, 0, 5) to (20, 0, 5), and a
+# sketch in that edge's plane with a circle above the edge, and another
+# with a line square to it):
+#   Surface Revolve's Axis offers the rim's free edge as an edge of its
+#   own (named by its opening and middle point); a click takes that single
+#   edge, the preview turns the circle about it, and OK adds the revolve;
+#   Surface Helix's Axis takes the same edge, the preview moves the line
+#   along it, and OK adds the helix;
+#   the design is saved; surface-revolve-free-edge-reopen.mitcad-ui opens
+#   it again and edits both.
+# Run by tools/ui-surface-revolve-free-edge-test.sh (Linux),
+# tools/ui-windows-surface-revolve-free-edge-test.ps1 (Windows) and
+# tools/ui-macos-surface-revolve-free-edge-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+
+# Surface Revolve of the circle about the rim's edge along y = 0.
+mark
+command surface.revolve
+wait-log '^Command Surface Revolve started'
+wait-idle
+click-logged '^Sketch entity F4/c1 at '
+wait-log '^Surface Revolve Profiles: 1 ' 30
+wait-idle
+mark
+click-logged '^Panel Surface Revolve input axis at '
+wait-log '^Pick edge F1[.]b0/[{]"at":\[10,0,5\],"opening":[{]"faces":' 20
+wait-idle
+mark
+click-pick 'edge F1[.]b0/[{]"at":\[10,0,5\][^ ]* at '
+wait-log '^Surface Revolve Axis: 1 edge [[]edge [{]"at":\[10,0,5\][^ ]* of F1[.]b0' 20
+expect-no-log ' not taken: '
+wait-log '^Preview Surface Revolve: ok' 60
+wait-idle 60
+expect-no-log '^Panel Surface Revolve error: '
+mark
+button '^OK$'
+wait-log '^Added surface revolve of ' 60
+wait-log '^Timeline Revolve1 at ' 30
+wait-idle 60
+
+# Surface Helix of the line about the same edge: the line of Sketch2, as
+# Sketch1 is hidden once the revolve uses it.
+mark
+command surface.helix
+wait-log '^Command Surface Helix started'
+wait-idle
+click-logged '^Sketch entity F5/c[0-9]+ at '
+wait-log '^Surface Helix Profiles: 1 sketch curve \[sketch curve c[0-9]+ of F5\]' 30
+wait-idle
+mark
+click-logged '^Panel Surface Helix input axis at '
+wait-log '^Pick edge F1[.]b0/[{]"at":\[10,0,5\],"opening":[{]"faces":' 20
+wait-idle
+mark
+click-pick 'edge F1[.]b0/[{]"at":\[10,0,5\][^ ]* at '
+wait-log '^Surface Helix Axis: 1 edge [[]edge [{]"at":\[10,0,5\][^ ]* of F1[.]b0' 20
+expect-no-log ' not taken: '
+wait-log '^Preview Surface Helix: ok' 60
+wait-idle 60
+expect-no-log '^Panel Surface Helix error: '
+mark
+button '^OK$'
+wait-log '^Added surface helix of 0 profiles and 1 curves' 60
+wait-log '^Timeline Helix1 at ' 30
+wait-idle 60
+
+command file.save
+wait-log '^Saved '
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

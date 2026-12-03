@@ -428,6 +428,10 @@ CommandDef gearPairCommand(const CommandContext& context, DocumentHost& host) {
       // Spur or helical gears with cycloidal teeth (mitcad#2607): no
       // pressure angle.
       query.insert(QStringLiteral("tooth_form"), QStringLiteral("cycloid"));
+    } else if (kind == QStringLiteral("lantern")) {
+      // A lantern gear (the fewer teeth) and its driver (mitcad#2607): no
+      // pressure angle.
+      query.insert(QStringLiteral("tooth_form"), QStringLiteral("lantern"));
     } else {
       if (kind != QStringLiteral("any")) {
         query.insert(QStringLiteral("kind"), kind);
@@ -491,7 +495,8 @@ CommandDef gearPairCommand(const CommandContext& context, DocumentHost& host) {
                   {{QStringLiteral("any"), QStringLiteral("Spur or Helical")},
                    {QStringLiteral("spur"), QStringLiteral("Spur")},
                    {QStringLiteral("helical"), QStringLiteral("Helical")},
-                   {QStringLiteral("cycloid"), QStringLiteral("Cycloid")}},
+                   {QStringLiteral("cycloid"), QStringLiteral("Cycloid")},
+                   {QStringLiteral("lantern"), QStringLiteral("Lantern")}},
                   QStringLiteral("any"))
           .withOnChange(find)
           .withVisible(folded),
@@ -502,7 +507,8 @@ CommandDef gearPairCommand(const CommandContext& context, DocumentHost& host) {
                   QStringLiteral("20"))
           .withOnChange(find)
           .withVisible([folded](const CommandState& state) {
-            return folded(state) && state.choice(QStringLiteral("kind")) != QStringLiteral("cycloid");
+            const QString kind = state.choice(QStringLiteral("kind"));
+            return folded(state) && kind != QStringLiteral("cycloid") && kind != QStringLiteral("lantern");
           }),
       choiceInput(QStringLiteral("modules"), QObject::tr("Modules"),
                   {{QStringLiteral("standard"), QStringLiteral("All Standard")},

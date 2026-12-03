@@ -27,3 +27,12 @@ mod path_pattern_inner_element_tests;
 mod copy_once_tests;
 // A pattern's run of cuts whose tools cannot be united (mitcad#2756).
 mod crossing_cut_run_tests;
+// Table Pattern: copies of features per row of a design table (mitcad#2691).
+mod table_pattern_tests;
+// Table Pattern rows that leave out some of the copied features by their
+// suppression conditions, and boolean columns (mitcad#2691).
+mod table_pattern_rows_tests;
+// Mirrors and patterns repeat face drafts on the copies (mitcad#3069).
+mod mirrored_draft_tests;
+// Where a pattern's elements are, for its panel's dots (mitcad#3050).
+mod element_points_3050_tests;

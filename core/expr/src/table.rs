@@ -9,7 +9,7 @@ use std::sync::Arc;
 use super::ast::Expr;
 use super::eval::{EvalContext, EvalError, Lookup, Value};
 use super::format::{format_number, format_value, value_to_expression};
-use super::limits::{self, Bounds, LimitError, LimitExprs, Limited, ParamLimits};
+use super::limits::{self, Bounds, LimitError, LimitExprs, Limited, ParamLimits, ParamType};
 use super::lookups::{ColumnError, TableColumn};
 use super::parser::ParseError;
 use super::units::{Quantity, Unit};
@@ -278,6 +278,14 @@ impl Parameter {
         self.allowed.as_deref()
     }
 
+    /// Its type (mitcad#2691): the one set explicitly, else the one its
+    /// unit and limits give ([`ParamType::derived`]).
+    pub fn value_type(&self) -> ParamType {
+        self.limits.value_type.unwrap_or_else(|| {
+            ParamType::derived(self.unit, self.limit_exprs.has_values(), self.bounds.step)
+        })
+    }
+
     /// The names its limit expressions reference, each once.
     pub fn limit_references(&self) -> Vec<&str> {
         let mut names: Vec<&str> = Vec::new();
@@ -525,6 +533,12 @@ impl TableError {
                 limit.describe(),
                 error.message()
             ),
+            // A type that does not fit (mitcad#2691): `Holes is in mm: a
+            // boolean has no unit.`
+            Self::Limit {
+                parameter,
+                error: LimitError::Type(mismatch),
+            } => format!("{parameter} {mismatch}."),
             _ => return None,
         })
     }
@@ -1251,6 +1265,11 @@ impl ParameterTable {
             parameter: def.name.to_owned(),
             error,
         };
+        // The type set on it fits its unit and values (mitcad#2691).
+        if let Some(value_type) = def.limits.value_type() {
+            limits::check_type(value_type, def.unit, def.limits.has_values())
+                .map_err(|mismatch| limit_error(LimitError::Type(mismatch)))?;
+        }
         // A text parameter (mitcad#664): its expression's text, no limits
         // but allowed values (mitcad#798).
         if def.unit.is_text() {

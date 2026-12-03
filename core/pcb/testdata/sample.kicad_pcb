@@ -271,6 +271,11 @@
 		(stroke (width 0.15) (type default))
 		(layer "F.SilkS")
 	)
+	(gr_curve
+		(pts (xy 2 12) (xy 4 14) (xy 8 14) (xy 10 12))
+		(stroke (width 0.15) (type default))
+		(layer "F.SilkS")
+	)
 	(gr_text "SAMPLE"
 		(at 25 5 0)
 		(layer "F.SilkS")

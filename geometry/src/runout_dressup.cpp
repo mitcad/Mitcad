@@ -1333,6 +1333,7 @@ std::vector<PartialChain> partial_chains(const Shape& body, const std::vector<in
   if (chamfer) {
     BRepFilletAPI_MakeChamfer maker(body.occt());
     maker.StopChainsAtTurns(selected);
+    maker.SetTangentEdges(true); // as bevel's (mitcad#3038)
     for (int edge = 0; edge < body.edge_count(); ++edge) {
       if (owner[static_cast<std::size_t>(edge)] >= 0 && maker.Contour(body.edge(edge)) == 0) {
         maker.Add(1.0, body.edge(edge));
@@ -1456,6 +1457,36 @@ ShapePtr over_selected_edges(const std::string& feature, const Shape& body, cons
                      std::to_string(y1) + " z " + std::to_string(z1));
       }
       return failed(std::string("the result still shows the role ") + role);
+    }
+  }
+  // Each selected edge keeps its dressup (mitcad#2972): where the dressup
+  // is about as small as the geometry's tolerances (a 0.00002 bevel), the
+  // booleans that put the body back round the unselected edges may merge
+  // its faces away and leave the body's sharp edge, a valid solid without
+  // the dressup asked for.
+  for (const PartialChain& chain : chains) {
+    for (std::size_t i = 0; i < chain.edges.size(); ++i) {
+      if (chain.selected[i] == 0) {
+        continue;
+      }
+      const std::string edge = body.edge_name(chain.edges[i]);
+      // (A face's name, or a piece's: the name and #k.)
+      const auto of_edge = [&](const std::string& name, const std::string& role) {
+        const std::string own = feature + ":" + role + "(" + edge + ")";
+        return name.compare(0, own.size(), own) == 0 && (name.size() == own.size() || name[own.size()] == '#');
+      };
+      bool kept = false;
+      for (int f = 0; f < result->face_count() && !kept; ++f) {
+        for (const std::string& name : result->face_names(f)) {
+          if (of_edge(name, "fillet") || of_edge(name, "chamfer")) {
+            kept = true;
+            break;
+          }
+        }
+      }
+      if (!kept) {
+        return failed("a selected edge's dressup is lost");
+      }
     }
   }
   if (!is_valid(result->occt())) {

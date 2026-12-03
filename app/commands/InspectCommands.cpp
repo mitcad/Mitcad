@@ -93,6 +93,7 @@
 #include "PropertiesReport.hpp"
 #include "SurfaceAnalysis.hpp"
 #include "ThicknessAnalysis.hpp"
+#include "../view/MeasurementWire.hpp"
 #include "mitcad/geometry/datum.hpp"
 #include "mitcad/geometry/import.hpp"
 #include "mitcad/geometry/shape.hpp"
@@ -179,6 +180,18 @@ QString describeMeasured(const QJsonObject& item, QStringList& log, const QStrin
     describeCircle(circle.value(QStringLiteral("radius")).toDouble(),
                    xyzIn(circle.value(QStringLiteral("center")), unit), lines, log, unit);
   }
+  // A toroidal face's supporting ring (mitcad#3101).
+  const QJsonObject torus = item.value(QStringLiteral("torus")).toObject();
+  const auto ring = [&](const char* key, const QString& label) {
+    if (torus.value(QLatin1String(key)).isDouble()) {
+      const double value = torus.value(QLatin1String(key)).toDouble();
+      lines << QStringLiteral("%1: %2").arg(label, lengthInUnit(value, unit));
+      log << QStringLiteral("%1 %2").arg(QString::fromLatin1(key), n(value));
+    }
+  };
+  ring("inner_diameter", QObject::tr("Inner diameter"));
+  ring("outer_diameter", QObject::tr("Outer diameter"));
+  ring("tube_radius", QObject::tr("Tube radius"));
   // A cylinder's, cone's or circle's axis, or a construction axis
   // (mitcad#647): its point (the centre) and direction.
   const QJsonObject axis = item.value(QStringLiteral("axis")).toObject();
@@ -214,15 +227,10 @@ QJsonArray segmentPlaces(const gp_Pnt& p, const gp_Pnt& q) {
 // The main distance as a dimension line (mitcad#1979): the line between its
 // points and each end as a vertex of its own, which the measurement wire
 // draws as a ball (its end marks), seen where the axis distance's guide
-// runs on through them.
+// runs on through them; coincident points one mark (mitcad#2989,
+// view/MeasurementWire.hpp).
 void addDimension(BRep_Builder& builder, TopoDS_Compound& drawn, const gp_Pnt& p, const gp_Pnt& q) {
-  if (p.Distance(q) > 1e-9) {
-    builder.Add(drawn, BRepBuilderAPI_MakeEdge(p, q).Edge());
-    builder.Add(drawn, BRepBuilderAPI_MakeVertex(p).Vertex());
-    builder.Add(drawn, BRepBuilderAPI_MakeVertex(q).Vertex());
-  } else {
-    builder.Add(drawn, BRepBuilderAPI_MakeVertex(p).Vertex());
-  }
+  addMeasurementDimension(builder, drawn, p, q);
 }
 
 // Δx, Δy and Δz from the first point to the second as rows of their own
@@ -236,8 +244,9 @@ void insertDeltaRows(std::vector<Inspection::Value>& values, const gp_Pnt& p, co
 }
 
 // What the measure query says of one selection as the rows of its group in
-// the panel (mitcad#1010): Diameter, Radius, Area, Length, Volume,
-// Position, the axis through its point and its direction, as they apply;
+// the panel (mitcad#1010): Diameter, Radius, a toroidal face's Inner
+// diameter, Outer diameter and Tube radius (mitcad#3101), Area, Length,
+// Volume, Position, the axis through its point and its direction, as they apply;
 // a circle without an axis its centre.
 std::vector<Inspection::Value> measuredValues(const QJsonObject& item, const QString& unit) {
   std::vector<Inspection::Value> values;
@@ -247,6 +256,21 @@ std::vector<Inspection::Value> measuredValues(const QJsonObject& item, const QSt
     const double radius = circle.value(QStringLiteral("radius")).toDouble();
     values.push_back(valueRow(QObject::tr("Diameter"), lengthInUnit(2.0 * radius, unit)));
     values.push_back(valueRow(QObject::tr("Radius"), lengthInUnit(radius, unit)));
+  }
+  // A toroidal face's supporting ring (mitcad#3101): its inner diameter
+  // where it has an opening, its outer one and its tube's radius.
+  const QJsonObject torus = item.value(QStringLiteral("torus")).toObject();
+  if (torus.value(QStringLiteral("inner_diameter")).isDouble()) {
+    values.push_back(valueRow(QObject::tr("Inner diameter"),
+                              lengthInUnit(torus.value(QStringLiteral("inner_diameter")).toDouble(), unit)));
+  }
+  if (torus.value(QStringLiteral("outer_diameter")).isDouble()) {
+    values.push_back(valueRow(QObject::tr("Outer diameter"),
+                              lengthInUnit(torus.value(QStringLiteral("outer_diameter")).toDouble(), unit)));
+  }
+  if (torus.value(QStringLiteral("tube_radius")).isDouble()) {
+    values.push_back(valueRow(QObject::tr("Tube radius"),
+                              lengthInUnit(torus.value(QStringLiteral("tube_radius")).toDouble(), unit)));
   }
   const auto add = [&](const char* key, const QString& name, QString (*shown)(double, const QString&)) {
     if (item.value(QLatin1String(key)).isDouble()) {
@@ -413,7 +437,8 @@ TopoDS_Shape axisLine(const QJsonObject& item) {
     half = std::sqrt(area);
   }
   const gp_Vec along = direction.Normalized() * half;
-  return BRepBuilderAPI_MakeEdge(origin.Translated(-along), origin.Translated(along)).Edge();
+  // Null where the query's numbers give no finite line (mitcad#2989).
+  return measurementSegment(origin.Translated(-along), origin.Translated(along));
 }
 
 // A pick in the words of Measure's history (mitcad#648): "Face of Body1",
@@ -900,8 +925,8 @@ CommandDef measureCommand() {
           const gp_Pnt p = pointOf(points.at(0));
           const gp_Pnt q = pointOf(points.at(1));
           axisRow.places = segmentPlaces(p, q);
-          if (p.Distance(q) > 1e-9) {
-            builder.Add(guides, BRepBuilderAPI_MakeEdge(p, q).Edge());
+          if (const TopoDS_Edge segment = measurementSegment(p, q); !segment.IsNull()) {
+            builder.Add(guides, segment);
           }
         }
         result.values.push_back(axisRow);

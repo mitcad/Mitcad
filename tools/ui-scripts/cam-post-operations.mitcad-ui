@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: MIT
+# Post Process… on an operation's Browser row (mitcad#2806, GitHub
+# mitcad/Mitcad#875; app/COMMANDS.md "The CNC group"), the input script of
+# tools/ui-cam-post-operations-test.sh (Linux), on
+# tools/ui-scripts/cam-post-operations.json (a lathe on the Fanuc turning
+# dialect, Setup 1 with canned cycles: Turn Facing 1, Turn Roughing 1 and
+# Turn Finishing 1):
+#
+#   1. Turn Finishing 1's row's Post Process…: the dialog with the Setup
+#      fixed, the operation named and the warning that the two earlier
+#      operations are left out;
+#   2. Post… and the save dialog: the program of the finish alone (the
+#      wrapper reads it: named for it, the finish written as moves, no
+#      G70 or G71, no other operation), not recorded as the setup's
+#      program last posted.
+wait-idle 30
+wait-log '^Browser CAM: Setup 1 \[Turn Facing 1 [a-z_]+, Turn Roughing 1 [a-z_]+, Turn Finishing 1 [a-z_]+\]$' 30
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. The finish's row: Post Process… for it alone.
+mark
+context-menu-logged '^Browser Root/CAM/Setup 1/Turn Finishing 1 at ' 'Post Process…'
+focus-dialog '^Post Process$'
+wait-log '^CAM post dialog: operations Turn Finishing 1, after 2 earlier operation\(s\) left out$'
+wait-log '^CAM post dialog: setup Setup 1, fanuc_turning, millimetres$'
+expect-widget-property camPostOperations text 'Turn Finishing 1'
+expect-widget-property camPostSetup enabled false
+
+# 2. Written to finish.nc.
+mark
+button '^Post'
+focus-dialog '^Save G-code$'
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/finish.nc"
+key Return
+wait-log '^CAM post written: .*finish[.]nc: fanuc_turning, millimetres, [1-9][0-9]* lines$' 30
+expect-file "${MITCAD_TEST_WORK}/finish.nc"
+expect-never 'TestDriver: FAIL|CAM post refused|CAM post recorded|CAM post not recorded'

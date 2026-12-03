@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MIT
+# Whether MitCad Cloud links reach this MitCad (mitcad#2450), the fourth
+# start: MitCad Cloud off (MITCAD_TEST_CLOUD_ENABLED=0) while the links open
+# another MitCad again: nothing asked, nothing checked. Run by the wrappers
+# of link-scheme-ask.mitcad-ui.
+wait-idle
+wait-log '^Links: not asking [(]MitCad Cloud is off[)]$' 60
+expect-never '^Links: scheme question:'
+expect-never '^Links: scheme opens '
+expect-never 'TestDriver: FAIL'

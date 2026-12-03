@@ -160,6 +160,16 @@ struct LayoutButton {
 
 class LayoutUserLayer {
 public:
+  // The layer's format, written always as kVersion; `version` is the one a
+  // layer was read as (a new layer's kVersion). 1: the first. 2: written
+  // by a build with either the File menu of mitcad#2628 (moved to it once,
+  // migrateFileMenu) or the Assemble group's changes copied to the
+  // Assembly tab (mitcad#2859, moveGroupToTab), not both. 3 (the merge of
+  // the two, mitcad#2988): both. A layer below 3 is moved to the File menu
+  // (again for a 2 that has it: nothing changes then); only a layer of 1
+  // has its Assemble changes copied (a 2's are the Solid group's own).
+  static constexpr int kVersion = 3;
+  int version = kVersion;
   std::vector<LayoutChange> changes;
   // The commands pinned to the toolbar (mitcad#1001, mitcad#1084), per tab
   // in the order pinned: each a button in its home group after the group's
@@ -174,12 +184,6 @@ public:
   // Toolbar groups hidden by the user, by place (for example SKETCH/INSERT).
   // Their layout entries, button choices and pins stay in the layer.
   QStringList hiddenGroups;
-  // The version of the layer's format: toJson() writes kVersion; a layer
-  // read from the settings has the version it was saved with (1 before
-  // mitcad#2859; its changes of SOLID/ASSEMBLE are then an earlier
-  // version's, upgraded once by moveGroupToTab).
-  static constexpr int kVersion = 2;
-  int version = kVersion;
 
   bool isEmpty() const { return changes.empty() && pins.isEmpty() && hiddenTabs.isEmpty() && hiddenGroups.isEmpty(); }
   // An empty layer and `error` in words for a malformed document.
@@ -250,6 +254,19 @@ public:
   // `base` with the changes applied, in order; a change of a place the
   // layout does not have is skipped with a log line.
   CommandLayout applied(const CommandLayout& base) const;
+
+  // A layer made for the File menu before mitcad#2628 (version 1) moved to
+  // the File menu of `defaults` (the shipped one): the changes of the File
+  // menu's places that named an entry of the old File menu which has left
+  // it (Open from Project, the MitCad Cloud submenu, Check for Newer
+  // Versions, …) are dropped, a hide of an entry the new File menu has in
+  // another place (New Project, Web Viewer) follows it there, and what the
+  // user added of their own stays (an addition to the gone MitCad Cloud
+  // submenu goes to the File menu itself); changes of other places, the
+  // pins and the hidden tabs are kept as they are. The new File menu's own
+  // entries come with the default. Returns how many changes were dropped
+  // or moved; the layer's version is kVersion after it.
+  int migrateFileMenu(const CommandLayout& defaults);
 };
 
 // The application's layout, read once (mitcad#1951): the default file and

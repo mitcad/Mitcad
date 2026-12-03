@@ -274,7 +274,8 @@ int exportStartType(const QString& remembered, bool sketch, bool sketches) {
 std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int selectedBodies,
                                       const QVector<QPair<QString, QString>>& sketches,
                                       const QString& sketch, bool occurrences, const QString& designUnit,
-                                      const ExportPlates& plates, const QVector<QPair<QString, QString>>& frames) {
+                                      const ExportPlates& plates, const QVector<QPair<QString, QString>>& frames,
+                                      const QVector<QPair<QString, QString>>& others, const QString& startOther) {
   // The last export's choices (mitcad#1164).
   QSettings settings;
   settings.beginGroup(QLatin1String(kExportGroup));
@@ -306,6 +307,17 @@ std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int 
   for (const ExportType& entry : kTypes) {
     type->addItem(QCoreApplication::translate("Export", entry.label));
   }
+  // The other kinds of file (mitcad#2628) after a line, each with its
+  // command's id; their own windows ask the rest.
+  if (!others.isEmpty()) {
+    type->insertSeparator(type->count());
+    for (const auto& [command, label] : others) {
+      type->addItem(label, command);
+    }
+  }
+  const auto otherOf = [type](int index) {
+    return index >= kTypeCount ? type->itemData(index).toString() : QString();
+  };
   form->addRow(QObject::tr("&Type:"), type);
   auto* bodies = new QComboBox;
   bodies->addItem(QObject::tr("All bodies"));
@@ -413,6 +425,10 @@ std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int 
   dropBox->setChecked(true);
   dropBox->setToolTip(QObject::tr("The lowest point of each piece onto the bed"));
   form->addRow(QString(), dropBox);
+  auto* handOver = new QLabel(QObject::tr("The next window asks where the file goes."));
+  handOver->setObjectName(QStringLiteral("exportHandOver"));
+  handOver->setWordWrap(true);
+  layout->addWidget(handOver);
   auto* message = new QLabel;
   setErrorStyleSheet(message);
   layout->addWidget(message);
@@ -420,7 +436,19 @@ std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int 
 
   // The rows a type uses; the file's extension follows the type and the
   // type the extension typed.
+  // The rows of the model's types, hidden for another kind of file.
+  const QList<QWidget*> modelRows{bodies, coordinates, unit, refinement, stlFormat, sketchBox, dxfUnit,
+                                  construction, pointsBox, plateBox, slicerBox, onBed, centerBox, dropBox};
   const auto showRows = [=] {
+    const bool other = !otherOf(type->currentIndex()).isEmpty();
+    form->setRowVisible(fileRow, !other);
+    handOver->setVisible(other);
+    if (other) {
+      for (QWidget* row : modelRows) {
+        form->setRowVisible(row, false);
+      }
+      return;
+    }
     const QString format = QLatin1String(kTypes[type->currentIndex()].format);
     const bool mesh = isMeshType(format);
     // A web page shows the design as the view does: every visible body
@@ -457,7 +485,7 @@ std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int 
   };
   QObject::connect(type, &QComboBox::currentIndexChanged, &dialog, [=](int index) {
     QFileInfo info(file->text());
-    if (typeOfSuffix(info.suffix(), index) != index && !file->text().isEmpty()) {
+    if (index >= 0 && index < kTypeCount && typeOfSuffix(info.suffix(), index) != index && !file->text().isEmpty()) {
       const QString base = info.suffix().isEmpty() ? file->text() : file->text().chopped(info.suffix().size() + 1);
       const QSignalBlocker blocker(file);
       file->setText(base + QLatin1Char('.') + QLatin1String(kTypes[index].suffix));
@@ -489,6 +517,9 @@ std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int 
     }
   });
   type->setCurrentIndex(start);
+  if (!startOther.isEmpty() && type->findData(startOther) >= kTypeCount) {
+    type->setCurrentIndex(type->findData(startOther));
+  }
   showRows();
   file->setFocus();
   file->selectAll();
@@ -522,8 +553,27 @@ std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int 
                             .arg(selectedBodies > 0 ? QStringLiteral("Selected bodies (%1)").arg(selectedBodies)
                                                     : QStringLiteral("All bodies"));
 
+  if (!others.isEmpty()) {
+    QStringList offeredOthers;
+    for (const auto& otherEntry : others) {
+      offeredOthers << otherEntry.first;
+    }
+    qDebug().noquote() << QStringLiteral("Export dialog others: %1%2")
+                              .arg(offeredOthers.join(QStringLiteral(" | ")),
+                                   type->currentIndex() >= kTypeCount
+                                       ? QStringLiteral(", starts at %1").arg(otherOf(type->currentIndex()))
+                                       : QString());
+  }
+
   prepareModal(&dialog);
   while (execDialog(&dialog) == QDialog::Accepted) {
+    if (const QString other = otherOf(type->currentIndex()); !other.isEmpty()) {
+      // Handed over: the command's own window asks where it goes.
+      qDebug().noquote() << QStringLiteral("Export dialog: %1, handed to %2").arg(type->currentText(), other);
+      ExportChoice choice;
+      choice.other = other;
+      return choice;
+    }
     const ExportType& chosen = kTypes[type->currentIndex()];
     ExportChoice choice;
     choice.path = file->text().trimmed();
@@ -1179,7 +1229,7 @@ std::optional<MeshInsertChoice> askMeshInsert(QWidget* parent, const QString& fi
 }
 
 std::optional<InsertLinkChoice> askLinked(QWidget* parent, const QString& file, const QStringList& rows,
-                                          const QString& defaultRow) {
+                                          const QString& defaultRow, bool presets) {
   // Linked (the whole design, as before, or chosen parts of it,
   // mitcad#2130) or a copy; Enter takes the whole design linked, in its
   // default row when it has rows (mitcad#2695).
@@ -1221,10 +1271,13 @@ std::optional<InsertLinkChoice> askLinked(QWidget* parent, const QString& file, 
     row->setObjectName(QStringLiteral("insertLinkRow"));
     row->addItems(rows);
     row->setCurrentIndex(std::max(0, static_cast<int>(rows.indexOf(defaultRow))));
-    row->setToolTip(QObject::tr("The configuration row the design is linked in"));
+    // An open table's rows are presets (docs/ui-conventions.md,
+    // Configurations; mitcad#2691).
+    row->setToolTip(presets ? QObject::tr("The preset the design is linked in")
+                            : QObject::tr("The configuration row the design is linked in"));
     auto* rowForm = new QFormLayout;
     rowForm->setContentsMargins(panel::kTreeIndentation + 8, 0, 0, 0);
-    rowForm->addRow(QObject::tr("Configuration &row:"), row);
+    rowForm->addRow(presets ? QObject::tr("&Preset:") : QObject::tr("Configuration &row:"), row);
     choices->addLayout(rowForm);
   }
   choices->addWidget(parts);
@@ -1928,6 +1981,22 @@ QJsonObject importedDesign(const QJsonObject& result) {
   return designs.isEmpty() ? QJsonObject() : designs.first().toObject();
 }
 
+// The solids stored in the documents a design links (a package's top
+// design stores none of its own, mitcad#2966) and those their imports'
+// bodies match by volume, each document once.
+void addLinkedSolids(const QJsonArray& references, QStringList* seen, int* stored, int* matching) {
+  for (const QJsonValue& value : references) {
+    const QJsonObject reference = value.toObject();
+    const QString document = reference.value(QStringLiteral("document")).toString();
+    if (!seen->contains(document)) {
+      seen->append(document);
+      *stored += reference.value(QStringLiteral("stored_bodies")).toInt();
+      *matching += reference.value(QStringLiteral("matching_bodies")).toInt();
+    }
+    addLinkedSolids(reference.value(QStringLiteral("references")).toArray(), seen, stored, matching);
+  }
+}
+
 // What a FreeCAD document's bodies are: the history's features replayed
 // (each checked against the shape FreeCAD stored for it), fallen back to
 // their stored shapes or skipped; or FreeCAD's stored shapes alone.
@@ -2122,10 +2191,28 @@ void showImportReport(QWidget* parent, const QString& file, const QJsonObject& r
     const QJsonObject body = value.toObject();
     const double difference = std::abs(body.value(QStringLiteral("volume_difference")).toDouble(1.0));
     // A FreeCAD document's bodies are its stored shapes themselves.
+    // (1e-3: `BodyReport::VOLUME_LINE_TOLERANCE`, which the linked
+    // documents' counts below use.)
     if ((body.contains(QStringLiteral("mitcad")) && difference < 1e-3) || isFreeCadImport(result)) {
       ++matched;
     }
   }
+  // A design that stores no solids of its own (a package's top design,
+  // mitcad#2966): its linked documents' stored solids instead.
+  int linkedStored = 0;
+  int linkedMatching = 0;
+  if (fileBodies.isEmpty()) {
+    QStringList seen;
+    addLinkedSolids(design.value(QStringLiteral("references")).toArray(), &seen, &linkedStored, &linkedMatching);
+  }
+  const QString volumeLine =
+      !fileBodies.isEmpty() ? QObject::tr("%1 of the file's %2 solids match by volume.")
+                                  .arg(matched)
+                                  .arg(fileBodies.size())
+      : linkedStored > 0 ? QObject::tr("%1 of the %2 solids stored in its linked documents match by volume.")
+                               .arg(linkedMatching)
+                               .arg(linkedStored)
+                         : QObject::tr("The file stores no solids to compare them with.");
 
   QDialog dialog(parent);
   dialog.setWindowTitle(QObject::tr("Import Report"));
@@ -2292,14 +2379,12 @@ void showImportReport(QWidget* parent, const QString& file, const QJsonObject& r
                      design.value(QStringLiteral("program_version")).toString().toHtmlEscaped())
                 .arg(result.value(QStringLiteral("items")).toInt())
                 .arg(importCounts(result), freeCadBodies(design, bodies))
-          : QObject::tr("<b>%1</b> (%2)<br>%3 timeline items: %4.<br>%5 bodies; %6 of the file's %7 solids match "
-                        "by volume.")
+          : QObject::tr("<b>%1</b> (%2)<br>%3 timeline items: %4.<br>%5 bodies. %6")
                 .arg(file.toHtmlEscaped(), result.value(QStringLiteral("design")).toString().toHtmlEscaped())
                 .arg(result.value(QStringLiteral("items")).toInt())
                 .arg(importCounts(result))
                 .arg(bodies)
-                .arg(matched)
-                .arg(fileBodies.size());
+                .arg(volumeLine.toHtmlEscaped());
   // A FreeCAD document's parameters and expressions (stage 4).
   QStringList kept;
   const QString parameters = isFreeCadImport(result) ? freeCadParameters(design, &kept) : QString();
@@ -2777,14 +2862,18 @@ void showImportReport(QWidget* parent, const QString& file, const QJsonObject& r
       qDebug().noquote() << QStringLiteral("Import report features: %1: %2").arg(file, iptFeatureCounts(design));
     }
   } else {
-    qDebug().noquote() << QStringLiteral("Import report: %1: %2 items (%3), %4 bodies, %5 of the file's %6 solids match%7")
+    // A package's top design: its linked documents' solids (mitcad#2966).
+    const QString solids = !fileBodies.isEmpty() || linkedStored == 0
+                               ? QStringLiteral("%1 of the file's %2 solids match").arg(matched).arg(fileBodies.size())
+                               : QStringLiteral("%1 of the linked documents' %2 solids match")
+                                     .arg(linkedMatching)
+                                     .arg(linkedStored);
+    qDebug().noquote() << QStringLiteral("Import report: %1: %2 items (%3), %4 bodies, %5%6")
                               .arg(file)
                               .arg(result.value(QStringLiteral("items")).toInt())
                               .arg(importCounts(result))
                               .arg(bodies)
-                              .arg(matched)
-                              .arg(fileBodies.size())
-                              .arg(stop.isEmpty() ? QString() : QStringLiteral(", stopped %1").arg(stop));
+                              .arg(solids, stop.isEmpty() ? QString() : QStringLiteral(", stopped %1").arg(stop));
   }
   qDebug().noquote() << QStringLiteral("Import report summary: %1")
                             .arg(QTextDocumentFragment::fromHtml(summary).toPlainText().simplified());

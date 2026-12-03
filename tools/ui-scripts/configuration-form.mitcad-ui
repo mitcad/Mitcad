@@ -1,0 +1,123 @@
+# SPDX-License-Identifier: MIT
+# One card, not two (mitcad#2691, the owner 29.11.2026), the input script of
+# tools/ui-configuration-form-test.sh, run in the Floating and in the Docked
+# layout (CONFIGURATION_FORM_LAYOUT: floating or docked, in the pictures'
+# names) on configuration-form.json saved as configuration-form.mitcad in
+# the work folder: the options Width (published, a slider on the form) and
+# Height (not published), the published parameter Depth and the preset
+# Small. The Published Parameters panel is hidden at the start (the
+# runner's earlier start left it so). ASCII only.
+#   1. The Configuration panel shows the design's form: Width and Depth as
+#      its fields, the preset chooser in it (not the bar's own), the bar's
+#      chooser for Height only; the Published Parameters panel is hidden
+#      ("in the Configuration panel"). A picture of the panel.
+#   2. MANAGE > Published turned on: the choice is saved, but the panel
+#      stays hidden and the message band says where the published
+#      parameters are.
+#   3. Depth typed into the form in the Configuration panel: one undo
+#      step, the model takes it; Width (an option on the form) likewise.
+#   4. Width unpublished by a model command: its chooser is in the bar
+#      again, beside the form that keeps Depth. Depth unpublished too: the
+#      form leaves the Configuration panel, the bar's own Preset chooser
+#      comes back, and the Published Parameters panel shows again as the
+#      user chose it (its empty state).
+#   5. Depth published again: the form is back in the Configuration panel
+#      and the Published Parameters panel hidden again. The choice stays
+#      shown (the next start, configuration-form-restart.mitcad-ui).
+expect-ever 'View area' 600
+wait-idle 600
+expect-ever '^Favorite parameters panel at the start: hidden'
+
+# --- 1. The form in the Configuration panel; the other card hidden.
+wait-log '^Configuration panel: shown$' 30
+wait-log '^Configuration bar form: shown$' 30
+wait-log '^Favorite parameters panel: in the Configuration panel$' 30
+wait-log '^Configuration form: .*Width = 600 mm [(]slider[)]' 30
+wait-log '^Configuration form: .*Depth = 300 mm [(]field[)]' 30
+wait-log '^Configuration form rows: preset ' 30
+wait-log '^Configuration bar: Height = 400 mm [(]' 30
+wait-log '^Configuration form Width slider handle at ' 30
+wait-log '^Configuration form Depth at ' 30
+wait-log '^Configuration bar Height at ' 30
+wait-idle
+expect-widget-property configurationForm visible true
+expect-widget-property parameterFormConfigurationRow visible true
+expect-widget-property configurationRow visible false
+expect-widget-property favoriteParametersDock visible false
+expect-never '^Configuration bar Width at '
+expect-never '^Configuration bar Depth at '
+screenshot-widget configurationDock '${MITCAD_TEST_WORK}/configuration-form-${CONFIGURATION_FORM_LAYOUT}.png'
+
+# --- 2. MANAGE > Published on: saved, but the panel stays hidden.
+mark
+command manage.favorite_parameters
+wait-log '^Favorite parameters panel: shown$' 20
+wait-log '^Message band: info The published parameters are in the Configuration panel$' 20
+expect-setting favoriteParameters/shown true
+wait-idle
+expect-widget-property favoriteParametersDock visible false
+expect-widget-property configurationForm visible true
+
+# --- 3. The form's fields in the Configuration panel edit the design.
+capture-undo-depth depth
+mark
+focus-widget parameterFormField_Depth
+key ctrl+a
+type 350
+key Return
+wait-log '^Configuration form typed: Depth = 350$' 20
+wait-log '^Configuration form: .*Depth = 350 mm [(]field[)]' 30
+wait-idle
+expect-model-parameter Depth 350
+expect-undo-depth ${depth} 1
+capture-undo-depth width
+mark
+focus-widget parameterFormField_Width
+key ctrl+a
+type 800
+key Return
+wait-log '^Configuration form typed: Width = 800$' 20
+wait-log '^Configuration form: .*Width = 800 mm [(]slider[)]' 30
+wait-idle
+expect-model-parameter Width 800
+expect-undo-depth ${width} 1
+expect-widget-property favoriteParametersDock visible false
+
+# --- 4. Nothing published: the form leaves, the other card comes back.
+mark
+model-command '{"cmd": "set_parameter", "name": "Width", "published": false}'
+wait-log '^Configuration form: .*Depth = 350 mm [(]field[)]$' 30
+# Width off the form: its chooser in the bar again, beside the form.
+wait-log '^Configuration bar: Width = 800 mm [(].*; Height = 400 mm [(]' 30
+wait-log '^Configuration bar Width at ' 30
+wait-idle
+expect-widget-property configurationForm visible true
+expect-widget-property configurationField_Width visible true
+expect-widget-property favoriteParametersDock visible false
+mark
+model-command '{"cmd": "set_parameter", "name": "Depth", "published": false}'
+wait-log '^Configuration bar form: none$' 30
+wait-log '^Favorite parameters panel: on its own again$' 30
+wait-log '^Configuration bar row at ' 30
+wait-log '^Favorite parameters card: none$' 30
+wait-idle
+expect-widget-property configurationForm visible false
+expect-widget-property configurationRow visible true
+expect-widget-property configurationField_Width visible true
+expect-widget-property favoriteParametersDock visible true
+expect-setting favoriteParameters/shown true
+
+# --- 5. Published again: one card again.
+mark
+model-command '{"cmd": "set_parameter", "name": "Depth", "published": true}'
+wait-log '^Configuration bar form: shown$' 30
+wait-log '^Favorite parameters panel: in the Configuration panel$' 30
+# (The form logs its fields when they change: as they were before Depth
+# left it, nothing new.)
+wait-idle
+expect-widget-property configurationForm visible true
+expect-widget-property parameterFormField_Depth visible true
+expect-widget-property configurationRow visible false
+expect-widget-property favoriteParametersDock visible false
+expect-setting favoriteParameters/shown true
+expect-never 'Recompute failed|TestDriver: FAIL'

@@ -34,7 +34,7 @@ for layout in floating docked; do
     ui_run_app "favorite-parameters-$layout" --ui=qt --no-recovery --no-mcp --chrome="$layout" \
     --open "$files/favorite-parameters.mitcad"
   ui_expect_log 'Favorite parameter width set: 900 mm = 900 mm' "$layout: a typed value, the unit added"
-  ui_expect_log 'Favorite parameter width refused: 2600: ' "$layout: a value above the strict maximum refused"
+  ui_expect_log 'Favorite parameter width refused: 2600 mm: ' "$layout: a value above the strict maximum refused"
   ui_expect_log '^Favorite parameters card: none$' "$layout: the empty card"
   ui_expect_log 'TestDriver: done' "Favorite Parameters ($layout)"
   ui_expect_no_log '^TestDriver: FAIL' "$layout: no failed driver assertion"

@@ -2388,9 +2388,11 @@ ShapePtr tapered(const Shape& solid, const gp_Pln& neutral, const gp_Dir& pull, 
   // Walls that meet or vanish within the extrusion (mitcad#1851): the
   // taper with its topology events resolved where the draft cannot build
   // it, or builds it only by leaning walls through each other. Null where
-  // that fails too; throws when the whole profile closes before the end.
-  // (Fails soft: any failure but the whole profile closing, which is the
-  // person's to fix, keeps today's result or failure.)
+  // that fails too; throws when a narrowing taper closes the whole profile
+  // before the end (a widening one never does: its failed fuse is null
+  // here and explained by taper_failure, mitcad#3055). (Fails soft: any
+  // failure but the whole profile closing, which is the person's to fix,
+  // keeps today's result or failure.)
   const auto resolved = [&]() -> ShapePtr {
     if (near < 0) {
       return nullptr;
@@ -2911,6 +2913,15 @@ ShapePtr tapered_draft(const Shape& solid, const std::vector<bool>& leaned, cons
   for (int i = 0; i < solid.face_count(); ++i) {
     if (!leaned[static_cast<std::size_t>(i)]) {
       continue;
+    }
+    // A wall that is no plane, cylinder or cone (a spline's, an ellipse's or
+    // an offset curve's) is ruled with the rest as before, also now that
+    // the geometry kernel's draft takes a side extruded along the pull
+    // direction (port patch 2971, mitcad#2971): its draft of such a wall
+    // beside the planes at sharp corners is not the ruled taper's.
+    const GeomAbs_SurfaceType kind = BRepAdaptor_Surface(solid.face(i), false).GetType();
+    if (kind != GeomAbs_Plane && kind != GeomAbs_Cylinder && kind != GeomAbs_Cone) {
+      return ruled_taper(solid, leaned, neutral, pull, angle);
     }
     // OCCT leans a face into the material for a positive angle.
     draft.Add(solid.face(i), pull, -angle, neutral);

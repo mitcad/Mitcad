@@ -5,13 +5,22 @@
 #include <cstddef>
 #include <memory>
 #include <new>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <BRepCheck_Analyzer.hxx>
+#include <BRepCheck_Result.hxx>
+#include <BRepCheck_Status.hxx>
+#include <NCollection_IndexedMap.hxx>
+#include <NCollection_List.hxx>
+#include <TopAbs_ShapeEnum.hxx>
+#include <TopExp.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS_Iterator.hxx>
+#include <TopoDS_Shape.hxx>
 
 #include "mitcad/geometry/brep_import.hpp"
 #include "mitcad/geometry/cancel.hpp"
@@ -307,6 +316,146 @@ bool shape_is_valid(const geometry::Shape& shape) {
     throw std::bad_alloc();
   }
   return valid;
+}
+
+namespace {
+
+// A check status as a stable key (snake case, as the model's words for it
+// look it up); empty for no error.
+const char* status_key(BRepCheck_Status status) {
+  switch (status) {
+  case BRepCheck_NoError:
+    return "";
+  case BRepCheck_InvalidPointOnCurve:
+    return "invalid_point_on_curve";
+  case BRepCheck_InvalidPointOnCurveOnSurface:
+    return "invalid_point_on_curve_on_surface";
+  case BRepCheck_InvalidPointOnSurface:
+    return "invalid_point_on_surface";
+  case BRepCheck_No3DCurve:
+    return "no_3d_curve";
+  case BRepCheck_Multiple3DCurve:
+    return "multiple_3d_curve";
+  case BRepCheck_Invalid3DCurve:
+    return "invalid_3d_curve";
+  case BRepCheck_NoCurveOnSurface:
+    return "no_curve_on_surface";
+  case BRepCheck_InvalidCurveOnSurface:
+    return "invalid_curve_on_surface";
+  case BRepCheck_InvalidCurveOnClosedSurface:
+    return "invalid_curve_on_closed_surface";
+  case BRepCheck_InvalidSameRangeFlag:
+    return "invalid_same_range_flag";
+  case BRepCheck_InvalidSameParameterFlag:
+    return "invalid_same_parameter_flag";
+  case BRepCheck_InvalidDegeneratedFlag:
+    return "invalid_degenerated_flag";
+  case BRepCheck_FreeEdge:
+    return "free_edge";
+  case BRepCheck_InvalidMultiConnexity:
+    return "invalid_multi_connexity";
+  case BRepCheck_InvalidRange:
+    return "invalid_range";
+  case BRepCheck_EmptyWire:
+    return "empty_wire";
+  case BRepCheck_RedundantEdge:
+    return "redundant_edge";
+  case BRepCheck_SelfIntersectingWire:
+    return "self_intersecting_wire";
+  case BRepCheck_NoSurface:
+    return "no_surface";
+  case BRepCheck_InvalidWire:
+    return "invalid_wire";
+  case BRepCheck_RedundantWire:
+    return "redundant_wire";
+  case BRepCheck_IntersectingWires:
+    return "intersecting_wires";
+  case BRepCheck_InvalidImbricationOfWires:
+    return "invalid_imbrication_of_wires";
+  case BRepCheck_EmptyShell:
+    return "empty_shell";
+  case BRepCheck_RedundantFace:
+    return "redundant_face";
+  case BRepCheck_InvalidImbricationOfShells:
+    return "invalid_imbrication_of_shells";
+  case BRepCheck_UnorientableShape:
+    return "unorientable_shape";
+  case BRepCheck_NotClosed:
+    return "not_closed";
+  case BRepCheck_NotConnected:
+    return "not_connected";
+  case BRepCheck_SubshapeNotInShape:
+    return "subshape_not_in_shape";
+  case BRepCheck_BadOrientation:
+    return "bad_orientation";
+  case BRepCheck_BadOrientationOfSubshape:
+    return "bad_orientation_of_subshape";
+  case BRepCheck_InvalidPolygonOnTriangulation:
+    return "invalid_polygon_on_triangulation";
+  case BRepCheck_InvalidToleranceValue:
+    return "invalid_tolerance_value";
+  case BRepCheck_EnclosedRegion:
+    return "enclosed_region";
+  case BRepCheck_CheckFail:
+    return "check_fail";
+  default:
+    return "unknown";
+  }
+}
+
+} // namespace
+
+rust::Vec<rust::String> shape_validity_problems(const geometry::Shape& shape) {
+  rust::Vec<rust::String> out;
+  if (shape.occt().IsNull()) {
+    out.push_back(rust::String("shape no_shape"));
+    return out;
+  }
+  // As shape_is_valid: an allocation that fails in the checker is no
+  // answer (mitcad#132).
+  const std::size_t failed = geometry::failed_allocations_in_thread();
+  const BRepCheck_Analyzer analyzer(shape.occt(), true, true);
+  const bool valid = analyzer.IsValid();
+  if (geometry::failed_allocations_in_thread() != failed) {
+    throw std::bad_alloc();
+  }
+  if (valid) {
+    return out;
+  }
+  std::set<std::string> found;
+  const auto add = [&found](const char* kind, const NCollection_List<BRepCheck_Status>& statuses) {
+    for (const BRepCheck_Status status : statuses) {
+      const std::string key = status_key(status);
+      if (!key.empty()) {
+        found.insert(std::string(kind) + " " + key);
+      }
+    }
+  };
+  const std::pair<TopAbs_ShapeEnum, const char*> kinds[] = {{TopAbs_VERTEX, "vertex"}, {TopAbs_EDGE, "edge"},
+                                                            {TopAbs_WIRE, "wire"},     {TopAbs_FACE, "face"},
+                                                            {TopAbs_SHELL, "shell"},   {TopAbs_SOLID, "solid"}};
+  for (const auto& [type, kind] : kinds) {
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> map;
+    TopExp::MapShapes(shape.occt(), type, map);
+    for (int i = 1; i <= map.Extent(); ++i) {
+      const Handle(BRepCheck_Result)& result = analyzer.Result(map(i));
+      if (result.IsNull()) {
+        continue;
+      }
+      add(kind, result->Status());
+      for (result->InitContextIterator(); result->MoreShapeInContext(); result->NextShapeInContext()) {
+        add(kind, result->StatusOnShape());
+      }
+    }
+  }
+  for (const std::string& key : found) {
+    out.push_back(rust::String(key));
+  }
+  if (out.empty()) {
+    // Invalid without a status on any sub-shape.
+    out.push_back(rust::String("shape check_fail"));
+  }
+  return out;
 }
 
 void catch_occt_crashes() { geometry::catch_occt_crashes(); }

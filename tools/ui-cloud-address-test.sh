@@ -53,10 +53,14 @@ ui_start_display
 ui_start_app --no-native-dialogs
 ui_mark
 ui_step "new project (search)"           ui_command "New Project"
+# New Project opens the Start page's add card (mitcad#2336); More Options…
+# is the dialog with a git remote.
+ui_expect_new "Start page add card more at" "the add card of Projects"
+ui_step "more options"                   ui_click_logged "Start page add card more"
 ui_focus_dialog '^New Project$'
 ui_step "the folder (Alt+F)"             ui_key alt+f
 ui_step "type the folder"                ui_type_text "$FOLDER"
-ui_step "cloud (Alt+O)"                  ui_key alt+o
+ui_step "git (Alt+G)"                    ui_key alt+g
 
 address "https://git.example.invalid/team/parts.git" \
   "Cloud address: service Forgejo / Gitea, server git.example.invalid, owner team, repository parts, HTTPS" \

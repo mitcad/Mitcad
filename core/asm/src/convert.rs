@@ -438,6 +438,10 @@ struct Ctx<'a> {
     coarse_blends: HashMap<usize, (f64, Option<String>)>,
     /// The faces on such blends.
     stored_blends: Vec<StoredBlend>,
+    /// Double-sided faces with material on both sides (ASM's containment
+    /// "in"): faces embedded in a solid, which bound no volume
+    /// ([`Body::drop_embedded_faces`], mitcad#2848).
+    embedded_faces: Vec<usize>,
     /// Entities whose data lie elsewhere than `view` says: one more history
     /// state rolled back ([`convert_body_prefix`]); checked first.
     overlay: Option<&'a View>,
@@ -1809,6 +1813,10 @@ impl<'a> Ctx<'a> {
             .ok_or_else(|| GeomError("face without surface".into()))?;
         let sense_reversed = c.boolean()?;
         let double_sided = c.boolean()?;
+        // A double-sided face stores its containment next: material on
+        // both sides ("in", an embedded face) or on neither ("out", a
+        // sheet). Unread, the face counts as a sheet's, as before.
+        let embedded = double_sided && c.boolean().unwrap_or(false);
         let (surface, flip) = self.surface(surface_rec);
         let mut loops = Vec::new();
         let mut point_loops = Vec::new();
@@ -1894,6 +1902,9 @@ impl<'a> Ctx<'a> {
             point_loops,
         });
         let face = self.body.faces.len() - 1;
+        if embedded {
+            self.embedded_faces.push(face);
+        }
         if let Some((fit_mm, why)) = self.coarse_blends.get(&surface) {
             self.stored_blends.push(StoredBlend {
                 face_record: record,
@@ -2234,6 +2245,7 @@ pub fn edge_curve_along(
         surface_map: IdMap::default(),
         coarse_blends: HashMap::new(),
         stored_blends: Vec::new(),
+        embedded_faces: Vec::new(),
         overlay: None,
         limit: Limit::NONE,
         stopped: None,
@@ -2280,6 +2292,7 @@ pub fn vertex_position(
         surface_map: IdMap::default(),
         coarse_blends: HashMap::new(),
         stored_blends: Vec::new(),
+        embedded_faces: Vec::new(),
         overlay: None,
         limit: Limit::NONE,
         stopped: None,
@@ -2343,6 +2356,7 @@ pub fn face_surface(
         surface_map: IdMap::default(),
         coarse_blends: HashMap::new(),
         stored_blends: Vec::new(),
+        embedded_faces: Vec::new(),
         overlay: None,
         limit: Limit::NONE,
         stopped: None,
@@ -2486,6 +2500,7 @@ pub fn convert_body_prefix(
         surface_map: IdMap::default(),
         coarse_blends: HashMap::new(),
         stored_blends: Vec::new(),
+        embedded_faces: Vec::new(),
         overlay,
         limit,
         stopped: None,
@@ -2541,6 +2556,7 @@ pub fn convert_body_prefix(
     if let Err(e) = result {
         ctx.issue(format!("body {record}: {e}"));
     }
+    ctx.body.drop_embedded_faces(&ctx.embedded_faces);
     ctx.body.split_disconnected_shells();
     let check = ctx.body.check(1e-3);
     let unknown_edges = ctx
@@ -2630,6 +2646,7 @@ mod tests {
             surface_map: IdMap::default(),
             coarse_blends: HashMap::new(),
             stored_blends: Vec::new(),
+            embedded_faces: Vec::new(),
             overlay: None,
             limit: Limit::NONE,
             stopped: None,
@@ -2728,6 +2745,7 @@ mod tests {
             surface_map: IdMap::default(),
             coarse_blends: HashMap::new(),
             stored_blends: Vec::new(),
+            embedded_faces: Vec::new(),
             overlay: None,
             limit: Limit::NONE,
             stopped: None,
@@ -2780,6 +2798,7 @@ mod tests {
             surface_map: IdMap::default(),
             coarse_blends: HashMap::new(),
             stored_blends: Vec::new(),
+            embedded_faces: Vec::new(),
             overlay: None,
             limit: Limit::NONE,
             stopped: None,
@@ -3639,6 +3658,7 @@ mod tests {
             surface_map: IdMap::default(),
             coarse_blends: HashMap::new(),
             stored_blends: Vec::new(),
+            embedded_faces: Vec::new(),
             overlay: None,
             limit: Limit::NONE,
             stopped: None,
@@ -3677,6 +3697,7 @@ mod tests {
             surface_map: IdMap::default(),
             coarse_blends: HashMap::new(),
             stored_blends: Vec::new(),
+            embedded_faces: Vec::new(),
             overlay: None,
             limit: Limit::NONE,
             stopped: None,

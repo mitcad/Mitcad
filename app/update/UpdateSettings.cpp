@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "UpdateSettings.hpp"
+#include "UpdatePlatform.hpp"
 
 #include <QSettings>
 #include <QtGlobal>
@@ -28,20 +29,6 @@ const QString kReleases = QStringLiteral("https://api.github.com/repos/mitcad/Mi
 // MITCAD_UPDATE_TEST_HOOKS reads.
 const char* const kTestVariables[] = {"MITCAD_UPDATE_URL", "MITCAD_UPDATE_RELEASES_URL", "MITCAD_UPDATE_TEST_KEY",
                                       "MITCAD_UPDATE_TEST_CA", kTestVersionVariable};
-
-QString platformName() {
-#if defined(_WIN32) && (defined(_M_X64) || defined(__x86_64__))
-  return QStringLiteral("windows-x64");
-#elif defined(__linux__) && defined(__x86_64__)
-  return QStringLiteral("linux-x64");
-#elif defined(__linux__) && defined(__aarch64__)
-  return QStringLiteral("linux-arm64");
-#elif defined(__APPLE__) && defined(__aarch64__)
-  return QStringLiteral("macos-arm64");
-#else
-  return QString();
-#endif
-}
 
 } // namespace
 
@@ -91,7 +78,7 @@ UpdateSource UpdateSource::fromEnvironment() {
   source.builtInKeys = QStringLiteral(MITCAD_UPDATE_KEY).trimmed();
   source.keys = source.builtInKeys;
   source.currentVersion = QStringLiteral(MITCAD_VERSION);
-  source.platform = platformName();
+  source.platform = updateBuildPlatform();
   for (const char* const variable : kTestVariables) {
     if (!qEnvironmentVariableIsEmpty(variable)) {
       source.testVariables.append(QString::fromLatin1(variable));

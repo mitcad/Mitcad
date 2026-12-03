@@ -1,0 +1,27 @@
+{
+  "comment": "SPDX-License-Identifier: MIT. MitCad's Gridfinity designs (mitcad#2691): configurable library designs kept as command scripts, built into the library by script_designs.py; their pictures upright, in blue plastic (the case open). Each design is a plain command script: edit it, and try it with mitcad-cli run <script> --save <design>. Dimensions and logic from gridfinity-rebuilt-openscad (MIT); see SOURCES.md.",
+  "categories": [{"id": "gridfinity", "name": "Workshop/Gridfinity"}],
+  "sources": "SOURCES.md",
+  "components": [
+    {"id": "gridfinity-bin", "preview": {"up": [0, 0, 1], "appearance": "plastic_blue"},
+     "script": "gridfinity-bin.json", "name": "Gridfinity Bin", "category": "gridfinity",
+     "designation": "Gridfinity Bin {Width}x{Depth}x{Height}", "license": "MIT",
+     "keywords": ["gridfinity", "bin", "storage", "drawer", "organizer"],
+     "description": "A bin of the Gridfinity storage system: width and depth in 42 mm cells, height in 7 mm units; feet or a flat base, magnet and screw holes, half grid, stacking lip with notches, wall, floor and divider thicknesses, compartments (a grid or a table), scoop and label shelf. Dimensions from gridfinity-rebuilt-openscad (MIT)."},
+    {"id": "gridfinity-baseplate", "preview": {"up": [0, 0, 1], "appearance": "plastic_blue"},
+     "script": "gridfinity-baseplate.json", "name": "Gridfinity Baseplate",
+     "category": "gridfinity", "designation": "Gridfinity Baseplate {Width}x{Depth}", "license": "MIT",
+     "keywords": ["gridfinity", "baseplate", "grid", "storage", "drawer"],
+     "description": "A baseplate of the Gridfinity storage system: its sockets in cells of 42 mm, open or with magnet and screw holes in a floor; bins go on its grid with Place Component. Dimensions from gridfinity-rebuilt-openscad (MIT)."},
+    {"id": "gridfinity-drawer", "preview": {"up": [0, 0, 1], "appearance": "plastic_blue"},
+     "script": "gridfinity-drawer.json", "name": "Gridfinity Drawer Baseplate",
+     "category": "gridfinity", "designation": "Gridfinity Drawer Baseplate {Drawer_W}x{Drawer_D}",
+     "license": "MIT", "keywords": ["gridfinity", "baseplate", "drawer", "grid", "storage"],
+     "description": "A Gridfinity baseplate that fills a drawer: as many whole cells as the drawer's width and depth take, the leftover a padding on both sides, at the start or at the end, and the highest bin the drawer's height takes. Dimensions from gridfinity-rebuilt-openscad (MIT)."},
+    {"id": "gridfinity-case", "preview": {"commands": [{"cmd": "configure", "values": {"Part": "open"}}], "up": [0, 0, 1], "appearance": "plastic_blue"},
+     "script": "gridfinity-case.json", "name": "Gridfinity Carry Case",
+     "category": "gridfinity", "designation": "Gridfinity Carry Case {Width}x{Depth}x{Height}", "license": "MIT",
+     "keywords": ["gridfinity", "case", "carry case", "box", "lid", "storage", "toolbox"],
+     "description": "A carry case for Gridfinity bins: a grid of sockets in its floor (bins go on it with Place Component), width and depth in 42 mm cells, the tallest bin it holds in 7 mm units; wall, floor, corner radius and magnet holes; a lid on a tongue with a printed hinge, snap latches and a handle; shown closed, open, or the shell or the lid alone. MitCad's own design; grid dimensions from gridfinity-rebuilt-openscad (MIT)."}
+  ]
+}

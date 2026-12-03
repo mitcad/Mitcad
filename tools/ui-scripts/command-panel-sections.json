@@ -1,0 +1,9 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of tools/ui-scripts/command-panel-sections.mitcad-ui (mitcad#2691): a shelf board 400 x 120 x 20 mm (Box1, F1, Body1), longer than the default plate's 246 mm less the margin, no printer chosen; a table Holes of three rows on the board (X 50, 150, 250 mm, Y 60 mm, W 10 mm) and a user parameter Hole_W (10 mm)."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": 400, "width": 120, "height": 20, "operation": "new_body"}},
+  {"cmd": "set_table", "name": "Holes", "table": {
+    "comment": "Synthetic hole places", "columns": [{"name": "X", "unit": "mm"}, {"name": "Y", "unit": "mm"}, {"name": "W", "unit": "mm"}],
+    "rows": [[50, 60, 10], [150, 60, 10], [250, 60, 10]]}},
+  {"cmd": "add_parameter", "name": "Hole_W", "unit": "mm", "expression": "10 mm"}
+]

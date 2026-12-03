@@ -1,0 +1,147 @@
+# core/cloud: MitCad Cloud projects
+
+The client of MitCad Cloud (mitcad#1957): a hosted service that keeps
+projects, file versions, rights and edit locks behind a REST API. The
+API's contract is the service's OpenAPI document; `api/openapi.yaml` is a
+copy of it, updated with the service, never edited here. The service's
+own code is not in this repository; its address is configurable (the
+application's preference `cloud/service`).
+
+| Module | What |
+|---|---|
+| `http` | The checked service address (`https`, or `http` to this computer only) and one call per endpoint the app uses; the service's errors read into classes with words |
+| `auth` | OAuth 2.0 authorization code with PKCE (S256) and a loopback redirect on 127.0.0.1; refresh and revocation |
+| `session` | The signed-in sessions of the process: the access token in memory, refreshed before it expires and once after a 401; refreshes serialized, rotated refresh tokens handed to the app with a generation |
+| `workcopy` | Working copies: the state file, fetching (B-rep blobs named by their decompressed data), the upload queue, uploads (missing blobs, then the version on its base; the project's picture `PREVIEW_FILE` first), the whole-file choices of a held upload, Move to MitCad Cloud (designs and the `.mitcad/` folder's own files only, `is_moved_path`, mitcad#2467), Publish Design to MitCad Cloud (one design's copy with its B-rep files, `read_design`, mitcad#2470) |
+| `rights` | Who has access and why; grants |
+| `events` | The live events' WebSocket on a thread of its own (the HTTP upgrade here, tungstenite's frames over TCP or rustls), polled by the app |
+| `feedback` | Feedback and bug reports (mitcad#1961): the policy's preselection, per-part visibility, the outbox, resumable attachment uploads, submitting, the user's reports, similar issues and Me Too; the report kinds open to the caller, the question kind and the vote limits (mitcad#2725) |
+| `identity` | The installed app as an identity (mitcad-cloud#36, the service's `docs/app-identity.md`): an Ed25519 key made here (`ring`), the bot check solved (ALTCHA's proof of work), registration and key sign-in by signed challenges (`session` signs a new one when the token expires), notices of replies, the one-time web link |
+| `community` | The community (mitcad#2335): the gallery's categories and licences, the search over the current publications (text, category, tags (mitcad#2386, every one must match, at most five), pages by cursor), Explore over projects (`GET /projects`: published ones, drafts too only when asked, mitcad-cloud#54), a publication's page and pictures, public and without a sign-in unless signed in with an account; the fork of a publication, or of a draft as a project, into the user's own space (an account only; `reuse` answers an earlier one) |
+| `community_parts` | Insert from Community (mitcad#2360): a publication, or a draft, fetched into this computer's cache of Community parts by a reused fork and a plain download, with its record (`community-part.json`: where it came from, its licence, attribution and design versions) and `ATTRIBUTION.txt` beside its designs; taken from the cache again while its designs are at the same versions |
+| `spaces` | The account's spaces with its plan and their storage, and reorganizing in them (mitcad#2336, the Start page's groups): a folder made, a project or folder renamed, moved (several at once, the first refusal said), made private or public, deleted into the service's trash and restored from it (mitcad#2386); Download a Copy as a plain local folder; a project's or a design's tags and a project's description (mitcad#2387, mitcad-cloud#55) |
+| `publish` | Publishing a project (mitcad#2363, mitcad#2387): the pictures and the 3D view (the designs' `.glb` files joined into one by `mitcad_gltf::join_glb`) uploaded as blobs, then the publication; a project's public page with its state (draft or published) and its designs' tags |
+| `libraries` | The Community library (mitcad#2776, the service's mitcad-cloud#89): the curated tree of groups and its search by name and synonyms, the catalogue by group and words, a library's versions with their review states, its curated placement, what a new version changes against the last approved one, a library of one's own sent as a version in review through a working copy of its project, and a version fetched into the library cache as the same commit on every computer (`mitcad_vcs::library::LibraryCache::keep_snapshot`) |
+| `api` | The JSON commands (`core/model-api/src/commands.md`, "MitCad Cloud") |
+| `fake` | The in-process stand-in for the service, for tests only (the feature `fake-server`; `mitcad-cli cloud test-server` for the UI tests) |
+
+**The app's version on every request** (mitcad#2354; the service's
+`docs/app-identity.md` §9): the shared client's default headers
+(`http::client()`) carry `X-MitCad-App: <version> (<platform>)`, e.g.
+`X-MitCad-App: 0.72.0 (linux-x86_64)`, and the User-Agent
+`MitCad/<version> (<platform>)`; the events' WebSocket upgrade sends both
+too. The version is the app's release version as About shows it, set once
+at start-up with `http::set_app_version` (the bridge's
+`cloud_set_app_version`, from the app's `main.cpp`) before the first
+request; without it (mitcad-cli, the tests) the crate's own, the
+workspace's version. Both are sanitised to the contract: the version
+`[0-9A-Za-z.+-]`, at most 32 characters, starting with a digit (else the
+crate's own); the platform `<os>-<arch>` in lower case from
+`std::env::consts`, at most 32 characters of `[0-9a-z._-]`. Nothing else
+about the computer or the user is sent. The stand-in ignores the header.
+
+Tests: `cargo test -p mitcad-cloud` runs the client against the stand-in
+(`src/tests.rs`: sign-in through the loopback address, token rotation,
+opening with files without access, saves and uploads, offline saves, a
+lost race and its choices, the project's picture `.mitcad/preview.png`
+(mitcad#2357: uploaded first, never a choice, its lock let go), a full storage, locks and requests, live
+events, rights, B-rep blobs, a file shared alone, new and moved projects,
+the UI scenario; `src/tests/feedback.rs`: the policy, a private design zip
+that never shows publicly, a broken chunk continued, an offline report
+that waits, the size limit, the duplicate key, an organisation's private
+report, similar issues and Me Too; `src/tests/feedback_limits.rs`
+(mitcad#2725): the report kinds with a closed one, its refusal in the
+service's words and never left waiting, a question answered, the votes a
+board row carries under the vote limits and the board's counts with
+questions; `src/tests/identity.rs`: Send Without an
+Account registering a key behind the bot check, the notices, the one-time
+link used once, the installation's scopes, a new key sign-in when the
+token expires, also after the account became ordinary or was merged, and
+the service's refusals; `src/tests/community.rs`: the gallery without a
+sign-in and with an account, the search by text, category and tags, its
+pages, Explore over projects with drafts (the stand-in's `GET /projects`),
+a publication with its pictures, the fork with its licence rule, refused
+for the app's own identity and without a sign-in, drafts only when asked in Explore over projects, a draft fetched by its project's fork,
+Insert from Community's part refused without an account, fetched with its
+record and attribution, taken from the cache again without a call and
+fetched beside an unfinished folder with the fork reused; `src/tests/spaces.rs`:
+the spaces with the plan and their storage, a folder made, projects moved
+into it and back, renamed, a name already there refused, a folder never
+into itself, a move partly refused, private projects refused without paid
+plans (`always_public`) and without Pro (`pro_required`), made public with
+a licence (`licence_required` without one), a delete with everything
+below it into the trash and the restore (its name taken, its folder
+deleted too), a delete refused while someone else edits in it, a personal
+space's folder without grants or Restricted, the Manager role and the
+space a move needs, Download a Copy, Move to MitCad Cloud as a project per
+folder). The stand-in answers as the service v0.7 does (mitcad#2386,
+commands.md "MitCad Cloud: tags in the gallery, the trash and the service
+v0.7"); it still takes a new public project without a licence, which the
+service refuses (`licence_required`). `src/tests/publish.rs` also covers the project card's
+details (mitcad#2387): a project's description set, listed, cleared and
+too long, a design's tags set by an Editor and refused on a folder and on
+another file, Publish… starting with the project's description, a draft
+published by its first publication, and the 3D view: two designs' `.glb`
+files joined, uploaded with the pictures and served back as one scene with
+a node per design, a damaged one refused before anything is sent. The
+Start page's project card is `tools/ui-start-project-card-test.sh`,
+`app.ui-windows-start-project-card` and `app.ui-macos-start-project-card`
+(`tools/ui-scripts/start-project-card.mitcad-ui`, `cloud test-server
+--scenario groups`). In the app MitCad Cloud is off until the
+person turns it on (mitcad#2322, docs/architecture.md "MitCad Cloud
+projects"): no command of this crate that reaches the service runs
+before that, so the UI tests below turn it on for their run
+(`MITCAD_TEST_CLOUD_ENABLED=1`). The app's UI tests are `tools/ui-cloud-mitcad-test.sh`
+(Linux) and the ctests `app.ui-windows-cloud-mitcad` and
+`app.ui-macos-cloud-mitcad`, all running
+`tools/ui-scripts/cloud-mitcad.mitcad-ui`; `tools/ui-cloud-mitcad-look.sh`
+keeps every step's picture in light and dark for a review of the
+journeys. Feedback's are `tools/ui-feedback-cloud-test.sh`,
+`app.ui-windows-feedback-cloud` and `app.ui-macos-feedback-cloud`
+(`tools/ui-scripts/feedback-cloud.mitcad-ui`), its pictures
+`tools/ui-feedback-cloud-look.sh`. The Start page's Community row
+(mitcad#2335) is `tools/ui-start-community-test.sh`,
+`app.ui-windows-start-community` and `app.ui-macos-start-community`
+(`tools/ui-scripts/start-community.mitcad-ui`, `cloud test-server
+--scenario community`). Insert from Community (mitcad#2360, Browse
+Components' MitCad Cloud tab) is `tools/ui-insert-community-test.sh`,
+`app.ui-windows-insert-community` and `app.ui-macos-insert-community`
+(`tools/ui-scripts/insert-community.mitcad-ui`, the same scenario). The MitCad Cloud card's Activity (mitcad#2347,
+`src/activity.rs`, `src/tests/activity.rs`: the newest entries with the
+unread count and full addresses, pages, only the unread, read marks by id
+and all, nothing sent without an account or as the app's own identity,
+`notification.created` on the live events) is
+`tools/ui-start-activity-test.sh`, `app.ui-windows-start-activity` and
+`app.ui-macos-start-activity` (`tools/ui-scripts/start-activity.mitcad-ui`,
+`cloud test-server --scenario activity`: Ada's six entries, three unread;
+the stand-in's controls `/fake/activity` and `/fake/activity-add`).
+MitCad Cloud tutorial courses and their links (mitcad#2401,
+`src/tutorial.rs`, `src/tests/tutorials.rs`: hostile tutorial links refused
+with nothing sent, a link's lesson and author read from the service, a
+course installed with its hash checked, unchanged, updated, left alone for
+another service, removed once hidden; packages that would write outside
+their folder refused) are `tools/ui-cloud-tutorial-links-test.sh`,
+`app.ui-windows-cloud-tutorial-links` and `app.ui-macos-cloud-tutorial-links`
+(`tools/ui-scripts/cloud-tutorial-links*.mitcad-ui`, `cloud test-server
+--scenario links`: the course "Sketch basics"; the stand-in's controls
+`/fake/tutorials-hide`, `/fake/tutorials-show`, `/fake/tutorials-version`).
+The Community library (mitcad#2776): `src/tests/libraries.rs` (the tree
+and its search by synonyms without a sign-in, the catalogue by group, a
+library refused before anything is sent while something is missing or
+without an account, sent in review and hidden from the catalogue, the
+same version refused in the service's words, rejected with reasons per
+component and the answer in the activity, sent again and approved with a
+renamed group, the placement offered back, the next version's changes,
+and the version fetched as the commit a design pins); the stand-in's
+scenario `libraries` and its controls `/fake/library-review` and
+`/fake/libraries`. The client follows the library endpoints of the
+service's mitcad-cloud#89 (the review states, `/community-groups`,
+`/libraries/{ref}/placement`), which `api/openapi.yaml` gets when it is
+next updated from the service.
+
+Dependencies beyond core/vcs's: `mitcad-gltf` (this repository's, for the
+3D view), `mitcad-zip` (this repository's, for the tutorial courses'
+packages), `tungstenite` (MIT OR Apache-2.0,
+default features off: frames only), `ring` (directly, for SHA-256, PKCE
+and random bytes; also Ed25519, the app's key), `base64`, `miniz_oxide`;
+the system keychain is the app's QtKeychain, not a crate here.

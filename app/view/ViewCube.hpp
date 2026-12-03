@@ -60,13 +60,21 @@ bool setViewCubeEye(AIS_ViewCube& cube, const gp_Dir& toEye);
 // perspective, or the point itself without one.
 gp_XYZ viewCubePoint(const AIS_ViewCube& cube, const gp_XYZ& point);
 
+// The height of the faces' names in percent (mitcad#3131, GitHub
+// mitcad/Mitcad#1075): 100 (the default, as before), 110, 125 or 150
+// (kCubeLabelHeights in ViewCubeLabel.hpp; any other reads as 100), the
+// letters stretched vertically only, centred and within their faces
+// (viewCubeLabelPath). True when it changed: the caller then redisplays
+// the cube. Picking does not change with it.
+bool setViewCubeLabelHeight(AIS_ViewCube& cube, int percent);
+
 // What frames the end of the turn a click on the cube starts (mitcad#2684):
 // called with the turn's end camera (AIS_ViewCube's: turned to the face,
-// edge or corner clicked, not fitted yet), whether the click was on one of
-// the six faces, and the view; it fits or places the camera and returns
-// true, or returns false to leave the camera to AIS_ViewCube's own fit. An
-// empty function (the default) leaves every turn to AIS_ViewCube.
-using ViewCubeFit = std::function<bool(const occ::handle<Graphic3d_Camera>& end, bool face)>;
+// edge or corner clicked, not fitted yet; faces, edges and corners alike
+// since mitcad#3096); it fits or places the camera and returns true, or
+// returns false to leave the camera to AIS_ViewCube's own fit. An empty
+// function (the default) leaves every turn to AIS_ViewCube.
+using ViewCubeFit = std::function<bool(const occ::handle<Graphic3d_Camera>& end)>;
 void setViewCubeFit(AIS_ViewCube& cube, ViewCubeFit fit);
 
 // The Home button at the cube: a small capsule of the cube's glass, its

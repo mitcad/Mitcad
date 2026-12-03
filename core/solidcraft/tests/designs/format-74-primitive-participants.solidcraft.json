@@ -1,0 +1,82 @@
+{
+  "format": "solidcraft/74",
+  "name": "Format 74 primitive participants",
+  "units": "mm",
+  "params": [
+    {"name": "lid_t", "expr": "2 mm", "unit": "mm"}
+  ],
+  "features": [
+    {
+      "id": 1, "name": "BaseBlock", "type": "box", "body_names": ["Base"],
+      "param_names": ["d1", "d2", "d3"],
+      "corner": [0, 0, 0], "length": "20", "width": "20", "height": "10",
+      "operation": "new_body", "least_face_piece_order": true
+    },
+    {
+      "id": 2, "name": "LidPlate", "type": "box", "body_names": ["Lid"],
+      "param_names": ["d4", "d5", "d6"],
+      "corner": [0, 0, 12], "length": "20", "width": "20", "height": "lid_t",
+      "operation": "new_body", "least_face_piece_order": true
+    },
+    {
+      "id": 3, "name": "Slot", "type": "box",
+      "param_names": ["d7", "d8", "d9"],
+      "corner": [2, 2, 8], "length": "4", "width": "16", "height": "8",
+      "operation": "cut", "participants": ["Base"], "least_face_piece_order": true
+    },
+    {
+      "id": 4, "name": "Post", "type": "box",
+      "param_names": ["d10", "d11", "d12"],
+      "corner": [14, 2, 9], "length": "4", "width": "4", "height": "4",
+      "operation": "join", "participants": ["Lid"], "least_face_piece_order": true
+    },
+    {
+      "id": 5, "name": "Pin", "type": "cylinder",
+      "param_names": ["d13", "d14"],
+      "base": [10, 10, -1], "axis": [0.0, 0.0, 1.0], "radius": "1", "height": "20",
+      "operation": "cut", "participants": ["Lid"], "least_face_piece_order": true
+    },
+    {
+      "id": 6, "name": "LetterSketch", "type": "sketch",
+      "param_names": ["d15"],
+      "plane": {"type": "offset", "base": {"type": "origin", "name": "XY"}, "distance": "12 mm + lid_t"},
+      "sketch": {
+        "points": [
+          {"id": "origin", "pos": [0.0, 0.0], "fixed": true},
+          {"id": "p1", "pos": [2.0, 12.0], "fixed": true, "link": "j1"},
+          {"id": "p2", "pos": [8.0, 12.0], "fixed": true, "link": "j1"},
+          {"id": "p3", "pos": [8.0, 18.0], "fixed": true, "link": "j1"},
+          {"id": "p4", "pos": [2.0, 18.0], "fixed": true, "link": "j1"},
+          {"id": "p5", "pos": [4.0, 14.0], "fixed": true, "link": "j1"},
+          {"id": "p6", "pos": [4.0, 16.0], "fixed": true, "link": "j1"},
+          {"id": "p7", "pos": [6.0, 16.0], "fixed": true, "link": "j1"},
+          {"id": "p8", "pos": [6.0, 14.0], "fixed": true, "link": "j1"}
+        ],
+        "curves": [
+          {"id": "l1", "type": "line", "a": 1, "b": 2, "link": "j1"},
+          {"id": "l2", "type": "line", "a": 2, "b": 3, "link": "j1"},
+          {"id": "l3", "type": "line", "a": 3, "b": 4, "link": "j1"},
+          {"id": "l4", "type": "line", "a": 4, "b": 1, "link": "j1"},
+          {"id": "l5", "type": "line", "a": 5, "b": 6, "link": "j1"},
+          {"id": "l6", "type": "line", "a": 6, "b": 7, "link": "j1"},
+          {"id": "l7", "type": "line", "a": 7, "b": 8, "link": "j1"},
+          {"id": "l8", "type": "line", "a": 8, "b": 5, "link": "j1"}
+        ],
+        "constraints": [],
+        "links": [
+          {"id": "j1", "kind": "text",
+           "source": {"type": "text", "text": "o", "at": [5.0, 15.0], "height": 6.0, "angle": 0.0,
+                      "font": "Sans", "style": {"align": "center", "vertical_align": "middle"}}}
+        ]
+      }
+    },
+    {
+      "id": 7, "name": "LetterCut", "type": "extrude",
+      "param_names": ["d16"],
+      "sketch": 6, "profiles": {"type": "all"},
+      "extent": {"convention": "total_distance", "direction": "negative", "distance": "1"},
+      "operation": "cut", "targets": ["Lid"], "least_face_piece_order": true
+    }
+  ],
+  "next_id": 8
+}

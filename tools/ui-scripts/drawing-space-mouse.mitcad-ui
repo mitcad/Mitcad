@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: MIT
+# A 3D mouse on a drawing's sheet (mitcad#3132, GitHub mitcad/Mitcad#981)
+# through the test driver's input, the input the platforms' backends give,
+# on drawing-blank-sheet.json (Drawing1 with one A3 sheet and a base view):
+#   1. A push to the right pans the sheet to the right and stops when
+#      released; the 3D view under the drawing keeps still.
+#   2. A pull toward the user zooms the sheet in.
+#   3. A turn of the cap moves nothing: the sheet stays planar.
+#   4. The first button (Fit) fits the sheet; the second (Home) does
+#      nothing in a drawing, the 3D view keeping its orientation.
+#   5. The drawing closed, a push pans the 3D view again, not the sheet.
+# Run by tools/ui-drawing-space-mouse-test.sh (Linux).
+wait-idle
+expect-ever '^3D mouse: (none|.+ connected \()'
+capture-view-target design
+capture-view-orientation designTurn
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing sheet origin '
+wait-idle
+capture x0 '^Drawing sheet origin ([-0-9.]+),'
+capture zoom0 '^Drawing sheet origin [-0-9.]+,[-0-9.]+ zoom ([0-9.]+)$'
+
+# 1. A push to the right: the sheet moves right, the 3D view stays.
+mark
+space-mouse 0.8 0 0 0 0 0 600
+wait-log '^Drawing sheet 3D mouse motion: [1-9][0-9]* frame\(s\), panned [0-9]+\.[0-9]{2} view heights, zoom 1\.00x, object mode$'
+wait-log '^Drawing sheet origin '
+capture x1 '^Drawing sheet origin ([-0-9.]+),'
+expect-less ${x0} ${x1}
+expect-no-log '^3D mouse motion: '
+expect-view-pan ${design} unchanged
+expect-view-orientation ${designTurn} unchanged
+
+# 2. A pull toward the user: the sheet comes closer.
+mark
+space-mouse 0 0 1 0 0 0 600
+wait-log '^Drawing sheet 3D mouse motion: [1-9][0-9]* frame\(s\), '
+wait-log '^Drawing sheet origin '
+capture zoom1 '^Drawing sheet origin [-0-9.]+,[-0-9.]+ zoom ([0-9.]+)$'
+expect-less ${zoom0} ${zoom1}
+expect-no-log '^3D mouse motion: '
+
+# 3. A turn of the cap: nothing moves.
+mark
+space-mouse 0 0 0 0 0.8 0 600
+wait-idle
+expect-no-log '^Drawing sheet 3D mouse motion: '
+expect-no-log '^3D mouse motion: '
+expect-view-orientation ${designTurn} unchanged
+
+# 4. Fit fits the sheet; Home does nothing in a drawing.
+mark
+space-mouse-button 1
+wait-log '^3D mouse: button 1 runs view\.fit$'
+wait-log '^Drawing sheet fitted by the 3D mouse$'
+mark
+space-mouse-button 2
+wait-log '^3D mouse: button 2 runs view\.home$'
+wait-log '^3D mouse: view\.home does nothing in a drawing$'
+wait-idle
+expect-view-orientation ${designTurn} unchanged
+expect-view-pan ${design} unchanged
+
+# 5. The drawing closed: the 3D view moves again, the sheet does not.
+mark
+command drawing.close
+wait-log '^Drawing closed$'
+wait-idle
+mark
+space-mouse 0.8 0 0 0 0 0 600
+wait-log '^3D mouse motion: '
+expect-view-pan ${design} changed
+expect-no-log '^Drawing sheet 3D mouse motion: '
+expect-never 'TestDriver: FAIL'

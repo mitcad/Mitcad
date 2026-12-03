@@ -1,0 +1,181 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Booleans: an intersection line that ends at a pole lying on a seam keeps,
+on the other surface, the parameter the line itself runs to there, not the
+arbitrary one a projection onto that surface's own pole gives
+(mitcad#2934, GitHub mitcad/Mitcad#914).
+
+The case: two solids revolved a full turn from one profile, a cubic Bezier
+from the axis at the origin (poles (0, 0), (50/3, 0), (100/3, 25),
+(50, 50) in radius and height, its tangent across the axis there), a line
+across the top and the axis; one about +Z in the XZ plane, the other about
++Y in the XY plane. Their walls (surfaces of revolution, u the angle over
+[0, 2 pi], v over [0, 1], the pole at v = 0) cross on a loop in the plane
+y = z through the origin, where both walls have their pole, and through
+(0, 50, 50), where the rims touch: two walked lines from the origin to
+(0, 50, 50). The walking found both right; the line with x > 0 starts at
+the origin with u = 0 on the first wall (its seam) and u = 2 pi on the
+second.
+
+IntTools_WLineTool::DecompositionOfWLine splits a walked line at points
+on a periodic surface's seam and recomputes the ends of its parts: the
+first point, on the first wall's seam and at its pole, was such an end.
+On the first wall it was extrapolated from the line's next points to the
+parameter box (u 8.8e-7, v 0); on the second wall its parameters were
+taken from a projection of that point onto the second wall, whose pole it
+is: every u gives the same point there, and the projection returned
+u = 0.2036 (6.4868 in the line's period) instead of 2 pi. The
+approximated curve on the second wall crossed that wall's seam near the
+pole (and dipped below v = 0), the second wall was split wrongly (its
+piece inside the loop joined to the strip beside its seam, one face of two
+wires), and the fuse and the cut gave the first solid as it was, the
+common part nothing.
+
+- IntTools_WLineTool::DecompositionOfWLine: after the projection onto the
+  other surface, where the point found is a pole of that surface (on a
+  boundary of one parameter, the surface's derivative along the other
+  below Precision::Confusion() and along the first not), the free
+  parameter is taken where the line runs to: extrapolated linearly from
+  the part's two points nearest the end against the other parameter, kept
+  within the surface's bounds where the line's own point lies within them
+  (ContinueOverDegeneracy). A point on no boundary returns at once, before
+  any evaluation; a regular point, and one where both derivatives vanish,
+  keep the projection's parameters as before.
+
+diff --git a/src/ModelingAlgorithms/TKBO/IntTools/IntTools_WLineTool.cxx b/src/ModelingAlgorithms/TKBO/IntTools/IntTools_WLineTool.cxx
+index 6fcfdea1..1097de4e 100644
+--- a/src/ModelingAlgorithms/TKBO/IntTools/IntTools_WLineTool.cxx
++++ b/src/ModelingAlgorithms/TKBO/IntTools/IntTools_WLineTool.cxx
+@@ -34,6 +34,9 @@
+ #include <NCollection_Sequence.hxx>
+ #include <gp_Pnt2d.hxx>
+ 
++#include <algorithm>
++#include <cmath>
++
+ /////////////////////// NotUseSurfacesForApprox /////////////////////////
+ 
+ // The block is dedicated to determine whether WLine [ifprm, ilprm]
+@@ -487,6 +490,105 @@ static bool FindPoint(const gp_Pnt2d& theFirstPoint,
+   return false;
+ }
+ 
++//=======================================================================
++// function : ContinueOverDegeneracy
++// purpose  : static subfunction in DecompositionOfWLine
++//            The parameters (theU, theV) of a recomputed line end on
++//            theSurface come from a projection. Where the surface
++//            degenerates there (a pole on a boundary of its parameters:
++//            every value of one parameter gives the same point), the
++//            projection's value of that
++//            parameter is arbitrary; it is taken instead where the line
++//            itself runs to: extrapolated from the line's two points
++//            nearest the end (theIndex and the next distinct one, going
++//            theStep through [theFirst, theLast]) to the other parameter,
++//            and kept within the surface's bounds where the line's point
++//            lies within them (mitcad#2934).
++//=======================================================================
++static void ContinueOverDegeneracy(const occ::handle<IntPatch_WLine>&      theWLine,
++                                   const int                               theIndex,
++                                   const int                               theStep,
++                                   const int                               theFirst,
++                                   const int                               theLast,
++                                   const bool                              theOnS1,
++                                   const occ::handle<GeomAdaptor_Surface>& theSurface,
++                                   double&                                 theU,
++                                   double&                                 theV)
++{
++  // A pole lies on a boundary of the surface's parameters: v's where u is
++  // free (a surface of revolution's end on its axis), u's where v is free.
++  // Anywhere else the projection's parameters stay, without evaluating.
++  const double aUTol =
++    std::max(Precision::PConfusion(), theSurface->UResolution(Precision::Confusion()));
++  const double aVTol =
++    std::max(Precision::PConfusion(), theSurface->VResolution(Precision::Confusion()));
++  const bool isOnUBound = std::abs(theU - theSurface->FirstUParameter()) <= aUTol
++                          || std::abs(theU - theSurface->LastUParameter()) <= aUTol;
++  const bool isOnVBound = std::abs(theV - theSurface->FirstVParameter()) <= aVTol
++                          || std::abs(theV - theSurface->LastVParameter()) <= aVTol;
++  if (!isOnUBound && !isOnVBound)
++  {
++    return;
++  }
++  gp_Pnt aP;
++  gp_Vec aDU, aDV;
++  theSurface->D1(theU, theV, aP, aDU, aDV);
++  const bool isUFree = isOnVBound && aDU.Magnitude() < Precision::Confusion();
++  const bool isVFree = isOnUBound && aDV.Magnitude() < Precision::Confusion();
++  if (isUFree == isVFree)
++  {
++    return; // not at a pole, or at a point where the surface has no extent at all
++  }
++  double aU1 = 0., aV1 = 0., aU2 = 0., aV2 = 0.;
++  if (theOnS1)
++  {
++    theWLine->Point(theIndex).ParametersOnS1(aU1, aV1);
++  }
++  else
++  {
++    theWLine->Point(theIndex).ParametersOnS2(aU1, aV1);
++  }
++  bool isFound = false;
++  for (int k = theIndex + theStep; k >= theFirst && k <= theLast; k += theStep)
++  {
++    if (theOnS1)
++    {
++      theWLine->Point(k).ParametersOnS1(aU2, aV2);
++    }
++    else
++    {
++      theWLine->Point(k).ParametersOnS2(aU2, aV2);
++    }
++    if (gp_Pnt2d(aU1, aV1).SquareDistance(gp_Pnt2d(aU2, aV2)) > gp::Resolution())
++    {
++      isFound = true;
++      break;
++    }
++  }
++  if (isUFree)
++  {
++    const double aDen = aV1 - aV2;
++    theU = (isFound && std::abs(aDen) > Precision::PConfusion())
++             ? aU1 + (aU1 - aU2) * (theV - aV1) / aDen
++             : aU1;
++    if (aU1 >= theSurface->FirstUParameter() && aU1 <= theSurface->LastUParameter())
++    {
++      theU = std::min(std::max(theU, theSurface->FirstUParameter()), theSurface->LastUParameter());
++    }
++  }
++  else
++  {
++    const double aDen = aU1 - aU2;
++    theV = (isFound && std::abs(aDen) > Precision::PConfusion())
++             ? aV1 + (aV1 - aV2) * (theU - aU1) / aDen
++             : aV1;
++    if (aV1 >= theSurface->FirstVParameter() && aV1 <= theSurface->LastVParameter())
++    {
++      theV = std::min(std::max(theV, theSurface->FirstVParameter()), theSurface->LastVParameter());
++    }
++  }
++}
++
+ //=================================================================================================
+ 
+ bool IntTools_WLineTool::DecompositionOfWLine(
+@@ -1056,6 +1158,15 @@ bool IntTools_WLineTool::DecompositionOfWLine(
+                   AdjustByNeighbour(aNeighbour2d, gp_Pnt2d(foundU, foundV), aSurfaceOther);
+                 foundU = anAdjustedPoint.X();
+                 foundV = anAdjustedPoint.Y();
++                ContinueOverDegeneracy(theWLine,
++                                       aneindex1,
++                                       (j == 0) ? 1 : -1,
++                                       iFirst,
++                                       iLast,
++                                       surfit != 0,
++                                       aSurfaceOther,
++                                       foundU,
++                                       foundV);
+ 
+                 if ((anAdjustedPoint.X() < umin) && (anAdjustedPoint.X() > umax)
+                     && (anAdjustedPoint.Y() < vmin) && (anAdjustedPoint.Y() > vmax))

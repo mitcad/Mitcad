@@ -112,7 +112,8 @@ Invoke-Cli @('lock', 'status', $shop)
 Write-Host 'ok   the project is made'
 
 Write-Host '--- 1. Floating: the long name elided in the middle, a lock as its mark'
-Ui-StartApp 'rows' @('--chrome=floating')
+# plate.mitcad open: the panel lists the open projects only (mitcad#2469).
+Ui-StartApp 'rows' @('--chrome=floating', '--open', $plate)
 Expand-Shop
 Wait-Text 'v1 (lock); tooltip: ' 'its marks: the version and a lock'
 Wait-Text "; tooltip: $long / " 'the tooltip starts with the full name'
@@ -135,7 +136,7 @@ Write-Host "ok   the card is $width px wide"
 Wait-Text ": `"$long`" v1 (lock)" 'the whole name shows'
 Ui-StopApp
 
-Ui-StartApp 'rows-again' @('--chrome=floating')
+Ui-StartApp 'rows-again' @('--chrome=floating', '--open', $plate)
 Ui-ExpectLog "Projects panel: card width $width (remembered)" 'the width at the next start' 20
 Expand-Shop
 for ($i = 0; $i -lt 100; $i++) {

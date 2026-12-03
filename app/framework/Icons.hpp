@@ -36,9 +36,9 @@ enum class IconRole {
   ConstructionLine, // construction lines and points, plane outlines
   Action,           // what the command does: arrows, edges, the joint dot
   Sketch,           // sketch geometry
-  Pencil,           // the sketch pencil
+  Pencil,           // a pencil outside sketching (Edit, Save As); a sketch's is SketchAccent
   Muted,            // secondary lines: grids, axes, hidden things
-  SketchAccent,     // a sketch feature's sheet, drawn contour and its points: the sketches' own violet (mitcad#2785)
+  SketchAccent,     // the sketch pencil, on the sketch commands and features: the sketches' violet (mitcad#2869)
   Status,          // a colour with a meaning of its own, kept
 };
 

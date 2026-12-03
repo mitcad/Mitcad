@@ -13,6 +13,8 @@ namespace mitcad {
 // double-click or Open With in Finder, a file dropped on the Dock icon and
 // `open -a Mitcad file` arrive as a QFileOpenEvent at the QApplication,
 // possibly before the main window exists (elsewhere none ever arrives).
+// A mitcad:// link the system opens there (mitcad#2403) comes the same way
+// and is handed on as its text (the handler gives it to LinkReceiver).
 // Installed on the application; the paths wait until setHandler says the
 // window is ready, and then come one at a time, never while a modal dialog
 // (a question at start-up, a save prompt) runs.

@@ -52,7 +52,8 @@ pub enum LoftSectionDef {
     /// fixed point.
     Point { point: GeomRef },
     /// Curves of a sketch making one chain, open or closed (mitcad#455):
-    /// only in a surface loft whose sections are all curves.
+    /// only in a surface loft whose sections are all curves. Rails guide
+    /// closed chains (mitcad#3051).
     Curves {
         sketch: FeatureUid,
         #[serde(with = "super::path::curves_serde")]
@@ -560,10 +561,10 @@ impl FeatureInfo for LoftDef {
             if !self.sections.iter().all(LoftSectionDef::is_curves) {
                 return Err("a loft of curve sections has only curve sections".to_owned());
             }
-            // End conditions, since mitcad#2345; rails and a center line
-            // not.
-            if self.centerline.is_some() || !self.rails.is_empty() {
-                return Err("a loft of curve sections has no center line or rails".to_owned());
+            // End conditions, since mitcad#2345; rails, since mitcad#3051;
+            // a center line not.
+            if self.centerline.is_some() {
+                return Err("a loft of curve sections has no center line".to_owned());
             }
         }
         for (i, section) in self.sections.iter().enumerate() {
@@ -1017,8 +1018,8 @@ impl LoftDef {
 
     /// A surface loft through sections of curves (mitcad#455): each
     /// section's curves one chain, lofted by the kernel's `loft_sheet`;
-    /// with end conditions (mitcad#2345) by its `loft`, the chains as
-    /// sections, a planar sketch's with its plane.
+    /// with end conditions (mitcad#2345) or rails (mitcad#3051) by its
+    /// `loft`, the chains as sections, a planar sketch's with its plane.
     fn curve_loft<K: Kernel>(
         &self,
         ctx: &mut EvalContext<'_, K>,
@@ -1069,7 +1070,16 @@ impl LoftDef {
             .into_iter()
             .flatten()
             .any(|condition| condition.imposes());
-        if !conditioned {
+        // Rails (mitcad#3051): the kernel's loft, which splits the chains
+        // where the rails meet them and bends the surface through them.
+        let mut rails: Vec<Vec<PathCurve>> = Vec::new();
+        for (i, path) in self.rails.iter().enumerate() {
+            rails.push(
+                path.resolve(ctx)
+                    .map_err(|e| format!("rail {}: {e}", i + 1))?,
+            );
+        }
+        if !conditioned && rails.is_empty() {
             let sheet = ctx
                 .kernel
                 .loft_sheet(
@@ -1098,7 +1108,7 @@ impl LoftDef {
             closed: self.closed,
             solid: false,
             centerline: None,
-            rails: Vec::new(),
+            rails: rails.iter().map(Vec::as_slice).collect(),
             start: ends[0],
             end: ends[1],
             centerline_frame: None,

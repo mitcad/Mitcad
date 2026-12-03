@@ -12,6 +12,7 @@
 #include <QAbstractSpinBox>
 #include <QButtonGroup>
 #include <QComboBox>
+#include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QFileInfo>
 #include <QFrame>
@@ -469,8 +470,16 @@ void RenderWorkspace::buildStageBar() {
   m_cancel->setObjectName(QStringLiteral("renderCancel"));
   m_cancel->setToolTip(tr("Stops the render"));
   m_cancel->setEnabled(false);
-  buttons->addWidget(m_render);
-  buttons->addWidget(m_cancel);
+  // In the platform's order, as every accept and cancel pair (mitcad#3027);
+  // 6 px apart as before.
+  auto* pair = new QDialogButtonBox;
+  pair->setObjectName(QStringLiteral("renderStagePair"));
+  pair->addButton(m_render, QDialogButtonBox::AcceptRole);
+  pair->addButton(m_cancel, QDialogButtonBox::RejectRole);
+  if (QLayout* inner = pair->layout()) {
+    inner->setSpacing(6);
+  }
+  buttons->addWidget(pair);
   connect(m_stages, &QTabBar::currentChanged, this, [this](int index) {
     if (index >= 0) {
       showStage(static_cast<Stage>(index));

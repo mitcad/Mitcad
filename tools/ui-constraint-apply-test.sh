@@ -9,11 +9,12 @@
 # real UI, the shared input script tools/ui-scripts/constraint-apply.mitcad-ui
 # (also run by tools/ui-windows-constraint-apply-test.ps1 and
 # tools/ui-macos-constraint-apply-test.sh) on a design that mitcad-cli makes
-# (tools/ui-scripts/constraint-apply.json): an align with an offset, Apply
-# (Constraint1 added, the panel open again with its type), an insert, OK
-# (Constraint2 added, the panel closed): two constraint features, each its
-# own undo step; Constraint1 edited in the Constraint panel; Undo takes the
-# edit and the two constraints back one at a time.
+# (tools/ui-scripts/constraint-apply.json): an align with an offset, Shift +
+# click on OK (no Apply, mitcad#3027: Constraint1 added, Constraint opened
+# again with its type), an insert, OK (Constraint2 added, the panel
+# closed): two constraint features, each its own undo step; Constraint1
+# edited in the Constraint panel; Undo takes the edit and the two
+# constraints back one at a time.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-constraint-apply-test.sh
@@ -36,11 +37,11 @@ for _ in $(seq 1 900); do
 done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'constraint apply driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
-ui_expect_log 'Panel Constraint Apply at ' 'the new constraint'"'"'s panel has Apply'
-ui_expect_log 'Added constraint Constraint1: align placed, moved O2' 'Apply added the align'
-ui_expect_log 'Applied Constraint (1)' 'the panel stayed open for the next one'
+ui_expect_log 'Panel Constraint OK Shift-clicked' 'Shift + click on OK in the new constraint'"'"'s panel'
+ui_expect_log 'Added constraint Constraint1: align placed, moved O2' 'Shift + click on OK added the align'
+ui_expect_log 'Constraint again (Shift+click on OK)' 'Constraint opened again for the next one'
 ui_expect_log 'Added constraint Constraint2: insert placed, moved O3' 'OK added the insert'
 ui_expect_log 'Editing F5 with Constraint' 'a constraint of one row edited in the Constraint panel'
 ui_expect_log 'Edited F5' 'the edit'
-ui_expect_log 'TestDriver: done' 'Apply, OK, the edit and the undo steps'
+ui_expect_log 'TestDriver: done' 'Shift + click on OK, OK, the edit and the undo steps'
 ui_finish 'UI Constraint Apply'

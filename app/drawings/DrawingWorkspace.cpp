@@ -4921,16 +4921,21 @@ void DrawingWorkspace::fillTitleBlockPanel() {
   done->setObjectName(QStringLiteral("titleBlockDone"));
   done->setToolTip(tr("Stores the title block in the sheet; Save as Template… then keeps it in a library"));
   connect(done, &QPushButton::clicked, this, [this] { QTimer::singleShot(0, this, [this] { finishTitleBlock(true); }); });
-  m_form->addRow(QString(), done);
-  // Done moves when a field's warning of a missing parameter shows or goes
-  // (mitcad#2483): its place logged again.
-  new PlaceWatcher(done, [this] { logButtons(); });
   auto* cancel = new QPushButton(tr("Cancel"));
   cancel->setObjectName(QStringLiteral("titleBlockCancel"));
   cancel->setToolTip(tr("Leaves the title block as it was"));
   connect(cancel, &QPushButton::clicked, this,
           [this] { QTimer::singleShot(0, this, [this] { finishTitleBlock(false); }); });
-  m_form->addRow(QString(), cancel);
+  // Done and Cancel as one row at the form's bottom, in the platform's
+  // order (mitcad#3027), not as two rows of their own.
+  auto* buttons = new QDialogButtonBox;
+  buttons->setObjectName(QStringLiteral("titleBlockButtons"));
+  buttons->addButton(done, QDialogButtonBox::AcceptRole);
+  buttons->addButton(cancel, QDialogButtonBox::RejectRole);
+  m_form->addRow(QString(), buttons);
+  // Done moves when a field's warning of a missing parameter shows or goes
+  // (mitcad#2483): its place logged again.
+  new PlaceWatcher(done, [this] { logButtons(); });
 }
 
 void DrawingWorkspace::addRevision() {
@@ -5357,6 +5362,17 @@ void DrawingWorkspace::keyPressEvent(QKeyEvent* event) {
 
 QWidget* DrawingWorkspace::sheetView() const { return m_sheetView; }
 
+void DrawingWorkspace::setSpaceMouseRates(const SpaceMouseRates& rates, SpaceMouseMode mode) {
+  m_sheetView->setSpaceMouseRates(rates, mode);
+}
+
+void DrawingWorkspace::spaceMouseInput(bool deflected) { m_sheetView->spaceMouseInput(deflected); }
+
+void DrawingWorkspace::fitSheet() {
+  m_sheetView->fit();
+  qDebug().noquote() << QStringLiteral("Drawing sheet fitted by the 3D mouse");
+}
+
 bool DrawingWorkspace::eventFilter(QObject* watched, QEvent* event) {
   if (watched == m_bar && event->type() == QEvent::Resize) {
     fitBarRow();
@@ -5583,6 +5599,27 @@ void DrawingWorkspace::logButtons() {
     QLayoutItem* item = m_form->itemAt(row, QFormLayout::FieldRole);
     if (item == nullptr || item->widget() == nullptr) {
       item = m_form->itemAt(row, QFormLayout::SpanningRole);
+    }
+    // An accept and cancel pair's row (the title block's Done and Cancel,
+    // mitcad#3027): each of its buttons, as a button of a row of its own.
+    if (item != nullptr) {
+      if (const auto* box = qobject_cast<const QDialogButtonBox*>(item->widget())) {
+        for (const QAbstractButton* button : box->buttons()) {
+          if (button->objectName().isEmpty()) {
+            continue;
+          }
+          if (box->isHidden() || button->isHidden() || !inPage(button, button->rect().center())) {
+            lines << QStringLiteral("Drawing panel %1 out of sight").arg(button->objectName());
+            continue;
+          }
+          lines << QStringLiteral("Drawing panel %1 at %2").arg(button->objectName(), at(button));
+          lines << QStringLiteral("Drawing panel %1 width %2, its text needs %3")
+                       .arg(button->objectName())
+                       .arg(button->width())
+                       .arg(button->sizeHint().width());
+        }
+        continue;
+      }
     }
     if (item != nullptr && item->widget() != nullptr && !item->widget()->objectName().isEmpty()) {
       const QWidget* field = item->widget();

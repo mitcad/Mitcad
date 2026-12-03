@@ -12,6 +12,7 @@
 #include <cstdio>
 
 #include <QApplication>
+#include <QByteArray>
 #include <QFont>
 #include <QFontDatabase>
 #include <QSettings>
@@ -115,6 +116,88 @@ void sizeTests() {
   detail::textPercent = 120;
   detail::iconPercent = 150;
   CHECK(mitcad::commandPanelMinimumWidth() == 450);
+  // A room that holds a line of text (mitcad#2956): the room at Text size,
+  // and never less than the line in the font as it is plus its padding,
+  // as when the system's own text size makes the font larger at 100 %.
+  detail::textPercent = 100;
+  detail::iconPercent = 100;
+  CHECK(mitcad::uiTextRoomSize(26, 16, 10) == 26);
+  CHECK(mitcad::uiTextRoomSize(26, 14, 10) == 26);
+  CHECK(mitcad::uiTextRoomSize(26, 28, 10) == 38);
+  CHECK(mitcad::uiTextRoomSize(24, 28, 8) == 36);
+  detail::textPercent = 200;
+  CHECK(mitcad::uiTextRoomSize(26, 32, 10) == 52);
+  CHECK(mitcad::uiTextRoomSize(26, 50, 10) == 60);
+  detail::textPercent = text;
+  detail::iconPercent = icon;
+}
+
+// The system's own text size (mitcad#2956): MITCAD_TEST_SYSTEM_TEXT_SIZE
+// makes the application font that many percent larger, as the system's text
+// size does, and the rooms grow with it; nothing from the variable without
+// it or outside 50 to 400 (on Windows the system's own setting is read then,
+// so only the font is checked there).
+void systemTextSizeTests() {
+  namespace detail = mitcad::ui_sizes_detail;
+  const QFont kept = QApplication::font();
+  const int system = detail::systemPercent;
+  const int text = detail::textPercent;
+  const int icon = detail::iconPercent;
+  const QByteArray variable("MITCAD_TEST_SYSTEM_TEXT_SIZE");
+  const bool wasSet = qEnvironmentVariableIsSet(variable.constData());
+  const QByteArray was = qgetenv(variable.constData());
+  QFont start = kept;
+  start.setPointSizeF(8.0);
+  detail::textPercent = 100;
+  detail::iconPercent = 100;
+
+  QApplication::setFont(start);
+  qunsetenv(variable.constData());
+  mitcad::SystemTextSize size = mitcad::applySystemTextSize();
+  CHECK(std::abs(QApplication::font().pointSizeF() - 8.0) < 1e-6);
+#ifndef Q_OS_WIN
+  CHECK(size.percent == 100);
+  CHECK(size.source.isEmpty());
+  CHECK(mitcad::uiRoomSize(26) == 26);
+#endif
+
+  qputenv(variable.constData(), "175");
+  size = mitcad::applySystemTextSize();
+  CHECK(size.percent == 175);
+  CHECK(size.source == QStringLiteral("MITCAD_TEST_SYSTEM_TEXT_SIZE"));
+  CHECK(std::abs(QApplication::font().pointSizeF() - 14.0) < 1e-6);
+  // The rooms and the Command panel's width as at Text size 175 %; Text
+  // size on top of it multiplies; Icon size where larger.
+  CHECK(detail::systemPercent == 175);
+  CHECK(mitcad::uiRoomSize(26) == 46);
+  CHECK(mitcad::commandPanelMinimumWidth() == 525);
+  detail::textPercent = 80;
+  CHECK(mitcad::uiRoomSize(100) == 140);
+  detail::iconPercent = 200;
+  CHECK(mitcad::uiRoomSize(100) == 200);
+  detail::textPercent = 100;
+  detail::iconPercent = 100;
+
+  QApplication::setFont(start);
+  qputenv(variable.constData(), "500");
+  size = mitcad::applySystemTextSize();
+  CHECK(std::abs(QApplication::font().pointSizeF() - 8.0) < 1e-6);
+  CHECK(size.source != QStringLiteral("MITCAD_TEST_SYSTEM_TEXT_SIZE"));
+  qputenv(variable.constData(), "large");
+  size = mitcad::applySystemTextSize();
+  CHECK(std::abs(QApplication::font().pointSizeF() - 8.0) < 1e-6);
+  CHECK(size.source != QStringLiteral("MITCAD_TEST_SYSTEM_TEXT_SIZE"));
+#ifndef Q_OS_WIN
+  CHECK(size.percent == 100);
+#endif
+
+  if (wasSet) {
+    qputenv(variable.constData(), was);
+  } else {
+    qunsetenv(variable.constData());
+  }
+  QApplication::setFont(kept);
+  detail::systemPercent = system;
   detail::textPercent = text;
   detail::iconPercent = icon;
 }
@@ -180,6 +263,7 @@ int uiSizesTests() {
   settingTests();
   sizeTests();
   applyTests();
+  systemTextSizeTests();
   return failures;
 }
 MITCAD_UNIT_TEST(uiSizesTests);

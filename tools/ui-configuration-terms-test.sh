@@ -16,7 +16,8 @@
 #      evaluated value (375 mm) with its expression, not the formula.
 #   2. A double-click on Length's Value edits it; one on Depth's does not
 #      (a By Formula value is not edited there).
-#   3. The Configuration panel's row chooser is labelled Row.
+#   3. The Configuration panel's row chooser is labelled Preset (an open
+#      table's rows are presets, mitcad#2691).
 #   4. Length = 1200 in the bar: opened again, the Value column shows the
 #      current values, Length 1200 mm and Depth's 300 mm.
 #
@@ -86,7 +87,9 @@ ui_focus_dialog '^Configurations$'
 ui_step "close the window (Esc)"         ui_key Escape
 
 echo "--- 3. The row chooser in the Configuration panel"
-ui_expect_log "Configuration bar row label: Row" "the panel's row chooser is labelled Row"
+# An open table's rows are presets (mitcad#2691).
+ui_expect_log "Configuration bar row label: Preset" "the panel's row chooser is labelled Preset"
+ui_expect_log "Configuration bar rows: preset" "the open table's rows are presets"
 ui_expect_log "Configuration bar: Color = White (Black | White); Length = 1500 mm" "the bar shows the options"
 
 echo "--- 4. A change in the bar: the Value column follows"

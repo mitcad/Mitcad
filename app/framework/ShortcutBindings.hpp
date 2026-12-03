@@ -158,9 +158,24 @@ struct ShortcutConflict {
   }
 };
 
+// A configurable two-key sequence and a configurable three-key one that
+// starts with it (mitcad#2900: G, R and G, R, R) do not clash: after the
+// two keys the window waits a moment for the third
+// (ShortcutSequenceWait), and runs the two-key command when none comes.
+// Any other start of a longer key (E and E, X; E and E, X, C) and a
+// reserved key still clash.
+inline bool shortcutWaitsForLonger(const ShortcutBinding& first, const QKeySequence& a,
+                                   const ShortcutBinding& second, const QKeySequence& b) {
+  if (first.fixed || second.fixed) return false;
+  const QKeySequence& shorter = a.count() < b.count() ? a : b;
+  const QKeySequence& longer = a.count() < b.count() ? b : a;
+  return shorter.count() == 2 && longer.count() == 3 && shorter.matches(longer) == QKeySequence::PartialMatch;
+}
+
 // Two keys clash where both are active when they are the same or one is the
 // start of the other (mitcad#2095: E and E, X): Qt runs the shorter one and
-// never waits for the rest.
+// never waits for the rest. A two-key and a three-key sequence that starts
+// with it are the exception (shortcutWaitsForLonger).
 inline QList<ShortcutConflict> shortcutConflicts(const QList<ShortcutBinding>& bindings) {
   QList<ShortcutConflict> conflicts;
   for (qsizetype i = 0; i < bindings.size(); ++i) {
@@ -170,7 +185,8 @@ inline QList<ShortcutConflict> shortcutConflicts(const QList<ShortcutBinding>& b
       if (first.id == second.id || !(first.contexts & second.contexts)) continue;
       for (const auto& a : first.effectiveKeys()) {
         for (const auto& b : second.effectiveKeys()) {
-          if (a.matches(b) != QKeySequence::NoMatch || b.matches(a) != QKeySequence::NoMatch) {
+          if ((a.matches(b) != QKeySequence::NoMatch || b.matches(a) != QKeySequence::NoMatch) &&
+              !shortcutWaitsForLonger(first, a, second, b)) {
             conflicts.append({first, second, a, first.contexts & second.contexts, b});
           }
         }

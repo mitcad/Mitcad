@@ -99,19 +99,23 @@ echo "--- The File menu (mitcad#175)"
 ui_start_app --demo --no-native-dialogs
 expect_title "Untitled - MitCad"
 # New and New Design are one entry; 3D Print, Insert Component and Render
-# Image are on the ribbon only; the project commands in a submenu. Print
-# only while there is something to print: the top bar's File menu, in
-# Docked too since mitcad#2082 (mitcad#1990). Drawing Book always
-# (mitcad#2448).
-project_menu="New Project | Open Project | Open from Cloud | - | Sync | Check for Newer Versions | Open in Browser"
-project_menu="$project_menu | - | Project Settings | - | Web Viewer | Update Web Viewer"
-file_menu="New Design | Open | Open from Project | Open Recent > | Open Read-Only | Close | - | Save | Save As"
-file_menu="$file_menu | Save to Project | Save with Description"
-file_menu="$file_menu | Version History | Design Properties | - | Project > [$project_menu] | - | Import | Export | Export Timeline as Script | Export Snapshot | Export Turntable | Create Drawing | Export Drawing | - | Drawing Book | - | Recover Designs"
-file_menu="$file_menu | - | Exit"
+# Image are on the ribbon only. The File menu of mitcad#2628: designs and
+# projects at the top (New Project… beside New Design), the Project submenu
+# named after the current project (with none: "Project", New Project… and
+# Open… only), Share (Publish Design to MitCad Cloud… always where the
+# Cloud is available, by default since mitcad#3094: while off it turns
+# MitCad Cloud on first, owner 27.11.2026), Import, Export… (the
+# snapshot, the turntable, the script and a drawing's formats as its types),
+# Drawing Book always (mitcad#2448), Exit. Print only while there is
+# something to print: the top bar's File menu, in Docked too since
+# mitcad#2082 (mitcad#1990).
+file_menu="New Design | New Project | Open | Open Recent > | Close | - | Save | Save As | Save with Description"
+file_menu="$file_menu | Version History | Design Properties | - | Project > [New Project | Open]"
+file_menu="$file_menu | Share > [Publish Design to MitCad Cloud | Web Viewer | Update Web Viewer] | - | Import | Export"
+file_menu="$file_menu | Drawing Book | - | Exit"
 ui_mark
 ui_step "file menu (Alt+F)"              ui_key alt+f
-ui_expect_new "File menu: $file_menu" "the File menu's groups and the Project submenu"
+ui_expect_new "File menu: $file_menu" "the File menu's groups, the Project and Share submenus"
 ui_step "close it (Escape)"              ui_key Escape
 focus_main
 

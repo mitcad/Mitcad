@@ -227,6 +227,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "properties": {
                 "occurrence": text("The occurrence: a path from the root (\"O1/O3\", \"Hinge:1/Arm:1\") or a uid or name"),
                 "point": vec3("The point dragged, on the occurrence; its origin when left out"),
+                "from": vec3("Where the contact sets are checked from: the last joint_drag answer's reached of the same drag; the point when left out"),
                 "target": vec3("Where the point is dragged to")
             },
             "required": ["occurrence", "target"],

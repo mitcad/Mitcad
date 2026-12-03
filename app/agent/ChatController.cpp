@@ -995,7 +995,13 @@ void ChatController::clearHistory(bool all) {
   startOver(false);
 }
 
-void ChatController::send(const QString& text, bool attachSelection, bool attachView, bool attachComments) {
+bool ChatController::ready() const {
+  return unavailable().isEmpty() && accountError().isEmpty() && !m_checkingAccount && !needsPrivacyNotice() &&
+         m_agent->readiness() == ChatAgent::Readiness::Ready;
+}
+
+void ChatController::send(const QString& text, bool attachSelection, bool attachView, bool attachComments,
+                          const QString& context, const QList<QByteArray>& pictures) {
   if (!accountError().isEmpty() || m_checkingAccount) {
     return;
   }
@@ -1005,12 +1011,20 @@ void ChatController::send(const QString& text, bool attachSelection, bool attach
   }
   ChatAgent::Message message;
   message.text = shown;
+  // The caller's own context first (Suggest with AI's form and task); the
+  // selection, the comments and the units follow it.
+  message.context = context.trimmed();
   QStringList attached;
+  if (!message.context.isEmpty()) {
+    attached << QStringLiteral("context");
+  }
   if (attachSelection) {
     const QJsonArray selection = m_host.selection();
     if (!selection.isEmpty()) {
       // For the agent: the entities as ui_state and ui_select give them.
-      message.context = QStringLiteral("Selected in MitCad (as ui_state's selection): ") + compact(selection, 32000);
+      const QString selected =
+          QStringLiteral("Selected in MitCad (as ui_state's selection): ") + compact(selection, 32000);
+      message.context = message.context.isEmpty() ? selected : message.context + QStringLiteral("\n\n") + selected;
       attached << QStringLiteral("%1 selected").arg(selection.size());
     }
   }
@@ -1043,6 +1057,13 @@ void ChatController::send(const QString& text, bool attachSelection, bool attach
     if (!picture.isEmpty()) {
       message.pictures.append(ChatAgent::Picture{QStringLiteral("image/png"), picture});
       attached << QStringLiteral("view");
+    }
+  }
+  // The caller's own pictures (Refine with AI's screenshot, mitcad#2626).
+  for (const QByteArray& picture : pictures) {
+    if (!picture.isEmpty()) {
+      message.pictures.append(ChatAgent::Picture{QStringLiteral("image/png"), picture});
+      attached << QStringLiteral("picture");
     }
   }
   qInfo().noquote() << QStringLiteral("Chat: message written (%1 characters%2)")

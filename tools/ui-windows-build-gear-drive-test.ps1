@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/BuildGearDriveCommand.cpp app/commands/BuildCommands.cpp app/commands/PlaceInputs.cpp core/model-api/src/gear_drives.rs tools/cli tools/ui-scripts/build-gear-drive.json tools/ui-scripts/build-gear-drive-planetary.mitcad-ui tools/ui-scripts/build-gear-drive-train.mitcad-ui tools/ui-scripts/build-gear-drive-rack.mitcad-ui tools/ui-scripts/build-gear-drive-bevel.mitcad-ui tools/ui-scripts/build-gear-drive-worm.mitcad-ui
-# Gear Drive (mitcad#2608, mitcad#2827) in the build VM, as tools/ui-build-gear-drive-test.sh
+# check-all sources: app/commands/BuildGearDriveCommand.cpp app/commands/BuildCommands.cpp app/commands/PlaceInputs.cpp core/model-api/src/gear_drives.rs tools/cli tools/ui-scripts/build-gear-drive.json tools/ui-scripts/build-gear-drive-planetary.mitcad-ui tools/ui-scripts/build-gear-drive-train.mitcad-ui tools/ui-scripts/build-gear-drive-rack.mitcad-ui tools/ui-scripts/build-gear-drive-bevel.mitcad-ui tools/ui-scripts/build-gear-drive-worm.mitcad-ui tools/ui-scripts/build-gear-drive-crown.mitcad-ui
+# Gear Drive (mitcad#2608, mitcad#2827, mitcad#2932) in the build VM, as tools/ui-build-gear-drive-test.sh
 # on Linux: the shared steps tools/ui-scripts/build-gear-drive-<type>.mitcad-ui,
 # one application each, on a design of one shaft made here by mitcad-cli:
 # each drive placed on the shaft's axis, its ratios in the note, a set
@@ -30,9 +30,10 @@ $expected = @{
   'train' = @('Added gear drive (gear_train), ratio 6');
   'rack' = @('Added gear drive (rack_pinion), travel 125.664 mm per turn');
   'bevel' = @('Added gear drive (bevel_pair), ratio 1.5');
-  'worm' = @('Added gear drive (worm_drive), ratio 30')
+  'worm' = @('Added gear drive (worm_drive), ratio 30');
+  'crown' = @('Added gear drive (crown_drive), ratio 2')
 }
-foreach ($type in @('planetary', 'train', 'rack', 'bevel', 'worm')) {
+foreach ($type in @('planetary', 'train', 'rack', 'bevel', 'worm', 'crown')) {
   Write-Host "--- $type"
   $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot "ui-scripts/build-gear-drive-$type.mitcad-ui"
   Ui-StartApp "build-gear-drive-$type" @('--ui=qt', '--no-mcp', '--open', $design)

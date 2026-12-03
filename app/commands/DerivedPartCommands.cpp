@@ -7,8 +7,12 @@
 //   Source         the source in words; Open Source Design where the source
 //                  can be opened: a linked design's file, else the
 //                  library source the design keeps, read-only.
-//   Configuration  the source's rows (the `configure` query's `rows`),
-//                  shown when it has rows.
+//   Preset, Row    the source's rows (the `configure` query's `rows`),
+//                  shown when it has rows: Preset for an open table's,
+//                  whose rows are presets, Row for a closed table's
+//                  (docs/ui-conventions.md, Configurations; mitcad#2691),
+//                  chosen here also where its options would choose them,
+//                  as the panel offers a closed table's open options only.
 //   Length         a cut-to-length BUILD part's length: a value detaches a
 //                  bound length (`build_edit`'s `length`).
 //   <parameters>   the part's own values of the source's parameters (and an
@@ -346,6 +350,7 @@ void load(const QJsonObject& def, CommandState& state, const CommandContext& con
                          {QStringLiteral("link"), link},
                          {QStringLiteral("source_id"), str(def, "source")},
                          {QStringLiteral("rows"), QJsonArray::fromStringList(rows)},
+                         {QStringLiteral("closed"), closed},
                          {QStringLiteral("parameters"), QJsonArray::fromStringList(parameters)},
                          {QStringLiteral("summary"), summary},
                          {QStringLiteral("start"), start}};
@@ -472,7 +477,10 @@ CommandDef derivedPartCommand(DocumentHost& host) {
             }
           },
           QObject::tr("Source")),
-      choiceInput(kConfig, QObject::tr("Configuration"), {}, QString())
+      choiceInput(kConfig, QObject::tr("Row"), {}, QString())
+          .withLabel([](const CommandState& state) {
+            return partOf(state).value(QStringLiteral("closed")).toBool() ? QObject::tr("Row") : QObject::tr("Preset");
+          })
           .withChoices([](const CommandState& state) {
             Choices choices;
             for (const QString& row : names(partOf(state).value(QStringLiteral("rows")))) {
@@ -481,7 +489,7 @@ CommandDef derivedPartCommand(DocumentHost& host) {
             return choices;
           })
           .withVisible([](const CommandState& state) { return !names(partOf(state).value(QStringLiteral("rows"))).isEmpty(); })
-          .withTooltip(QObject::tr("The source's configuration row the component is made in")),
+          .withTooltip(QObject::tr("The source's preset or configuration row the component is made in")),
       valueInput(kLength, QObject::tr("Length"), ValueKind::Length, QStringLiteral("500 mm"))
           .withVisible([](const CommandState& state) {
             return partOf(state).value(QStringLiteral("cut")).toBool() && !partOf(state).value(QStringLiteral("along")).toBool();

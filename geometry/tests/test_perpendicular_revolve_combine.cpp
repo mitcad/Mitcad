@@ -29,12 +29,17 @@
 // in words where none does (geometry/src/boolean.cpp, overlaps); a tool
 // that only touches the target still leaves it alone (test_touching_tool).
 //
-// Not solved yet: the geometry kernel does not find where the two walls
-// cross (the bundle check of 30.11.2026: the union lost material, the cut
-// and the intersection found no crossing with any fuzzy value up to 0.001
-// mm). Join, Cut and Intersect are therefore checked as the correct body or
-// a refusal in words (correct_or_refused), never a wrong body; when the
-// kernel finds the crossing, the correct body is checked in full.
+// The cause (mitcad#2934): the kernel found both lines where the walls
+// cross, but the line with x > 0 starts at the origin on the first wall's
+// seam, and the boolean's line decomposition recomputed that end with the
+// second wall's angle taken from a projection onto that wall's pole, where
+// every angle gives the same point: 0.2036 instead of the line's own 2 pi.
+// Its curve on the second wall crossed that wall's seam near the pole, the
+// wall was split wrongly (its inside piece joined to the strip beside the
+// seam), and the union kept one body, the cut the target, the common part
+// nothing. OCCT port patch 2934 takes such an end's angle where the line
+// runs to (geometry.port.2934). Join, Cut and Intersect are now checked in
+// full, the cut both ways round.
 //
 // For the diagnosis, instead of checking: `test_perpendicular_revolve_combine
 // --probe` prints the two bodies' faces, the section of the two bodies, the
@@ -303,77 +308,78 @@ void test_bodies() {
   }
 }
 
-// The geometry kernel does not find where these two walls cross (bundle
-// check of 30.11.2026: the union lost material, and the cut and the
-// intersection found no crossing with any fuzzy value up to 0.001 mm). An
-// operation must then fail in words rather than give a body without the
-// common material, or a target left as it was: `operation` runs it and
-// checks its result; a refusal is taken when its message holds `refusal`.
-// When the kernel finds the crossing, the result is checked in full.
-template <class F>
-void correct_or_refused(const char* what, const char* refusal, F&& operation) {
-  try {
-    operation();
-  } catch (const std::exception& error) {
-    const std::string message = error.what();
-    std::printf("%s refused: %s\n", what, message.c_str());
-    CHECK(message.find(refusal) != std::string::npos);
-  }
-}
-
 // Combine's Join: the union of the target and the tool (combine.rs: the
-// context's union, without a join tolerance in a design of its own).
+// context's union, without a join tolerance in a design of its own), one
+// valid closed solid of 2 V - I reaching both bowls' boxes.
 void test_join() {
-  correct_or_refused("Join", "the union lost material", [] {
-    const g::ShapePtr target = revolved(true);
-    const g::ShapePtr tool = revolved(false);
-    const g::ShapePtr joined = g::unite({target.get(), tool.get()});
-    CHECK(solid_count(*joined) == 1);
-    check_result("Join", *joined, 2.0 * body_volume() - common_volume());
-    const g::BoundingBox box = g::bounding_box(*joined);
-    CHECK(std::abs(box.min.Y() + kSize) < 1e-3 && std::abs(box.min.Z() + kSize) < 1e-3);
-    CHECK(std::abs(box.max.Y() - kSize) < 1e-3 && std::abs(box.max.Z() - kSize) < 1e-3);
-  });
+  const g::ShapePtr target = revolved(true);
+  const g::ShapePtr tool = revolved(false);
+  const g::ShapePtr joined = g::unite({target.get(), tool.get()});
+  CHECK(solid_count(*joined) == 1);
+  check_result("Join", *joined, 2.0 * body_volume() - common_volume());
+  const g::BoundingBox box = g::bounding_box(*joined);
+  CHECK(std::abs(box.min.Y() + kSize) < 1e-3 && std::abs(box.min.Z() + kSize) < 1e-3);
+  CHECK(std::abs(box.max.Y() - kSize) < 1e-3 && std::abs(box.max.Z() - kSize) < 1e-3);
 }
 
 // Combine's Cut: the target changed (touched), one piece, the common volume
-// taken out of it; never the target as it was.
+// taken out of it; never the target as it was. Both ways round: the bowl
+// about Y cut by the bowl about Z is the same shape turned over.
 void test_cut() {
-  correct_or_refused("Cut", "the cut removes nothing though the bodies overlap", [] {
-    const g::ShapePtr target = revolved(true);
-    const g::ShapePtr tool = revolved(false);
+  for (const bool target_about_z : {true, false}) {
+    const g::ShapePtr target = revolved(target_about_z);
+    const g::ShapePtr tool = revolved(!target_about_z);
     const g::BooleanResult cut = g::boolean(g::BooleanOp::Cut, {target.get()}, *tool);
     CHECK(cut.touched.size() == 1 && cut.touched.front());
     CHECK(cut.pieces.size() == 1);
     if (cut.pieces.size() != 1) {
       std::fprintf(stderr, "Cut: %zu pieces\n", cut.pieces.size());
-      return;
+      continue;
     }
-    check_result("Cut", *cut.pieces.front().shape, body_volume() - common_volume());
-  });
+    check_result(target_about_z ? "Cut" : "Cut the other way", *cut.pieces.front().shape,
+                 body_volume() - common_volume());
+  }
 }
 
 // Combine's Intersect: one piece, the common volume, within the loop's
 // width across x and the quarter y, z >= 0; never "do not intersect".
 void test_intersect() {
-  correct_or_refused("Intersect", "the intersection is empty though the bodies overlap", [] {
-    const g::ShapePtr target = revolved(true);
-    const g::ShapePtr tool = revolved(false);
-    const g::BooleanResult common = g::boolean(g::BooleanOp::Intersect, {target.get()}, *tool);
-    CHECK(common.touched.size() == 1 && common.touched.front());
-    CHECK(common.pieces.size() == 1);
-    if (common.pieces.size() != 1) {
-      std::fprintf(stderr, "Intersect: %zu pieces\n", common.pieces.size());
-      return;
-    }
-    const g::Shape& result = *common.pieces.front().shape;
-    check_result("Intersect", result, common_volume());
-    const g::BoundingBox box = g::bounding_box(result);
-    const double width = loop_half_width();
-    CHECK(std::abs(box.min.X() + width) < 1e-2 && std::abs(box.max.X() - width) < 1e-2);
-    CHECK(box.min.Y() > -1e-3 && box.min.Z() > -1e-3);
-    CHECK(std::abs(box.max.Y() - kSize) < 1e-3 && std::abs(box.max.Z() - kSize) < 1e-3);
-  });
+  const g::ShapePtr target = revolved(true);
+  const g::ShapePtr tool = revolved(false);
+  const g::BooleanResult common = g::boolean(g::BooleanOp::Intersect, {target.get()}, *tool);
+  CHECK(common.touched.size() == 1 && common.touched.front());
+  CHECK(common.pieces.size() == 1);
+  if (common.pieces.size() != 1) {
+    std::fprintf(stderr, "Intersect: %zu pieces\n", common.pieces.size());
+    return;
+  }
+  const g::Shape& result = *common.pieces.front().shape;
+  check_result("Intersect", result, common_volume());
+  const g::BoundingBox box = g::bounding_box(result);
+  const double width = loop_half_width();
+  CHECK(std::abs(box.min.X() + width) < 1e-2 && std::abs(box.max.X() - width) < 1e-2);
+  CHECK(box.min.Y() > -1e-3 && box.min.Z() > -1e-3);
+  CHECK(std::abs(box.max.Y() - kSize) < 1e-3 && std::abs(box.max.Z() - kSize) < 1e-3);
+}
+
+// Join, Cut and Intersect agree: union + common = both bodies, cut + common
+// = the target.
+void test_volumes_agree() {
+  const g::ShapePtr target = revolved(true);
+  const g::ShapePtr tool = revolved(false);
+  const double joined = g::volume(*g::unite({target.get(), tool.get()}));
+  const g::BooleanResult cut = g::boolean(g::BooleanOp::Cut, {target.get()}, *tool);
+  const g::BooleanResult common = g::boolean(g::BooleanOp::Intersect, {target.get()}, *tool);
+  CHECK(cut.pieces.size() == 1 && common.pieces.size() == 1);
+  if (cut.pieces.size() != 1 || common.pieces.size() != 1) {
+    return;
+  }
+  const double taken = g::volume(*common.pieces.front().shape);
+  const double left = g::volume(*cut.pieces.front().shape);
+  std::printf("union + common %.4f (both %.4f), cut + common %.4f (target %.4f)\n", joined + taken,
+              g::volume(*target) + g::volume(*tool), left + taken, g::volume(*target));
+  CHECK_NEAR_TOL(joined + taken, g::volume(*target) + g::volume(*tool), 1e-6);
+  CHECK_NEAR_TOL(left + taken, g::volume(*target), 1e-6);
 }
 
 // A tool that only touches the target (a block standing on its flat top)
@@ -389,11 +395,32 @@ void test_touching_tool() {
   const g::BooleanResult common = g::boolean(g::BooleanOp::Intersect, {target.get()}, block);
   CHECK(common.pieces.empty());
   // A pin dipping 0.002 mm into the flat top removes 2e-5 mm3, less than
-  // the billionth of the body's box that counts as a change: the target is
-  // left alone, without the error of bodies that overlap.
+  // the billionth of the body's box, but it is a real cut (mitcad#2969: the
+  // faces the cut added decide, not the volume): the target gets a pocket
+  // 0.002 mm deep, its floor 0.1 x 0.1 mm.
   const g::Shape pin(BRepPrimAPI_MakeBox(gp_Pnt(-0.05, -0.05, kSize - 0.002), 0.1, 0.1, 1.0).Shape());
   const g::BooleanResult dipped = g::boolean(g::BooleanOp::Cut, {target.get()}, pin);
-  CHECK(dipped.touched.size() == 1 && !dipped.touched.front());
+  CHECK(dipped.touched.size() == 1 && dipped.touched.front());
+  CHECK(dipped.pieces.size() == 1);
+  if (dipped.pieces.size() == 1) {
+    const TopoDS_Shape& pocketed = dipped.pieces.front().shape->occt();
+    CHECK(valid(pocketed));
+    int floors = 0;
+    for (TopExp_Explorer it(pocketed, TopAbs_FACE); it.More(); it.Next()) {
+      const TopoDS_Face face = TopoDS::Face(it.Current());
+      const BRepAdaptor_Surface surface(face, false);
+      // (a horizontal plane at the pocket's depth)
+      if (surface.GetType() != GeomAbs_Plane ||
+          std::abs(std::abs(surface.Plane().Axis().Direction().Z()) - 1.0) > 1e-12 ||
+          std::abs(surface.Plane().Location().Z() - (kSize - 0.002)) > 1e-9) {
+        continue;
+      }
+      GProp_GProps area;
+      BRepGProp::SurfaceProperties(face, area);
+      floors += std::abs(area.Mass() - 0.01) < 1e-9 ? 1 : 0;
+    }
+    CHECK(floors == 1);
+  }
 }
 
 // --- The probe --------------------------------------------------------------
@@ -626,6 +653,7 @@ MITCAD_BUNDLED_TEST_ARGS(perpendicular_revolve_combine) {
   test::guarded("test_join", test::test_join);
   test::guarded("test_cut", test::test_cut);
   test::guarded("test_intersect", test::test_intersect);
+  test::guarded("test_volumes_agree", test::test_volumes_agree);
   test::guarded("test_touching_tool", test::test_touching_tool);
   if (test::failures == 0) {
     std::puts("test_perpendicular_revolve_combine: all checks passed");

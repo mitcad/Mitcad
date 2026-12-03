@@ -12,6 +12,9 @@ expect-ever '^Projects panel: ' 30
 # 1. New Project on the folder with files: the warning and the offer.
 mark
 command file.new_project
+# The Start page's add card (mitcad#2336); More Options… is the dialog.
+wait-log '^Start page add card more at ' 10
+click-logged '^Start page add card more at '
 focus-dialog '^New Project$'
 wait-log '^New Project dialog: ' 10
 key ctrl+a

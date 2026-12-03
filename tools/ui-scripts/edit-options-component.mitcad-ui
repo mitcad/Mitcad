@@ -2,13 +2,18 @@
 # Edit Options of an inserted library part (mitcad#1929, GitHub #373), on
 # edit-options-component.json: a synthetic plate with the options Color
 # (Black, White) and Width (20 mm ... 200 mm, step 10 mm), inserted as Plate
-# in its row Standard (White, 60 mm: 100 x 60 x 10 = 60000 mm3).
-#   1. Edit Options... from Plate:1's menu shows the component's options.
-#   2. Width 40 in its expression field: the preview takes it (the model's
-#      `configure` with the tried values in `parameters`, Color's text
-#      quoted), nothing refused.
-#   3. OK: one set_component_parameters, the plate 100 x 40 x 10 =
-#      40000 mm3 in one undo step; Undo restores it.
+# in its row Standard (White, 60 mm: 100 x 60 x 10 = 60000 mm3). Edit
+# Options is a tool card with a live preview (mitcad#2778).
+#   1. Edit Options... from Plate:1's menu opens the card with the
+#      component's options.
+#   2. Width 40 in its expression field: taken (the model's `configure` with
+#      the tried values in `parameters`, Color's text quoted), nothing
+#      refused, and the view shows it at once: the plate 100 x 40 x 10 =
+#      40000 mm3 while the card is open.
+#   3. OK: one set_component_parameters, the plate 40000 mm3 in one undo
+#      step; Undo restores it.
+#   4. The card again, Width 80 previewed (80000 mm3), Cancel (Esc): the
+#      plate as it was, no undo step.
 # Run by tools/ui-edit-options-component-test.sh (Linux),
 # tools/ui-windows-edit-options-component-test.ps1 (Windows) and
 # tools/ui-macos-edit-options-component-test.sh (macOS).
@@ -19,15 +24,17 @@ wait-idle
 expect-model-bodies 1 60000
 capture-undo-depth start
 
-# 1. The dialog from the component's row.
+# 1. The card from the component's row.
 mark
 context-menu-logged '^Browser Root/Plate:1 at ' 'Edit Options…'
-focus-dialog '^Edit Options - Plate$'
+wait-log '^Command Edit Options started$'
 wait-log '^Edit Options opened for Plate$'
 expect-log '^Edit Options options: Color = White, Width = 60 mm'
 expect-no-log 'option refused|no options'
+wait-log '^Panel Edit Options OK at '
+wait-idle
 
-# 2. Width changed: the preview takes it, in words if refused.
+# 2. Width changed: taken, in words if refused, and shown at once.
 mark
 focus-widget optionExpression1
 key ctrl+a
@@ -36,20 +43,43 @@ type '40'
 focus-widget optionExpression0
 wait-log '^Edit Options option Width chosen: 40 mm$'
 wait-log '^Edit Options options: Color = White, Width = 40 mm'
+wait-log '^Preview Edit Options: ok'
 expect-no-log 'option refused|^Options of C\d+ refused'
-expect-model-bodies 1 60000
-expect-undo-depth ${start} 0
+wait-idle
+expect-model-bodies 1 40000
+expect-undo-depth ${start} 1
 
 # 3. OK: the component's options kept in one undo step.
 mark
-button '^OK$'
+click-logged '^Panel Edit Options OK at '
 wait-log '^Edit Options accepted: Color = .White., Width = 40 mm$'
 wait-log '^Edit Options of Plate: Color = .White., Width = 40 mm$'
-focus-main
 wait-idle
 expect-model-bodies 1 40000
 expect-undo-depth ${start} 1
 command edit.undo
+wait-idle
+expect-model-bodies 1 60000
+expect-undo-depth ${start} 0
+
+# 4. The card again: Width 80 previewed, Cancel takes it back.
+mark
+context-menu-logged '^Browser Root/Plate:1 at ' 'Edit Options…'
+wait-log '^Edit Options opened for Plate$'
+wait-log '^Panel Edit Options OK at '
+wait-idle
+focus-widget optionExpression1
+key ctrl+a
+type '80'
+focus-widget optionExpression0
+wait-log '^Edit Options option Width chosen: 80 mm$'
+wait-log '^Preview Edit Options: ok'
+wait-idle
+expect-model-bodies 1 80000
+mark
+focus-main
+key Escape
+wait-log '^Edit Options closed without a change$'
 wait-idle
 expect-model-bodies 1 60000
 expect-undo-depth ${start} 0

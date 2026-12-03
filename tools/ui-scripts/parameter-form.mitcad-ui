@@ -1,0 +1,97 @@
+# SPDX-License-Identifier: MIT
+# The design's form in Edit Parameters (mitcad#2691, docs/parameter-forms.md)
+# on parameter-form.json, a shelf bracket: Size with Width (1 to 8 modules)
+# and Finish (Matte finish, Gloss finish), Holes with Holes (on) and Hole_D
+# (5 mm, shown only while Holes is on, overriding its formula).
+#   1. The Form tab shows the two sections, each field with its control
+#      (a spin box, a drop-down, a check box, a field) and Hole_D's reset
+#      button.
+#   2. Width typed (3, Enter): one configure.
+#   3. Holes off hides Hole_D; on again shows it.
+#   4. Hole_D's reset button puts its formula back: no reset button.
+#   5. Finish: Down chooses Gloss finish.
+#   6. Form Properties… of Hole_D (its row's context menu in the Parameters
+#      tab) gives it a label.
+# Run by tools/ui-parameter-form-test.sh (Linux),
+# tools/ui-windows-parameter-form-test.ps1 (Windows) and
+# tools/ui-macos-parameter-form-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+set-setting parameters/sort none
+
+# 1. The Form tab: the bracket's form.
+mark
+command solid.parameters
+wait-log '^Parameters dialog opened$'
+focus-dialog '^Parameters$'
+wait-log '^Parameters tab Form at '
+wait-idle
+dialog-click-logged '^Parameters tab Form at '
+wait-log '^Parameters tab shown: Form$'
+wait-log '^Parameters bottom row: OK$'
+wait-log '^Parameter form: \[Size\] Width = 2 \(spin\), Finish = Matte finish \(dropdown\); \[Holes\] Holes = on \(checkbox\), Hole_D = 5 mm \(field, overridden\)$'
+wait-log '^Parameter form Hole_D reset at '
+wait-idle
+
+# 2. Width typed: one configure.
+mark
+focus-widget parameterFormField_Width
+key ctrl+a
+type 3
+key Return
+wait-log '^Parameter form sent: [{]"cmd":"configure","values":[{]"Width":3[}][}]$'
+wait-log '^Parameter form: \[Size\] Width = 3 \(spin\)'
+wait-idle
+
+# 3. Holes off hides Hole_D, on again shows it.
+mark
+focus-widget parameterFormField_Holes
+key space
+wait-log '^Parameter form sent: [{]"cmd":"configure","values":[{]"Holes":false[}][}]$'
+wait-log '^Parameter form: .*Holes = off \(checkbox\), Hole_D = 5 mm \(field, overridden, hidden\)$'
+wait-idle
+mark
+focus-widget parameterFormField_Holes
+key space
+wait-log '^Parameter form sent: [{]"cmd":"configure","values":[{]"Holes":true[}][}]$'
+wait-log '^Parameter form: .*Holes = on \(checkbox\), Hole_D = 5 mm \(field, overridden\)$'
+wait-log '^Parameter form Hole_D reset at '
+wait-idle
+
+# 4. Hole_D's reset button: the formula back.
+mark
+dialog-click-logged '^Parameter form Hole_D reset at '
+wait-log '^Parameter form sent: [{]"cmd":"configure","values":[{]"Hole_D":null[}][}]$'
+wait-log '^Parameter form: .*Hole_D = 5 mm \(field\)$'
+wait-idle
+
+# 5. Finish: Gloss finish.
+mark
+focus-widget parameterFormField_Finish
+key Down
+wait-log '^Parameter form sent: [{]"cmd":"configure","values":[{]"Finish":"Gloss"[}][}]$'
+wait-log '^Parameter form: .*Finish = Gloss finish \(dropdown\)'
+wait-idle
+
+# 6. Form Properties… of Hole_D: a label.
+mark
+dialog-click-logged '^Parameters tab Parameters at '
+wait-log '^Parameters tab shown: Parameters$'
+wait-idle
+click-parameter Hole_D 0
+focus-widget parametersTable
+key shift+F10
+popup 'Form Properties…'
+focus-dialog '^Form Properties of Hole_D$'
+wait-log '^Form properties of Hole_D opened$'
+focus-widget formPropertiesLabel
+type 'Hole diameter'
+button '^OK$'
+wait-log '^Form properties of Hole_D: .*"label":"Hole diameter"'
+wait-log '^Form properties of Hole_D set$'
+focus-dialog '^Parameters$'
+wait-idle
+button '^OK$'
+focus-main
+expect-dialog-gone '^Parameters$'
+expect-never 'TestDriver: FAIL'

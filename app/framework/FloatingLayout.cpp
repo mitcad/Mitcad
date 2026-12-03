@@ -276,6 +276,19 @@ void FloatingLayout::setRowCubeCorner(QWidget* row, std::function<QRect()> freeC
   }
 }
 
+void FloatingLayout::setCompactCorner(bool on) {
+  if (on == m_compactCorner) {
+    return;
+  }
+  m_compactCorner = on;
+  qDebug().noquote() << QStringLiteral("Floating compact view %1").arg(on ? QStringLiteral("on") : QStringLiteral("off"));
+  if (isVisible()) {
+    layoutCards();
+  } else {
+    requestLayout();
+  }
+}
+
 std::vector<std::pair<QString, QRect>> FloatingLayout::cardsOf(const Row& row) {
   if (row.cards) {
     return row.cards();
@@ -769,15 +782,17 @@ void FloatingLayout::layoutCards() {
   const int cubeArea = m_viewer->cubeAreaSize(); // at the cube's size (mitcad#2071)
   const int cubeLeft = view.right() + 1 - cubeShift - cubeArea;
   const QRect cubeCorner(cubeLeft, view.top() + insetTop, cubeArea, cubeArea);
-  // The cube beside the lowest row's contents (mitcad#2872, GitHub
-  // mitcad/Mitcad#916): in the corner the toolbar panel leaves free right
-  // of its groups, as high as it fits, when the whole corner fits there;
-  // else below the rows as before.
+  // The cube in the lowest row's upper right corner (mitcad#2872, GitHub
+  // mitcad/Mitcad#916; mitcad#3093): only with Compact view, beside the
+  // toolbar panel's tabs, the search moved left, when the whole corner fits
+  // right of the tab row's contents and the groups; else (and always
+  // without Compact view, at any window size) below the rows as before.
   std::optional<CubeNest> nest;
-  if (lowestRow != nullptr && lowestRow->freeCorner && lowestRow->setCutout) {
+  if (m_compactCorner && lowestRow != nullptr && lowestRow->freeCorner && lowestRow->setCutout) {
     const QRect free = lowestRow->freeCorner();
     if (!free.isEmpty()) {
-      nest = nestCube(lowestSlot, free.translated(lowestSlot.topLeft()), cubeLeft, cubeArea, topLimit, kGap);
+      nest = nestCube(m_compactCorner, lowestSlot, free.translated(lowestSlot.topLeft()), cubeLeft, cubeArea,
+                      topLimit, kGap);
     }
   }
   // The upper left cards (Projects, Configuration, Browser) stack in the
@@ -933,23 +948,26 @@ void FloatingLayout::layoutCards() {
       continue;
     }
     // Under the cube, and its arrows; below the top bar in any case. A card
-    // taller than the room under the cube (mitcad#655: 3D Print's panel)
-    // grows up to the top first, the cube moving to its left, before it
-    // scrolls.
+    // taller than the room under the cube scrolls there, so that the cube
+    // stays at the upper right (mitcad#2872, GitHub mitcad/Mitcad#916: it
+    // was pushed toward the view's middle), while it keeps at least half
+    // the room it would have from the rows down (cardBelowCube); in a
+    // shorter window it grows up to the top first, the cube moving to its
+    // left, before it scrolls (mitcad#655: 3D Print's panel).
     // Within the view (the Command card grows with Text size and Icon size,
     // mitcad#1846).
     const int width = std::min(entry.sizing.width > 0 ? entry.sizing.width : 300,
                                std::max(1, view.width() - 2 * kMargin));
     const int share = static_cast<int>((view.height() - 2 * kMargin) * entry.sizing.maxHeightShare);
-    // A cube nested beside the toolbar panel's groups (mitcad#2872) stays
-    // there: the card starts below it and scrolls rather than move up
+    // A cube nested in the toolbar panel's corner (Compact view,
+    // mitcad#2872, mitcad#3093) stays there: the card starts below it and scrolls rather than move up
     // and push the cube into the view.
     int top = std::max(view.top() + cubeTop + cubeArea, topLimit);
     int limit = std::min(share, cardsBottom - top);
     QSize size = sized(entry, width, limit);
     const int tallLimit = std::min(share, cardsBottom - topLimit);
     const QSize tall = sized(entry, width, tallLimit);
-    if (!nest && top > topLimit && tall.height() > size.height()) {
+    if (!nest && top > topLimit && tall.height() > size.height() && !cardBelowCube(limit, tallLimit)) {
       top = topLimit;
       limit = tallLimit;
       size = tall;

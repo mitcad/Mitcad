@@ -88,6 +88,9 @@ impl SketchEdit<'_> {
         self.free_patterns_of(&[id]);
         self.shape_editable(id)?;
         let solved = self.solved()?;
+        // The solve after the split starts where the sketch is shown, as
+        // Trim's does (mitcad#2788).
+        solved.store(&mut self.def.entities);
         let curve = solved
             .curves
             .get(&id)

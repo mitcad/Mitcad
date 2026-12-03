@@ -113,6 +113,41 @@ impl<K: Kernel> Document<K> {
         self.add_feature_to(&FeatureDef::AsBuiltJoint(def), name, Some(component))
     }
 
+    /// `def` with a rigid group's members recorded where they are at the
+    /// marker (mitcad#2946): each member after the first in the first's
+    /// coordinates, which the group then holds. A definition that gives
+    /// them keeps them; an edit (`editing`, the group's uid) of the same
+    /// members in the same order keeps those the group has.
+    pub(crate) fn with_group_placements<'d>(
+        &self,
+        def: &'d FeatureDef<ValueInput>,
+        editing: Option<FeatureUid>,
+    ) -> std::borrow::Cow<'d, FeatureDef<ValueInput>> {
+        let FeatureDef::RigidGroup(group) = def else {
+            return std::borrow::Cow::Borrowed(def);
+        };
+        if group.relative.is_some() || group.occurrences.len() < 2 {
+            return std::borrow::Cow::Borrowed(def);
+        }
+        let mut group = group.clone();
+        let kept = editing
+            .and_then(|uid| self.state.entry(uid))
+            .and_then(|entry| match &entry.def {
+                FeatureDef::RigidGroup(old) if old.occurrences == group.occurrences => {
+                    old.relative.clone()
+                }
+                _ => None,
+            });
+        group.relative = Some(kept.unwrap_or_else(|| {
+            let first = inverse(&self.path_transform(&group.occurrences[..1]));
+            group.occurrences[1..]
+                .iter()
+                .map(|o| first.after(&self.path_transform(std::slice::from_ref(o))))
+                .collect()
+        }));
+        std::borrow::Cow::Owned(FeatureDef::RigidGroup(group))
+    }
+
     /// A joint feature's definition with its parameters by name, to edit.
     fn joint_input(&self, uid: FeatureUid) -> Result<FeatureDef<ValueInput>, ModelError> {
         super::motion::joint_def(&self.state, uid)
@@ -240,6 +275,26 @@ impl<K: Kernel> Document<K> {
         grab: Option<Vec3>,
         target: Vec3,
     ) -> Result<Dragged, ModelError> {
+        self.joint_drag_from(path, grab, None, target)
+    }
+
+    /// [`Document::joint_drag_at`] with the contact sets checked from
+    /// `from` on (mitcad#3048): the point the grabbed point was last pulled
+    /// to without a contact (the previous preview's `reached` of the same
+    /// drag, in the parent's coordinates), the grabbed point when None. The
+    /// motion is sampled from there to `target`, so that each mouse move
+    /// and the release check only the way since the last preview. Pairs
+    /// that pass through each other where the drag starts (at the marker's
+    /// placements) are still left out. With a job's monitor, a cancel stops
+    /// the check between its samples and inside the kernel's overlap
+    /// ([`ModelError::Cancelled`]). Changes nothing.
+    pub fn joint_drag_from(
+        &self,
+        path: &[OccurrenceUid],
+        grab: Option<Vec3>,
+        from: Option<Vec3>,
+        target: Vec3,
+    ) -> Result<Dragged, ModelError> {
         let occurrence = *path
             .last()
             .ok_or_else(|| invalid("no occurrence to drag"))?;
@@ -254,11 +309,17 @@ impl<K: Kernel> Document<K> {
             self.placement_after(prefix, occurrence)
                 .map_or([0.0; 3], |p| p.translation)
         });
-        if !grab.iter().chain(&target).all(|v| v.is_finite()) {
+        let from = from.unwrap_or(grab);
+        if !grab
+            .iter()
+            .chain(&from)
+            .chain(&target)
+            .all(|v| v.is_finite())
+        {
             return Err(invalid("the points must be finite"));
         }
         let drag_to = |t: f64| {
-            let at: Vec3 = std::array::from_fn(|i| grab[i] + (target[i] - grab[i]) * t);
+            let at: Vec3 = std::array::from_fn(|i| from[i] + (target[i] - from[i]) * t);
             drag(
                 &self.state.assembly,
                 &self.result.joints,
@@ -268,6 +329,10 @@ impl<K: Kernel> Document<K> {
                 at,
                 &held,
             )
+            .map(|mut dragged| {
+                dragged.reached = Some(at);
+                dragged
+            })
             .map_err(invalid)
         };
         // Contact sets (mitcad#454): the drag stops where bodies touch.
@@ -275,35 +340,71 @@ impl<K: Kernel> Document<K> {
         if pairs.is_empty() {
             return drag_to(1.0);
         }
-        let failed = |e: crate::kernel::KernelError| invalid(format!("contact check: {e}"));
-        let skip: BTreeSet<usize> = pairs
-            .overlapping(
-                &self.kernel,
-                &self.result.placements,
-                &self.result.joints.flexed,
-                &BTreeSet::new(),
-            )
-            .map_err(failed)?
-            .into_iter()
-            .map(|(p, _)| p)
-            .collect();
+        // A cancel of the job (the progress dialog's, or a preview given up
+        // for a newer one) stops the check (mitcad#3048).
+        let monitor = self.monitor();
+        let cancelled = || monitor.is_some_and(|m| m.is_cancelled());
+        let overlapping = |placements: &BTreeMap<OccurrenceUid, crate::transform::Transform>,
+                           flexed: &crate::joints::Flexed,
+                           asked: &dyn Fn(usize) -> bool|
+         -> Result<Vec<(usize, f64)>, ModelError> {
+            let ask = || pairs.overlapping_where(&self.kernel, placements, flexed, asked);
+            let found = match monitor {
+                Some(m) => self.kernel.interruptible(m, ask),
+                None => ask(),
+            };
+            found.map_err(|e| {
+                if cancelled() {
+                    ModelError::Cancelled
+                } else {
+                    invalid(format!("contact check: {e}"))
+                }
+            })
+        };
+        // Whether each pair passes through each other where the drag starts
+        // (those that do are left out), asked only of the pairs that pass
+        // through each other at a sample: a clear way asks nothing more.
+        let mut at_start: BTreeMap<usize, bool> = BTreeMap::new();
         let distance = (0..3)
-            .map(|i| (target[i] - grab[i]).powi(2))
+            .map(|i| (target[i] - from[i]).powi(2))
             .sum::<f64>()
             .sqrt();
         let samples = ((distance / DRAG_STEP).ceil() as usize).clamp(1, DRAG_SAMPLES);
         let stop = sweep(
             samples,
             |t| -> Result<(Dragged, Option<ContactHit>), ModelError> {
+                if cancelled() {
+                    return Err(ModelError::Cancelled);
+                }
+                // For tests: a step of a job that evaluates no features.
+                if let Some(m) = monitor {
+                    m.test_pause();
+                }
                 let dragged = drag_to(t)?;
                 let mut placements = self.result.placements.clone();
                 placements.extend(dragged.placements.iter().copied());
                 let mut flexed = self.result.joints.flexed.clone();
                 flexed.extend(dragged.flexed.iter().cloned());
-                let deepest = pairs
-                    .overlapping(&self.kernel, &placements, &flexed, &skip)
-                    .map_err(failed)?
+                let found = overlapping(&placements, &flexed, &|p| {
+                    !at_start.get(&p).copied().unwrap_or(false)
+                })?;
+                let unknown: BTreeSet<usize> = found
+                    .iter()
+                    .map(|(p, _)| *p)
+                    .filter(|p| !at_start.contains_key(p))
+                    .collect();
+                if !unknown.is_empty() {
+                    let before =
+                        overlapping(&self.result.placements, &self.result.joints.flexed, &|p| {
+                            unknown.contains(&p)
+                        })?;
+                    for p in unknown {
+                        at_start.insert(p, before.iter().any(|(q, _)| *q == p));
+                    }
+                }
+                let deepest = found
                     .into_iter()
+                    .filter(|(p, _)| !at_start.get(p).copied().unwrap_or(false))
                     .max_by(|a, b| a.1.total_cmp(&b.1));
                 Ok((dragged, deepest.map(|(p, v)| pairs.hit(p, v))))
             },
@@ -477,7 +578,21 @@ impl<K: Kernel> Document<K> {
         grab: Option<Vec3>,
         target: Vec3,
     ) -> Result<Dragged, ModelError> {
-        let mut dragged = self.joint_drag_at(path, grab, target)?;
+        self.drag_occurrence_from(path, grab, None, target)
+    }
+
+    /// [`Document::drag_occurrence_at`] with the contact sets checked from
+    /// `from` on ([`Document::joint_drag_from`], mitcad#3048: the release
+    /// of a drag checks only the way since its last preview). A cancel
+    /// during the check changes nothing.
+    pub fn drag_occurrence_from(
+        &mut self,
+        path: &[OccurrenceUid],
+        grab: Option<Vec3>,
+        from: Option<Vec3>,
+        target: Vec3,
+    ) -> Result<Dragged, ModelError> {
+        let mut dragged = self.joint_drag_from(path, grab, from, target)?;
         let occurrence = *path.last().expect("a path to drag");
         let mut edits = Vec::new();
         let changed = |v: f64, was: f64| (v - was).abs() > 1e-12 * (1.0 + v.abs());

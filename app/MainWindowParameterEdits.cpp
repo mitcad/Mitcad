@@ -100,7 +100,7 @@ void MainWindow::parameterTableClosed() {
 }
 
 void MainWindow::addParametersButton(CommandPanel& panel, const CommandDef& def) {
-  if (hasValueInput(def.inputs)) {
+  if (hasValueInput(def.inputs) || def.parametersButton) {
     panel.addHeaderAction(m_registry->action(QStringLiteral("solid.parameters")));
   }
 }
@@ -108,7 +108,7 @@ void MainWindow::addParametersButton(CommandPanel& panel, const CommandDef& def)
 #ifdef MITCAD_MACOS_NATIVE_UI
 // The AppKit command form's title row has the same button (mitcad#815).
 void MainWindow::addParametersButton(NativeCommandForm& form, const CommandDef& def) {
-  if (hasValueInput(def.inputs)) {
+  if (hasValueInput(def.inputs) || def.parametersButton) {
     form.addHeaderAction(m_registry->action(QStringLiteral("solid.parameters")));
   }
 }

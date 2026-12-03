@@ -1,5 +1,5 @@
 {
-  "about": "Clearance holes and screw head recesses for ISO metric screws, for the Hole feature's Clearance holes (mitcad#903), and nut pockets and heat-set insert holes for printed parts (mitcad#1518). Mitcad's own data (MIT licence): the dimensions tabulated from the standards each section names, in millimetres and degrees. The sizes are those of MitCad's fastener tables (tools/libraries/make-fastener-library.py), M1.6 to M24; a section without a size has no row for it. The commands store the values the panel fills in as plain values: this table is only where they come from.",
+  "about": "Clearance holes and screw head recesses for ISO metric screws, for the Hole feature's Clearance holes (mitcad#903), those for inch screws in the section inch (mitcad#3034, in inches), and nut pockets and heat-set insert holes for printed parts (mitcad#1518). Mitcad's own data (MIT licence): the dimensions tabulated from the standards each section names, in millimetres and degrees. The sizes are those of MitCad's fastener tables (tools/libraries/make-fastener-library.py), M1.6 to M24; a section without a size has no row for it. The commands store the values the panel fills in as plain values: this table is only where they come from.",
   "sizes": ["M1.6", "M2", "M2.5", "M3", "M4", "M5", "M6", "M8", "M10", "M12", "M14", "M16", "M20", "M24"],
   "iso_273": {
     "title": "ISO 273 (ISO 20273): clearance holes for bolts and screws",
@@ -117,5 +117,98 @@
       {"size": "M5", "diameter": 6.4, "length": 9.5},
       {"size": "M6", "diameter": 8.0, "length": 12.7}
     ]
+  },
+  "inch": {
+    "about": "Clearance holes and screw head recesses for inch screws (mitcad#3034), the Hole feature's Clearance holes of the Inch screw standard. The values are in inches as the standards tabulate them; the model gives them in millimetres (times 25.4). The sizes are the Unified thread sizes #0 to 1 1/2, where ASME B18.2.8's clearance holes end (mitcad#3078), named as the thread table names them (1 1/8; a size is the screw's whatever its pitch: 1/4 is the 1/4-20 and the 1/4-28 screw). A size the socket head counterbores lack (1 1/8, 1 3/8) has no counterbore; the socket head sizes past the clearance holes' end (thread_sizes: 1 3/4 and 2, their basic major diameter d) have only their counterbore, for a tapped hole of the size. Fit Close is stored as the metric Fine and Loose as Coarse: the three series of both standards.",
+    "sizes": ["#0", "#1", "#2", "#3", "#4", "#5", "#6", "#8", "#10", "1/4", "5/16", "3/8", "7/16", "1/2", "5/8", "3/4", "7/8", "1", "1 1/8", "1 1/4", "1 3/8", "1 1/2"],
+    "thread_sizes": [
+      {"size": "1 3/4", "d": 1.75},
+      {"size": "2", "d": 2.0}
+    ],
+    "asme_b18_2_8": {
+      "title": "ASME B18.2.8: clearance holes for inch bolts and screws",
+      "about": "The clearance hole's diameter (the minimum, the nominal drill's size) of the close, normal and loose fit for the screw's basic major diameter d, in inches.",
+      "rows": [
+        {"size": "#0", "d": 0.06, "close": 0.067, "normal": 0.076, "loose": 0.094},
+        {"size": "#1", "d": 0.073, "close": 0.081, "normal": 0.089, "loose": 0.104},
+        {"size": "#2", "d": 0.086, "close": 0.094, "normal": 0.102, "loose": 0.116},
+        {"size": "#3", "d": 0.099, "close": 0.106, "normal": 0.116, "loose": 0.128},
+        {"size": "#4", "d": 0.112, "close": 0.12, "normal": 0.128, "loose": 0.144},
+        {"size": "#5", "d": 0.125, "close": 0.141, "normal": 0.156, "loose": 0.172},
+        {"size": "#6", "d": 0.138, "close": 0.154, "normal": 0.17, "loose": 0.185},
+        {"size": "#8", "d": 0.164, "close": 0.18, "normal": 0.196, "loose": 0.213},
+        {"size": "#10", "d": 0.19, "close": 0.206, "normal": 0.221, "loose": 0.238},
+        {"size": "1/4", "d": 0.25, "close": 0.266, "normal": 0.281, "loose": 0.297},
+        {"size": "5/16", "d": 0.3125, "close": 0.328, "normal": 0.344, "loose": 0.359},
+        {"size": "3/8", "d": 0.375, "close": 0.391, "normal": 0.406, "loose": 0.422},
+        {"size": "7/16", "d": 0.4375, "close": 0.453, "normal": 0.469, "loose": 0.484},
+        {"size": "1/2", "d": 0.5, "close": 0.531, "normal": 0.562, "loose": 0.609},
+        {"size": "5/8", "d": 0.625, "close": 0.656, "normal": 0.688, "loose": 0.734},
+        {"size": "3/4", "d": 0.75, "close": 0.781, "normal": 0.812, "loose": 0.906},
+        {"size": "7/8", "d": 0.875, "close": 0.906, "normal": 0.938, "loose": 1.031},
+        {"size": "1", "d": 1.0, "close": 1.031, "normal": 1.094, "loose": 1.156},
+        {"size": "1 1/8", "d": 1.125, "close": 1.156, "normal": 1.219, "loose": 1.312},
+        {"size": "1 1/4", "d": 1.25, "close": 1.281, "normal": 1.344, "loose": 1.438},
+        {"size": "1 3/8", "d": 1.375, "close": 1.438, "normal": 1.5, "loose": 1.609},
+        {"size": "1 1/2", "d": 1.5, "close": 1.562, "normal": 1.625, "loose": 1.734}
+      ]
+    },
+    "asme_b18_3_counterbore": {
+      "title": "ASME B18.3: drill and counterbore sizes for hexagon socket head cap screws (1960 series), inch",
+      "about": "The counterbore diameter for the socket head cap screw of the size, in inches; its depth is the head's height H (max), which puts the head of the tallest screw flush with the face. A counterdrill takes the same diameter and depth.",
+      "rows": [
+        {"size": "#0", "diameter": 0.125, "depth": 0.06},
+        {"size": "#1", "diameter": 0.15625, "depth": 0.073},
+        {"size": "#2", "diameter": 0.1875, "depth": 0.086},
+        {"size": "#3", "diameter": 0.21875, "depth": 0.099},
+        {"size": "#4", "diameter": 0.21875, "depth": 0.112},
+        {"size": "#5", "diameter": 0.25, "depth": 0.125},
+        {"size": "#6", "diameter": 0.28125, "depth": 0.138},
+        {"size": "#8", "diameter": 0.3125, "depth": 0.164},
+        {"size": "#10", "diameter": 0.375, "depth": 0.19},
+        {"size": "1/4", "diameter": 0.4375, "depth": 0.25},
+        {"size": "5/16", "diameter": 0.53125, "depth": 0.312},
+        {"size": "3/8", "diameter": 0.625, "depth": 0.375},
+        {"size": "7/16", "diameter": 0.71875, "depth": 0.438},
+        {"size": "1/2", "diameter": 0.8125, "depth": 0.5},
+        {"size": "5/8", "diameter": 1.0, "depth": 0.625},
+        {"size": "3/4", "diameter": 1.1875, "depth": 0.75},
+        {"size": "7/8", "diameter": 1.375, "depth": 0.875},
+        {"size": "1", "diameter": 1.625, "depth": 1.0},
+        {"size": "1 1/4", "diameter": 2.0, "depth": 1.25},
+        {"size": "1 1/2", "diameter": 2.375, "depth": 1.5},
+        {"size": "1 3/4", "diameter": 2.75, "depth": 1.75},
+        {"size": "2", "diameter": 3.125, "depth": 2.0}
+      ]
+    },
+    "asme_b18_3_flat_head": {
+      "title": "ASME B18.3: hexagon socket flat countersunk head cap screws, 82 degrees, inch",
+      "about": "The head's diameter A (max, theoretical sharp), in inches: the diameter of an 82-degree countersink in which the largest head sits flush with the face.",
+      "angle": 82,
+      "rows": [
+        {"size": "#0", "head_diameter": 0.138},
+        {"size": "#1", "head_diameter": 0.168},
+        {"size": "#2", "head_diameter": 0.197},
+        {"size": "#3", "head_diameter": 0.226},
+        {"size": "#4", "head_diameter": 0.255},
+        {"size": "#5", "head_diameter": 0.281},
+        {"size": "#6", "head_diameter": 0.307},
+        {"size": "#8", "head_diameter": 0.359},
+        {"size": "#10", "head_diameter": 0.411},
+        {"size": "1/4", "head_diameter": 0.531},
+        {"size": "5/16", "head_diameter": 0.656},
+        {"size": "3/8", "head_diameter": 0.781},
+        {"size": "7/16", "head_diameter": 0.844},
+        {"size": "1/2", "head_diameter": 0.938},
+        {"size": "5/8", "head_diameter": 1.188},
+        {"size": "3/4", "head_diameter": 1.438},
+        {"size": "7/8", "head_diameter": 1.688},
+        {"size": "1", "head_diameter": 1.938},
+        {"size": "1 1/8", "head_diameter": 2.188},
+        {"size": "1 1/4", "head_diameter": 2.438},
+        {"size": "1 3/8", "head_diameter": 2.688},
+        {"size": "1 1/2", "head_diameter": 2.938}
+      ]
+    }
   }
 }

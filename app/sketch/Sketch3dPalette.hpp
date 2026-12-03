@@ -37,6 +37,7 @@
 #include <QJsonArray>
 #include <QMap>
 #include <QString>
+#include <QStringList>
 #include <QWidget>
 
 class QCheckBox;
@@ -99,6 +100,10 @@ private:
   // Where the tool's controls and fields are, for UI tests: "3D sketch
   // control Plane YZ at x,y", "3D sketch field dx at x,y".
   void logToolLayout();
+  // The typed fields that just appeared (a Line's Delta X, Y and Z once
+  // its start is placed) brought into the card's sight where it scrolls
+  // (mitcad#3026).
+  void revealToolFields();
 
   // Editing (mitcad#1526): the drag plane or axis, the relations and
   // dimensions the selection takes, the notice with Delete with
@@ -169,6 +174,11 @@ private:
   QToolButton* m_release = nullptr;
   bool m_toolShown = false;
   QString m_loggedLayout;
+  // The typed fields a tool shows (mitcad#3026): when they change to
+  // others, they are scrolled into the card's sight before their places
+  // are logged.
+  QStringList m_toolFieldsShown;
+  bool m_revealToolFields = false;
   QString m_loggedKeyTips; // mitcad#1661
 
   // Editing's section (mitcad#1526).

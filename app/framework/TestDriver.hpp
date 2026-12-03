@@ -144,8 +144,11 @@
 //                           without the bridge (mitcad#2587; in
 //                           TestDriverCommands.cpp), once no modal dialog
 //                           is open; logs "TestDriver: mcp-tool <tool>:
-//                           <result>". A refusal fails the step, unless
-//                           `refused` expects it, matching <regex>
+//                           <result>" and, for wait-log, "MCP tool run by
+//                           the test: <tool>: <result>" (mitcad#2609). A
+//                           refusal fails the step, unless `refused`
+//                           expects it, matching <regex> ("MCP tool run by
+//                           the test: <tool> refused: <words>")
 //   capture-toolbar-height <var>  the toolbar's height as laid out (the
 //                           Floating panel, the Docked toolbar) into ${var}
 //   leave-start-page        the Start page left by a click: on the design's
@@ -249,6 +252,20 @@
 //   expect-colors-near <#rrggbb> <#rrggbb> <most>  two colours (captured
 //                           ones as ${var}) off by at most that much, the
 //                           sum of the channels' differences (mitcad#2569)
+//   expect-view-line-solid <x,y,z> <x,y,z> <line colour> <other colour>
+//                           wait until the OCCT framebuffer, at every device
+//                           pixel the segment between the model points runs
+//                           through on the screen (but 8 logical pixels at
+//                           each end), or a neighbour one pixel across the
+//                           line, is nearer the line's colour than the
+//                           other (#rrggbb, or a view colour role's name,
+//                           with ":dark" for its dark-background colour):
+//                           the line solid all along, not dashed where it
+//                           lost the depth test (mitcad#3035). Lone pixels
+//                           pass: no run of others longer than one logical
+//                           pixel and at most 2 % of them (a line and its
+//                           halo at one depth may round apart); logs
+//                           "TestDriver: view line solid: ..."
 //   view-line-width <var> <least px> <regex>|sketch:<x>,<y> [<narrower var>]
 //                           wait until the line the OCCT framebuffer shows
 //                           at the view's pick point whose "Pick <kind>
@@ -646,6 +663,10 @@
 //   window-state normal|minimized|maximized|fullscreen change the document state
 //   expect-window-state normal|minimized|maximized|fullscreen await its actual
 //                           state (maximized: Qt windows only, mitcad#1710)
+//   system-full-screen      macOS: the system's own full screen of the Qt
+//                           main window toggled as Control+Command+F and the
+//                           green button toggle it (NSWindow toggleFullScreen:,
+//                           animated; mitcad#3150)
 //   expect-viewport         check the real framebuffer dimensions against
 //                           the viewport's backing scale; log GL version,
 //                           logical screen size and reported refresh rate
@@ -885,6 +906,23 @@
 //                           area's widget), that area's view whole, at
 //                           least a line high and scrolling to its end
 //                           (mitcad#1590); logs "TestDriver: widget whole: …"
+//   expect-texts-whole [<object-name>] every visible text of the focused Qt
+//                           dialog (else the main window), or of its visible
+//                           widgets of that name (commandPanel), shown whole:
+//                           labels, push buttons, check boxes, radio buttons
+//                           and closed drop-downs' chosen entries as wide as
+//                           their text needs (a wrapped label as high), a
+//                           pixel's slack; tool buttons, editable fields,
+//                           middle-eliding drop-downs, Ignored-width widgets
+//                           and item views' cells are left out; names each
+//                           cut text (mitcad#2851); logs "TestDriver: texts
+//                           whole: …"
+//   expect-mnemonics-unique each shortcut letter (mnemonic, Alt+<letter>)
+//                           of the focused Qt dialog (else the main window)
+//                           on one of its visible labels with a buddy and
+//                           buttons only (a dialog button box's left out);
+//                           names the texts that share one (mitcad#3068);
+//                           logs "TestDriver: mnemonics unique: …"
 //   native-card-width <card> <w> drag a native side card's width handle
 //                           (native.projectsCard, native.sidebar or
 //                           native.inspectorCard) with AppKit mouse events
@@ -961,7 +999,12 @@
 //   screenshot-widget <name> <png>  `screenshot` cut to the visible widget
 //                           with that object name, such as timelineDock
 //                           (the timeline, mitcad#961)
-//   quit [code]             end at once, with exit code <code> (0)
+//   screenshot-popup <png>  the open popup (a drop-down's list, a menu) as
+//                           its widgets draw it; fails with none open
+//                           (mitcad#2851). It and screenshot-dialog log
+//                           what they grabbed and whether the window system
+//                           has exposed that window ("exposed yes|no")
+//   quit [code]           end at once, with exit code <code> (0)
 //   kill                    end the process at once, as a killed app would
 //                           (no cleanup, autosave files stay), exit code 0
 //   stay                    at the end of the script: do not exit

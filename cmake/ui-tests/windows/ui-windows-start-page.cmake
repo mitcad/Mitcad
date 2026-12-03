@@ -2,8 +2,9 @@
 # The Start tab (GitHub mitcad/Mitcad#125, mitcad#1258): three saved
 # designs with their previews on the Start page at launch, a card that
 # opens its design, the star and Pinned, the search, New Design in the
-# default units, and a start without the page once Show start page at
-# launch is off; the Linux test's shared input scripts.
+# default units, and the page at launch though an earlier version kept
+# Show start page at launch off (mitcad#2344); the Linux test's shared
+# input scripts.
 add_test(NAME app.ui-windows-start-page
   COMMAND powershell -NoProfile -ExecutionPolicy Bypass
           -File "${CMAKE_SOURCE_DIR}/tools/ui-windows-start-page-test.ps1"

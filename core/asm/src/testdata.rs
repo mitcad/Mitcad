@@ -442,6 +442,11 @@ pub struct CylinderVariant {
     pub unknown_top: bool,
     /// The side face in a subshell of the shell (record 26).
     pub side_in_subshell: bool,
+    /// A fourth face after the side: a double-sided copy of the top on
+    /// the top circle, with material on both sides (`Some(true)`, ASM's
+    /// containment "in") or on neither (`Some(false)`, "out"); the top
+    /// circle is then used by three faces (mitcad#2848).
+    pub double_sided_top: Option<bool>,
 }
 
 /// [`cylinder_blob`] with the changes `variant` names.
@@ -450,8 +455,15 @@ pub fn cylinder_blob_with(variant: CylinderVariant) -> Vec<u8> {
     // 0 asmheader, 1 body, 2 lump, 3 shell, faces 4 bottom 5 top 6 side,
     // loops 7 bottom 8 top 9 side-bottom 10 side-top, coedges 11..15 in the
     // same order, edges 15 bottom 16 top, vertices 17 18, points 19 20,
-    // circles 21 22, planes 23 24, cylinder 25 (and the subshell 26).
+    // circles 21 22, planes 23 24, cylinder 25 (and the subshell 26), then
+    // the double-sided top's face, loop and coedge.
     let subshell = if variant.side_in_subshell { 26 } else { -1 };
+    let extra = if variant.side_in_subshell { 27 } else { 26 };
+    let after_side = if variant.double_sided_top.is_some() {
+        extra
+    } else {
+        -1
+    };
     let mut w = Writer::new(2, 2);
     w.record("asmheader")
         .ptr(-1)
@@ -491,7 +503,7 @@ pub fn cylinder_blob_with(variant: CylinderVariant) -> Vec<u8> {
         .end();
     w.record("face")
         .head()
-        .ptr(-1)
+        .ptr(after_side)
         .ptr(9)
         .ptr(3)
         .ptr(subshell)
@@ -607,6 +619,39 @@ pub fn cylinder_blob_with(variant: CylinderVariant) -> Vec<u8> {
             .ptr(-1)
             .ptr(-1)
             .ptr(6)
+            .ptr(-1)
+            .end();
+    }
+    if let Some(inside) = variant.double_sided_top {
+        // Face: next, loop, shell, subshell, top plane, sense, double-sided,
+        // containment; its loop; its coedge runs the top circle the other
+        // way round than the top's.
+        w.record("face")
+            .head()
+            .ptr(-1)
+            .ptr(extra + 1)
+            .ptr(3)
+            .ptr(subshell)
+            .ptr(24)
+            .bool(false)
+            .bool(true)
+            .bool(inside)
+            .end();
+        w.record("loop")
+            .head()
+            .ptr(-1)
+            .ptr(extra + 2)
+            .ptr(extra)
+            .end();
+        w.record("coedge")
+            .head()
+            .ptr(extra + 2)
+            .ptr(extra + 2)
+            .ptr(12)
+            .ptr(16)
+            .bool(true)
+            .ptr(extra + 1)
+            .int(0)
             .ptr(-1)
             .end();
     }
@@ -1184,6 +1229,58 @@ mod tests {
         assert_eq!(b.body.lumps[0].shells[0].faces.len(), 3);
         assert!(b.check.is_clean(), "{:?}", b.check);
         assert!(b.body.is_solid());
+    }
+
+    #[test]
+    fn an_embedded_double_sided_face_is_left_out_of_a_solid() {
+        // mitcad#2848: a connector's stored body kept four double-sided
+        // faces with material on both sides in its solid's shell; their
+        // edges were used three times or once, and the body came in as a
+        // sheet. Without them the shell closes: a solid, the face read but
+        // in no shell.
+        for side_in_subshell in [false, true] {
+            let data = cylinder_blob_with(CylinderVariant {
+                side_in_subshell,
+                double_sided_top: Some(true),
+                ..CylinderVariant::default()
+            });
+            let file = AsmFile::parse(&data).unwrap();
+            let b = convert_file(&file, &Options::default()).remove(0);
+            assert!(b.issues.is_empty(), "{:?}", b.issues);
+            assert_eq!(b.body.faces.len(), 4);
+            assert_eq!(b.body.lumps.len(), 1);
+            assert_eq!(b.body.lumps[0].shells.len(), 1);
+            let mut faces = b.body.lumps[0].shells[0].faces.clone();
+            faces.sort_unstable();
+            assert_eq!(faces, vec![0, 1, 2], "subshell {side_in_subshell}");
+            assert!(b.body.free_edges().is_empty());
+            assert!(b.check.is_clean(), "{:?}", b.check);
+            assert!(b.body.is_solid(), "subshell {side_in_subshell}");
+        }
+    }
+
+    #[test]
+    fn a_double_sided_face_of_a_sheet_stays() {
+        // mitcad#2848: a double-sided face with material on neither side
+        // ("out") is a sheet's: it stays, and the body is no solid.
+        let data = cylinder_blob_with(CylinderVariant {
+            double_sided_top: Some(false),
+            ..CylinderVariant::default()
+        });
+        let file = AsmFile::parse(&data).unwrap();
+        let b = convert_file(&file, &Options::default()).remove(0);
+        assert!(b.issues.is_empty(), "{:?}", b.issues);
+        assert_eq!(b.body.lumps[0].shells[0].faces.len(), 4);
+        assert!(!b.body.is_solid());
+        // An embedded face whose shell does not close without it stays too.
+        let mut open = convert_file(&file, &Options::default()).remove(0).body;
+        open.lumps[0].shells[0].faces.retain(|&f| f != 0);
+        assert_eq!(open.drop_embedded_faces(&[3]), 0);
+        assert_eq!(open.lumps[0].shells[0].faces.len(), 3);
+        // Without the bottom's gap, the same face is left out.
+        let mut closed = convert_file(&file, &Options::default()).remove(0).body;
+        assert_eq!(closed.drop_embedded_faces(&[3]), 1);
+        assert!(closed.is_solid());
     }
 
     #[test]

@@ -5,12 +5,16 @@
 // the original lacks. Only the hole is removed material, found without a
 // boolean of the near-coincident bumps; a near copy without the hole lacks
 // nothing; a change over most of the body is cut whole; a long, narrow
-// hole is cut within a box that misses the bump (mitcad#1177).
+// hole is cut within a box that misses the bump (mitcad#1177); the hole's
+// faces keep their names from both bodies (mitcad#2888).
 
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <string>
+#include <vector>
 
+#include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
@@ -122,6 +126,43 @@ void test_near_copy_lacks_nothing() {
   CHECK(removed.touched.size() == 1 && !removed.touched[0]);
 }
 
+// The shape with each face named `<prefix><n>` (n in face order).
+Shape named(const TopoDS_Shape& shape, const std::string& prefix) {
+  const Shape plain(shape);
+  std::vector<Shape::NamedFace> faces;
+  for (int i = 0; i < plain.face_count(); ++i) {
+    faces.push_back({plain.face(i), {prefix + std::to_string(i)}});
+  }
+  return Shape(shape, faces);
+}
+
+void test_removed_material_keeps_face_names() {
+  // mitcad#2888: the material is cut within the boxes around the hole, and
+  // its faces keep their names as in the cut of the whole bodies: the
+  // hole's wall `after`'s, its ends `before`'s. (A pattern built once
+  // renames them for each copy; the wall had none.)
+  const Shape before = named(bumped(0.0), "before:");
+  const Shape after = named(drill(bumped(0.02), 15, 20), "after:");
+  const BooleanResult removed = removed_material(before, after, 0.1);
+  CHECK(removed.pieces.size() == 1);
+  if (removed.pieces.size() != 1) {
+    return;
+  }
+  const Shape& hole = *removed.pieces.front().shape;
+  int walls = 0;
+  for (int i = 0; i < hole.face_count(); ++i) {
+    const NameList& names = hole.face_names(i);
+    CHECK(!names.empty());
+    const bool wall = BRepAdaptor_Surface(hole.face(i)).GetType() == GeomAbs_Cylinder;
+    walls += wall ? 1 : 0;
+    const std::string from = wall ? "after:" : "before:";
+    for (const std::string& name : names) {
+      CHECK(name.rfind(from, 0) == 0);
+    }
+  }
+  CHECK(walls >= 1);
+}
+
 void test_large_change_cuts_whole() {
   // Half the block gone: the boxes around the faces that differ would take
   // most of the body's, so the whole bodies are cut.
@@ -140,6 +181,7 @@ void removed_tests() {
   test_hole_beside_near_faces();
   test_long_hole_beside_near_faces();
   test_near_copy_lacks_nothing();
+  test_removed_material_keeps_face_names();
   test_large_change_cuts_whole();
 }
 

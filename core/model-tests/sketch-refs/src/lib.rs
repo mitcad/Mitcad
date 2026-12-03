@@ -67,3 +67,6 @@ mod profile_boundary_2551_tests;
 // Project with the Construction mode on: guides that bound no profile
 // (mitcad#2786).
 mod project_construction_2786_tests;
+// A circle drawn inside a face is the outline set of a sketch made on it
+// with its outline, not a hole of the face's leftover (mitcad#2903).
+mod outline_set_face_2903_tests;

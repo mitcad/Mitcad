@@ -21,6 +21,7 @@
 #include <QStyleHints>
 #include <QSurfaceFormat>
 #include <QTimer>
+#include <QUrl>
 #include <QtGlobal>
 #include <QtLogging>
 #include <memory>
@@ -32,9 +33,14 @@
 #include "MainWindow.hpp"
 #include "WindowManager.hpp"
 #include "DocumentFrame.hpp"
+#include "cloud/CloudClient.hpp"
+#include "cloud/CloudLinkData.hpp"
+#include "cloud/CloudLinks.hpp"
+#include "cloud/LinkScheme.hpp"
 #include "framework/CommandLayout.hpp"
 #include "framework/CommandRegistry.hpp"
 #include "OcctViewer.hpp"
+#include "files/BoardModelFolders.hpp"
 #include "files/F3dImport.hpp"
 #include "files/FileOpenFilter.hpp"
 #include "framework/AppSettings.hpp"
@@ -57,6 +63,7 @@
 #endif
 #include "framework/InterfaceSize.hpp"
 #include "framework/UiSizes.hpp"
+#include "framework/StartupPreferences.hpp"
 #include "framework/IconSizeStyle.hpp"
 #include "framework/Language.hpp"
 #include "framework/Numbers.hpp"
@@ -385,6 +392,8 @@ int runApplication(int argc, char* argv[]) {
   // mitcad#1016).
   mitcad::installShortcutLogIfRequested();
   QApplication::setApplicationVersion(QStringLiteral(MITCAD_VERSION));
+  // The version MitCad Cloud's requests name (X-MitCad-App, mitcad#2354).
+  mitcad::setCloudAppVersion(QStringLiteral(MITCAD_VERSION));
   // A mixed installation (mitcad#1454): an update that could not replace
   // files in use left OCCT DLLs of another build beside this mitcad.exe.
   // Said once and nothing else is started: with them the first fillet can
@@ -426,6 +435,9 @@ int runApplication(int argc, char* argv[]) {
   mitcad::applyTemperaturePreference();
   // Whether a sketch hides when a feature uses it (mitcad#2393).
   mitcad::sketch::applyHideUsedSketches();
+  // The folders for the variables of circuit boards' 3D model paths
+  // (mitcad#3110).
+  mitcad::applyBoardModelFolders();
 
   // UI tests: MITCAD_TEST_INPUT=<script> runs the script in this process with
   // synthesised events (framework/TestDriver.hpp); inert without it. Before
@@ -538,6 +550,15 @@ int runApplication(int argc, char* argv[]) {
                      "Preferences > General > Language chooses it for every start."),
       QStringLiteral("code"));
   parser.addOption(languageOption);
+  // MitCad Cloud's address for this run (mitcad-cloud#36): over
+  // MITCAD_CLOUD_SERVICE and the preference cloud/service, so that an
+  // internal test build talks to staging (tools/cloud-test-build.md).
+  const QCommandLineOption cloudServiceOption(
+      QStringLiteral("cloud-service"),
+      QStringLiteral("MitCad Cloud's address for this run, for example https://cloud-staging.mitcad.org (over "
+                     "MITCAD_CLOUD_SERVICE and the preference cloud/service)."),
+      QStringLiteral("url"));
+  parser.addOption(cloudServiceOption);
   // The layout this run's toolbar and menus are built from, written as JSON
   // to <file> (mitcad#1951): the default with the user's layer, each command
   // as this build has it; for developers comparing layouts.
@@ -664,7 +685,12 @@ int runApplication(int argc, char* argv[]) {
   mitcad::startThemePreference();
   // Preferences › Display › Text size, Icon size and Font (mitcad#1556): the
   // application font and the code's icon sizes on top of Interface size,
-  // before the first window takes its fonts and icons.
+  // before the first window takes its fonts and icons. The system's own
+  // text size first (Windows' Text size, or a UI test's
+  // MITCAD_TEST_SYSTEM_TEXT_SIZE; mitcad#2956): the rooms grow with it.
+  if (const mitcad::SystemTextSize systemText = mitcad::applySystemTextSize(); !systemText.source.isEmpty()) {
+    qInfo().noquote() << QStringLiteral("System text size (%1): %2%").arg(systemText.source).arg(systemText.percent);
+  }
   const mitcad::TextAndIconSize textAndIconSize = mitcad::applyTextAndIconSize();
   qInfo().noquote() << QStringLiteral("Text and icon size: %1")
                            .arg(mitcad::textAndIconSizeDescription(textAndIconSize));
@@ -672,6 +698,10 @@ int runApplication(int argc, char* argv[]) {
   // actions) at Icon size too (mitcad#1561): the application's style inside
   // Icon size's proxy, also before the first window.
   qInfo().noquote() << QStringLiteral("Style icon size: %1").arg(mitcad::applyIconSizeToApplicationStyle());
+  // What this run started with of the preferences read only at a start
+  // (mitcad#3008): a change in Preferences is compared with it to ask
+  // whether to restart.
+  mitcad::rememberStartupPreferences(mitcad::savedStartupPreferences());
   // What a restart keeps of this run's arguments (framework/Restart.hpp): its
   // settings, not its start actions nor --chrome.
   {
@@ -681,6 +711,9 @@ int runApplication(int argc, char* argv[]) {
     }
     if (parser.isSet(languageOption)) {
       kept << QStringLiteral("--language=%1").arg(parser.value(languageOption));
+    }
+    if (parser.isSet(cloudServiceOption)) {
+      kept << QStringLiteral("--cloud-service=%1").arg(parser.value(cloudServiceOption));
     }
     for (const QCommandLineOption* flag : {&qtDialogsOption, &noRecoveryOption, &noGlassOption, &noMcpOption}) {
       if (parser.isSet(*flag)) {
@@ -696,6 +729,9 @@ int runApplication(int argc, char* argv[]) {
     mitcad::setRestartArguments(kept);
   }
   qInfo().noquote() << "Glass:" << (mitcad::glassActive() ? "on" : "off");
+  if (parser.isSet(cloudServiceOption)) {
+    mitcad::setCloudServiceOption(parser.value(cloudServiceOption));
+  }
 
   if (parser.isSet(qtDialogsOption)) {
     QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
@@ -711,9 +747,30 @@ int runApplication(int argc, char* argv[]) {
     qCritical().noquote() << "Give one file only: either --open <file> or a file argument.";
     return 2;
   }
-  const bool hasStartFile = parser.isSet(openOption) || !positional.isEmpty();
-  const QString startFile = parser.isSet(openOption) ? parser.value(openOption)
-                                                     : (positional.isEmpty() ? QString() : positional.first());
+  bool hasStartFile = parser.isSet(openOption) || !positional.isEmpty();
+  QString startFile = parser.isSet(openOption) ? parser.value(openOption)
+                                               : (positional.isEmpty() ? QString() : positional.first());
+  // A file a Linux desktop passes as a URL (the desktop file's %u, which is
+  // there for the links below): its path.
+  if (startFile.startsWith(QStringLiteral("file:"), Qt::CaseInsensitive)) {
+    startFile = QUrl(startFile).toLocalFile();
+  }
+  // A MitCad link (mitcad#2403, cloud/CloudLinks.hpp), as the system starts
+  // MitCad for a clicked mitcad:// link on Windows and Linux: never a file.
+  // A running MitCad of this user takes it (and comes to the front), and
+  // this start ends; else this one opens it once its window is ready.
+  QString startLink;
+  if (hasStartFile && mitcad::links::isLink(startFile)) {
+    QString why;
+    if (mitcad::forwardLink(startFile, &why)) {
+      return 0;
+    }
+    if (!why.isEmpty()) {
+      qWarning().noquote() << QStringLiteral("Links: not forwarded: %1").arg(why);
+    }
+    startLink = startFile;
+    hasStartFile = false;
+  }
 
   // The debug log (mitcad#269): for this run (--debug-log, MITCAD_DEBUG_LOG) or
   // by Preferences' switch; before the window, so that the start-up is in it.
@@ -846,8 +903,8 @@ int runApplication(int argc, char* argv[]) {
       return 2;
     }
   }
-  // The Start tab at launch (mitcad#1258): by Preferences' choice (the
-  // page's Show start page at launch, on by default), unless the start
+  // The Start tab at launch (mitcad#1258), at every launch (mitcad#2344:
+  // no Show start page at launch any more), unless the start
   // opens a file, the demo block or a screenshot, sets parameters, or is a
   // test's: MITCAD_START_PAGE=0 (the UI test libraries set it), or a UI
   // test script's run unless MITCAD_START_PAGE=1.
@@ -868,6 +925,10 @@ int runApplication(int argc, char* argv[]) {
       skip = QStringLiteral("a UI test script");
     }
     window.showStartPageAtLaunch(skip);
+  }
+  // The theme the first frame is drawn with (mitcad#2922), in the log.
+  if (!window.usesNativeUi()) {
+    mitcad::logThemeAtFirstFrame(&window);
   }
   manager.present(&window);
   // The window's layout once it shows, which tools/check-all.sh compares
@@ -949,11 +1010,50 @@ int runApplication(int argc, char* argv[]) {
     });
   }
 
+  // MitCad links (mitcad#2403, cloud/CloudLinks.hpp): the links of later
+  // starts through the local socket, the start's own, and those the
+  // system sends (macOS); each opened by the active window, brought to
+  // the front, after the recovery question like a file.
+  mitcad::LinkReceiver linkReceiver;
+  if (!parser.isSet(screenshotOption)) {
+    linkReceiver.listen();
+  }
+  if (!startLink.isEmpty()) {
+    linkReceiver.deliver(startLink, mitcad::LinkReceiver::Source::Argument);
+  }
+  linkReceiver.setHandler([&manager](const QString& link, mitcad::LinkReceiver::Source source) {
+    if (auto* current = manager.activeWindow()) {
+      manager.present(current);
+      current->openLink(link, mitcad::LinkReceiver::sourceName(source));
+    }
+  });
+
   // After the recovery question (queued above): a file the system opens
-  // waits for it, like for any other dialog.
-  fileOpenFilter.setHandler([&manager](const QString& path) {
+  // waits for it, like for any other dialog; a link goes to the links'.
+  fileOpenFilter.setHandler([&manager, &linkReceiver](const QString& path) {
+    if (mitcad::links::isLink(path)) {
+      linkReceiver.deliver(path, mitcad::LinkReceiver::Source::System);
+      return;
+    }
     if (auto* current = manager.activeWindow()) current->openExternalFile(path);
   });
+
+  // Whether MitCad Cloud links reach this MitCad (mitcad#2450,
+  // cloud/LinkScheme.hpp): asked once, after the recovery question and any
+  // link's, once the window shows and no dialog is open; never in a
+  // screenshot, headless or test run (a UI test script's, or a UI test's
+  // driven from outside: its sync key or logged addresses, as the hang
+  // watchdog tells them), unless a UI test of the question gives a scheme
+  // location of its own (MITCAD_TEST_LINK_SCHEME).
+  const bool testRun = testDriver.active() || qEnvironmentVariableIntValue("MITCAD_TEST_SYNC") == 1 ||
+                       qEnvironmentVariableIntValue("MITCAD_TEST_LOG_URLS") == 1;
+  if (const QString why = mitcad::links::runBlocker(parser.isSet(screenshotOption), mitcad::headlessUiTest(),
+                                                    testRun, mitcad::links::testSchemeLocationSet());
+      !why.isEmpty()) {
+    qInfo().noquote() << QStringLiteral("Links: not asking (%1)").arg(why);
+  } else {
+    QTimer::singleShot(500, &window, [&window] { window.askLinkSchemeAtStart(); });
+  }
 
   if (parser.isSet(screenshotOption)) {
     const QString path = parser.value(screenshotOption);

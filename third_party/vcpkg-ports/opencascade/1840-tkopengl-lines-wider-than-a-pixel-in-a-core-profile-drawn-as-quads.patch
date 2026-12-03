@@ -27,8 +27,17 @@ core).
   clips the segment by the near plane and draws a quad occLineWidth
   pixels wide around it in window coordinates, extended by half the
   width at each end so that the segments of a polyline join without
-  gaps, counter-clockwise. The quad's z and w are the segment's, so its
-  depth is the line's. Each corner passes on the vertex outputs of its
+  gaps, counter-clockwise. The quad's w is the segment's, and its depth
+  is the line's at every pixel, whatever its width: the window depth of
+  its ends goes on along the segment by the half width (mitcad#3035,
+  GitHub mitcad/Mitcad#1043). With the ends' own depth half the width
+  beyond them, a quad's depth along the segment depended on its width:
+  of two lines over one segment, the narrower one lay behind the wider
+  one along half of the segment, so a sketch curve drawn over its wider
+  halo (MitCad draws the curve after it, passing a less-or-equal depth
+  test at the same depth) lost the test there and looked dashed (the
+  halo between the dashes of its faint copy). Each corner passes on the
+  vertex outputs of its
   end of the segment; the fragment stage is the line program's (colour,
   the stipple pattern from gl_FragCoord along the line's major axis,
   clipping planes). The lit programs take the same stage.
@@ -60,7 +69,7 @@ profile, which were drawn 1 pixel wide; their ends are extended by half
 the width.
 
 diff --git a/src/Visualization/TKOpenGl/OpenGl/OpenGl_Context.cxx b/src/Visualization/TKOpenGl/OpenGl/OpenGl_Context.cxx
-index 4692b75..3b9520e 100644
+index 4692b75b..3b9520ee 100644
 --- a/src/Visualization/TKOpenGl/OpenGl/OpenGl_Context.cxx
 +++ b/src/Visualization/TKOpenGl/OpenGl/OpenGl_Context.cxx
 @@ -2518,6 +2518,15 @@ void OpenGl_Context::SetLineWidth(const float theWidth)
@@ -80,7 +89,7 @@ index 4692b75..3b9520e 100644
  
  //=================================================================================================
 diff --git a/src/Visualization/TKOpenGl/OpenGl/OpenGl_PrimitiveArray.cxx b/src/Visualization/TKOpenGl/OpenGl/OpenGl_PrimitiveArray.cxx
-index a8d512f..5dab1c6 100644
+index a8d512f1..5dab1c6d 100644
 --- a/src/Visualization/TKOpenGl/OpenGl/OpenGl_PrimitiveArray.cxx
 +++ b/src/Visualization/TKOpenGl/OpenGl/OpenGl_PrimitiveArray.cxx
 @@ -993,7 +993,8 @@ void OpenGl_PrimitiveArray::Render(const occ::handle<OpenGl_Workspace>& theWorks
@@ -131,7 +140,7 @@ index a8d512f..5dab1c6 100644
        {
          aCtx->core11fwd->glDisable(GL_BLEND);
 diff --git a/src/Visualization/TKOpenGl/OpenGl/OpenGl_ShaderManager.hxx b/src/Visualization/TKOpenGl/OpenGl/OpenGl_ShaderManager.hxx
-index 5ced685..bb25d15 100644
+index 5ced685d..bb25d151 100644
 --- a/src/Visualization/TKOpenGl/OpenGl/OpenGl_ShaderManager.hxx
 +++ b/src/Visualization/TKOpenGl/OpenGl/OpenGl_ShaderManager.hxx
 @@ -145,13 +145,29 @@ public:
@@ -177,7 +186,7 @@ index 5ced685..bb25d15 100644
      occ::handle<OpenGl_ShaderProgram>& aProgram = getStdProgram(theShadingModel, aBits);
      return bindProgramWithState(aProgram, theShadingModel);
 diff --git a/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderFlags.hxx b/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderFlags.hxx
-index 884d240..a3050b3 100644
+index 884d2409..a3050b35 100644
 --- a/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderFlags.hxx
 +++ b/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderFlags.hxx
 @@ -45,14 +45,17 @@ enum Graphic3d_ShaderFlags
@@ -201,10 +210,10 @@ index 884d240..a3050b3 100644
  
  #endif // _Graphic3d_ShaderFlags_HeaderFile
 diff --git a/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderManager.cxx b/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderManager.cxx
-index ed87c7f..9f991d4 100644
+index ed87c7f7..5ace2a99 100644
 --- a/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderManager.cxx
 +++ b/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderManager.cxx
-@@ -762,6 +762,90 @@ TCollection_AsciiString Graphic3d_ShaderManager::pointSpriteShadingSrc(
+@@ -762,6 +762,100 @@ TCollection_AsciiString Graphic3d_ShaderManager::pointSpriteShadingSrc(
    return aSrcFragGetColor;
  }
  
@@ -247,9 +256,14 @@ index ed87c7f..9f991d4 100644
 +//! for a context whose rasterizer draws lines only 1 pixel wide (an OpenGL core profile).
 +//! The segment, clipped by the near plane, becomes a screen-space quad of that width, extended
 +//! by half the width at each end so that the segments of a polyline join without gaps. The quad
-+//! keeps the depth of the segment along its middle (its z and w are the segment's), faces the
-+//! viewer, and passes on the stage outputs of the segment's ends; the fragment stage of the
-+//! line program (colour, stipple pattern from gl_FragCoord, clipping) runs on it unchanged.
++//! has the depth of the line itself at every pixel, whatever its width: its corners take the
++//! segment's w, and its ends' window depth goes on along the line by the half width (window
++//! depth is affine in window coordinates along a segment, in a perspective projection too),
++//! so that two lines of different widths over one segment (a line over its wider halo) are at
++//! one depth and the later one passes a less-or-equal depth test along all of it. The quad
++//! faces the viewer and passes on the stage outputs of the segment's ends; the fragment stage
++//! of the line program (colour, stipple pattern from gl_FragCoord, clipping) runs on it
++//! unchanged.
 +static TCollection_AsciiString prepareWideLineGeomSrc(
 +  Graphic3d_ShaderObject::ShaderVariableList&       theUnifoms,
 +  const Graphic3d_ShaderObject::ShaderVariableList& theStageInOuts)
@@ -272,16 +286,21 @@ index ed87c7f..9f991d4 100644
 +    // the direction in window pixels; half the width along and across it in NDC units
 +    EOL "  vec2 aHalfView = 0.5 * occViewport.zw;" EOL
 +        "  vec2 aDir = (aPos1.xy / aPos1.w - aPos0.xy / aPos0.w) * aHalfView;" EOL
-+        "  float aLen = length (aDir);" EOL
++        "  float aLen = length (aDir);"
++    // the change of the normalized depth over half the width along the line (none for a
++    // segment that is a single point on the screen); the ends of the quad keep to the line's
++    // depth, instead of taking the depth of the segment's ends half the width beyond them
++    EOL "  float aDepthAlong = aLen > 0.0 ? (aPos1.z / aPos1.w - aPos0.z / aPos0.w)"
++        " * (0.5 * occLineWidth) / aLen : 0.0;" EOL
 +        "  aDir = aLen > 0.0 ? aDir / aLen : vec2 (1.0, 0.0);" EOL
 +        "  vec2 anAlong  = aDir * (0.5 * occLineWidth) / aHalfView;" EOL
 +        "  vec2 anAcross = vec2 (-aDir.y, aDir.x) * (0.5 * occLineWidth) / aHalfView;";
 +  // counter-clockwise in window coordinates: the left side of the start first
 +  const char* const aCorners[4] = {
-+    "  gl_Position = aPos0 + vec4 ((anAcross - anAlong) * aPos0.w, 0.0, 0.0);",
-+    "  gl_Position = aPos0 - vec4 ((anAcross + anAlong) * aPos0.w, 0.0, 0.0);",
-+    "  gl_Position = aPos1 + vec4 ((anAcross + anAlong) * aPos1.w, 0.0, 0.0);",
-+    "  gl_Position = aPos1 - vec4 ((anAcross - anAlong) * aPos1.w, 0.0, 0.0);"};
++    "  gl_Position = aPos0 + vec4 ((anAcross - anAlong) * aPos0.w, -aDepthAlong * aPos0.w, 0.0);",
++    "  gl_Position = aPos0 - vec4 ((anAcross + anAlong) * aPos0.w, aDepthAlong * aPos0.w, 0.0);",
++    "  gl_Position = aPos1 + vec4 ((anAcross + anAlong) * aPos1.w, aDepthAlong * aPos1.w, 0.0);",
++    "  gl_Position = aPos1 - vec4 ((anAcross - anAlong) * aPos1.w, -aDepthAlong * aPos1.w, 0.0);"};
 +  for (int aCornerIter = 0; aCornerIter < 4; ++aCornerIter)
 +  {
 +    const TCollection_AsciiString aVertIndex(aCornerIter / 2);
@@ -295,7 +314,7 @@ index ed87c7f..9f991d4 100644
  //! Prepare GLSL source for geometry shader according to parameters.
  static TCollection_AsciiString prepareGeomMainSrc(
    Graphic3d_ShaderObject::ShaderVariableList& theUnifoms,
-@@ -772,6 +856,10 @@ static TCollection_AsciiString prepareGeomMainSrc(
+@@ -772,6 +866,10 @@ static TCollection_AsciiString prepareGeomMainSrc(
    {
      return TCollection_AsciiString();
    }
@@ -306,7 +325,7 @@ index ed87c7f..9f991d4 100644
  
    TCollection_AsciiString aSrcMainGeom = EOL "void main()" EOL "{";
  
-@@ -820,27 +908,7 @@ static TCollection_AsciiString prepareGeomMainSrc(
+@@ -820,27 +918,7 @@ static TCollection_AsciiString prepareGeomMainSrc(
    {
      const TCollection_AsciiString aVertIndex(aVertIter);
      // pass variables from Vertex shader to Fragment shader through Geometry shader
@@ -335,7 +354,7 @@ index ed87c7f..9f991d4 100644
  
      if ((theBits & Graphic3d_ShaderFlags_MeshEdges) != 0)
      {
-@@ -1100,7 +1168,7 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramUnlit
+@@ -1100,7 +1178,7 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramUnlit
    aProgramSrc->SetNbShadowMaps(0);
    aProgramSrc->SetNbClipPlanesMax(aNbClipPlanes);
    aProgramSrc->SetAlphaTest((theBits & Graphic3d_ShaderFlags_AlphaTest) != 0);
@@ -344,7 +363,7 @@ index ed87c7f..9f991d4 100644
    aProgramSrc->AttachShader(Graphic3d_ShaderObject::CreateFromSource(aSrcVert,
                                                                       Graphic3d_TOS_VERTEX,
                                                                       aUniforms,
-@@ -1488,7 +1556,7 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramGoura
+@@ -1488,7 +1566,7 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramGoura
    aProgramSrc->SetNbShadowMaps(0);
    aProgramSrc->SetNbClipPlanesMax(aNbClipPlanes);
    aProgramSrc->SetAlphaTest((theBits & Graphic3d_ShaderFlags_AlphaTest) != 0);
@@ -353,7 +372,7 @@ index ed87c7f..9f991d4 100644
    aProgramSrc->AttachShader(Graphic3d_ShaderObject::CreateFromSource(aSrcVert,
                                                                       Graphic3d_TOS_VERTEX,
                                                                       aUniforms,
-@@ -1753,7 +1821,7 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramPhong
+@@ -1753,7 +1831,7 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramPhong
    aProgramSrc->SetNbClipPlanesMax(aNbClipPlanes);
    aProgramSrc->SetAlphaTest((theBits & Graphic3d_ShaderFlags_AlphaTest) != 0);
  
@@ -363,7 +382,7 @@ index ed87c7f..9f991d4 100644
                                                                       Graphic3d_TOS_VERTEX,
                                                                       aUniforms,
 diff --git a/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderObject.cxx b/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderObject.cxx
-index 1ad92ac..4bcfd9e 100644
+index 1ad92ac2..4bcfd9ef 100644
 --- a/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderObject.cxx
 +++ b/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderObject.cxx
 @@ -184,7 +184,14 @@ occ::handle<Graphic3d_ShaderObject> Graphic3d_ShaderObject::CreateFromSource(
@@ -383,7 +402,7 @@ index 1ad92ac..4bcfd9e 100644
      aSrcUniforms.Prepend(TCollection_AsciiString()
                           + "\nlayout (triangles) in;"
 diff --git a/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderObject.hxx b/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderObject.hxx
-index 1b77d17..40c6578 100644
+index 1b77d178..40c65783 100644
 --- a/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderObject.hxx
 +++ b/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderObject.hxx
 @@ -75,7 +75,8 @@ public:

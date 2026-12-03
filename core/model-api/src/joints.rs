@@ -128,6 +128,10 @@ named_enum! {
             occurrence: String,
             #[serde(default)]
             point: Option<Vec3>,
+            /// Where the contact sets are checked from (mitcad#3048): the
+            /// last preview's `reached`.
+            #[serde(default)]
+            from: Option<Vec3>,
             target: Vec3,
         },
         /// A constraint set (mitcad#148): rows of `constraint_set`, their
@@ -208,6 +212,10 @@ pub(crate) struct JointDragQuery {
     occurrence: String,
     #[serde(default)]
     point: Option<Vec3>,
+    /// Where the contact sets are checked from (mitcad#3048): the previous
+    /// answer's `reached` of the same drag.
+    #[serde(default)]
+    from: Option<Vec3>,
     target: Vec3,
 }
 
@@ -474,10 +482,11 @@ impl<K: Kernel> JointsCrateOps<K> for Document<K> {
             JointCommand::DragOccurrence {
                 occurrence,
                 point,
+                from,
                 target,
             } => {
                 let path = self.drag_path(&occurrence)?;
-                let dragged = self.drag_occurrence_at(&path, point, target)?;
+                let dragged = self.drag_occurrence_from(&path, point, from, target)?;
                 return Ok(self.dragged_json(&dragged));
             }
             JointCommand::AddConstraintSet {
@@ -569,7 +578,7 @@ impl<K: Kernel> JointsCrateOps<K> for Document<K> {
 
     fn joint_drag_json(&self, query: &JointDragQuery) -> Result<Value, ApiError> {
         let path = self.drag_path(&query.occurrence)?;
-        let dragged = self.joint_drag_at(&path, query.point, query.target)?;
+        let dragged = self.joint_drag_from(&path, query.point, query.from, query.target)?;
         Ok(self.dragged_json(&dragged))
     }
 
@@ -1165,6 +1174,11 @@ impl<K: Kernel> JointsLocal<K> for Document<K> {
             if let Some(contact) = value["contact"].as_object_mut() {
                 contact.remove("fraction");
             }
+        }
+        // Where the grabbed point was pulled to (mitcad#3048): the next
+        // preview of the same drag, and its release, go on from there.
+        if let Some(reached) = dragged.reached {
+            value["reached"] = json!(reached);
         }
         value
     }

@@ -13,6 +13,7 @@
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QScrollBar>
+#include <QStyle>
 #include <QSizePolicy>
 #include <QStringView>
 #include <QTextDocument>
@@ -91,9 +92,16 @@ bool CommandMessage::hasHeightForWidth() const { return true; }
 int CommandMessage::heightForWidth(int available) const {
   // The text laid out at that width, on a copy (the shown document keeps
   // its own width and scroll position).
+  // Laid out with the room of the vertical scroll bar kept (mitcad#2691):
+  // a box laid out once a little narrower or lower showed its bar, the bar
+  // took that room from the text, which then needed a line more, and the
+  // bar stayed with the last line cut although the box had its height for
+  // the whole width. Without the bar the text fits that height, with it
+  // too, so no bar shows below kMaxLines.
   const int frame = 2 * frameWidth();
+  const int bar = style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, verticalScrollBar());
   const std::unique_ptr<QTextDocument> copy(document()->clone());
-  copy->setTextWidth(std::max(1, available - frame));
+  copy->setTextWidth(std::max(1, available - frame - bar));
   const int text = static_cast<int>(std::ceil(copy->size().height()));
   return std::min(text + frame, maximumTextHeight());
 }

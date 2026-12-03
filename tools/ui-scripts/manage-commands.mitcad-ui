@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
 # The Manage tab's Recompute All, Units… and Plastic Rules (mitcad#1982),
+# its Libraries (mitcad#2774) and Share (mitcad#2777) groups,
 # each run from its group's menu on the MANAGE tab, on
 # tools/ui-scripts/manage-commands.json (two boxes):
 #   1. Manage › Design › Recompute All: both features computed again, no
@@ -11,7 +12,12 @@
 #      Rule type; OK adds the rule, one undo step, which Undo takes back.
 #   4. Manage › Libraries (mitcad#2774): Components in This Design… and
 #      Publish to Library… open the same dialogs as their Tools › Libraries
-#      entries; Esc closes each, the design unchanged.
+#      entries; Esc closes each, the design unchanged. The Library Manager…
+#      after them (mitcad#2776) opens on the libraries of the user's own.
+#   5. Manage › Share (mitcad#2777): Publish Design to MitCad Cloud…, Web
+#      Viewer… and Update Web Viewer, as in File › Share; Publish Design
+#      disabled while MitCad Cloud is off, as there. (Run from the group,
+#      it publishes: tools/ui-scripts/cloud-publish-design.mitcad-ui.)
 # Run by tools/ui-manage-commands-test.sh (Linux),
 # tools/ui-windows-manage-commands-test.ps1 (Windows) and
 # tools/ui-macos-manage-commands-test.sh (macOS).
@@ -75,7 +81,7 @@ wait-idle
 # dialog" line is not in the log wait-log reads; the wrappers grep it).
 mark
 click-logged '^Ribbon MANAGE/LIBRARIES at '
-wait-log '^Ribbon menu MANAGE/LIBRARIES: Components in This Design. \| Publish to Library.$'
+wait-log '^Ribbon menu MANAGE/LIBRARIES: Components in This Design. \| Publish to Library. \| Library Manager.$'
 popup 'Components in This Design'
 focus-dialog '^Components in This Design$'
 key Escape
@@ -87,6 +93,29 @@ click-logged '^Ribbon MANAGE/LIBRARIES at '
 wait-log '^Ribbon menu MANAGE/LIBRARIES: '
 popup 'Publish to Library'
 focus-dialog '^Publish to Library$'
+key Escape
+focus-main
+expect-undo-depth ${baseline} 0
+wait-idle
+mark
+click-logged '^Ribbon MANAGE/LIBRARIES at '
+wait-log '^Ribbon menu MANAGE/LIBRARIES: '
+popup 'Library Manager'
+focus-dialog '^Library Manager$'
+wait-log '^Library Manager: [0-9]+ libraries '
+key Escape
+focus-main
+expect-undo-depth ${baseline} 0
+wait-idle
+
+# 5. Share (mitcad#2777): the group's menu as File › Share has it; with
+#    MitCad Cloud off (as a new installation has it) Publish Design to
+#    MitCad Cloud… is disabled there, as it is in File › Share.
+expect-ever '^Cloud commands: off$'
+mark
+click-logged '^Ribbon MANAGE/SHARE at '
+wait-log '^Ribbon menu MANAGE/SHARE: Publish Design to MitCad Cloud. \| Web Viewer. \| Update Web Viewer$'
+expect-log '^Ribbon menu disabled MANAGE/SHARE: Publish Design to MitCad Cloud.( \|.*)?$'
 key Escape
 focus-main
 expect-undo-depth ${baseline} 0

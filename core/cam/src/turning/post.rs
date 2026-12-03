@@ -30,8 +30,8 @@
 //! longhand, its threads as G33 moves. For a LinuxCNC lathe whose T word
 //! is remapped to load the tool and apply its geometry and wear offsets
 //! (mitcad#2804), [`LinuxCncTurningRemappedT`] writes the same program
-//! with each tool change as `T<station><offset> M6` or
-//! `T<offset><station> M6` ([`TRemap`]) and no G43.
+//! with each tool change as the T word alone, `T<station><offset>` or
+//! `T<offset><station>` ([`TRemap`]), with no M6 and no G43.
 //!
 //! Manual G-code (mitcad#2506, [`super::ManualBlock`]) is written as it is
 //! between the operations, fenced by comments, with a defined state before
@@ -993,13 +993,15 @@ pub enum TRemap {
 
 /// LinuxCNC on a lathe whose T word is remapped to load the tool and
 /// apply its geometry and wear offsets (mitcad#2804): every tool change is
-/// `T<two numbers> M6` in the remap's order ([`TRemap`]) with no G43,
-/// whatever the settings' tool length offset says, and the program's list
-/// of tools names the tools by the same T word. The block's M6 after the
-/// remap's own change changes to the same tool and leaves the offsets as
-/// the remap applied them. Everything else is [`LinuxCncTurning`]'s own
-/// code (motion, G33 threads, G30, the spindle, coolant and what it
-/// refuses), so the two cannot drift apart. Stations and offset numbers
+/// the T word alone, `T<two numbers>` in the remap's order ([`TRemap`]),
+/// with no M6 and no G43, whatever the settings' tool length offset says,
+/// and the program's list of tools names the tools by the same T word. As
+/// on a Fanuc lathe the T word is the whole change: the remap changes the
+/// tool and applies its offsets, and an M6 after it is a second change
+/// that such a lathe's tool change may refuse (GitHub mitcad/Mitcad#949).
+/// Everything else is [`LinuxCncTurning`]'s own code (motion, G33
+/// threads, G30, the spindle, coolant and what it refuses), so the two
+/// cannot drift apart. Stations and offset numbers
 /// outside 1 to 99 do not fit the T word and are refused before posting.
 pub struct LinuxCncTurningRemappedT(pub TRemap);
 
@@ -1050,9 +1052,10 @@ impl TurningPost for LinuxCncTurningRemappedT {
     }
 
     // The remap loads the tool and applies its geometry and wear offsets:
-    // no G43 after it, which would apply the geometry alone again.
+    // the T word alone, no M6 (a second change) and no G43 after it, which
+    // would apply the geometry alone again.
     fn tool_change(&self, out: &mut TurnOutput, tool: &TurningTool) {
-        out.line(format!("{} M6", self.t_word(tool)));
+        out.line(self.t_word(tool));
     }
 
     fn change_by_g30(&self) -> &'static str {

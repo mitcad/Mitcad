@@ -161,6 +161,9 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"window-state", 1, 1, TestDriver::kIdle},
     {"expect-window-state", 1, 1, TestDriver::kIdle},
     {"window-move", 2, 2, TestDriver::kIdle},
+    // macOS: the system's own full screen toggled as Control+Command+F and
+    // the green button toggle it (mitcad#3150).
+    {"system-full-screen", 0, 0, TestDriver::kInputOfMain},
 };
 
 } // namespace
@@ -319,6 +322,13 @@ void TestDriver::runDocumentWindowStep(const QString& name, const QStringList& a
       }
     });
     m_notBefore = std::max(m_notBefore, m_clock.elapsed() + 300);
+  } else if (name == QLatin1String("system-full-screen")) {
+    queue([this, line] {
+      QString error;
+      if (!m_main || !mac::toggleSystemFullScreen(m_main.data(), error)) {
+        fail(line, error.isEmpty() ? QStringLiteral("system-full-screen requires a main window") : error);
+      }
+    });
   }
 }
 

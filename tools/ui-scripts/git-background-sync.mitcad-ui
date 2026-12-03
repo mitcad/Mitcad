@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: MIT
+# mitcad#2348: git projects follow their remote by themselves. The runner
+# (tools/ui-git-background-sync-test.sh, the Windows
+# tools/ui-windows-git-background-sync-test.ps1, the macOS
+# tools/ui-macos-git-background-sync-test.sh) made a bare repository and a
+# clone of it outside the projects folder that recorded a newer version of
+# plate.mitcad after three more clones were made in the projects folder,
+# each fetched since, so each knows of the newer version:
+#   Yard   nothing local: taken in the background, its mark gone;
+#   Bench  plate.mitcad changed and not recorded: left as it is, its mark
+#          kept with the reason in its tooltip;
+#   Desk   opened (other.mitcad), its checks only when asked: changed and
+#          not saved, so its newer version is not taken.
+# All designs are synthetic.
+wait-idle
+sleep 500
+
+# 1. The open project Desk: other.mitcad changed, not saved. Check for Newer
+# Versions finds the newer version and leaves it (the notice as before).
+model-command '{"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [30, 0], "length": 8, "width": 8, "height": 8, "operation": "new_body"}}'
+wait-idle
+mark
+command file.check_remote
+wait-log '^Remote check: ahead 0, behind 1$' 60
+wait-log '^Background sync: Desk left: other\.mitcad has unsaved changes \(open\)$' 10
+expect-no-log '^Background sync: Desk took '
+
+# 2. The Start page: the listed git projects that are not open are synced
+# in the background, one at a time; Desk is its window's.
+mark
+click-logged '^Ribbon tab START at '
+wait-log '^Start page shown$' 30
+wait-log '^Background sync: 2 git project\(s\) at the Start page.s show$' 30
+wait-log '^Background sync: Yard took 1 version$' 60
+wait-log '^Background sync: Bench left: local changes: .*plate\.mitcad' 60
+# Yard's mark is gone; Bench keeps its mark, and says why.
+wait-log '^Start page project marks Yard: cloud, synced; ' 30
+wait-log '^Start page project marks Bench: cloud, behind 1; tooltip: .*Left as it is: local changes not recorded' 30
+expect-never '^Background sync: Desk took '
+expect-never '^Background sync: Desk (up to date|sent)'
+expect-never 'TestDriver: FAIL'

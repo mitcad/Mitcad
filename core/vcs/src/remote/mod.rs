@@ -50,6 +50,8 @@ pub mod locks;
 pub(crate) mod trust;
 // Fetches over https:// without the git program: libraries (mitcad#1224).
 pub(crate) mod https;
+// The background sync of a project that is not open (mitcad#2348).
+pub(crate) mod follow;
 
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
@@ -64,6 +66,7 @@ use crate::{Identity, ProjectRepo, VcsError, absolute, io_error};
 use cli::GitOutput;
 pub use cli::{Control, GitCli, GitVersion, MIN_VERSION, Progress};
 pub use errors::{ErrorClass, RemoteError, check_url, classify, redact};
+pub use follow::{FollowOutcome, Followed, LeftReason};
 pub use sync::{
     BACKUP_PREFIX, Conflict, ConflictCopy, ConflictKind, ConflictSide, Incoming, Replayed,
     Resolution, SyncCase, SyncOptions, SyncOutcome, SyncPlan, SyncVersion,
@@ -1067,7 +1070,7 @@ impl ProjectRepo {
             let message = if check.has_project == Some(true) {
                 format!(
                     "{} holds another project's history: choose an empty repository, or open \
-                     that project with Open from Cloud (mitcad-cli clone) into a new folder",
+                     that project with Open from Git (mitcad-cli clone) into a new folder",
                     check.url
                 )
             } else {

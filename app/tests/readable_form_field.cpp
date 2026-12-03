@@ -16,7 +16,7 @@
 //   - The same with a larger font, with a long label, and with the mark
 //     hidden again (the field's minimum follows its buttons).
 //   - Wide: every row beside its label, the fields in one column.
-//   - Turn Roughing's Feed per Revolution at 0.3 mm and Limit from Z at
+//   - Turn Roughing's Feed per Revolution at 0.3 mm and Limit Z+ at
 //     -780 mm (mitcad#2759, GitHub mitcad/Mitcad#835): whole beside their
 //     labels with the caret anywhere; a signed value wider than the
 //     ordinary one (-1234.56 mm) under its label and whole, beside again
@@ -290,7 +290,7 @@ void checkShownWhole(const QString& where, const Row& row) {
 }
 
 // Turn Roughing's rows in the Floating card (mitcad#2759, GitHub
-// mitcad/Mitcad#835): Feed per Revolution at 0.3 mm and Limit from Z at
+// mitcad/Mitcad#835): Feed per Revolution at 0.3 mm and Limit Z+ at
 // -780 mm, each with its step buttons and fx, in a form that wraps long
 // rows.
 //   - Both values are no wider than the ordinary value (000.00 mm) the
@@ -316,7 +316,7 @@ void signedLimitTests() {
   layout->setHorizontalSpacing(kSpacing);
   layout->setVerticalSpacing(8);
   std::vector<Row> rows = {makeRow(*layout, QStringLiteral("Feed per Revolution"), QStringLiteral("0.3 mm"), false),
-                           makeRow(*layout, QStringLiteral("Limit from Z"), QStringLiteral("-780 mm"), false)};
+                           makeRow(*layout, QStringLiteral("Limit Z+"), QStringLiteral("-780 mm"), false)};
   for (const Row& row : rows) {
     row.box->setReadable(row.edit, kSample, layout, kWidest);
   }

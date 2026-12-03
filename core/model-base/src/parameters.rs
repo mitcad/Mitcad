@@ -541,6 +541,11 @@ pub fn slot_unit(slot: &str) -> Unit {
         || matches!(slot, "scale" | "scale_groups" | "scale_copies" | "ribs")
         || (slot.starts_with("scales[") && matches!(field, "scale" | "groups" | "copies"))
         || matches!(slot, "scale.factor" | "scale.x" | "scale.y" | "scale.z")
+        // A mount frame's cells and footprint (mitcad#2691).
+        || matches!(
+            slot,
+            "mount.cells_x" | "mount.cells_y" | "mount.footprint_x" | "mount.footprint_y"
+        )
     {
         Unit::NONE
     } else {

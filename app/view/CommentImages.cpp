@@ -10,6 +10,7 @@
 #include <QButtonGroup>
 #include <QCoreApplication>
 #include <QDialog>
+#include <QDialogButtonBox>
 #include <QEvent>
 #include <QFile>
 #include <QFileInfo>
@@ -462,10 +463,15 @@ public:
     hint->setObjectName(QStringLiteral("markupHint"));
     captureRow->addWidget(hint);
     captureRow->addStretch(1);
-    m_whole = addButton(captureRow, m_captureBar, tr("Whole View"), QStringLiteral("markupWholeView"),
+    // Whole View and Cancel in the platform's order (mitcad#3027).
+    auto* captureButtons = new QDialogButtonBox(m_captureBar);
+    m_whole = addButton(nullptr, m_captureBar, tr("Whole View"), QStringLiteral("markupWholeView"),
                         tr("Captures the whole view"));
-    auto* cancelCapture = addButton(captureRow, m_captureBar, tr("Cancel"), QStringLiteral("markupCancelCapture"),
+    auto* cancelCapture = addButton(nullptr, m_captureBar, tr("Cancel"), QStringLiteral("markupCancelCapture"),
                                     QString());
+    captureButtons->addButton(m_whole, QDialogButtonBox::AcceptRole);
+    captureButtons->addButton(cancelCapture, QDialogButtonBox::RejectRole);
+    captureRow->addWidget(captureButtons);
     layout->addWidget(m_captureBar);
 
     // The markup stage's bar: the tools, the inks, the widths, undo, redo,
@@ -528,9 +534,14 @@ public:
     m_delete = addButton(markupRow, m_markupBar, QString(), QStringLiteral("markupDelete"), tr("Delete the selected shape"));
     m_delete->setIcon(themeIcon(QStringLiteral("delete")));
     markupRow->addStretch(1);
-    m_attach = addButton(markupRow, m_markupBar, tr("Attach"), QStringLiteral("markupAttach"),
+    // Attach and Cancel in the platform's order (mitcad#3027).
+    auto* markupButtons = new QDialogButtonBox(m_markupBar);
+    m_attach = addButton(nullptr, m_markupBar, tr("Attach"), QStringLiteral("markupAttach"),
                          tr("Attaches the picture with its shapes"));
-    auto* cancelMarkup = addButton(markupRow, m_markupBar, tr("Cancel"), QStringLiteral("markupCancel"), QString());
+    auto* cancelMarkup = addButton(nullptr, m_markupBar, tr("Cancel"), QStringLiteral("markupCancel"), QString());
+    markupButtons->addButton(m_attach, QDialogButtonBox::AcceptRole);
+    markupButtons->addButton(cancelMarkup, QDialogButtonBox::RejectRole);
+    markupRow->addWidget(markupButtons);
     layout->addWidget(m_markupBar);
     m_markupBar->hide();
 
@@ -600,6 +611,7 @@ protected:
   }
 
 private:
+  // A button of a bar, added to `row` (none: a button box takes it).
   QPushButton* addButton(QHBoxLayout* row, QWidget* parent, const QString& text, const QString& name,
                          const QString& tip) {
     auto* button = new QPushButton(text, parent);
@@ -611,7 +623,9 @@ private:
         button->setAccessibleName(tip);
       }
     }
-    row->addWidget(button);
+    if (row != nullptr) {
+      row->addWidget(button);
+    }
     return button;
   }
 

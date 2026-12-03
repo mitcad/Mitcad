@@ -14,9 +14,18 @@
 //! agree. The turn is part of the import's undo step.
 //!
 //! A Front view that is not along the model axes, or a design without
-//! named views, is left as it is. Where Reorient Design refuses the turn,
-//! the design stays as modelled and the report says why
-//! ([`UprightReport::error`], and a warning).
+//! a Front view, is left as it is, and the report says that the file does
+//! not tell which way is up in it (mitcad#2898: a Y-up design left so
+//! would show its Top-plane sketches in MitCad's Front view without a
+//! word). Where Reorient Design refuses the turn, or the import was
+//! stopped before it, the design stays as modelled and the report says
+//! why ([`UprightReport::error`], and a warning).
+//!
+//! A Z-up design whose Front the user set to look down on it keeps the
+//! Front view of a Y-up design and is turned like one: the files keep no
+//! other record of the up direction (mitcad#2959, the survey in
+//! `core/import/docs/f3d.md`), and Reorient Design turns such a design
+//! back.
 
 use mitcad_dump::Dump;
 use mitcad_model::reorient::{Turn, TurnAxis};
@@ -28,7 +37,9 @@ use crate::report::DesignReport;
 /// How the import stood a design on Z up.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct UprightReport {
-    /// The design's up direction as modelled (`+Y`), from its Front view.
+    /// The design's up direction as modelled (`+Y`), from its Front view;
+    /// empty (and left out) where the file does not tell it.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub up: String,
     /// The turn's rotation matrix (rows), in model coordinates.
     pub matrix: [[f64; 3]; 3],
@@ -82,7 +93,41 @@ const FRONT_UP: [f64; 3] = [0.0, 0.0, 1.0];
 /// design modelled with Z up (no turn) or without a Front view along the
 /// axes.
 pub fn upright_turn(dump: &Dump) -> Option<(Turn, [f64; 3])> {
-    let (sight, up) = front_view(dump)?;
+    match up_direction(dump) {
+        UpDirection::Other(turn, up) => Some((turn, up)),
+        UpDirection::ZUp | UpDirection::Unknown(_) => None,
+    }
+}
+
+/// What the design's Front view tells of the way it was modelled
+/// (mitcad#2898).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum UpDirection {
+    /// With Z up, as MitCad models: no turn.
+    ZUp,
+    /// With another up direction: the turn that takes its Front view onto
+    /// MitCad's, and its up vector as modelled.
+    Other(Turn, [f64; 3]),
+    /// The file does not tell (in words why): the design is left as
+    /// modelled.
+    Unknown(&'static str),
+}
+
+/// Why the file does not tell the up direction: no Front view.
+pub const NO_FRONT_VIEW: &str = "the file keeps no standard Front view";
+/// Why the file does not tell the up direction: a Front view at an angle.
+pub const FRONT_VIEW_OFF_AXES: &str = "its Front view is not along the model axes";
+
+/// The design's up direction as its Front view tells it (see
+/// [`UpDirection`]).
+pub fn up_direction(dump: &Dump) -> UpDirection {
+    let Some((sight, up)) = front_view(dump) else {
+        return UpDirection::Unknown(if has_front_view(dump) {
+            FRONT_VIEW_OFF_AXES
+        } else {
+            NO_FRONT_VIEW
+        });
+    };
     let quarters = |axis, n| Turn::about(axis, n);
     let turn = (0..4)
         .flat_map(|x| (0..4).flat_map(move |y| (0..4).map(move |z| (x, y, z))))
@@ -90,8 +135,31 @@ pub fn upright_turn(dump: &Dump) -> Option<(Turn, [f64; 3])> {
             quarters(TurnAxis::Z, z)
                 .after(&quarters(TurnAxis::Y, y).after(&quarters(TurnAxis::X, x)))
         })
-        .find(|t| t.vector(sight) == FRONT_SIGHT && t.vector(up) == FRONT_UP)?;
-    (!turn.is_identity()).then_some((turn, up))
+        .find(|t| t.vector(sight) == FRONT_SIGHT && t.vector(up) == FRONT_UP);
+    match turn {
+        Some(turn) if turn.is_identity() => UpDirection::ZUp,
+        Some(turn) => UpDirection::Other(turn, up),
+        // (Two perpendicular model axes always have a turn: not reached.)
+        None => UpDirection::Unknown(FRONT_VIEW_OFF_AXES),
+    }
+}
+
+/// Whether the design keeps a named view `FRONT` with a whole camera,
+/// whichever way it looks.
+fn has_front_view(dump: &Dump) -> bool {
+    dump.document
+        .as_ref()
+        .and_then(|d| d.named_views.as_ref())
+        .is_some_and(|views| {
+            views.iter().any(|v| {
+                v.name
+                    .as_deref()
+                    .is_some_and(|n| n.eq_ignore_ascii_case("FRONT"))
+                    && v.eye.is_some()
+                    && v.target.is_some()
+                    && v.up.is_some()
+            })
+        })
 }
 
 /// The name of a signed model axis (`+Y`).
@@ -107,8 +175,10 @@ fn axis_name(v: [f64; 3]) -> String {
 /// Turns a design modelled with another up direction to stand on Z up
 /// (see the module documentation), writing what it did into the report.
 pub fn stand_upright<K: Kernel>(doc: &mut Document<K>, dump: &Dump, report: &mut DesignReport) {
-    let Some((turn, up)) = upright_turn(dump) else {
-        return;
+    let (turn, up) = match up_direction(dump) {
+        UpDirection::ZUp => return,
+        UpDirection::Unknown(why) => return report_unknown(why, report),
+        UpDirection::Other(turn, up) => (turn, up),
     };
     let up = axis_name(up);
     let mut upright = UprightReport {
@@ -127,4 +197,46 @@ pub fn stand_upright<K: Kernel>(doc: &mut Document<K>, dump: &Dump, report: &mut
         }
     }
     report.upright = Some(upright);
+}
+
+/// Why a design modelled with another up direction was not turned: the
+/// import was stopped (mitcad#2898).
+pub const STOPPED_BEFORE_TURN: &str = "the import was stopped before the design was turned";
+
+/// A stopped import does not turn the design (the turn recomputes every
+/// feature, which the stop is there to cut short): where the design needs
+/// the turn, or the file does not tell, the report says that it lies as it
+/// was modelled (mitcad#2898).
+pub fn report_stopped(dump: &Dump, report: &mut DesignReport) {
+    let (turn, up) = match up_direction(dump) {
+        UpDirection::ZUp => return,
+        UpDirection::Unknown(why) => return report_unknown(why, report),
+        UpDirection::Other(turn, up) => (turn, axis_name(up)),
+    };
+    report.warnings.push(format!(
+        "The design was modelled with {up} up and the import was stopped before it was \
+         turned to stand on Z up, so it lies as it was modelled; Reorient Design turns it"
+    ));
+    report.upright = Some(UprightReport {
+        up,
+        matrix: turn.matrix(),
+        turned: false,
+        error: Some(STOPPED_BEFORE_TURN.to_owned()),
+    });
+}
+
+/// The report of a design whose file does not tell which way is up in it
+/// (`why`, in words): left as modelled, with a warning, so that a design
+/// modelled with Y up does not lie on its side without a word.
+fn report_unknown(why: &str, report: &mut DesignReport) {
+    report.warnings.push(format!(
+        "The file does not tell which way is up in the design ({why}), so it lies as it \
+         was modelled; where its top shows in the Front view, Reorient Design turns it"
+    ));
+    report.upright = Some(UprightReport {
+        up: String::new(),
+        matrix: Turn::IDENTITY.matrix(),
+        turned: false,
+        error: Some(why.to_owned()),
+    });
 }

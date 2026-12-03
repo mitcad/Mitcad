@@ -1468,12 +1468,14 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
             "a": measurement_json(&measure_resolved(kernel, &a, &query.a.describe())?),
         });
         add_axis_json(&mut value["a"], a.element.as_ref());
+        add_torus_json(&mut value["a"], torus_of(kernel, &a));
         add_plane_json(&mut value["a"], a.element.as_ref());
         add_occurrence_json(&mut value["a"], a.occurrence.as_ref());
         if let Some(b_input) = &query.b {
             let b = resolve(b_input)?;
             value["b"] = measurement_json(&measure_resolved(kernel, &b, &b_input.describe())?);
             add_axis_json(&mut value["b"], b.element.as_ref());
+            add_torus_json(&mut value["b"], torus_of(kernel, &b));
             add_plane_json(&mut value["b"], b.element.as_ref());
             add_occurrence_json(&mut value["b"], b.occurrence.as_ref());
             let (shape_a, shape_b, placed) = common_frame(kernel, &a, &b, "measure")?;
@@ -1688,10 +1690,25 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
         if let Some(folder) = &attributes.folder {
             value["folder"] = json!(folder);
         }
-        if let Some(material) = &attributes.material {
+        // A new body made from another (a pattern's copy, a piece of a
+        // split) without a material or appearance of its own shows its
+        // source's (mitcad#3103), with the body it was made from.
+        let holder = self.material_holder(uid);
+        let material = attributes
+            .material
+            .clone()
+            .or_else(|| holder.and_then(|holder| self.body_attributes(holder).material));
+        if let Some(material) = material {
             value["material"] = json!(material);
         }
-        if let Some(appearance) = &attributes.appearance {
+        let takes_material = attributes.material.is_none() && holder.is_some_and(|h| h != uid);
+        let takes_look = attributes.appearance.is_none() && self.body_appearance(uid).is_some();
+        if (takes_material || takes_look)
+            && let Some(from) = self.made_from(uid)
+        {
+            value["made_from"] = json!(from);
+        }
+        if let Some(appearance) = self.body_appearance(uid) {
             value["appearance"] = json!(appearance);
             // Not its material's: set by hand (mitcad#640).
             if self.appearance_set_by_hand(uid) {
@@ -3182,6 +3199,57 @@ fn add_plane_json(value: &mut Value, element: Option<&Element>) {
     }
 }
 
+/// How much a torus's major radius must exceed its tube radius for the
+/// ring to have an opening (mitcad#3101): the kernel's precision, mm.
+const TORUS_OPENING: f64 = 1e-7;
+
+/// The supporting torus of a toroidal face (mitcad#3101): its major and
+/// tube radii in the design's sizes. The face's own surface, so a trimmed
+/// face (a fillet's quarter ring, an imported face) gives its whole ring.
+/// A rigid motion or a mirror keeps the sizes; another placement (a
+/// scale) is measured on the placed shape. None for other picks.
+fn torus_of<K: Kernel>(kernel: &K, resolved: &Resolved<K::Shape>) -> Option<(f64, f64)> {
+    let Some(TopoName::Face(face)) = &resolved.name else {
+        return None;
+    };
+    let geometry = if resolved.placed.is_orthogonal() {
+        kernel.face_geometry(&resolved.shape, face).ok()?
+    } else {
+        let shape = placed_shape(kernel, resolved, "measure").ok()?;
+        kernel.face_geometry(&shape, face).ok()?
+    };
+    match geometry {
+        SurfaceGeometry::Torus {
+            major_radius,
+            minor_radius,
+            ..
+        } if major_radius.is_finite() && minor_radius.is_finite() && minor_radius > 0.0 => {
+            Some((major_radius.abs(), minor_radius))
+        }
+        _ => None,
+    }
+}
+
+/// A toroidal face's `torus` in the measure query's answer (mitcad#3101):
+/// `major_radius`, `tube_radius`, `outer_diameter` (twice the sum of the
+/// two) and `inner_diameter` (twice their difference), the last only when
+/// the ring has an opening (its major radius larger than its tube
+/// radius).
+fn add_torus_json(value: &mut Value, torus: Option<(f64, f64)>) {
+    let Some((major, tube)) = torus else {
+        return;
+    };
+    let mut ring = json!({
+        "major_radius": major,
+        "tube_radius": tube,
+        "outer_diameter": 2.0 * (major + tube),
+    });
+    if major - tube > TORUS_OPENING {
+        ring["inner_diameter"] = json!(2.0 * (major - tube));
+    }
+    value["torus"] = ring;
+}
+
 /// The occurrence a selection gave, as ids (mitcad#985): a path given by
 /// names is answered resolved.
 fn add_occurrence_json(value: &mut Value, occurrence: Option<&OccurrencePath>) {
@@ -3353,6 +3421,17 @@ fn measurement_text(text: &mut String, label: &str, m: &Value) {
             "axis through {} along {}",
             point(vec3(&axis["origin"])),
             point(vec3(&axis["direction"]))
+        ));
+    }
+    if let Some(torus) = m.get("torus") {
+        // A toroidal face's ring (mitcad#3101).
+        if let Some(inner) = torus["inner_diameter"].as_f64() {
+            parts.push(format!("inner diameter {inner:.6} mm"));
+        }
+        parts.push(format!(
+            "outer diameter {:.6} mm, tube radius {:.6} mm",
+            torus["outer_diameter"].as_f64().unwrap_or(0.0),
+            torus["tube_radius"].as_f64().unwrap_or(0.0)
         ));
     }
     let _ = writeln!(

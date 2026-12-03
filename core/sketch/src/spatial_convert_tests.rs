@@ -313,6 +313,7 @@ fn linked_projections_keep_following_their_sources() {
             outline: false,
             automatic: false,
             boundaries: Vec::new(),
+            part: None,
         });
     }
     let converted = spatial_from_planar(&planar, None).unwrap();
@@ -458,6 +459,7 @@ fn what_a_3d_sketch_has_no_form_for_is_kept() {
         outline: false,
         automatic: false,
         boundaries: Vec::new(),
+        part: None,
     });
     let converted = spatial_from_planar(&planar, None).unwrap();
     let def = &converted.def;

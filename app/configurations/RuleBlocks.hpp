@@ -49,6 +49,7 @@ enum class BlockKind {
   Forbid,    // {"forbid": message}
   InTable,   // {"in_table": table, "columns": {...}} (mitcad#806)
   OtherAction, // an action the editor does not know: kept as it is
+  Warn,        // {"warn": message}: allowed, with a warning (mitcad#2691)
 };
 
 // Value blocks fit value sockets; action blocks fit a then or else slot.
@@ -67,7 +68,7 @@ struct Block {
   // the function's name as written; option actions: the option; InTable:
   // the table.
   QString text;
-  // Require, Forbid: the message.
+  // Require, Forbid, Warn: the message.
   QString message;
   // The exact text the block was read from; empty once it or a block in it
   // changed (then it prints canonically).
@@ -264,8 +265,8 @@ struct TextProblem {
 // (`when <condition> then <action>` may be one line). The actions are
 // `<option> min|max|step <value>`, `<option> only <value>; <value>…`
 // (also `allow only`), `<option> not <value>; …` (also `exclude`),
-// `require <condition>[: <message>]`, `forbid: <message>`, `combination
-// in table <table> [(<option> = <column>, …)]` and an action in JSON
+// `require <condition>[: <message>]`, `forbid: <message>`, `warn:
+// <message>`, `combination in table <table> [(<option> = <column>, …)]` and an action in JSON
 // (`{…}`). The inverse of `ruleText`: a canonical text reads into a rule
 // that prints the same text; any other text is read and printed
 // canonically (`Color = 'Black'` as `Color == 'Black'`). A line that is

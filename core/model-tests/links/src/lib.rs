@@ -31,9 +31,16 @@ mod link_tree_tests;
 mod single_component_tests;
 // Replace Component: a component swapped, its joints kept (mitcad#2640).
 mod replace_component_tests;
+// A configurable library component through MCP's model form
+// (mitcad#2691).
+mod mcp_library_form_tests;
 // A design linked with its components in a row and values of its own,
 // its motion links and its rest pose (mitcad#2695).
 mod link_tree_options_tests;
+// Inserted configurable components shared by their values, one
+// occurrence in other values, values kept per occurrence, the parts list,
+// mount frames and the component's form (mitcad#2691).
+mod component_reuse_tests;
 // A copy of another design brings its derived parts' library sources
 // (mitcad#2676).
 mod copied_sources_tests;
@@ -46,3 +53,25 @@ mod purchased_items_tests;
 // The print orientations an inserted design brings, linked and as a copy
 // (mitcad#2910).
 mod inserted_print_orientation_tests;
+// A linked mechanism whose rest values do not hold together, and
+// relationships read again in the design's order (mitcad#2902).
+mod rest_pose_tests;
+// Library designs of several parts, a component per part (mitcad#2909).
+mod design_parts_tests;
+// Joints inside a library design that survive the insert, linked or as a
+// copy (mitcad#2911).
+mod library_joints_tests;
+// Purchased items of designs inserted without options, nested in an
+// inserted design, and on a drawing's parts list (mitcad#2941).
+mod purchased_inserted_tests;
+// A new Rigid Group in a parent with one and with seven linked
+// subassemblies holds its members for the joints before it (mitcad#2946).
+mod rigid_group_links_2946_tests;
+// Purchased items of the designs inside a design inserted with options, of
+// a component saved as a design, converted to features or shown by its
+// envelope, and of links saved before their components kept them
+// (mitcad#2950).
+mod purchased_cases_tests;
+// Joints of library parts inserted with options, and between parts of one
+// library design inserted together (mitcad#2948).
+mod library_joint_options_tests;

@@ -424,6 +424,12 @@ impl SketchEdit<'_> {
                 format!("c{} and c{} already end at p{}", a.0, b.0, old_a.0),
             ));
         }
+        // The solve after the edit starts where the sketch is shown, as
+        // Trim's and Extend's do (mitcad#2788, mitcad#3042): the moved ends
+        // go to the meeting point as solved, and the stored positions of the
+        // rest may be apart from it after a parameter change outside the
+        // sketch.
+        solved.store(&mut self.def.entities);
         // A midpoint on either curve: its middle moves.
         let midpoints: std::collections::BTreeSet<ConstraintUid> = self
             .def

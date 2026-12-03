@@ -27,6 +27,14 @@ struct ThreadOptions {
   // The tools of one stage in one local boolean where that can be done;
   // false: one boolean per tool (MITCAD_THREAD_MERGE=0).
   bool merged = true;
+  // Grooves of more turns than this over all their starts are built and
+  // cut out of the body in batches of whole turns, one after another
+  // (mitcad#2973): a boolean keeps a projection grid of each groove face it
+  // touches, on each core, and the 4000 turns of a thread a metre long ran
+  // out of memory in one cut. Each batch keeps at least 16 turns of each
+  // start. The faces and names are the same, the volume within the sweeps'
+  // accuracy; tests make the batches small.
+  int batch_turns = 128;
 };
 
 // This thread's options: those of the innermost ThreadOptionsScope, else
@@ -56,6 +64,8 @@ struct ThreadCounts {
   // tools they took.
   std::size_t merged_booleans = 0;
   std::size_t merged_tools = 0;
+  // Batches of grooves of many turns cut after the first one (mitcad#2973).
+  std::size_t batched_cuts = 0;
 };
 ThreadCounts thread_counts();
 

@@ -1,0 +1,119 @@
+# SPDX-License-Identifier: MIT
+# MitCad Cloud tutorial links (mitcad#2401), the shared steps against the
+# stand-in service (mitcad-cli cloud test-server --scenario links: Cleo's
+# course "Sketch basics" with the lessons "Your first sketch" and "Extrude a
+# block"). The wrapper starts MitCad with ${MITCAD_LINK_COURSE} (the course,
+# no lesson), the web browser component the build made, and gives
+# ${MITCAD_LINK_LESSON} (the course's lesson "Extrude a block"):
+#   1. A fresh MitCad's link: the question names the course's first lesson
+#      and its author, read from the service; Open; the package is an
+#      account's download, so MitCad signs in, then installs the course (its
+#      hash checked) and starts the lesson in this window's empty design.
+#      Its page is under the strict policy: its own script runs, its remote
+#      script and eval are refused, its step starts through the bridge.
+#      The start's link carries a hand-over id the wrapper got from the
+#      stand-in (mitcad#2460): MitCad reports `received`, then `opened`,
+#      which the wrapper reads in the stand-in's state.
+#   2. A lesson's link to the running MitCad: the wrapper starts MitCad again
+#      with ${MITCAD_LINK_LESSON} once the first lesson's step started; that
+#      start hands the link over and ends. The question, Open: the course is
+#      installed at this version already (nothing downloaded), the lesson
+#      starts.
+#   3. Help › Tutorials: the Start page's tutorials list the course's
+#      lessons, from MitCad Cloud.
+#   4. Preferences › Links › Open MitCad Cloud links off: the message names
+#      the setting.
+#   5. MitCad Cloud off (Sign Out): the message names the setting.
+# Run by tools/ui-cloud-tutorial-links-test.sh (Linux),
+# tools/ui-windows-cloud-tutorial-links-test.ps1 (Windows) and
+# tools/ui-macos-cloud-tutorial-links-test.sh (macOS).
+wait-idle
+# No git source: nothing of the network.
+set-setting tutorials/sources '[]'
+
+# 1. The start's link: the question first, the sign-in only for the download.
+focus-dialog '^MitCad Cloud Link$' 60
+wait-log '^Cloud link question: Open the lesson .Your first sketch. from MitCad Cloud[?]$' 60
+screenshot-dialog ${MITCAD_CLOUD_SHOTS}/t1-question.png
+key Return
+focus-main
+wait-log '^Cloud link: answer: open$'
+expect-ever '^Cloud link from argument: cloud/tutorial publication [0-9a-f-]{36}; parser: ok; policy: ask$'
+wait-log '^Cloud link: the course.s download needs an account: signing in$' 60
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as Ada Example$' 60
+focus-main
+wait-log '^Cloud link: course [0-9a-f-]{36} version 1 installed$' 120
+wait-log '^Cloud link: handoff reported received$'
+wait-log '^Cloud link: handoff reported opened$' 30
+wait-log '^Tutorial: the lesson starts in a design of its own$' 30
+# A course from MitCad Cloud is another source than MitCad's own
+# (mitcad#2679): the wrapper's test run allows it without the sandbox.
+wait-log '^Tutorial: first-sketch from another source, browser sandbox ' 30
+wait-log '^Tutorial: starts in the empty design (of this window|under the Start page)$' 30
+wait-log '^Tutorial: from MitCad Cloud$' 30
+wait-log '^Tutorial: opened Your first sketch ' 60
+wait-log '^Tutorial page loaded: file:.*/_cloud/[0-9a-f-]{36}/tutorials/first-sketch/index[.]html [(]bridge: yes[)]$' 90
+# The strict policy: its own script, not the remote one, no eval.
+wait-log '^Tutorial page says: policy blocked script-src-elem http://127[.]0[.]0[.]1:[0-9]+' 30
+wait-log '^Tutorial page says: own script ran$' 30
+wait-log '^Tutorial page says: eval refused$' 30
+wait-log '^Tutorial page says: started sketch$' 30
+wait-log '^Guide: step sketch started: target command sketch[.]create' 30
+wait-idle
+expect-document-windows 1
+screenshot ${MITCAD_CLOUD_SHOTS}/t2-lesson.png
+
+# 2. A later start's link, through the socket: another lesson of the course.
+wait-log '^Cloud link from another start: cloud/tutorial publication [0-9a-f-]{36} lesson extrude-block; parser: ok; policy: ask$' 120
+focus-dialog '^MitCad Cloud Link$'
+wait-log '^Cloud link question: Open the lesson .Extrude a block. from MitCad Cloud[?]$' 60
+key Return
+focus-main
+wait-log '^Cloud link: answer: open$'
+wait-log '^Cloud link: course [0-9a-f-]{36} version 1 unchanged$' 60
+wait-log '^Tutorial: opened Extrude a block ' 60
+wait-log '^Tutorial page loaded: file:.*/tutorials/extrude-block/index[.]html [(]bridge: yes[)]$' 90
+wait-log '^Tutorial page says: started extrude$' 30
+wait-idle
+screenshot ${MITCAD_CLOUD_SHOTS}/t3-second-lesson.png
+mark
+command help.leave_tutorial
+wait-log '^Tutorial: pane closed$' 20
+wait-idle
+
+# 3. Help › Tutorials: the Start page's tutorials list the course's
+# lessons, from MitCad Cloud.
+mark
+command help.tutorials
+wait-log '^Start page tutorials shown$' 30
+wait-log '^Tutorials: listed first-sketch [(]Your first sketch[)] from MitCad Cloud course [0-9a-f-]{36}: ' 30
+wait-log '^Tutorials: listed extrude-block [(]Extrude a block[)] from MitCad Cloud course [0-9a-f-]{36}: ' 30
+screenshot ${MITCAD_CLOUD_SHOTS}/t4-tutorials.png
+wait-idle
+
+# 4. Links off.
+mark
+set-setting links/openCloud false
+open-link ${MITCAD_LINK_LESSON}
+wait-log '^Cloud link from test: cloud/tutorial .*; parser: ok; policy: refused [(]links are off[)]$'
+focus-dialog '^MitCad Cloud Link$'
+wait-log '^Cloud link message: .*Preferences › Links › Open MitCad Cloud links'
+key Return
+focus-main
+set-setting links/openCloud true
+
+# 5. MitCad Cloud off.
+mark
+command cloud.sign_out
+wait-log '^Cloud: signed out$'
+open-link ${MITCAD_LINK_LESSON}
+wait-log '^Cloud link from test: cloud/tutorial .*; parser: ok; policy: refused [(]MitCad Cloud is off[)]$'
+focus-dialog '^MitCad Cloud Link$'
+wait-log '^Cloud link message: This link opens a lesson from MitCad Cloud, which is off.*Preferences › MitCad Cloud'
+key Return
+focus-main
+expect-never '^Tutorial page says: (remote script ran|eval ran)$'
+expect-never 'TestDriver: FAIL'

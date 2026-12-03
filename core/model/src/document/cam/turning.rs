@@ -1778,16 +1778,18 @@ impl<K: Kernel> Document<K> {
         for block in setup.lathe.iter().flat_map(|l| &l.manual_code) {
             let at = match block.after {
                 None => 0,
-                Some(after) => written_after
-                    .iter()
-                    .find(|(id, _)| *id == after)
-                    .map(|&(_, at)| at)
-                    .ok_or_else(|| {
-                        format!(
+                Some(after) => match written_after.iter().find(|(id, _)| *id == after) {
+                    Some(&(_, at)) => at,
+                    // Some of the setup's operations posted (mitcad#2806):
+                    // a block after one left out is left out with it.
+                    None if setup.operations.iter().any(|o| o.id == after) => continue,
+                    None => {
+                        return Err(format!(
                             "The manual G-code {} follows an operation the setup does not have.",
                             block.name
-                        )
-                    })?,
+                        ));
+                    }
+                },
             };
             program.manual.push(turn::ManualBlock {
                 name: block.name.clone(),
@@ -2051,15 +2053,28 @@ impl<K: Kernel> Document<K> {
     }
 
     /// `cam_post` of a lathe setup: the program in its turning dialect,
-    /// checked by reading it back.
+    /// checked by reading it back. With `selection` (mitcad#2806), only
+    /// those operations, each computed after the setup's earlier ones as
+    /// in the whole setup; refused for a setup that hands its part over
+    /// to the sub-spindle.
     pub(super) fn turning_post_json(
         &self,
         index: usize,
         dialect: Option<&str>,
         units: Option<engine::Units>,
+        selection: Option<&super::PostSelection>,
     ) -> Result<Value, ModelError> {
         let setup = &self.state.cam.setups[index];
-        let run = self.compute_turning(index, None)?;
+        // The hand-over joins the main spindle's operations to the
+        // sub-spindle's (mitcad#2319): such a setup is written whole.
+        if selection.is_some() && setup.lathe.as_ref().is_some_and(|l| l.hand_over.is_some()) {
+            return Err(invalid(
+                "A setup that hands the part over to the sub-spindle is posted whole: post the \
+                 setup.",
+            ));
+        }
+        let only = selection.map(|s| s.ids.as_slice());
+        let run = self.compute_turning(index, only)?;
         let id = dialect
             .map(str::to_owned)
             .or_else(|| setup.dialect.clone())
@@ -2074,7 +2089,10 @@ impl<K: Kernel> Document<K> {
                 invalid("MitCad does not write lathe G-code for that controller.")
             })?),
         };
-        let program = Self::turn_program(setup, &run).map_err(invalid)?;
+        let mut program = Self::turn_program(setup, &run).map_err(invalid)?;
+        if let Some(selection) = selection {
+            program.name = selection.name.clone();
+        }
         let mut settings = setup.post.clone();
         if let Some(units) = units {
             settings.units = units;
@@ -2158,6 +2176,9 @@ impl<K: Kernel> Document<K> {
         if let Some((post, _)) = &mine {
             value["my_post"] = json!({"name": post.name, "version": post.version,
                                       "base": post.base});
+        }
+        if let Some(selection) = selection {
+            selection.mark(&mut value);
         }
         Ok(value)
     }

@@ -14,7 +14,9 @@
 // display meshes, as StdPrs_ShadedShape draws them; the lines (free
 // edges, face boundaries) are drawn as FineLines draws them, from the
 // detached copies of the edges where the body has them. Picking and
-// highlights are the body's as for any shape (FineEdges).
+// highlights are the body's as for any shape (FineEdges). A mesh body's
+// faces are drawn from their display copies with its sharp edges kept, and
+// their highlights too (mitcad#2852, view/MeshShading.hpp).
 
 #include <algorithm>
 #include <array>
@@ -62,6 +64,7 @@
 #include <gp_Trsf.hxx>
 
 #include "render/GrainProjection.hpp"
+#include "view/MeshShading.hpp"
 #include "view/ViewEdges.hpp"
 
 namespace mitcad {
@@ -130,17 +133,22 @@ inline occ::handle<Graphic3d_Texture2D> viewTexture(const QString& file) {
 // face's (by its TShape) look index, faces not in it the body's.
 // `grainOffset` (mm) is the placed body's offset into the images laid
 // along the grain (render::grainOffset of its key, mitcad#2605), the
-// rendered view's for the same body.
+// rendered view's for the same body. `meshShading` is a mesh body's display
+// copy (mitcad#2852): its faces drawn from their copies, null for others.
 class TexturedBody : public FineEdges<AIS_Shape> {
 public:
   TexturedBody(std::vector<ViewLook> looks, std::unordered_map<const TopoDS_TShape*, std::size_t> faceLook,
                std::shared_ptr<const ViewEdges> edges, const TopoDS_Shape& shape,
-               const std::array<double, 2>& grainOffset = {0.0, 0.0})
+               const std::array<double, 2>& grainOffset = {0.0, 0.0},
+               std::shared_ptr<const MeshShading> meshShading = nullptr)
       : FineEdges<AIS_Shape>(std::move(edges), shape), m_looks(std::move(looks)), m_faceLook(std::move(faceLook)),
-        m_grainOffset(grainOffset) {}
+        m_grainOffset(grainOffset), m_meshShading(std::move(meshShading)) {}
 
   // The offset into the grain images it draws with (for the tests).
   const std::array<double, 2>& grainOffset() const { return m_grainOffset; }
+
+  // A mesh body's display copy it draws its faces from (null for others).
+  const std::shared_ptr<const MeshShading>& meshShading() const { return m_meshShading; }
 
   // How many of its face groups are drawn textured (for the log).
   std::size_t texturedLooks() const {
@@ -190,7 +198,27 @@ protected:
     }
   }
 
+  void ComputeSelection(const occ::handle<SelectMgr_Selection>& selection, const int mode) override {
+    FineEdges<AIS_Shape>::ComputeSelection(selection, mode);
+    if (m_meshShading) {
+      highlightFacesFromCopies(selection, *m_meshShading);
+    }
+  }
+
 private:
+  // The face as drawn: a mesh body's face its display copy (its nodes once
+  // per smooth group, with their normals), in the face's place and
+  // orientation; any other face itself.
+  TopoDS_Face drawnFace(const TopoDS_Face& face) const {
+    if (m_meshShading) {
+      const TopoDS_Shape copy = m_meshShading->copyOf(face);
+      if (!copy.IsNull()) {
+        return TopoDS::Face(copy);
+      }
+    }
+    return face;
+  }
+
   // The look index of a face.
   std::size_t lookOf(const TopoDS_Face& face) const {
     const auto found = m_faceLook.find(face.TShape().get());
@@ -206,10 +234,11 @@ private:
     int nodes = 0;
     int triangles = 0;
     for (TopExp_Explorer it(part, TopAbs_FACE); it.More(); it.Next()) {
-      const TopoDS_Face& face = TopoDS::Face(it.Current());
+      const TopoDS_Face& source = TopoDS::Face(it.Current());
+      const TopoDS_Face face = drawnFace(source);
       TopLoc_Location location;
       const occ::handle<Poly_Triangulation> mesh = BRep_Tool::Triangulation(face, location);
-      if (lookOf(face) == index && !mesh.IsNull() && mesh->HasGeometry()) {
+      if (lookOf(source) == index && !mesh.IsNull() && mesh->HasGeometry()) {
         nodes += mesh->NbNodes();
         triangles += mesh->NbTriangles();
       }
@@ -222,10 +251,11 @@ private:
     const double cosine = std::cos(look.rotation);
     const double sine = std::sin(look.rotation);
     for (TopExp_Explorer it(part, TopAbs_FACE); it.More(); it.Next()) {
-      const TopoDS_Face& face = TopoDS::Face(it.Current());
+      const TopoDS_Face& source = TopoDS::Face(it.Current());
+      const TopoDS_Face face = drawnFace(source);
       TopLoc_Location location;
       const occ::handle<Poly_Triangulation> mesh = BRep_Tool::Triangulation(face, location);
-      if (lookOf(face) != index || mesh.IsNull() || !mesh->HasGeometry()) {
+      if (lookOf(source) != index || mesh.IsNull() || !mesh->HasGeometry()) {
         continue;
       }
       const gp_Trsf& trsf = location.Transformation();
@@ -334,6 +364,7 @@ private:
   std::vector<ViewLook> m_looks;
   std::unordered_map<const TopoDS_TShape*, std::size_t> m_faceLook;
   std::array<double, 2> m_grainOffset;
+  std::shared_ptr<const MeshShading> m_meshShading;
 };
 
 } // namespace mitcad

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/ChamferHandles.cpp app/commands/ChamferHandles.hpp app/commands/FilletCommands.cpp
 # check-all sources: app/framework/ManipulatorOverlay.cpp app/framework/CommandSession.cpp app/framework/RememberedValues.cpp
-# check-all sources: tools/cli
+# check-all sources: tools/cli app/framework/LengthUnits.cpp
 # Fillet's and Chamfer's size arrows on an inside (concave) corner
 # (mitcad#571), through the real UI, on an L bracket: a 60 x 40 x 5 mm
 # floor (Box1, F1) and a 60 x 5 x 40 mm wall at its back (Box2, F2,
@@ -28,6 +28,9 @@
 #     these steps only): a fillet with 3 mm typed, OK; Fillet again starts
 #     with 3 mm; 5 mm typed and cancelled, and Fillet1 edited to 4 mm,
 #     change nothing: a new start of the app still starts with 3 mm.
+#     The same bracket in a design in inches (mitcad#3032): Fillet starts
+#     with the 3 mm in inches (0.118110236 in) and fills the corner at
+#     3 mm; back in the design in mm, that radius starts as 3 mm.
 # Where an arrow points is checked against the camera: the side of the
 # edge's line on the screen that the expected direction is on.
 #
@@ -65,6 +68,11 @@ cat > "$WORK/bracket.json" << EOF
 EOF
 "$CLI" run "$WORK/bracket.json" --save "$WORK/bracket.mitcad" > "$WORK/cli.log" 2>&1 ||
   { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
+# The same bracket in a design in inches (mitcad#3032): its unit set after
+# the boxes, which keep their sizes in mm.
+sed 's/^]$/  ,{"cmd": "set_units", "length": "in"}\n]/' "$WORK/bracket.json" > "$WORK/bracket-inch.json"
+"$CLI" run "$WORK/bracket-inch.json" --save "$WORK/bracket-inch.mitcad" > "$WORK/cli-inch.log" 2>&1 ||
+  { cat "$WORK/cli-inch.log"; ui_fail "mitcad-cli (inches)"; }
 
 # newest "text": x y of the newest "<text> at x,y" line (window pixels).
 newest() {
@@ -558,6 +566,40 @@ ui_start_app --open "$WORK/bracket.mitcad"
 ui_mark
 ui_step "fillet (F)"                       ui_key f
 ui_expect_new "Panel Fillet radius: remembered 3 mm" "neither Cancel nor the edit changed it"
+ui_expect_new "Fillet Radius: 3 mm = 3 mm" "the panel's Radius is 3 mm"
+grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
+ui_focus_main
+ui_mark
+ui_step "cancel (Esc)"                     ui_key Escape
+ui_expect_new "Command Fillet cancelled" "the fillet cancelled"
+ui_stop_app
+
+echo "--- A design in inches: the remembered 3 mm in inches (mitcad#3032)"
+grep -q 'solid.fillet.lengths.radius.unit=mm' "$UI_CONFIG/Mitcad/Mitcad.conf" ||
+  ui_fail "the settings do not keep the radius's unit (commands/solid.fillet/lengths/radius/unit)"
+echo "ok   the settings keep the unit the radius was given in"
+ui_start_app --open "$WORK/bracket-inch.mitcad"
+home_view
+ui_mark
+ui_step "fillet (F)"                       ui_key f
+# 0.118110236 in is 2.9999999944 mm.
+ui_expect_new "Panel Fillet radius: remembered 0.118110236 in (3 mm given)" "the 3 mm radius shown in inches"
+pick_inside Fillet
+ui_expect_new "Preview Fillet: ok" "previewed"
+ui_wait_idle
+ui_mark
+ui_step "OK (Enter)"                       ui_key Return
+ui_expect_new "Added fillet on 1 edge(s)" "fillet added"
+volume_now "$(filled 3)" "the corner filled at 3 mm, given in inches" 1e-5
+ui_wait_idle
+grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
+ui_stop_app
+
+echo "--- Back in the design in mm: the radius given in inches is 3 mm again"
+ui_start_app --open "$WORK/bracket.mitcad"
+ui_mark
+ui_step "fillet (F)"                       ui_key f
+ui_expect_new "Panel Fillet radius: remembered 3 mm (0.118110236 in given)" "the radius in mm again"
 ui_expect_new "Fillet Radius: 3 mm = 3 mm" "the panel's Radius is 3 mm"
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 export MITCAD_REMEMBER_PANEL_VALUES=0

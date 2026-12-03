@@ -10,10 +10,11 @@
 
 namespace mitcad {
 
-// The rows of the Favorite Parameters card (mitcad#2203, GitHub
-// mitcad/Mitcad#547; browser/FavoriteParametersCard): what it shows of
-// each starred parameter, read from the `parameters` query, without any
-// widget (the unit test favorite_parameter_rows reads them).
+// The rows of the Published Parameters card (mitcad#2203, GitHub
+// mitcad/Mitcad#547, the Favorite Parameters card until mitcad#2691;
+// browser/FavoriteParametersCard): what it shows of each published
+// parameter, read from the `parameters` query, without any widget (the
+// unit test favorite_parameter_rows reads them).
 
 // A parameter's slider (mitcad#665, as the Parameters window's Slider
 // column has it): a minimum and a maximum of its own, in its steps when
@@ -42,6 +43,12 @@ struct FavoriteRow {
   bool text = false; // a text parameter (mitcad#664)
   std::optional<FavoriteSlider> slider;
 };
+
+// Whether a `parameters` entry is published on the design's form
+// (mitcad#2691, docs/parameter-forms.md): its `published`, or `favorite`
+// from a model that answers only that (the star of the Parameters window
+// before forms).
+bool isPublished(const QJsonObject& parameter);
 
 // The starred parameters of a `parameters` answer in the Parameters
 // window's Favorites order: its sort (the settings' `parameters/sort`,

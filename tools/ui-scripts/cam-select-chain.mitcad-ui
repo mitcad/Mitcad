@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: MIT
+# Select Chain in the milling Contour panel (mitcad#3013, GitHub
+# mitcad/Mitcad#1025; app/COMMANDS.md "The CNC group"), the input script of
+# tools/ui-cam-select-chain-test.sh, on the plate of
+# tools/ui-scripts/cam-select-chain.json (60 x 40 x 10, a 30 x 20 pocket
+# 4 mm deep, a round hole, Setup 1 on a router):
+#
+#   1. a click on the pocket's right top edge picks it alone;
+#   2. Select Chain on the pocket's front top edge adds the pocket's other
+#      three edges: 4, none twice;
+#   3. a click still takes one edge out; Select Chain again brings it back,
+#      the others not doubled;
+#   4. Select Chain on the outside's back top edge adds the outside's four
+#      edges, not the hole: 8;
+#   5. Select Chain on a vertical edge is refused in words, the picks kept;
+#   6. Drill's Holes take round edges, but Select Chain is not offered there.
+wait-idle
+command view.fit
+wait-idle
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. A click picks one edge.
+mark
+command make.cam_contour
+wait-log '^Command Contour started'
+qt-choice input_setup 'Setup 1'
+click-pick 'edge F1[.]b0/E[{]F1:top[|]F2:side1[}] at '
+wait-log '^Contour Outlines: 1 edge .*E[{]F1:top[|]F2:side1[}]'
+
+# 2. Select Chain, the first entry of the edge's menu: the pocket's loop.
+mark
+click-logged '^Pick edge F1[.]b0/E[{]F1:top[|]F2:side0[}] at ' right
+wait-log '^Context menu: '
+expect-log '^Context menu: Select Chain [|] OK [|] Cancel'
+popup 'Select Chain'
+wait-log '^Select Chain: 4 edges round F1:top: E[{]F1:top[|]F2:side0[}], E[{]F1:top[|]F2:side1[}], E[{]F1:top[|]F2:side2[}], E[{]F1:top[|]F2:side3[}]$' 30
+wait-log '^Contour Outlines: 4 edges ' 30
+expect-no-log '^Contour Outlines: [5-9] '
+
+# 3. A click toggles one edge; the chain again adds only what is missing.
+mark
+click-pick 'edge F1[.]b0/E[{]F1:top[|]F2:side2[}] at '
+wait-log '^Contour Outlines: 3 edges ' 30
+mark
+click-logged '^Pick edge F1[.]b0/E[{]F1:top[|]F2:side0[}] at ' right
+wait-log '^Context menu: Select Chain '
+popup 'Select Chain'
+wait-log '^Select Chain: 4 edges round F1:top: ' 30
+wait-log '^Contour Outlines: 4 edges ' 30
+expect-no-log '^Contour Outlines: [5-9] '
+
+# 4. The outside from its back top edge: its four edges, not the hole's.
+mark
+click-logged '^Pick edge F1[.]b0/E[{]F1:side2[|]F1:top[}] at ' right
+wait-log '^Context menu: Select Chain '
+popup 'Select Chain'
+wait-log '^Select Chain: 4 edges round F1:top: E[{]F1:side2[|]F1:top[}], E[{]F1:side3[|]F1:top[}], E[{]F1:side0[|]F1:top[}], E[{]F1:side1[|]F1:top[}]$' 30
+wait-log '^Contour Outlines: 8 edges ' 30
+expect-no-log '^Contour Outlines: .*F3:side0'
+
+# 5. A vertical edge: refused in words, nothing picked or dropped.
+mark
+click-logged '^Pick edge F1[.]b0/E[{]F1:side0[|]F1:side1[}] at ' right
+wait-log '^Context menu: Select Chain '
+popup 'Select Chain'
+wait-log '^Select Chain refused: The edge borders no face level with the work plane: pick its edges one by one[.]$' 30
+expect-no-log '^Contour Outlines: '
+key Escape
+wait-log '^Command Contour cancelled'
+
+# 6. Drill's Holes take the hole's round edge, but no Select Chain.
+mark
+command make.cam_drill
+wait-log '^Command Drill started'
+qt-choice input_setup 'Setup 1'
+click-logged '^Pick edge F1[.]b0/E[{]F1:top[|]F3:side0[}][^ ]* at ' right
+wait-log '^Context menu: '
+expect-no-log '^Context menu: .*Select Chain'
+key Escape
+key Escape
+wait-log '^Command Drill cancelled'
+expect-never 'TestDriver: FAIL'

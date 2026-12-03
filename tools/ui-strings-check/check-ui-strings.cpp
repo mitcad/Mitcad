@@ -23,8 +23,8 @@
 //   mitcad-check-ui-strings ... --spelling FILE.md...
 //                                  scans the prose of each Markdown file after
 //                                  --spelling for the British spellings only
-//                                  (a developer document, app/COMMANDS.md,
-//                                  mitcad#1478: it names code, logs and keys
+//                                  (a developer document, app/COMMANDS.md
+//                                  and COMMANDS-2.md, mitcad#1478: it names code, logs and keys
 //                                  the other rules would read as UI texts)
 //   mitcad-check-ui-strings --self-test
 //                                  checks the scan on planted sources

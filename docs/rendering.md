@@ -1075,7 +1075,17 @@ application, which applies them when it shows a frame.
   opens the file with OpenImageIO (Cycles would show a missing image in
   magenta); when it cannot, or no image is chosen, it says why (an
   `error` event, which the view shows) and the studio lights the scene.
-  No image is shipped.
+  No image is shipped. The view's messages (this one, a render device
+  that gave way) are placed as a command's view hint is
+  (`RenderMode::placeMessage`, `framework/ViewHintPlace.hpp`,
+  mitcad#3054): 16 px below the cards floating over the view's top (the
+  Floating layout's title row and toolbar panel; 16 px below the view's
+  top in the Docked layout), centred between the side insets and at most
+  520 px wide, below the view's banner and a command's view hint when
+  they show; they follow when the cards, the banner, the hint or the
+  view's size change, and their place is logged as `View message at x,y
+  WxH` (window coordinates; `tools/ui-render-environment-test.sh` checks
+  it in both layouts).
 - **Importance sampling**: a background light (Cycles' `BackgroundLight`,
   a map of 256 by 128, or 1024 for an image) samples the world where it is
   bright.
@@ -2400,6 +2410,26 @@ when the stack itself changes.
 MitCad's configure rejects an outdated export with the rebuild command.
 OIDN's installed files are refreshed before its install-time rpath edits,
 so rebuilding an existing prefix is safe.
+
+**Intel Macs (x86_64, mitcad#2994).** The separate Intel Mac build
+([development.md](development.md#macos-on-intel-x86_64)) runs the same
+`build-cycles-macos.sh` on an Intel Mac, which picks the CPU devices by
+`uname -m`: Cycles' CPU device with its own SSE/AVX kernels (no sse2neon),
+Open Image Denoise's CPU device with ISPC's x86 targets (the pinned
+`macOS.x86_64` ISPC release), through the `x64-osx-dynamic` triplet. No
+Metal device is built (the pinned Cycles and Open Image Denoise build Metal
+for Apple Silicon only) and no BNNS (Apple's neural network library for
+Apple Silicon), so the builder needs no Metal toolchain there and the
+worker links Foundation, IOKit and Carbon only. The export says so
+(`MITCAD_CYCLES_ARCHITECTURES x86_64`, `MITCAD_CYCLES_DEVICES CPU`,
+`MITCAD_OIDN_DEVICES CPU`), and the configure of the `macos-x64` presets
+accepts only such a prefix, the `macos` presets only the Apple Silicon one.
+The runtime source tree is exported as well and comes along in the bundle,
+unused by the CPU device. Rendering on an Intel Mac is therefore on the CPU
+only: Render's device list has no GPU, and the GPU tests of the worker
+(`app.render_worker_gpu`, the Metal denoiser and material swap tests) skip.
+Changing the builder rebuilds the Apple Silicon prefix too (its hash is in
+the completion stamp).
 
 Apple's linker takes Cycles' static libraries without GNU's link group.
 The worker also links the pinned upstream framework dependencies: Metal,

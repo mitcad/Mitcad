@@ -237,6 +237,37 @@ int languageTests() {
     CHECK(mitcad::catalogueText(french, "NoSuchContext", "Extrude") == QStringLiteral("Extrusion"));
     CHECK(mitcad::catalogueText(french, "RibbonName", "Sketch") == QStringLiteral("Esquisse"));
   }
+  // Polish (mitcad#3005): its own name, as Preferences lists it, its texts
+  // in their contexts and in the context-free part, and Qt's three plural
+  // forms (1; 2-4, 22-24; 5-21 and the rest).
+  {
+    const QString polish = folder.filePath(QStringLiteral("mitcad_pl.qm"));
+    CHECK(QFileInfo::exists(polish));
+    CHECK(mitcad::catalogueText(polish, "LanguageName", "English") == QStringLiteral("Polski"));
+    CHECK(mitcad::catalogueText(polish, "QObject", "Extrude") == QStringLiteral("Wyciągnięcie"));
+    CHECK(mitcad::catalogueText(polish, "NoSuchContext", "Extrude") == QStringLiteral("Wyciągnięcie"));
+    CHECK(mitcad::catalogueText(polish, "RibbonName", "Sketch") == QStringLiteral("Szkic"));
+    QTranslator plural;
+    CHECK(plural.load(polish));
+    CHECK(plural.translate("Choice", "Profile Plane") == QStringLiteral("Płaszczyzna profilu"));
+    CHECK(plural.translate("mitcad::BrowserPanel", "%n annotation(s)", nullptr, 1) ==
+          QStringLiteral("%n adnotacja"));
+    for (const int count : {2, 4, 22}) {
+      CHECK(plural.translate("mitcad::BrowserPanel", "%n annotation(s)", nullptr, count) ==
+            QStringLiteral("%n adnotacje"));
+    }
+    for (const int count : {5, 12, 17, 25}) {
+      CHECK(plural.translate("mitcad::BrowserPanel", "%n annotation(s)", nullptr, count) ==
+            QStringLiteral("%n adnotacji"));
+    }
+    // A model message's plural template (mitcad#3005): the form for its
+    // count.
+    const char* lost = "%n constraints lost their geometry with the edit of the block";
+    CHECK(plural.translate("ModelMessage", lost, nullptr, 3) ==
+          QStringLiteral("%n wiązania utraciły geometrię podczas edycji bloku"));
+    CHECK(plural.translate("ModelMessage", lost, nullptr, 7) ==
+          QStringLiteral("%n wiązań utraciło geometrię podczas edycji bloku"));
+  }
   // English's plural forms (mitcad#1756): a count says "1 degree of
   // freedom" and "17 degrees of freedom", never "degree(s)"; the other
   // texts are not in it (English already).

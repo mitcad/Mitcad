@@ -37,9 +37,14 @@
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Json.hpp"
 #include "../framework/ResultCache.hpp"
+#include "../WindowManager.hpp"
+#include "../cloud/CloudController.hpp"
+#include "BackgroundSync.hpp"
 #include "LockController.hpp"
+#include "ProjectMenu.hpp"
 #include "RemoteController.hpp"
 #include "RemoteTask.hpp"
+#include "StartPage.hpp"
 #include "VersionDialogs.hpp"
 #include "VersionHistory.hpp"
 
@@ -120,6 +125,10 @@ void MainWindow::registerVersionCommands() {
   version.keywords = {QStringLiteral("version"),   QStringLiteral("commit"),       QStringLiteral("description"),
                       QStringLiteral("milestone"), QStringLiteral("save version"), QStringLiteral("message"),
                       QStringLiteral("git")};
+  // In a project only (mitcad#2634): a design in none has no versions to
+  // record; Save to Project and Save As's project place put it in one.
+  version.enabled = [this] { return m_project.isProject(); };
+  version.disabledReason = [] { return tr("Save with Description records a version, which a project keeps"); };
   m_registry->add(version);
   // P12e.
   CommandDef versions = def("file.version_history", tr("Version History…"), "versions",
@@ -133,6 +142,8 @@ void MainWindow::registerVersionCommands() {
   // Remote repositories (P12 remote): Sync, Check for Newer Versions, Open
   // in Browser.
   m_remote->registerCommands(*m_registry);
+  // Close Project (mitcad#2628, files/MainWindowProjectMenu.cpp).
+  registerProjectMenuCommands();
 }
 
 // ---------------------------------------------------------------------------
@@ -458,7 +469,66 @@ void MainWindow::createRemote() {
   host.newerVersion = [this](const QString& file, const QJsonObject& incoming) {
     return m_locks != nullptr && m_locks->newerVersion(file, incoming);
   };
+  // Get newer versions automatically (mitcad#2348): not while a design of
+  // the project, in any window, has unsaved changes, nor while one of the
+  // files they change is open.
+  host.takeBlocked = [this](const QString& root, const QStringList& changed) -> QString {
+    QList<MainWindow*> windows;
+    if (m_windowManager != nullptr) {
+      windows = m_windowManager->windows();
+    }
+    if (!windows.contains(this)) {
+      windows << this;
+    }
+    const QDir folder(root);
+    for (MainWindow* window : windows) {
+      const QString file = window != nullptr ? window->documentFilePath() : QString();
+      if (file.isEmpty()) {
+        continue;
+      }
+      const QString relative = QDir::fromNativeSeparators(folder.relativeFilePath(file));
+      if (relative.startsWith(QLatin1String("../")) || QDir::isAbsolutePath(relative)) {
+        continue; // another project's
+      }
+      const QString name = QFileInfo(file).fileName();
+      if (window->hasUnsavedChanges()) {
+        return QStringLiteral("%1 has unsaved changes").arg(name);
+      }
+      if (changed.contains(relative)) {
+        return QStringLiteral("%1 is open").arg(name);
+      }
+    }
+    return {};
+  };
+  // One Sync and Open in Browser for every kind of project (mitcad#2628,
+  // files/MainWindowProjectMenu.cpp): a Git project's come back here, a
+  // MitCad Cloud project's are its controller's.
+  host.syncProject = [this] { syncProject(); };
+  host.openProjectPage = [this] { openProjectInBrowser(); };
+  host.offered = [this](const QString& id) {
+    const bool cloudOn = m_cloud != nullptr && m_cloud->enabled();
+    return id == QLatin1String("file.sync") ? projectmenu::syncWay(m_project.kind, cloudOn) != projectmenu::SyncWay::None
+                                            : projectmenu::hasWebPage(m_project.kind, cloudOn);
+  };
+  host.refusal = [this](const QString& id) {
+    const bool cloudOn = m_cloud != nullptr && m_cloud->enabled();
+    if (id == QLatin1String("file.sync")) {
+      return projectmenu::syncRefusal(m_project.kind, cloudOn);
+    }
+    return m_project.isProject() ? tr("the project has no web page: its versions are on this computer")
+                                 : tr("no project is open");
+  };
   m_remote = new RemoteController(*this, std::move(host), this);
+  // The listed git projects' background sync (mitcad#2348): this window's
+  // current project is its own remote work's; a project synced in the
+  // background shows its new marks.
+  BackgroundSync::instance().addWindow(this, [this] { return projectRootWithHistory(); });
+  connect(&BackgroundSync::instance(), &BackgroundSync::projectSynced, this, [this] {
+    refreshProjectsPanel();
+    if (m_startPage != nullptr && m_startPage->isVisible()) {
+      m_startPage->reloadProjects();
+    }
+  });
   // Its state in the project indicator.
   connect(m_remote, &RemoteController::stateChanged, this, [this] {
     if (m_indicator != nullptr) {

@@ -39,7 +39,10 @@
 
 #include <Standard_Version.hxx>
 
+#include "cloud/CloudClient.hpp"
+#include "cloud/CloudConsent.hpp"
 #include "files/RecentDesigns.hpp"
+#include "framework/AppSettings.hpp"
 #include "framework/ChromeStyle.hpp"
 #include "framework/Command.hpp"
 #include "framework/CommandRegistry.hpp"
@@ -98,6 +101,37 @@ QString shortSymbol(const QString& symbol) {
 }
 
 QString oneLine(const QString& text) { return QString(text).replace(QLatin1Char('\n'), QStringLiteral(" | ")); }
+
+// Send Feedback's form moved off the chat Refine with AI showed
+// (mitcad#2626): beside it, on its left where the screen has the room,
+// else on its right; left where it is when it does not cover the chat or
+// neither side has the room.
+void keepBeside(QWidget* form, const QRect& chat) {
+  if (form == nullptr || chat.isNull()) {
+    return;
+  }
+  const QRect frame = form->frameGeometry();
+  if (!frame.intersects(chat)) {
+    return;
+  }
+  const QScreen* screen = form->screen();
+  const QRect room = screen != nullptr ? screen->availableGeometry() : QRect();
+  if (room.isNull()) {
+    return;
+  }
+  const int left = chat.left() - frame.width();
+  const int right = chat.right() + 1;
+  int x = frame.left();
+  if (left >= room.left()) {
+    x = left;
+  } else if (right + frame.width() <= room.right() + 1) {
+    x = right;
+  } else {
+    return;
+  }
+  form->move(x, frame.top());
+  qInfo().noquote() << QStringLiteral("Send Feedback: the form moved beside the chat");
+}
 
 } // namespace
 
@@ -163,10 +197,50 @@ void ReportCenter::registerCommands(CommandRegistry& registry) {
   feedback.tooltip = tr("Report a problem or suggest an improvement");
   feedback.keywords = {QStringLiteral("bug"), QStringLiteral("report"), QStringLiteral("issue"),
                        QStringLiteral("tweak"), QStringLiteral("feature"), QStringLiteral("problem"),
-                       QStringLiteral("feedback")};
+                       QStringLiteral("feedback"), QStringLiteral("question")};
   feedback.duringCommands = true;
   feedback.run = [this] { sendFeedback(); };
   registry.add(feedback);
+
+  // Help › My Reports (mitcad#1961): the reports sent to MitCad Cloud.
+  CommandDef reports;
+  reports.id = QStringLiteral("help.my_reports");
+  reports.name = tr("My Reports…");
+  reports.icon = QStringLiteral("feedback");
+  reports.kind = CommandDef::Kind::Action;
+  reports.mode = CommandDef::Mode::Any;
+  reports.tooltip = tr("The reports you sent to MitCad Cloud, their status and the replies");
+  reports.keywords = {QStringLiteral("bug"), QStringLiteral("report"), QStringLiteral("feedback"),
+                      QStringLiteral("status"), QStringLiteral("reply"), QStringLiteral("mitcad cloud")};
+  reports.duringCommands = true;
+  reports.run = [this] {
+    // My Reports shows the new notices and marks them read.
+    if (m_unread != 0) {
+      m_unread = 0;
+      emit noticesChanged();
+    }
+    // With MitCad Cloud on, My Reports is the account's page on the web
+    // (owner 23.11.2026: no dialog): signed in through the one-time link,
+    // else the page as it is. The dialog stays for reports without the
+    // cloud's account: the app's own identity has no page on the web.
+    if (cloudOn() && !cloudInstallation() && m_cloud.service) {
+      const QString path = QStringLiteral("/account/reports");
+      const QString page = m_cloud.service() + path;
+      qInfo().noquote() << QStringLiteral("My reports: opened in MitCad Cloud");
+      if (m_cloud.openInCloud) {
+        m_cloud.openInCloud(path, [page](bool opened, const QString&) {
+          if (!opened) {
+            openExternalUrl(QUrl(page));
+          }
+        });
+      } else {
+        openExternalUrl(QUrl(page));
+      }
+      return;
+    }
+    showMyReports();
+  };
+  registry.add(reports);
 
   // Send Feedback on a Region (mitcad#2616): F9, then a drag over MitCad.
   m_registry = &registry;
@@ -204,6 +278,12 @@ void ReportCenter::startUp() {
     scanCrashes(g_offerEarlier);
     offerEndedSession();
   });
+  // MitCad Cloud (mitcad#1961): reports that waited go once signed in.
+  m_waitingTimer = new QTimer(this);
+  m_waitingTimer->setInterval(10 * 60 * 1000);
+  connect(m_waitingTimer, &QTimer::timeout, this, [this] { sendWaiting(true); });
+  m_waitingTimer->start();
+  QTimer::singleShot(30 * 1000, this, [this] { sendWaiting(true); });
 
   // Test crashes (MITCAD_TEST_CRASH), once the window shows.
   if (crash::testCrashRequested("app")) {
@@ -281,15 +361,43 @@ QString ReportCenter::diagnostics() const {
 // Help > Send Feedback
 
 void ReportCenter::sendFeedback() {
+  // One form at a time (mitcad#2626): it does not block the window, so a
+  // second Send Feedback brings the open one to the front, unless the
+  // account changed since it opened (its Sign In… says to open Send
+  // Feedback again), when the form opens anew for it.
+  const QString account = cloudEnabled() ? cloudAccount() : QString();
+  if (!m_feedbackForm.isNull()) {
+    if (account == m_feedbackAccount) {
+      m_feedbackForm->raise();
+      m_feedbackForm->activateWindow();
+      qInfo().noquote() << QStringLiteral("Send Feedback: the form is open already");
+      return;
+    }
+    qInfo().noquote() << QStringLiteral("Send Feedback: the form opens again for the account signed in now");
+    m_feedbackForm->reject();
+  }
+  m_feedbackAccount = account;
   // The window as it is, before the form covers it.
   showFeedbackForm(m_window.grab().toImage(), report::FeedbackStart::Window);
 }
 
 void ReportCenter::showFeedbackForm(const QImage& screenshot, report::FeedbackStart start) {
+  // A region's form (mitcad#2616) replaces a form left open: the form does
+  // not block the window (mitcad#2626), so F9 can come while it shows.
+  if (!m_feedbackForm.isNull()) {
+    qInfo().noquote() << QStringLiteral("Send Feedback: the open form gives way to the region's");
+    m_feedbackForm->reject();
+  }
+  m_feedbackAccount = cloudEnabled() ? cloudAccount() : QString();
   const bool designOpen = m_host.designOpen && m_host.designOpen();
-  report::FeedbackDialog* form = nullptr;
-  const auto preview = [this, &form](const report::Feedback& feedback) {
+  m_withoutAccount = false;
+  // MitCad Cloud (mitcad#1961): its policy asked while the form is filled.
+  if (cloudOn()) {
+    loadCloudPolicy();
+  }
+  const auto preview = [this](const report::Feedback& feedback) {
     report::Report report;
+    report.kind = feedback.kind;
     const QString summary = feedback.summary.isEmpty() ? tr("Feedback") : feedback.summary;
     report.title = report::feedbackTitle(feedback.kind, summary);
     report.sections << report::Section{QStringLiteral("description"), QStringLiteral("Description"),
@@ -302,17 +410,145 @@ void ReportCenter::showFeedbackForm(const QImage& screenshot, report::FeedbackSt
       report.sections << report::Section{QStringLiteral("actions"), QStringLiteral("Recent actions"),
                                          recentActions(), true, true, true};
     }
-    report.sections << report::Section{QStringLiteral("diagnostics"), QStringLiteral("Diagnostics"), diagnostics(),
+    // Refine with AI filled the form (mitcad#2626): the triage knows it;
+    // nothing of the chat's conversation goes with the report.
+    const QString diagnosed = feedback.aiRefined
+                                  ? diagnostics() + QLatin1Char('\n') + feedback_refine::diagnosticsLine()
+                                  : diagnostics();
+    report.sections << report::Section{QStringLiteral("diagnostics"), QStringLiteral("Diagnostics"), diagnosed,
                                        feedback.diagnostics, true, true};
-    return previewAndSend(report, feedback.screenshot, form, feedback.includeDesign, feedback.includeLogs);
+    return previewAndSend(report, feedback.screenshot, m_feedbackForm.data(), feedback.includeDesign,
+                          feedback.includeLogs, feedback.files, feedback.screenshotPrivate);
   };
-  report::FeedbackDialog dialog(screenshot, designOpen, preview, &m_window, start);
-  form = &dialog;
-  prepareModal(&dialog);
-  qInfo().noquote() << QStringLiteral("Send Feedback: the form shows");
-  if (execDialog(&dialog) != QDialog::Accepted) {
-    qInfo().noquote() << QStringLiteral("Send Feedback cancelled");
+  report::FeedbackCloud cloud;
+  // MitCad Cloud off (mitcad#2322): Sign In… and Send Without an Account
+  // are the one-time connection that turns it on and accepts its terms;
+  // nothing reaches the service before one of them is pressed.
+  const bool enabled = cloudEnabled();
+  // Not available (mitcad#2988): the public issue list only, no offer of
+  // the cloud (cloudEnabled() is false, so nothing below reaches it).
+  cloud.available = cloudAvailable();
+  cloud.turnsOn = !enabled && cloud.available;
+  if (!enabled && m_cloud.service) {
+    cloud.termsUrl = cloudTermsUrl(m_cloud.service());
   }
+  if (enabled) {
+    cloud.account = cloudAccount();
+    cloud.myReports = [this] { showMyReports(); };
+  }
+  // While off, the cloud's controller turns it on once the sign-in (or the
+  // app's identity, registered at the first Send) succeeds: on means
+  // connected (cloud/CloudConsent.hpp), so a cancelled sign-in or a form
+  // cancelled before the first Send leaves it off.
+  if (m_cloud.signIn && cloud.available) {
+    cloud.signIn = m_cloud.signIn;
+  }
+  // Without an account (mitcad-cloud#36): nothing reaches the service
+  // before the first Send.
+  if (cloud.available && !cloudOn() && m_cloud.registerInstallation && m_cloud.run && m_cloud.service) {
+    cloud.withoutAccount = [this] { m_withoutAccount = true; };
+  }
+  if (cloudOn()) {
+    cloud.similar = [this](const QString& query, std::function<void(const QJsonArray&)> done) {
+      m_cloud.run({{QStringLiteral("cmd"), QStringLiteral("feedback_similar")},
+                   {QStringLiteral("service"), m_cloud.service()},
+                   {QStringLiteral("q"), query}},
+                  [done = std::move(done)](const QJsonObject& answer) {
+                    done(answer.value(QStringLiteral("items")).toArray());
+                  });
+    };
+    cloud.meToo = [this](const QString& issue, std::function<void(bool)> done) {
+      m_cloud.run({{QStringLiteral("cmd"), QStringLiteral("feedback_me_too")},
+                   {QStringLiteral("service"), m_cloud.service()},
+                   {QStringLiteral("issue_id"), issue},
+                   {QStringLiteral("diagnostics"), report::mask(diagnostics(), report::currentMaskContext())},
+                   {QStringLiteral("version"), QApplication::applicationVersion()},
+                   {QStringLiteral("platform"), report::cloudPlatform()}},
+                  [done = std::move(done)](const QJsonObject& answer) {
+                    done(!answer.value(QStringLiteral("error")).isObject());
+                  });
+    };
+    // The report kinds open to the user now (mitcad#2725); not known (an
+    // error): every kind open, the service decides at Send.
+    cloud.reportKinds = [this](std::function<void(const QJsonObject&)> done) {
+      m_cloud.run({{QStringLiteral("cmd"), QStringLiteral("feedback_report_kinds")},
+                   {QStringLiteral("service"), m_cloud.service()}},
+                  [done = std::move(done)](const QJsonObject& answer) {
+                    if (answer.value(QStringLiteral("error")).isObject()) {
+                      qInfo().noquote() << QStringLiteral("Feedback kinds: not read (%1); every kind open")
+                                               .arg(cloudErrorClass(answer));
+                      done(QJsonObject());
+                      return;
+                    }
+                    done(answer.value(QStringLiteral("open")).toObject());
+                  });
+    };
+  }
+  // Not modal (mitcad#2626): the window, and the chat's panel or card in
+  // either layout, take input while the form is open, so that Refine with
+  // AI's conversation runs beside it. The preview and the questions it
+  // opens are modal as before.
+  auto* dialog = new report::FeedbackDialog(screenshot, designOpen, preview, &m_window, cloud, start);
+  dialog->setAttribute(Qt::WA_DeleteOnClose);
+  dialog->setModal(false);
+  m_feedbackForm = dialog;
+  connect(dialog, &QDialog::finished, this, [this, dialog](int result) {
+    // Deleted later (WA_DeleteOnClose); done now.
+    if (m_feedbackForm == dialog) {
+      m_feedbackForm.clear();
+    }
+    if (result != QDialog::Accepted) {
+      qInfo().noquote() << QStringLiteral("Send Feedback cancelled");
+    }
+    m_withoutAccount = false;
+    // A chat Refine with AI showed goes with the form.
+    if (m_ai.done) {
+      m_ai.done();
+    }
+  });
+  if (m_ai.ready && m_ai.ask) {
+    report::FeedbackAi ai;
+    ai.ready = m_ai.ready;
+    ai.lookFor = m_ai.lookFor;
+    ai.design = m_ai.design ? m_ai.design() : QString();
+    QPointer<report::FeedbackDialog> form(dialog);
+    ai.ask = [this, form](const QString& text, const QString& context, const QByteArray& shot) {
+      m_ai.ask(text, context, shot);
+      // The form off the chat it showed, beside it on the screen.
+      if (!form.isNull() && m_ai.chatArea) {
+        keepBeside(form.data(), m_ai.chatArea());
+      }
+    };
+    dialog->setAi(std::move(ai));
+  }
+  qInfo().noquote() << QStringLiteral("Send Feedback: the form shows");
+  showDialog(dialog);
+  dialog->raise();
+  dialog->activateWindow();
+  qInfo().noquote() << QStringLiteral("Send Feedback: the window takes input beside the form: %1")
+                           .arg(QApplication::activeModalWidget() == nullptr ? QStringLiteral("yes")
+                                                                             : QStringLiteral("no"));
+}
+
+void ReportCenter::setAi(AiHooks hooks) {
+  m_ai = std::move(hooks);
+  aiStateChanged();
+}
+
+void ReportCenter::aiStateChanged() {
+  if (!m_feedbackForm.isNull()) {
+    m_feedbackForm->aiStateChanged();
+  }
+}
+
+bool ReportCenter::feedbackFormOpen() const { return !m_feedbackForm.isNull() && m_feedbackForm->isVisible(); }
+
+QJsonObject ReportCenter::refineFeedback(const QJsonObject& arguments, QString* error) {
+  if (!feedbackFormOpen()) {
+    *error = feedback_refine::noFormText();
+    return {};
+  }
+  return m_feedbackForm->refine(arguments, error);
 }
 
 // ---------------------------------------------------------------------------
@@ -419,7 +655,11 @@ QString ReportCenter::reportsFolder() {
 }
 
 bool ReportCenter::previewAndSend(const report::Report& report, const QImage& screenshot, QWidget* parent,
-                                  bool includeDesign, bool includeLogs) {
+                                  bool includeDesign, bool includeLogs, const QStringList& files,
+                                  bool screenshotPrivate) {
+  // Signed in to MitCad Cloud (mitcad#1961), or without an account
+  // (mitcad-cloud#36): the report goes there.
+  const bool toCloud = cloudRoute();
   // Masked before anyone sees it.
   const report::MaskContext context = report::currentMaskContext();
   report::Report masked = report;
@@ -463,10 +703,20 @@ bool ReportCenter::previewAndSend(const report::Report& report, const QImage& sc
       shot.close();
       shotFile = shot.fileName();
     }
-    design = writeDesignZip(design.path, report::reportBody(named, QApplication::applicationVersion()), shotFile,
-                            sessionLogs);
+    // To MitCad Cloud the screenshot and the logs go as parts of their
+    // own, each with its visibility: the zip holds the design and the report.
+    design = toCloud ? writeDesignZip(design.path, report::reportBody(named, QApplication::applicationVersion()),
+                                      QString(), QStringList(), false)
+                     : writeDesignZip(design.path, report::reportBody(named, QApplication::applicationVersion()),
+                                      shotFile, sessionLogs);
   }
-  report::ReportPreviewDialog dialog(masked, screenshot, destination, parent, logFile, design, sessionLogs);
+  report::CloudPreview cloud = toCloud ? cloudPreview(files) : report::CloudPreview();
+  // A region's screenshot is for the developers only (mitcad#2616): its
+  // Who Sees It starts private unless an organisation's policy decides.
+  if (toCloud && screenshotPrivate && cloud.organisation.isEmpty()) {
+    cloud.publicByDefault.insert(QStringLiteral("screenshot"), false);
+  }
+  report::ReportPreviewDialog dialog(masked, screenshot, destination, parent, logFile, design, sessionLogs, cloud);
   prepareModal(&dialog);
   const bool sent = execDialog(&dialog) == QDialog::Accepted;
   const bool withDesign = sent && dialog.designIncluded();
@@ -479,13 +729,19 @@ bool ReportCenter::previewAndSend(const report::Report& report, const QImage& sc
     qInfo().noquote() << QStringLiteral("Report not sent: the preview was cancelled");
     return false;
   }
+  if (toCloud) {
+    deliverToCloud(dialog.report(), dialog.screenshot(), parent, dialog.logFile(),
+                   withDesign ? design.path : QString(), dialog.sessionLogs(), dialog.addedFiles(), dialog);
+    return true;
+  }
   deliver(dialog.report(), dialog.screenshot(), parent, dialog.logFile(), withDesign ? design.path : QString(),
           dialog.sessionLogs());
   return true;
 }
 
 report::DesignZip ReportCenter::writeDesignZip(const QString& path, const QString& markdown,
-                                               const QString& screenshotFile, const QStringList& sessionLogs) const {
+                                               const QString& screenshotFile, const QStringList& sessionLogs,
+                                               bool withRunLog) const {
   report::DesignZip zip;
   zip.path = path;
   if (!m_host.query) {
@@ -499,20 +755,31 @@ report::DesignZip ReportCenter::writeDesignZip(const QString& path, const QStrin
     extra.append(QJsonObject{{QStringLiteral("name"), QStringLiteral("mitcad-report/screenshot.png")},
                              {QStringLiteral("path"), screenshotFile}});
   }
-  // The bundled run log is always redacted. The separately requested
+  // The bundled run log (when asked for) is always redacted. The separately requested
   // session logs below still come from disk.
-  std::vector<mcp::LogLine> ringLines = mcp::logLines(0, kZipLogLines);
+  std::vector<mcp::LogLine> ringLines = withRunLog ? mcp::logLines(0, kZipLogLines) : std::vector<mcp::LogLine>();
   QStringList knownFiles = QSettings().value(recent::recentFilesKey()).toStringList();
+  // The projects' names (mitcad#3072): the ones MitCad knows (Open Recent,
+  // the Open dialog and the Projects panel list them by their folders'
+  // names) and the ones this run opened.
+  QStringList knownProjects;
+  for (const QString& root : ProjectsSettings::load().known) {
+    knownProjects << QFileInfo(QDir::cleanPath(root)).fileName();
+  }
   for (const mcp::LogLine& line : ringLines) {
     if (line.text.startsWith(QLatin1String("Opened ")) || line.text.startsWith(QLatin1String("Saved "))) {
       // Also cover paths since dropped from the menu during this run.
-      const QString path = line.text.mid(line.text.indexOf(QLatin1Char(' ')) + 1);
-      if (QDir::isAbsolutePath(path)) {
-        knownFiles << path;
+      const QString logged = line.text.mid(line.text.indexOf(QLatin1Char(' ')) + 1);
+      if (QDir::isAbsolutePath(logged)) {
+        knownFiles << logged;
       }
     }
+    const QString project = report::loggedProjectName(line.text);
+    if (!project.isEmpty()) {
+      knownProjects << project;
+    }
   }
-  const report::DesignZipLogMasker masker(knownFiles);
+  const report::DesignZipLogMasker masker(knownFiles, knownProjects);
   QStringList lines;
   for (mcp::LogLine& line : ringLines) {
     line.text = masker.maskMessage(line.text);
@@ -534,6 +801,12 @@ report::DesignZip ReportCenter::writeDesignZip(const QString& path, const QStrin
   const QString file = m_host.designFile ? m_host.designFile() : QString();
   if (!file.isEmpty()) {
     request.insert(QStringLiteral("file"), file);
+  }
+  // A report made while an edit has rolled the timeline back carries the
+  // design with the marker the edit restores (mitcad#2853).
+  const int marker = m_host.designMarker ? m_host.designMarker() : -1;
+  if (marker >= 0) {
+    request.insert(QStringLiteral("marker"), marker);
   }
   try {
     const QJsonObject answer = m_host.query(request);
@@ -898,8 +1171,10 @@ void ReportCenter::offerNext() {
   }
   // Not over another dialog (a recovery question, an import's error), and
   // not while the model computes.
+  // Not over Send Feedback's form either, which does not block the window
+  // (mitcad#2626).
   if (QApplication::activeModalWidget() != nullptr || QApplication::activePopupWidget() != nullptr ||
-      !m_window.isVisible() || (m_host.busy && m_host.busy())) {
+      !m_feedbackForm.isNull() || !m_window.isVisible() || (m_host.busy && m_host.busy())) {
     return;
   }
   m_offering = true;
@@ -920,13 +1195,30 @@ bool ReportCenter::showOffer(const Offer& offer) {
   box.setIcon(QMessageBox::Critical);
   box.setWindowTitle(tr("Error Report"));
   box.setText(offer.message);
-  box.setInformativeText(tr("You can send a report to MitCad's developers. You will see everything it contains, "
-                            "and can change it, before anything is sent."));
+  // MitCad Cloud (mitcad#1961): the issue of the same fault, when known.
+  const QJsonObject known = cloudOn() ? knownIssue(offer.report.key) : QJsonObject();
+  if (!known.isEmpty()) {
+    box.setInformativeText(knownIssueText(known) + QLatin1Char(' ') +
+                           tr("You will see everything the report contains, choose who sees each part, and can "
+                              "change it before anything is sent."));
+  } else if (cloudOn()) {
+    // The same fault's reports join one issue.
+    box.setInformativeText(tr("You can send a report to MitCad Cloud, where reports of the same fault are counted "
+                              "together. You will see everything it contains, choose who sees each part, and can "
+                              "change it before anything is sent."));
+  } else {
+    box.setInformativeText(tr("You can send a report to MitCad's developers. You will see everything it contains, "
+                              "and can change it, before anything is sent."));
+  }
   QPushButton* review = box.addButton(tr("&Review Report…"), QMessageBox::AcceptRole);
   box.addButton(tr("&Don't Send"), QMessageBox::RejectRole);
   // The session logs and crash dumps (mitcad#1896); the offer stays open.
   QPushButton* logs = m_host.openLogFolder ? box.addButton(tr("Open &Log Folder"), QMessageBox::ActionRole)
                                            : nullptr;
+  // The known issue's page (mitcad#1961); the offer stays open.
+  const QString knownUrl = known.value(QStringLiteral("url")).toString();
+  QPushButton* look =
+      knownUrl.isEmpty() ? nullptr : box.addButton(tr("Look &at Report…"), QMessageBox::ActionRole);
   box.setDefaultButton(review);
   auto* never = new QCheckBox(tr("Do &not offer error reports again"), &box);
   box.setCheckBox(never);
@@ -936,10 +1228,18 @@ bool ReportCenter::showOffer(const Offer& offer) {
   });
   qInfo().noquote() << QStringLiteral("Error report offered (%1): %2; key mitcad-%3")
                            .arg(offer.kind, oneLine(offer.message), offer.report.key);
+  if (look != nullptr) {
+    TestSync::singleShot(100, &box, [look] { report::logPlace(QStringLiteral("Error report Look at Report"), look, look->rect()); });
+  }
   execDialog(&box);
-  while (logs != nullptr && box.clickedButton() == logs) {
-    qInfo().noquote() << QStringLiteral("Error report: Open Log Folder");
-    m_host.openLogFolder();
+  while ((logs != nullptr && box.clickedButton() == logs) || (look != nullptr && box.clickedButton() == look)) {
+    if (box.clickedButton() == look) {
+      qInfo().noquote() << QStringLiteral("Error report: Look at Report");
+      openExternalUrl(QUrl(knownUrl));
+    } else {
+      qInfo().noquote() << QStringLiteral("Error report: Open Log Folder");
+      m_host.openLogFolder();
+    }
     execDialog(&box);
   }
   if (never->isChecked()) {
@@ -949,6 +1249,9 @@ bool ReportCenter::showOffer(const Offer& offer) {
   if (box.clickedButton() != review) {
     qInfo().noquote() << QStringLiteral("Error report declined");
     return false;
+  }
+  if (cloudOn()) {
+    loadCloudPolicy();
   }
   return previewAndSend(offer.report, QImage(), &m_window);
 }

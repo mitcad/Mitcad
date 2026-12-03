@@ -433,7 +433,7 @@ double thinnest_wall(const Shape& hollow, const std::string& feature) {
 
 // The cap's wall at 2 and 3 mm is nowhere thinner than given, also beside
 // the chamfers and roundings the inside of the wall runs past; or the note
-// says by how much it is.
+// says by how much it is (when by at least a hundredth of the wall).
 void test_cap_wall_thickness() {
   const ShapePtr body = cap();
   for (const double t : {2.0, 3.0}) {
@@ -444,7 +444,9 @@ void test_cap_wall_thickness() {
     const double thinnest = thinnest_wall(*hollow, "F6");
     std::fprintf(stderr, "cap at %g mm: the wall at least %.9g mm\n%s", t, thinnest,
                  all_notes(*hollow).c_str());
-    if (thinnest < t - 1e-6) {
+    // (A wall less than a hundredth thinner than given is not noted,
+    // mitcad#3070.)
+    if (thinnest < 0.99 * t) {
       char text[64];
       std::snprintf(text, sizeof text, "down to %.2f mm", thinnest);
       CHECK(has_note(*hollow, text));

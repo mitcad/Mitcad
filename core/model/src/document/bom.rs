@@ -6,6 +6,9 @@
 //! feature-created, linked and library components, and components with a
 //! part number of their own, retain their part identity.
 
+use std::collections::BTreeMap;
+
+use super::component_reuse::same_bom_identity;
 use super::{Document, PartsListRow};
 use crate::ids::{BodyUid, ComponentUid, OccurrenceUid};
 use crate::kernel::Kernel;
@@ -51,7 +54,53 @@ pub struct BomRow {
     pub signature: Option<PartSignature>,
 }
 
+/// A component's identity in the bill of materials when it has options
+/// (`Document::bom_identity`).
+type ConfiguredIdentity = (
+    crate::build::SourceId,
+    BTreeMap<String, crate::part_options::PartValue>,
+);
+
 impl<K: Kernel> Document<K> {
+    /// The rows of components with options counted by their source and
+    /// values and by their designation (mitcad#2691): two components of one
+    /// source in the same values (variants that differ only in values kept
+    /// per occurrence among them) are one row, the first's, with the
+    /// others' quantities and names, when their materials are the same too.
+    fn merge_configured_rows(&self, rows: Vec<BomRow>) -> Vec<BomRow> {
+        let mut identities: BTreeMap<ComponentUid, Option<ConfiguredIdentity>> = BTreeMap::new();
+        let mut merged: Vec<(Option<ConfiguredIdentity>, BomRow)> = Vec::with_capacity(rows.len());
+        for row in rows {
+            let component = row.part.component;
+            let identity = if row.body.is_none() && !component.is_root() {
+                identities
+                    .entry(component)
+                    .or_insert_with(|| self.bom_identity(component))
+                    .clone()
+            } else {
+                None
+            };
+            let found = identity.as_ref().and_then(|identity| {
+                merged.iter().position(|(other, kept)| {
+                    other
+                        .as_ref()
+                        .is_some_and(|other| same_bom_identity(other, identity))
+                        && kept.part.designation == row.part.designation
+                        && kept.materials == row.materials
+                })
+            });
+            match found {
+                Some(at) => {
+                    let kept = &mut merged[at].1;
+                    kept.part.quantity += row.part.quantity;
+                    kept.names.extend(row.names);
+                }
+                None => merged.push((identity, row)),
+            }
+        }
+        merged.into_iter().map(|(_, row)| row).collect()
+    }
+
     /// Unknown/unsupported geometry is never considered equal to another
     /// unknown part. Measurements come from the kernel, not display meshes.
     pub fn part_signature(&self, bodies: &[BodyUid]) -> Option<PartSignature> {
@@ -352,6 +401,7 @@ impl<K: Kernel> Document<K> {
                 rows.extend(by_material.into_iter().map(|(_, row)| row));
             }
         }
+        let rows = self.merge_configured_rows(rows);
         if !group_identical {
             return rows;
         }

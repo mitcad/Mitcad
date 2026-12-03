@@ -56,17 +56,31 @@ pub mod my_post;
 pub use my_post::MyPost;
 
 /// Why an operation or a post run could not be made: `message` says it
-/// in words for the person using the app.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// in words for the person using the app; `at`, when the refusal is about
+/// a place (a lead or an extension that runs into the part, mitcad#3079),
+/// that place in work coordinates, for the caller to show (the message
+/// never gives coordinates).
+#[derive(Clone, Debug, PartialEq)]
 pub struct CamError {
     pub message: String,
+    pub at: Option<[f64; 3]>,
 }
+
+// (A place's coordinates are finite numbers: an error equals itself.)
+impl Eq for CamError {}
 
 impl CamError {
     pub fn new(message: impl Into<String>) -> Self {
         CamError {
             message: message.into(),
+            at: None,
         }
+    }
+
+    /// The refusal about the place `at` (work coordinates).
+    pub fn placed_at(mut self, at: [f64; 3]) -> Self {
+        self.at = Some(at);
+        self
     }
 }
 
@@ -130,7 +144,14 @@ mod tests {
             cutting,
             entry: ops::Entry::Plunge,
             tabs: None,
+            ramp: None,
             lead: None,
+            extension: 0.0,
+            finishing: None,
+            finish_feed: None,
+            repeat_finishing: false,
+            finishing_overlap: 0.0,
+            sides: Vec::new(),
         };
         let mut program = Program::new("Plate", 15.0);
         for (name, path) in [

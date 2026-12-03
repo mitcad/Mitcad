@@ -317,17 +317,30 @@ fn origin_isolation_and_favourites_are_saved_with_undo() {
         display(doc),
         json!({"origin": true, "isolated": [{"occurrence": "O1"}, {"body": "F2.b0"}]})
     );
+    // The star is `published` since mitcad#2691: a user parameter's; a
+    // dimension's is refused.
     command(
         doc,
-        json!({"cmd": "set_parameter", "name": "d1", "favorite": true}),
+        json!({"cmd": "add_parameter", "name": "lip", "value": 2}),
+    );
+    assert!(
+        doc.command(&json!({"cmd": "set_parameter", "name": "d1", "favorite": true}).to_string())
+            .is_err()
+    );
+    command(
+        doc,
+        json!({"cmd": "set_parameter", "name": "lip", "favorite": true}),
     );
     assert_eq!(
         query(doc, json!({"query": "document"}))["undo"],
-        "Add Favorite d1"
+        "Publish lip"
     );
     let params = query(doc, json!({"query": "parameters"}));
-    assert_eq!(params[0]["favorite"], true);
-    assert_eq!(params[1]["favorite"], false);
+    let lip = params.as_array().unwrap().len() - 1;
+    assert_eq!(params[lip]["name"], "lip");
+    assert_eq!(params[lip]["favorite"], true);
+    assert_eq!(params[lip]["published"], true);
+    assert_eq!(params[0]["favorite"], false);
 
     // Saved and read back.
     let saved = doc.to_json();
@@ -336,21 +349,22 @@ fn origin_isolation_and_favourites_are_saved_with_undo() {
         file["display"],
         json!({"origin": true, "isolated": [{"occurrence": "O1"}, {"body": "F2.b0"}]})
     );
-    assert_eq!(file["parameters"][0]["favorite"], true);
-    assert_eq!(file["parameters"][1].get("favorite"), None);
+    assert_eq!(file["parameters"][lip]["published"], true);
+    assert_eq!(file["parameters"][0].get("published"), None);
+    assert_eq!(file["parameters"][lip].get("favorite"), None);
     let mut opened = Document::from_json(&saved, MockKernel::default()).unwrap();
     opened.recompute();
     assert_eq!(display(&opened), display(doc));
-    assert!(opened.is_favorite_parameter("d1"));
+    assert!(opened.is_favorite_parameter("lip"));
     // A renamed favourite stays one.
     command(
         &mut opened,
-        json!({"cmd": "rename_parameter", "name": "d1", "new_name": "width"}),
+        json!({"cmd": "rename_parameter", "name": "lip", "new_name": "width"}),
     );
     assert!(opened.is_favorite_parameter("width"));
 
     // Undo takes each back; an isolated body that is gone isolates nothing.
-    for label in ["Add Favorite d1", "Isolate 2 items"] {
+    for label in ["Publish lip", "Add Parameter lip", "Isolate 2 items"] {
         assert_eq!(command(doc, json!({"cmd": "undo"}))["label"], label);
     }
     assert_eq!(display(doc), json!({"origin": true, "isolated": []}));

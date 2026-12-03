@@ -37,6 +37,9 @@ constexpr std::size_t kHiddenDashesMax = 200000;
 // root of 2 to those pixels. `current` when the scale is not usable (no
 // view size yet); 0 when there is no current period either.
 double hiddenDashPeriod(double modelPerPixel, double current);
+// The same for a period of `periodPixels` device pixels (the sketch
+// curves' patterns, view/SketchDashes.hpp, mitcad#3076).
+double anchoredDashPeriod(double modelPerPixel, double periodPixels, double current);
 
 // `period` raised by factors of the square root of 2 until `length` takes
 // at most `maxDashes` periods.

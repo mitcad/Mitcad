@@ -1,0 +1,14 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#2970 (OCCT port patch 2970): a ring (a torus of 60 by 16 about z) split at z = 0 keeping its upper half, a boss of 1.9 by 1.9 joined below the flat face with its side 0.00001 clear of the torus's seam (the plane y = 0), and a notch (a cylinder of 1.4, 3 deep) cut into the outer rim at (0, 38)."},
+  {"cmd": "add_feature", "uid": "F1", "def": {"type": "torus", "plane": "xy", "center": [0, 0], "diameter": 60, "section_diameter": 16, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F2", "def": {"type": "split_body", "bodies": ["F1.b0"], "tool": "xy", "keep": [{"side": "front"}]}},
+  {"cmd": "add_feature", "uid": "F5", "def": {"type": "cylinder", "plane": {"origin": [0, 0, 0], "normal": [0, 0, 1], "x_axis": [1, 0, 0]}, "center": [29.984954243751982, 0.95001], "diameter": 1.9, "height": -1.9, "operation": "join", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "uid": "F7", "def": {"type": "cylinder", "plane": {"origin": [0, 0, 0], "normal": [0, 0, 1], "x_axis": [1, 0, 0]}, "center": [0, 38], "diameter": 1.4, "height": 3, "operation": "cut", "participants": ["F1.b0"]}},
+  {"comment": "The half ring and the boss less what the notch takes (its height under the torus times its arc at each radius, integrated)."},
+  {"expect": {"bodies": 1, "body": "F1.b0", "volume": 18953.487944}},
+  {"comment": "Both loops of the flat face rounded with 0.8: the outer rim's two edges (from the notch round to the seam and on), the notch's edge and the inner rim. The outer rim's ball touches the flat face 0.845 inside the rim, under the notch: its rounding runs round the rim over the notch, the notch's walls cut it, and the notch's edge lies under its ball. Before the port patch the walk stepped over the notch and the end at the notch's vertex failed."},
+  {"cmd": "add_feature", "uid": "F10", "def": {"type": "fillet", "body": "F1.b0", "edges": ["E{F1:side0#1|F2:split}#0", "E{F1:side0#1|F2:split}#2", "E{F1:side0#1|F2:split}#1", "E{F2:split|F7:side0}"], "radius": 0.8}},
+  {"comment": "Each rim takes the section between the flat face, the torus and the ball swept round z (outer 38.592579, inner 22.653975), the outer less what of it the notch had taken (0.210330)."},
+  {"expect": {"feature": "F10", "status": "ok", "bodies": 1, "body": "F1.b0", "volume": 18892.451720}}
+]

@@ -1594,3 +1594,107 @@ fn equation_curves_keep_their_formulas() {
     }
     assert!(def.entity(lengthwise.curve).unwrap().construction);
 }
+
+/// Box and cylinder cuts and joins change only the bodies the file names
+/// (mitcad#2875): a format-74 design's explicit participants come in as
+/// the primitives' participants, and "all profiles" of a sketch whose
+/// curves are a text's outlines takes the letter with its counter as a
+/// hole, not the counter too. The volumes are checked with OCCT by
+/// `tools/cli/solidcraft-test.cmake`.
+#[test]
+fn primitives_change_only_the_bodies_they_name() {
+    let (doc, report) = import(
+        "format-74-primitive-participants.solidcraft.json",
+        &SolidcraftOptions::default(),
+    );
+    assert!(report.newer.is_some());
+    let body = |name: &str| {
+        doc.bodies()
+            .iter()
+            .find(|b| b.name == name)
+            .unwrap_or_else(|| panic!("no body {name}"))
+            .uid
+    };
+    let (base, lid) = (body("Base"), body("Lid"));
+    let def = |name: &str| {
+        doc.features()
+            .find(|f| f.name == name)
+            .unwrap_or_else(|| panic!("no {name}"))
+            .def
+            .clone()
+    };
+    match def("Slot") {
+        FeatureDef::Box(b) => assert_eq!(b.participants, [base]),
+        other => panic!("Slot is no box: {other:?}"),
+    }
+    match def("Post") {
+        FeatureDef::Box(b) => assert_eq!(b.participants, [lid]),
+        other => panic!("Post is no box: {other:?}"),
+    }
+    match def("Pin") {
+        FeatureDef::Cylinder(c) => assert_eq!(c.participants, [lid]),
+        other => panic!("Pin is no cylinder: {other:?}"),
+    }
+    match def("LetterCut") {
+        FeatureDef::Extrude(e) => assert_eq!(e.profiles.len(), 1, "{:?}", e.profiles),
+        other => panic!("LetterCut is no extrude: {other:?}"),
+    }
+    for name in ["Slot", "Post", "Pin", "LetterCut"] {
+        assert_eq!(outcome(&report, name), Outcome::Parametric, "{name}");
+    }
+    let sketch = report
+        .sketches
+        .iter()
+        .find(|s| s.name == "LetterSketch")
+        .expect("the sketch's record");
+    assert!(
+        sketch.dropped.iter().any(|d| d.starts_with("a text")),
+        "{:?}",
+        sketch.dropped
+    );
+}
+
+/// A primitive's cut or join that names no participants, or every body
+/// (`*`), reaches every body as before (mitcad#2875).
+#[test]
+fn primitives_without_participants_reach_every_body() {
+    for participants in [None, Some(json!(["*"]))] {
+        let mut cut = json!({"id": 3, "name": "Slot", "type": "box", "corner": [2, 2, 8],
+            "length": "4", "width": "16", "height": "8", "operation": "cut"});
+        let mut pin = json!({"id": 4, "name": "Pin", "type": "cylinder", "base": [10, 10, -1],
+            "radius": "1", "height": "20", "operation": "cut"});
+        if let Some(p) = &participants {
+            cut["participants"] = p.clone();
+            pin["participants"] = p.clone();
+        }
+        let v = json!({"format": "solidcraft/39", "name": "P", "params": [], "features": [
+            {"id": 1, "name": "BaseBlock", "type": "box", "corner": [0, 0, 0], "length": "20",
+             "width": "20", "height": "10", "body_names": ["Base"]},
+            {"id": 2, "name": "LidPlate", "type": "box", "corner": [0, 0, 12], "length": "20",
+             "width": "20", "height": "2", "body_names": ["Lid"]},
+            cut, pin]});
+        let file = mitcad_solidcraft::SolidcraftFile::from_value(v).unwrap();
+        let mut doc = Document::new(MockKernel::default());
+        let report = import_solidcraft_file(
+            &mut doc,
+            file,
+            "p.solidcraft",
+            &SolidcraftOptions::default(),
+        )
+        .unwrap();
+        for name in ["Slot", "Pin"] {
+            assert_eq!(
+                outcome(&report, name),
+                Outcome::Parametric,
+                "{participants:?}"
+            );
+            let entry = doc.features().find(|f| f.name == name).unwrap();
+            let none = match &entry.def {
+                FeatureDef::Box(b) => b.participants.is_empty(),
+                FeatureDef::Cylinder(c) => c.participants.is_empty(),
+                other => panic!("{name} is no primitive: {other:?}"),
+            };
+            assert!(none, "{name}, {participants:?}");
+        }
+    }
+}

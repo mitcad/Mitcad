@@ -14,7 +14,8 @@
 //! - `joint_origin`: a frame on geometry of the feature's component (a
 //!   construction feature; its datum is a plane with that frame), for
 //!   joints to use;
-//! - `rigid_group`: occurrences that move as one.
+//! - `rigid_group`: occurrences that move as one, held where they were
+//!   when it was made (mitcad#2946).
 //!
 //! Occurrence paths are relative to the feature's component (`O1/O4`; the
 //! empty path is that component's own geometry). A joint's geometry is in
@@ -30,13 +31,14 @@ use super::geom_ref::{GeomRef, Want};
 use super::mapping::map_params;
 use super::pattern::none;
 use super::{
-    CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References, is_false,
+    CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References, ValueInput,
+    is_false,
 };
 use crate::datum::{Datum, DatumPlane, Vec3};
 use crate::ids::OccurrenceUid;
 use crate::joints::{self, JointKind, Motion, SlideAxis};
 use crate::kernel::Kernel;
-use crate::parameters::ParamId;
+use crate::parameters::{ParamId, Parameters};
 use crate::transform::Transform;
 
 pub use mitcad_model_base::occurrence::OccurrencePath;
@@ -583,9 +585,10 @@ pub struct JointOriginDef<P = ParamId> {
     #[serde(default, skip_serializing_if = "is_false")]
     pub flip: bool,
     /// The frame is a mount frame of the part (mitcad#525): where it
-    /// mounts on another part, or where others mount on it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mount: Option<MountSpec>,
+    /// mounts on another part, or where others mount on it; its pitch and
+    /// cells numbers or values of the parameters (mitcad#2691).
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub mount: Option<MountSpec<P>>,
 }
 
 impl<P> JointOriginDef<P> {
@@ -599,7 +602,7 @@ impl<P> JointOriginDef<P> {
             offset: option,
             angle: option,
             flip: copy,
-            mount: clone,
+            mount: with(map_mount),
         }
     }
 }
@@ -667,11 +670,160 @@ fn is_rigid(kind: &JointKind) -> bool {
     *kind == JointKind::Rigid
 }
 
+/// A value of a mount frame (mitcad#2691): a number as written (mm for a
+/// pitch), or a value of the design's parameters, read again with them at
+/// each recompute: in commands a name or an expression ([`ValueInput`]),
+/// in the model a parameter, in files its name. Numbers stay numbers, so a
+/// frame written with numbers reads and saves as before.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum MountValue<P = ValueInput> {
+    Number(f64),
+    Param(P),
+}
+
+impl<P> MountValue<P> {
+    /// The number when it is one.
+    pub fn number(&self) -> Option<f64> {
+        match self {
+            Self::Number(n) => Some(*n),
+            Self::Param(_) => None,
+        }
+    }
+
+    /// Two numbers.
+    pub fn pair(values: [f64; 2]) -> [Self; 2] {
+        values.map(Self::Number)
+    }
+
+    fn map_param<Q, E>(
+        &self,
+        slot: &str,
+        f: &mut dyn FnMut(&str, &P) -> Result<Q, E>,
+    ) -> Result<MountValue<Q>, E> {
+        Ok(match self {
+            Self::Number(n) => MountValue::Number(*n),
+            Self::Param(p) => MountValue::Param(f(slot, p)?),
+        })
+    }
+}
+
+/// A pair of values mapped, each with its slot.
+fn map_pair<P, Q, E>(
+    values: &Option<[MountValue<P>; 2]>,
+    slots: [&str; 2],
+    f: &mut dyn FnMut(&str, &P) -> Result<Q, E>,
+) -> Result<Option<[MountValue<Q>; 2]>, E> {
+    let Some([x, y]) = values else {
+        return Ok(None);
+    };
+    Ok(Some([x.map_param(slots[0], f)?, y.map_param(slots[1], f)?]))
+}
+
+/// A pair of values as numbers, the parameters' read by `value`.
+fn evaluate_pair<P>(
+    values: &Option<[MountValue<P>; 2]>,
+    value: &mut dyn FnMut(&P) -> Result<f64, String>,
+) -> Result<Option<[MountValue; 2]>, String> {
+    let Some(pair) = values else {
+        return Ok(None);
+    };
+    let mut out: [MountValue; 2] = MountValue::pair([0.0, 0.0]);
+    for (slot, v) in out.iter_mut().zip(pair) {
+        *slot = MountValue::Number(match v {
+            MountValue::Number(n) => *n,
+            MountValue::Param(p) => value(p)?,
+        });
+    }
+    Ok(Some(out))
+}
+
+/// Two numbers of a pair, when both are numbers.
+fn pair_numbers<P>(values: &Option<[MountValue<P>; 2]>) -> Option<[f64; 2]> {
+    let [x, y] = values.as_ref()?;
+    Some([x.number()?, y.number()?])
+}
+
+/// A whole number of 0 or more as a count.
+fn whole(value: f64) -> Option<u32> {
+    let fits = (0.0..=f64::from(u32::MAX)).contains(&value) && value == value.trunc();
+    fits.then_some(value as u32)
+}
+
+/// Two counts of a pair, when both are whole numbers of 0 or more.
+fn pair_counts<P>(values: &Option<[MountValue<P>; 2]>) -> Option<[u32; 2]> {
+    let [x, y] = pair_numbers(values)?;
+    Some([whole(x)?, whole(y)?])
+}
+
+/// Writes a pair of counts: a whole number as one (`[3, 2]`, as counts
+/// were always written), anything else as it is.
+fn counts_out<P: Serialize, S: serde::Serializer>(
+    values: &Option<[MountValue<P>; 2]>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    use serde::ser::SerializeTuple;
+    let Some(pair) = values else {
+        return serializer.serialize_none();
+    };
+    let mut out = serializer.serialize_tuple(2)?;
+    for value in pair {
+        match value.number().and_then(whole) {
+            Some(count) => out.serialize_element(&count)?,
+            None => out.serialize_element(value)?,
+        }
+    }
+    out.end()
+}
+
+/// The most cells of a grid or a foot each way.
+pub const MAX_MOUNT_CELLS: u32 = 10_000;
+
+/// A count of a grid's cells (`kind` grid) or a foot's footprint along x
+/// (`along_x`) or y: a whole number of 1 or more. Each case is a whole
+/// message of its own, for the translations.
+fn check_count(kind: MountKind, along_x: bool, value: f64) -> Result<(), String> {
+    let grid = kind == MountKind::Grid;
+    if !value.is_finite() || value != value.trunc() {
+        let message = match (grid, along_x) {
+            (true, true) => format!("a grid's cells along x must be a whole number, got {value}"),
+            (true, false) => format!("a grid's cells along y must be a whole number, got {value}"),
+            (false, true) => {
+                format!("a foot's footprint along x must be a whole number, got {value}")
+            }
+            (false, false) => {
+                format!("a foot's footprint along y must be a whole number, got {value}")
+            }
+        };
+        return Err(mitcad_model_base::internal::parameters::count_error(
+            message, value,
+        ));
+    }
+    if value < 1.0 {
+        return Err(if grid {
+            "a grid has at least one cell each way".to_owned()
+        } else {
+            "a foot covers at least one cell each way".to_owned()
+        });
+    }
+    if value > f64::from(MAX_MOUNT_CELLS) {
+        return Err(if grid {
+            format!("a grid has at most {MAX_MOUNT_CELLS} cells each way, got {value}")
+        } else {
+            format!("a foot covers at most {MAX_MOUNT_CELLS} cells each way, got {value}")
+        });
+    }
+    Ok(())
+}
+
 /// A joint origin's mount frame: its name, its kind, the joint a placement
-/// on it makes and, for grids and feet, their cells.
+/// on it makes and, for grids and feet, their cells, each a number or a
+/// value of the design's parameters (mitcad#2691). Without a parameter
+/// type (`MountSpec`) it is a frame as commands give it, or, read from a
+/// design ([`MountSpec::evaluate`]), with its values as numbers.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct MountSpec {
+pub struct MountSpec<P = ValueInput> {
     /// Letters, digits, `_`, `-`, `+` and `.` (as BUILD's frames).
     pub name: String,
     #[serde(default)]
@@ -681,14 +833,28 @@ pub struct MountSpec {
     #[serde(default = "rigid", skip_serializing_if = "is_rigid")]
     pub joint: JointKind,
     /// A grid's (or a foot's) cell size along the frame's x and y, mm.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pitch: Option<[f64; 2]>,
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub pitch: Option<[MountValue<P>; 2]>,
     /// A grid's number of cells along x and y.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cells: Option<[u32; 2]>,
+    #[serde(
+        default = "none",
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "counts_out"
+    )]
+    pub cells: Option<[MountValue<P>; 2]>,
     /// A foot's size in cells along its x and y.
+    #[serde(
+        default = "none",
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "counts_out"
+    )]
+    pub footprint: Option<[MountValue<P>; 2]>,
+    /// mm along the frame's z, away from what it mounts on (mitcad#2912):
+    /// a grid's free height above its cells (a lid, the drawer above), so
+    /// that a part reaching higher is refused; a foot's part's height above
+    /// it, where its bodies' bounds do not give it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub footprint: Option<[u32; 2]>,
+    pub height: Option<f64>,
 }
 
 /// Whether `name` can name a mount frame: 1 to 64 of letters, digits, `_`,
@@ -703,6 +869,37 @@ pub fn valid_mount_name(name: &str) -> bool {
 impl MountSpec {
     /// A frame of `kind` named `name`, fixed once placed.
     pub fn new(name: &str, kind: MountKind) -> Self {
+        Self::named(name, kind)
+    }
+
+    /// The frame with its values as numbers in any form: a frame read
+    /// from a design ([`MountSpec::evaluate`]) given to a joint origin.
+    pub fn numbers<Q>(&self) -> MountSpec<Q> {
+        let pair = |values: &Option<[MountValue; 2]>| {
+            values.as_ref().map(|[x, y]| {
+                [x, y].map(|v| {
+                    MountValue::Number(match v {
+                        MountValue::Number(n) | MountValue::Param(ValueInput::Number(n)) => *n,
+                        MountValue::Param(ValueInput::Name(_)) => f64::NAN,
+                    })
+                })
+            })
+        };
+        MountSpec {
+            name: self.name.clone(),
+            kind: self.kind,
+            joint: self.joint,
+            pitch: pair(&self.pitch),
+            cells: pair(&self.cells),
+            footprint: pair(&self.footprint),
+            height: self.height,
+        }
+    }
+}
+
+impl<P> MountSpec<P> {
+    /// A frame of `kind` named `name`, fixed once placed, in any form.
+    pub fn named(name: &str, kind: MountKind) -> Self {
         Self {
             name: name.to_owned(),
             kind,
@@ -710,10 +907,87 @@ impl MountSpec {
             pitch: None,
             cells: None,
             footprint: None,
+            height: None,
         }
     }
 
-    /// What is wrong with it, by itself.
+    /// The pitch, mm, when it is two numbers (always, once evaluated).
+    pub fn pitch_mm(&self) -> Option<[f64; 2]> {
+        pair_numbers(&self.pitch)
+    }
+
+    /// A grid's cells, when they are two counts (always, once evaluated).
+    pub fn cell_counts(&self) -> Option<[u32; 2]> {
+        pair_counts(&self.cells)
+    }
+
+    /// A foot's footprint in cells, when it is two counts (always, once
+    /// evaluated).
+    pub fn footprint_counts(&self) -> Option<[u32; 2]> {
+        pair_counts(&self.footprint)
+    }
+
+    /// Whether a value of it is a parameter's (an expression), not a number.
+    pub fn has_params(&self) -> bool {
+        [&self.pitch, &self.cells, &self.footprint]
+            .into_iter()
+            .flatten()
+            .flatten()
+            .any(|v| matches!(v, MountValue::Param(_)))
+    }
+
+    /// Converts the values; `f` gets each one's slot (`mount.pitch_x`,
+    /// `mount.cells_y`, ...) and value, numbers are kept.
+    pub fn map_params<Q, E>(
+        &self,
+        f: &mut dyn FnMut(&str, &P) -> Result<Q, E>,
+    ) -> Result<MountSpec<Q>, E> {
+        Ok(MountSpec {
+            name: self.name.clone(),
+            kind: self.kind,
+            joint: self.joint,
+            pitch: map_pair(&self.pitch, ["mount.pitch_x", "mount.pitch_y"], f)?,
+            cells: map_pair(&self.cells, ["mount.cells_x", "mount.cells_y"], f)?,
+            footprint: map_pair(
+                &self.footprint,
+                ["mount.footprint_x", "mount.footprint_y"],
+                f,
+            )?,
+            height: self.height,
+        })
+    }
+
+    /// The frame with its values as numbers, the parameters' read by
+    /// `value`, not checked.
+    pub fn values(
+        &self,
+        value: &mut dyn FnMut(&P) -> Result<f64, String>,
+    ) -> Result<MountSpec, String> {
+        Ok(MountSpec {
+            name: self.name.clone(),
+            kind: self.kind,
+            joint: self.joint,
+            pitch: evaluate_pair(&self.pitch, value)?,
+            cells: evaluate_pair(&self.cells, value)?,
+            footprint: evaluate_pair(&self.footprint, value)?,
+            height: self.height,
+        })
+    }
+
+    /// [`MountSpec::values`], checked: an error in words when one is not
+    /// what the frame takes (cells of 2.5).
+    pub fn evaluate(
+        &self,
+        value: &mut dyn FnMut(&P) -> Result<f64, String>,
+    ) -> Result<MountSpec, String> {
+        let spec = self.values(value)?;
+        spec.check()?;
+        Ok(spec)
+    }
+
+    /// What is wrong with it, by itself: its name, its joint, the values
+    /// its kind has and those of them that are numbers (a parameter's is
+    /// checked when it is evaluated).
     pub fn check(&self) -> Result<(), String> {
         if !valid_mount_name(&self.name) {
             return Err(format!(
@@ -730,46 +1004,104 @@ impl MountSpec {
                 self.joint
             ));
         }
-        if let Some(pitch) = self.pitch {
+        if let Some(pitch) = &self.pitch {
             if !matches!(self.kind, MountKind::Grid | MountKind::Foot) {
                 return Err(format!(
                     "a {kind} frame has no pitch (a grid's or a foot's)"
                 ));
             }
-            if !pitch.iter().all(|p| p.is_finite() && *p > 0.0) {
+            if !pitch
+                .iter()
+                .filter_map(MountValue::number)
+                .all(|p| p.is_finite() && p > 0.0)
+            {
                 return Err("the pitch is two lengths above 0".to_owned());
             }
         }
-        match (self.kind, self.cells) {
-            (MountKind::Grid, Some(cells)) if cells.contains(&0) => {
-                return Err("a grid has at least one cell each way".to_owned());
-            }
+        match (self.kind, &self.cells) {
             (MountKind::Grid, None) => return Err("a grid gives its cells".to_owned()),
-            (MountKind::Grid, Some(_)) | (_, None) => {}
+            (MountKind::Grid, Some(cells)) => check_counts(self.kind, cells)?,
+            (_, None) => {}
             (_, Some(_)) => return Err(format!("a {kind} frame has no cells (a grid's)")),
         }
         if self.kind == MountKind::Grid && self.pitch.is_none() {
             return Err("a grid gives its pitch".to_owned());
         }
-        match (self.kind, self.footprint) {
-            (MountKind::Foot, Some(footprint)) if footprint.contains(&0) => {
-                Err("a foot covers at least one cell each way".to_owned())
+        if let Some(height) = self.height {
+            if !matches!(self.kind, MountKind::Grid | MountKind::Foot) {
+                return Err(format!(
+                    "a {kind} frame has no height (a grid's or a foot's)"
+                ));
             }
+            if !(height.is_finite() && height > 0.0) {
+                return Err("the height is a length above 0".to_owned());
+            }
+        }
+        match (self.kind, &self.footprint) {
             (MountKind::Foot, None) => Err("a foot gives its footprint in cells".to_owned()),
-            (MountKind::Foot, Some(_)) | (_, None) => Ok(()),
+            (MountKind::Foot, Some(footprint)) => check_counts(self.kind, footprint),
+            (_, None) => Ok(()),
             (_, Some(_)) => Err(format!("a {kind} frame has no footprint (a foot's)")),
         }
     }
 }
 
+/// The counts of a pair that are numbers checked.
+fn check_counts<P>(kind: MountKind, values: &[MountValue<P>; 2]) -> Result<(), String> {
+    for (along_x, value) in [true, false].into_iter().zip(values) {
+        if let Some(n) = value.number() {
+            check_count(kind, along_x, n)?;
+        }
+    }
+    Ok(())
+}
+
+impl MountSpec<ParamId> {
+    /// The frame with its values from the document's parameters, checked.
+    pub fn evaluated(&self, params: &Parameters) -> Result<MountSpec, String> {
+        self.evaluate(&mut |id| param_number(params, *id))
+    }
+}
+
+/// A parameter's number, for a mount frame's value.
+pub fn param_number(params: &Parameters, id: ParamId) -> Result<f64, String> {
+    if params.text(id).is_some() {
+        return Err(format!(
+            "parameter {} is a text, not a number",
+            params.name(id)
+        ));
+    }
+    params
+        .value(id)
+        .ok_or_else(|| format!("parameter {} does not exist", params.name(id)))
+}
+
+fn map_mount<P, Q, E>(
+    mount: &Option<MountSpec<P>>,
+    f: &mut dyn FnMut(&str, &P) -> Result<Q, E>,
+) -> Result<Option<MountSpec<Q>>, E> {
+    mount.as_ref().map(|m| m.map_params(f)).transpose()
+}
+
 /// The mount frame a joint origin is: its own `mount`, else, when it is
-/// named `mount:<name>` (BUILD's parts), a face frame of that name.
-pub fn mount_of<P>(feature_name: &str, def: &JointOriginDef<P>) -> Option<MountSpec> {
+/// named `mount:<name>` (BUILD's parts), a face frame of that name. Its
+/// values as they are written: [`evaluated_mount_of`] reads them.
+pub fn mount_of<P: Clone>(feature_name: &str, def: &JointOriginDef<P>) -> Option<MountSpec<P>> {
     if let Some(spec) = &def.mount {
         return Some(spec.clone());
     }
     let name = feature_name.strip_prefix(MOUNT_PREFIX)?;
-    valid_mount_name(name).then(|| MountSpec::new(name, MountKind::Face))
+    valid_mount_name(name).then(|| MountSpec::named(name, MountKind::Face))
+}
+
+/// [`mount_of`] with its values from the document's parameters; an error
+/// in words when one is not what the frame takes.
+pub fn evaluated_mount_of(
+    feature_name: &str,
+    def: &JointOriginDef,
+    params: &Parameters,
+) -> Option<Result<MountSpec, String>> {
+    mount_of(feature_name, def).map(|spec| spec.evaluated(params))
 }
 
 impl FeatureInfo for JointOriginDef {
@@ -789,10 +1121,28 @@ impl FeatureInfo for JointOriginDef {
         }
         Ok(())
     }
+
+    /// A mount frame's values of the parameters as they are now
+    /// (mitcad#2691): cells of 2.5 are refused.
+    fn check_values(&self, value: &dyn Fn(ParamId) -> f64) -> Result<(), String> {
+        if let Some(mount) = &self.mount {
+            mount
+                .evaluate(&mut |id| Ok(value(*id)))
+                .map_err(|e| format!("mount: {e}"))?;
+        }
+        Ok(())
+    }
 }
 
 impl<K: Kernel> Evaluate<K> for JointOriginDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
+        // A mount frame's values read again with the parameters
+        // (mitcad#2691): one that a change makes wrong fails the frame.
+        if let Some(mount) = &self.mount {
+            mount
+                .evaluate(&mut |id| ctx.param(*id))
+                .map_err(|e| format!("mount: {e}"))?;
+        }
         let mut frame = joints::origin_frame(ctx, &self.geometry)?;
         if let Some(o) = &self.frame_override {
             frame = joints::apply_override(&frame, o)?;
@@ -821,11 +1171,49 @@ impl<K: Kernel> Evaluate<K> for JointOriginDef {
 
 // rigid_group
 
+/// A list of relative placements as rows (see `occurrence::rows`),
+/// optional.
+mod relative_list_rows {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    use crate::assembly::{from_rows, matrix_rows};
+    use crate::transform::Transform;
+
+    pub fn serialize<S: Serializer>(t: &Option<Vec<Transform>>, s: S) -> Result<S::Ok, S::Error> {
+        t.as_ref()
+            .map(|list| list.iter().map(matrix_rows).collect::<Vec<_>>())
+            .serialize(s)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        d: D,
+    ) -> Result<Option<Vec<Transform>>, D::Error> {
+        Option::<Vec<Vec<Vec<f64>>>>::deserialize(d)?
+            .map(|list| {
+                list.iter()
+                    .map(|rows| from_rows(rows).map_err(serde::de::Error::custom))
+                    .collect()
+            })
+            .transpose()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RigidGroupDef<P = ParamId> {
     /// Occurrences placed in the feature's component.
     pub occurrences: Vec<OccurrenceUid>,
+    /// Where each occurrence after the first was in the first's
+    /// coordinates when the group was made (rows of a rotation and a
+    /// translation, mitcad#2946): the group holds them there, also when
+    /// features before it in the timeline moved them apart. Without it the
+    /// group joins them as they are where it comes in the timeline.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "relative_list_rows"
+    )]
+    pub relative: Option<Vec<Transform>>,
     #[serde(skip)]
     pub marker: PhantomData<P>,
 }
@@ -837,6 +1225,30 @@ impl<P> RigidGroupDef<P> {
     pub fn new(occurrences: Vec<OccurrenceUid>) -> Self {
         Self {
             occurrences,
+            relative: None,
+            marker: PhantomData,
+        }
+    }
+
+    /// The group of these of its members, in this order, with their
+    /// recorded placements when it has them (mitcad#2946); without them
+    /// when a member is not one of its own.
+    pub fn of_members(&self, members: Vec<OccurrenceUid>) -> Self {
+        let relative = self.relative.as_ref().and_then(|relative| {
+            // Each member in the first member's coordinates.
+            let at = |o: &OccurrenceUid| -> Option<Transform> {
+                match self.occurrences.iter().position(|x| x == o)? {
+                    0 => Some(Transform::IDENTITY),
+                    i => relative.get(i - 1).copied(),
+                }
+            };
+            let (first, rest) = members.split_first()?;
+            let first = crate::assembly::inverse(&at(first)?);
+            rest.iter().map(|o| Some(first.after(&at(o)?))).collect()
+        });
+        Self {
+            occurrences: members,
+            relative,
             marker: PhantomData,
         }
     }
@@ -844,6 +1256,7 @@ impl<P> RigidGroupDef<P> {
     map_params! {
         RigidGroupDef {
             occurrences: clone,
+            relative: clone,
             marker: phantom,
         }
     }
@@ -861,6 +1274,21 @@ impl FeatureInfo for RigidGroupDef {
         for (i, o) in self.occurrences.iter().enumerate() {
             if self.occurrences[..i].contains(o) {
                 return Err(format!("occurrence {o} is listed more than once"));
+            }
+        }
+        if let Some(relative) = &self.relative {
+            if relative.len() + 1 != self.occurrences.len() {
+                return Err(
+                    "the recorded placements do not match the occurrences: one for each \
+                     occurrence after the first"
+                        .to_owned(),
+                );
+            }
+            if !relative
+                .iter()
+                .all(|t| t.is_finite() && crate::assembly::is_rigid(t))
+            {
+                return Err("the recorded placements must be rotations and translations".to_owned());
             }
         }
         Ok(())

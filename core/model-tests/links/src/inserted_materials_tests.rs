@@ -317,6 +317,8 @@ fn a_body_whose_source_names_no_material_takes_the_designs_default() {
 /// ash.
 struct Library {
     versions: Mutex<BTreeMap<String, String>>,
+    /// The parts' `build` block.
+    build: Option<Value>,
 }
 
 impl Library {
@@ -327,12 +329,18 @@ impl Library {
     /// The library of the designs `make` makes, with oak at V1 and ash at
     /// V2.
     fn of(make: fn(&str) -> Document<MockKernel>) -> Arc<Self> {
+        Self::built(make, None)
+    }
+
+    /// [`Library::of`] with the parts' `build` block.
+    fn built(make: fn(&str) -> Document<MockKernel>, build: Option<Value>) -> Arc<Self> {
         let versions = BTreeMap::from([
             (V1.to_owned(), make("test_oak").to_json()),
             (V2.to_owned(), make("test_ash").to_json()),
         ]);
         Arc::new(Self {
             versions: Mutex::new(versions),
+            build,
         })
     }
 }
@@ -369,9 +377,10 @@ impl LinkResolver for Library {
             supplier: None,
             part_number: None,
             supplier_url: None,
-            build: None,
+            build: self.build.clone(),
             rows: BTreeMap::new(),
             non_printable: false,
+            parts: Vec::new(),
         })
     }
 }
@@ -384,6 +393,7 @@ fn part(rev: &str) -> LibraryPart {
         component: "block".to_owned(),
         config: None,
         standard: String::new(),
+        part: None,
     }
 }
 
@@ -436,11 +446,17 @@ fn options_source(own: &str) -> Document<MockKernel> {
 
 /// Linked with the option Depth = 8 mm.
 fn with_options(base: Option<&Path>) -> InsertOptions {
+    with_depth(base, "8 mm")
+}
+
+/// Linked with the option Depth: another value makes another component
+/// (the same values reuse one, mitcad#2691).
+fn with_depth(base: Option<&Path>, depth: &str) -> InsertOptions {
     InsertOptions {
         base: base.map(Path::to_path_buf),
         parameters: Some(BTreeMap::from([(
             "Depth".to_owned(),
-            mitcad_model::ValueInput::Name("8 mm".to_owned()),
+            mitcad_model::ValueInput::Name(depth.to_owned()),
         )])),
         ..InsertOptions::default()
     }
@@ -456,9 +472,10 @@ fn a_library_part_with_options_brings_its_materials_and_follows_them() {
     assert!(doc.component_options(first).is_some());
     let first = bodies(&doc, first);
     check_bodies(&doc, &first, ("Test oak", 0.71));
-    // A second one finds the materials and the appearance brought in.
+    // A second one (other options: the same would reuse the first)
+    // finds the materials and the appearance brought in.
     let (second_uid, _) = doc
-        .insert_library_component(&part("v1.0.0"), &with_options(None))
+        .insert_library_component(&part("v1.0.0"), &with_depth(None, "9 mm"))
         .unwrap();
     let second = bodies(&doc, second_uid);
     check_bodies(&doc, &second, ("Test oak", 0.71));
@@ -892,4 +909,319 @@ fn a_design_linked_with_its_components_brings_its_painted_faces() {
         assert_eq!(all_painted(&doc), [look(3, "Test blue")], "{in_root}");
         mitcad_model::testing::remove_temp(&dir);
     }
+}
+
+// Faces painted in the source of a component linked with options
+// (mitcad#2940): the derived part names each face of the source's bodies
+// after the face there (`<part>:part(<name>)`), so a painted face shows its
+// appearance on that face of the part, and follows a changed or cleared
+// paint when the link is read again; a face painted in the assembly keeps
+// its own.
+
+/// The painted source (see [`painted_source`]) with the user parameter
+/// Depth (5 mm), so that it can be inserted with options.
+fn painted_options_source(paints: &[(usize, usize, &str)]) -> Document<MockKernel> {
+    let mut doc = painted_source(paints);
+    command(
+        &mut doc,
+        json!({"cmd": "add_parameter", "name": "Depth", "expression": "5 mm"}),
+    );
+    doc
+}
+
+/// The name of face `face` (its place among the block's faces) of block
+/// `block` in the source.
+fn source_face(block: usize, face: usize) -> String {
+    let doc = painted_options_source(&[]);
+    let blocks = bodies(&doc, ComponentUid::ROOT);
+    doc.body_shape(blocks[block]).unwrap().faces[face].to_string()
+}
+
+/// The face of a derived part's body made from the source's face `name`.
+fn part_face(body: BodyUid, name: &str) -> String {
+    format!("{}:part({name})", body.feature)
+}
+
+/// The faces of `body`, a derived part's, that show an appearance of their
+/// own: each face's name in the source with the appearance's name, in
+/// order. Each must be a face of the body at the marker, named after the
+/// source's face.
+fn painted_part(doc: &Document<MockKernel>, body: BodyUid) -> Vec<(String, String)> {
+    let prefix = format!("{}:part(", body.feature);
+    let mut found = Vec::new();
+    for assigned in doc.face_appearances(body) {
+        let name = doc
+            .appearance(&assigned.appearance)
+            .map_or_else(|| assigned.appearance.clone(), |a| a.name.clone());
+        assert!(
+            !assigned.faces.is_empty(),
+            "{} finds no face of {body}",
+            assigned.face
+        );
+        for face in &assigned.faces {
+            let source = face
+                .strip_prefix(&prefix)
+                .and_then(|rest| rest.strip_suffix(')'))
+                .unwrap_or_else(|| panic!("{face} is not named after a source's face"));
+            found.push((source.to_owned(), name.clone()));
+        }
+    }
+    found.sort();
+    found
+}
+
+/// The source's face `face` of block `block` with the appearance `name`,
+/// sorted as [`painted_part`] lists them.
+fn part_looks(looks: &[(usize, usize, &str)]) -> Vec<(String, String)> {
+    let mut found: Vec<(String, String)> = looks
+        .iter()
+        .map(|(block, face, name)| (source_face(*block, *face), (*name).to_owned()))
+        .collect();
+    found.sort();
+    found
+}
+
+#[test]
+fn a_linked_file_with_options_brings_its_painted_faces_and_follows_them() {
+    let dir = mitcad_model::testing::unique_temp_dir("inserted-painted-options");
+    std::fs::create_dir_all(dir.join("parts")).unwrap();
+    let path = dir.join("parts").join("block.mitcad");
+    painted_options_source(&[(0, 2, "test_blue"), (1, 4, "test_green")])
+        .save_file(&path, FileFormat::Auto)
+        .unwrap();
+    let mut doc = holder();
+    let (first, _) = doc
+        .insert_component("parts/block.mitcad", &with_options(Some(&dir)))
+        .unwrap();
+    // A second one of other options (the same would reuse the first,
+    // mitcad#2691): a component of its own to paint by hand.
+    let (second, _) = doc
+        .insert_component("parts/block.mitcad", &with_depth(Some(&dir), "9 mm"))
+        .unwrap();
+    assert_ne!(first, second);
+    assert!(doc.component_options(first).is_some());
+    let first = bodies(&doc, first);
+    let second = bodies(&doc, second);
+    for inserted in [&first, &second] {
+        assert_eq!(
+            painted_part(&doc, inserted[0]),
+            part_looks(&[(0, 2, "Test blue")])
+        );
+        assert_eq!(
+            painted_part(&doc, inserted[1]),
+            part_looks(&[(1, 4, "Test green")])
+        );
+        check_bodies(&doc, inserted, ("Test oak", 0.71));
+    }
+    let looks = query(&doc, json!({"query": "appearances"})).to_string();
+    assert_eq!(looks.matches("\"Test blue").count(), 1, "{looks}");
+    assert_eq!(looks.matches("\"Test green").count(), 1, "{looks}");
+
+    // The assembly paints the second's first block by hand: a face the
+    // source paints and one it does not.
+    command(
+        &mut doc,
+        json!({"cmd": "create_appearance", "id": "test_yellow", "name": "Test yellow",
+               "base_color": [0.9, 0.8, 0.1]}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "set_face_appearance", "uid": second[0].to_string(),
+               "faces": [part_face(second[0], &source_face(0, 2)),
+                         part_face(second[0], &source_face(0, 5))],
+               "appearance": "test_yellow"}),
+    );
+
+    // The source paints its face otherwise, paints another and clears the
+    // second block's: the parts follow, the faces painted by hand stay.
+    painted_options_source(&[(0, 2, "test_green"), (0, 3, "test_blue")])
+        .save_file(&path, FileFormat::Auto)
+        .unwrap();
+    let messages = doc.update_links(Some(&dir)).unwrap();
+    assert_eq!(messages.len(), 2, "{messages:?}");
+    assert_eq!(
+        painted_part(&doc, first[0]),
+        part_looks(&[(0, 2, "Test green"), (0, 3, "Test blue")])
+    );
+    assert_eq!(painted_part(&doc, first[1]), []);
+    assert_eq!(
+        painted_part(&doc, second[0]),
+        part_looks(&[
+            (0, 2, "Test yellow"),
+            (0, 3, "Test blue"),
+            (0, 5, "Test yellow")
+        ])
+    );
+    assert_eq!(painted_part(&doc, second[1]), []);
+    check_bodies(&doc, &first, ("Test oak", 0.71));
+    check_bodies(&doc, &second, ("Test oak", 0.71));
+
+    // Saved and opened again, the link keeps what the source gave: nothing
+    // to update.
+    let saved = dir.join("holder.mitcad");
+    doc.save_file(&saved, FileFormat::Auto).unwrap();
+    let text = std::fs::read_to_string(&saved).unwrap();
+    let mut again = Document::from_json_at(&text, &saved, MockKernel::default()).unwrap();
+    let messages = again.update_links(Some(&dir)).unwrap();
+    assert_eq!(messages, Vec::<String>::new());
+    again.recompute();
+    assert_eq!(
+        painted_part(&again, first[0]),
+        part_looks(&[(0, 2, "Test green"), (0, 3, "Test blue")])
+    );
+
+    // The source paints no face any more: the faces show the body's look
+    // again but for those painted by hand.
+    painted_options_source(&[])
+        .save_file(&path, FileFormat::Auto)
+        .unwrap();
+    let messages = doc.update_links(Some(&dir)).unwrap();
+    assert_eq!(messages.len(), 2, "{messages:?}");
+    assert_eq!(painted_part(&doc, first[0]), []);
+    assert_eq!(
+        painted_part(&doc, second[0]),
+        part_looks(&[(0, 2, "Test yellow"), (0, 5, "Test yellow")])
+    );
+    check_bodies(&doc, &first, ("Test oak", 0.71));
+    mitcad_model::testing::remove_temp(&dir);
+}
+
+/// A design of no materials whose first block's faces are painted: `Test
+/// blue` on its third face with `own` oak, `Test green` on its fifth with
+/// ash (as [`Library::of`] makes its versions), with the user parameter
+/// Depth.
+fn only_painted(own: &str) -> Document<MockKernel> {
+    let mut doc = Document::new(MockKernel::default());
+    block(&mut doc, 0.0);
+    block(&mut doc, 20.0);
+    face_looks(&mut doc);
+    let blocks = bodies(&doc, ComponentUid::ROOT);
+    let paints: &[(usize, usize, &str)] = if own == "test_oak" {
+        &[(0, 2, "test_blue")]
+    } else {
+        &[(0, 4, "test_green")]
+    };
+    paint(&mut doc, &blocks, paints);
+    command(
+        &mut doc,
+        json!({"cmd": "add_parameter", "name": "Depth", "expression": "5 mm"}),
+    );
+    doc
+}
+
+#[test]
+fn a_library_part_with_options_brings_painted_faces_of_a_design_of_no_materials() {
+    // A design that gives its bodies no material and no appearance is still
+    // evaluated for its painted faces.
+    let mut doc = holder();
+    doc.set_link_resolver(Some(Library::of(only_painted)));
+    let (linked, _) = doc
+        .insert_library_component(&part("v1.0.0"), &with_options(None))
+        .unwrap();
+    let inserted = bodies(&doc, linked);
+    assert_eq!(
+        painted_part(&doc, inserted[0]),
+        [(source_face(0, 2), "Test blue".to_owned())]
+    );
+    assert_eq!(painted_part(&doc, inserted[1]), []);
+    let (name, ..) = made_of(&doc, inserted[0]);
+    assert_eq!(name, None);
+
+    // Another version paints another face.
+    doc.update_library_parts(&[LibraryChange {
+        component: linked,
+        rev: Some("v1.1.0".to_owned()),
+        config: None,
+    }])
+    .unwrap();
+    assert_eq!(
+        painted_part(&doc, inserted[0]),
+        [(source_face(0, 4), "Test green".to_owned())]
+    );
+}
+
+/// A part cut to length (the library's `build` block names Depth its
+/// length): one block 10 × 10 × Depth whose end face, at z = Depth, is
+/// painted `Test blue` with `own` oak and `Test green` with ash.
+fn cut_to_length(own: &str) -> Document<MockKernel> {
+    let mut doc = Document::new(MockKernel::default());
+    command(
+        &mut doc,
+        json!({"cmd": "add_parameter", "name": "Depth", "expression": "5 mm"}),
+    );
+    let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
+    let region = doc
+        .add_rectangle(sketch, [0.0, 0.0], &num(10.0), &num(10.0))
+        .unwrap()
+        .region;
+    doc.add_feature(
+        &mitcad_model::test_support::def(json!({
+            "type": "extrude", "profiles": [{"sketch": sketch, "region": region}],
+            "extent": {"type": "distance", "distance": "Depth"}, "operation": "new_body"})),
+        None,
+    )
+    .unwrap();
+    face_looks(&mut doc);
+    let block = bodies(&doc, ComponentUid::ROOT)[0];
+    let end = doc
+        .body_shape(block)
+        .unwrap()
+        .faces
+        .iter()
+        .find(|f| f.role == "end")
+        .expect("the block's end face")
+        .to_string();
+    let look = if own == "test_oak" {
+        "test_blue"
+    } else {
+        "test_green"
+    };
+    command(
+        &mut doc,
+        json!({"cmd": "set_face_appearance", "uid": block.to_string(), "faces": [end],
+               "appearance": look}),
+    );
+    doc
+}
+
+#[test]
+fn a_part_cut_to_length_shows_its_painted_end_face() {
+    let mut doc = holder();
+    doc.set_link_resolver(Some(Library::built(
+        cut_to_length,
+        Some(json!({"length": {"parameter": "Depth"}})),
+    )));
+    let (linked, _) = doc
+        .insert_library_component(&part("v1.0.0"), &with_options(None))
+        .unwrap();
+    let body = bodies(&doc, linked)[0];
+    // The part names its square ends' faces after its ends: the painted
+    // end face is its end B.
+    let end_b = format!("{}:end_b", body.feature);
+    let shape = doc.body_shape(body).unwrap();
+    assert!(
+        shape.faces.iter().any(|f| f.to_string() == end_b),
+        "{:?}",
+        shape.faces
+    );
+    let painted: Vec<(String, String, usize)> = doc
+        .face_appearances(body)
+        .into_iter()
+        .map(|a| (a.face, a.appearance, a.faces.len()))
+        .collect();
+    assert_eq!(painted, [(end_b.clone(), "test_blue".to_owned(), 1)]);
+
+    // Another version paints it green: the part follows.
+    doc.update_library_parts(&[LibraryChange {
+        component: linked,
+        rev: Some("v1.1.0".to_owned()),
+        config: None,
+    }])
+    .unwrap();
+    let painted: Vec<(String, String)> = doc
+        .face_appearances(body)
+        .into_iter()
+        .map(|a| (a.face, a.appearance))
+        .collect();
+    assert_eq!(painted, [(end_b, "test_green".to_owned())]);
 }

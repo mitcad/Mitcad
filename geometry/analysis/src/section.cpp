@@ -432,9 +432,10 @@ ClipSide strip_side(const Bounds& box, const Plane& plane, const Strip& strip) {
 }
 
 // clip and clip_within: the half-space beyond the whole plane, or the
-// strip's prism of it.
+// strip's prism of it; `known`, when not null, the shape's box as the
+// caller has it (clip_in_box), else it is measured here.
 TopoDS_Shape clip_of(const TopoDS_Shape& shape, const Plane& plane, const Strip* strip,
-                     std::vector<ClippedFace>* faces, ClipReport* report) {
+                     std::vector<ClippedFace>* faces, ClipReport* report, const Bounds* known = nullptr) {
   if (shape.IsNull()) {
     throw Error("cannot clip a null shape");
   }
@@ -447,7 +448,7 @@ TopoDS_Shape clip_of(const TopoDS_Shape& shape, const Plane& plane, const Strip*
     }
     return detail::mesh_clip(shape, plane, faces);
   }
-  const Bounds box = box_of(shape);
+  const Bounds box = known != nullptr && !known->empty ? *known : box_of(shape);
   // A shape the plane does not reach is kept or removed as a whole without
   // a boolean (mitcad#438): Section Analysis clips every body shown, and
   // most lie on one side.
@@ -478,6 +479,11 @@ TopoDS_Shape clip_of(const TopoDS_Shape& shape, const Plane& plane, const Strip*
 TopoDS_Shape clip(const TopoDS_Shape& shape, const Plane& plane, std::vector<ClippedFace>* faces,
                   ClipReport* report) {
   return clip_of(shape, plane, nullptr, faces, report);
+}
+
+TopoDS_Shape clip_in_box(const TopoDS_Shape& shape, const Bounds& box, const Plane& plane,
+                         std::vector<ClippedFace>* faces, ClipReport* report) {
+  return clip_of(shape, plane, nullptr, faces, report, &box);
 }
 
 TopoDS_Shape clip_within(const TopoDS_Shape& shape, const Plane& plane, const Strip& strip, ClipReport* report) {

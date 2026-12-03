@@ -17,6 +17,7 @@ use super::manifest::{
     MAX_PREVIEW, Manifest, ManifestComponent, Problems, read_json, valid_id, valid_path,
 };
 use super::mounts;
+use super::parts;
 use super::{LibraryCache, LibraryRepo, read_file};
 use crate::api::{optional, text};
 use crate::transaction::FileTransaction;
@@ -124,6 +125,9 @@ pub fn check_folder(dir: &Path, manifest: &Manifest, cache: Option<&LibraryCache
                             if c.build.is_none() || c.mounts.is_some() {
                                 mounts::check_design(c, &c.id, &design, &mut out);
                             }
+                            // The parts of a design of several parts
+                            // (mitcad#2909).
+                            parts::check_design(c, &c.id, &design, &mut out);
                         }
                         if has_links(&text) {
                             out.errors.push(format!(
@@ -359,9 +363,15 @@ pub(super) fn add_command(command: &Value) -> Result<Value, VcsError> {
              (insert them as copies)",
         ));
     }
+    // A place in the tree of groups (mitcad#2776, the group picker): a path
+    // of names, the category that has it, else a new one made for it.
+    let placed = optional(command, "place")
+        .filter(|place| !place.trim().is_empty())
+        .and_then(|place| super::edit::place_category(&mut manifest, place));
     // One category or a list of them (mitcad#527), the first its home.
-    let mut category_ids: Vec<String> = match optional(command, "category") {
-        Some(one) if !one.trim().is_empty() => vec![one.trim().to_owned()],
+    let mut category_ids: Vec<String> = match (placed, optional(command, "category")) {
+        (Some(id), _) => vec![id],
+        (None, Some(one)) if !one.trim().is_empty() => vec![one.trim().to_owned()],
         _ => strings(command, "category"),
     };
     for more in strings(command, "categories") {
@@ -443,6 +453,12 @@ pub(super) fn add_command(command: &Value) -> Result<Value, VcsError> {
         }
         None => None,
     };
+    // The parts of a design of several parts (mitcad#2909): the command's,
+    // else those of the component it replaces (`library check` names a
+    // body the new design lacks).
+    let design_parts = parts::command_parts(command)
+        .map_err(invalid)?
+        .unwrap_or(old.parts);
     let component = ManifestComponent {
         id: id.clone(),
         path,
@@ -468,6 +484,7 @@ pub(super) fn add_command(command: &Value) -> Result<Value, VcsError> {
         // Not for print services (mitcad#2214): set by hand in the
         // manifest only, kept when the component's design is replaced.
         non_printable: old.non_printable,
+        parts: design_parts,
     };
     match manifest.components.iter_mut().find(|c| c.id == id) {
         Some(old) => *old = component.clone(),

@@ -11,7 +11,7 @@ use super::extrude::{
     Operation, ProfileRef, apply_operation, check_participants, participant_bodies,
     profile_references, profile_regions,
 };
-use super::geom_ref::{GeomRef, Want};
+use super::geom_ref::AxisRef;
 use super::path::SketchCurves;
 use super::reference::{ExtentObject, project_axis};
 use super::surface_sweeps;
@@ -23,6 +23,7 @@ use crate::kernel::{Axis, FaceRevolveSpec, Kernel, RevolveSpec, Target};
 use crate::links::OccurrenceLink;
 use crate::parameters::ParamId;
 use crate::profile::{ProfileRegion, SketchFrame};
+use crate::transform::Transform;
 
 const FULL_TURN: f64 = std::f64::consts::TAU;
 
@@ -58,9 +59,9 @@ pub struct RevolveDef<P = ParamId> {
         skip_serializing_if = "Vec::is_empty"
     )]
     pub profiles: Vec<ProfileRef>,
-    /// A sketch line, an origin or construction axis, a straight edge or a
-    /// fixed axis.
-    pub axis: GeomRef,
+    /// A sketch line, an origin or construction axis, a straight edge, a
+    /// fixed axis, or a straight free edge of a surface body (mitcad#2889).
+    pub axis: AxisRef,
     /// Projects the axis into the sketch plane (`isProjectAxis` in .f3d designs).
     #[serde(default, skip_serializing_if = "is_false")]
     pub project_axis: bool,
@@ -200,7 +201,7 @@ impl FeatureInfo for RevolveDef {
         if let Some(face) = &self.profile_face {
             check_face_profile(self, ctx, face)?;
             check_participants(ctx, self.operation, &self.participants)?;
-            return self.axis.check(ctx, Want::Line);
+            return self.axis.check(ctx);
         }
         surface_sweeps::check_inputs(
             ctx,
@@ -212,7 +213,7 @@ impl FeatureInfo for RevolveDef {
             false,
         )?;
         check_participants(ctx, self.operation, &self.participants)?;
-        self.axis.check(ctx, Want::Line)?;
+        self.axis.check(ctx)?;
         if let RevolveExtent::ToObject { object } = &self.extent {
             // A point or a line is an extrusion's or a hole's object (mitcad#1329).
             if object.is_point_or_line() {
@@ -312,13 +313,79 @@ impl<K: Kernel> Evaluate<K> for RevolveDef {
             Some(_) => Vec::new(),
             None => participant_bodies(ctx, self.operation, &self.participants)?,
         };
-        let line = ctx.axis(&self.axis)?;
+        let Revolution {
+            frame,
+            axis,
+            angle1,
+            angle2,
+            target,
+        } = self.revolution(ctx, &sketch.frame)?;
+        if self.surface {
+            return self.surface_output(ctx, frame, &regions, axis, angle1, angle2, target);
+        }
+        let spec = RevolveSpec {
+            feature: ctx.uid,
+            frame,
+            regions: &regions,
+            axis,
+            angle1,
+            angle2,
+            target,
+        };
+        let tool = ctx.kernel.revolve(&spec).map_err(|e| e.to_string())?;
+        if let (Some(scope), Some(discovery)) = (scope, discovery) {
+            return scope.apply(ctx, discovery, tool);
+        }
+        apply_operation(ctx, self.operation, participants, tool, "revolution")
+    }
+
+    /// Only a table pattern's row builds the revolution again
+    /// (mitcad#2691), with the row's values; other patterns move the
+    /// finished tool. A revolution up to an object, of a face, of a surface
+    /// or with a cut scope is moved too.
+    fn placed_tool(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        feature: FeatureUid,
+        placement: &Transform,
+    ) -> Option<Result<K::Shape, String>> {
+        if !ctx.rebuild_tools
+            || self.surface
+            || self.profile_face.is_some()
+            || self.active_cut_scope().is_some()
+            || matches!(self.extent, RevolveExtent::ToObject { .. })
+            || !placement.is_rigid()
+        {
+            return None;
+        }
+        Some(self.placed_solid(ctx, feature, placement))
+    }
+}
+
+/// How a revolution turns its profiles: the profiles' frame, the axis and
+/// the angles, or the object it turns up to.
+struct Revolution<S> {
+    frame: SketchFrame,
+    axis: Axis,
+    angle1: f64,
+    angle2: Option<f64>,
+    target: Option<Target<S>>,
+}
+
+impl RevolveDef {
+    /// The revolution of profiles in the frame `sketch` (their sketch's).
+    fn revolution<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        sketch: &SketchFrame,
+    ) -> Result<Revolution<K::Shape>, String> {
+        let line = self.axis.resolve(ctx)?;
         let mut axis = Axis {
             origin: line.origin,
             direction: line.direction,
         };
         if self.project_axis {
-            axis = project_axis(axis, &sketch.frame)?;
+            axis = project_axis(axis, sketch)?;
         }
         let mut values = Vec::new();
         for id in self.params_of_extent() {
@@ -331,7 +398,7 @@ impl<K: Kernel> Evaluate<K> for RevolveDef {
                 .map_or(f64::NAN, |(_, v)| *v)
         };
         check_angles(&self.extent, &value)?;
-        let mut frame = sketch.frame;
+        let mut frame = *sketch;
         let (mut angle1, mut angle2, mut target) = (0.0, None, None);
         match &self.extent {
             RevolveExtent::Angle { angle } => {
@@ -372,27 +439,44 @@ impl<K: Kernel> Evaluate<K> for RevolveDef {
                 target = Some(object.resolve_linked(ctx, &self.object_links)?);
             }
         }
-        if self.surface {
-            return self.surface_output(ctx, frame, &regions, axis, angle1, angle2, target);
-        }
-        let spec = RevolveSpec {
-            feature: ctx.uid,
+        Ok(Revolution {
             frame,
-            regions: &regions,
             axis,
             angle1,
             angle2,
             target,
-        };
-        let tool = ctx.kernel.revolve(&spec).map_err(|e| e.to_string())?;
-        if let (Some(scope), Some(discovery)) = (scope, discovery) {
-            return scope.apply(ctx, discovery, tool);
-        }
-        apply_operation(ctx, self.operation, participants, tool, "revolution")
+        })
     }
-}
 
-impl RevolveDef {
+    /// The solid tool of a table pattern's row (mitcad#2691): the profiles
+    /// and the axis as the row's values give them, moved by `placement`,
+    /// faces named after `feature`.
+    fn placed_solid<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        feature: FeatureUid,
+        placement: &Transform,
+    ) -> Result<K::Shape, String> {
+        let (sketch, regions) = match (&self.curves, self.profiles.is_empty()) {
+            (Some(curves), true) => (ctx.sketch(curves.sketch)?, Vec::new()),
+            _ => profile_regions(ctx, &self.profiles)?,
+        };
+        let revolution = self.revolution(ctx, &sketch.frame)?;
+        let spec = RevolveSpec {
+            feature,
+            frame: placement.apply_frame(&revolution.frame),
+            regions: &regions,
+            axis: Axis {
+                origin: placement.apply_point(revolution.axis.origin),
+                direction: placement.apply_vector(revolution.axis.direction),
+            },
+            angle1: revolution.angle1,
+            angle2: revolution.angle2,
+            target: None,
+        };
+        ctx.kernel.revolve(&spec).map_err(|e| e.to_string())
+    }
+
     /// A surface revolution's bodies (mitcad#455): the profiles' walls (the
     /// solid revolution without its caps), then the curves'.
     #[allow(clippy::too_many_arguments)]
@@ -496,7 +580,7 @@ impl RevolveDef {
     ) -> Result<K::Shape, String> {
         let body = ctx.surface_body(face.body)?;
         let found = ctx.face_on(face.body, &body, &face.face)?;
-        let line = ctx.axis(&self.axis)?;
+        let line = self.axis.resolve(ctx)?;
         let mut axis = Axis {
             origin: line.origin,
             direction: line.direction,

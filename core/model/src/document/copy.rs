@@ -342,6 +342,14 @@ impl DocState {
                 // The empty component of a missing file stays one
                 // (mitcad#2658).
                 copy.missing_file = a.component(*c).and_then(|d| d.missing_file.clone());
+                // The purchased items its design gave it, or those its
+                // options give (mitcad#2941); another design's root's are
+                // given by the insert that copies it.
+                copy.purchased = if *c == from && (c.is_root() || !same_document) {
+                    Vec::new()
+                } else {
+                    source.purchased_rows_of(*c)
+                };
             }
         }
         let mut occurrences: HashMap<OccurrenceUid, OccurrenceUid> = HashMap::new();

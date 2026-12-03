@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: MIT
+# The next end node of an armed "+" clicked while the model still refines
+# the display meshes of the panel's last preview (mitcad#3092, app/COMMANDS.md
+# "Flex editing"), on the design of tools/ui-flex-edit-test.sh: Box1 (F1),
+# Flex1 (F2) over the box's top and Flex2 (F3), a short straight hose right
+# of the box. Run by tools/ui-flex-edit-busy-test.sh.
+#   1. A double-click on Flex1's Timeline cell opens its edit session; a
+#      click on the "+" at the end arms adding nodes.
+#   2. The test's worker gate holds the display refinement of the next
+#      preview (hold-model-display); a click in the view adds the first end
+#      node, whose preview is followed by that refinement, held: the model
+#      is busy.
+#   3. A click in the view meanwhile adds the next end node. Adding stays
+#      armed, and the edit it begins does not read the document the job
+#      computes: the end ports read before stay, and are read again once
+#      the model is idle. (Before, that read hit "the document was read while
+#      a job computes it" and the app stopped.)
+#   4. The job let go: the ports are read, the preview follows.
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The session, and "+" at the end armed.
+mark
+dblclick-logged '^Timeline Flex1 at '
+wait-log '^Editing F2 with Flex' 30
+wait-log '^Flex edit shown: F2 ' 60
+wait-idle 30
+mark
+click-logged '^Flex add end at '
+wait-log '^Flex edit add: armed' 10
+wait-idle 30
+
+# 2. The first end node; its preview's refinement held.
+mark
+hold-model-display true
+click-logged '^Flex node n1 free at '
+wait-log '^Flex edit add at the end: in the session; nodes n1 n2 n3 n4$' 10
+wait-log '^Flex edit add: armed at the end, each click adds a node' 10
+wait-log '^Preview Flex: ok' 30
+wait-log '^Preview Flex: refining the display meshes' 30
+expect-model-busy true
+
+# 3. The next end node while that job is held: no read of the document.
+mark
+click-now 60 75
+wait-log '^Flex edit add at the end: in the session; nodes n1 n2 n3 n4 n5$' 10
+wait-log '^Flex edit add: armed at the end, each click adds a node' 10
+wait-log '^Flex edit: end ports read once the model is idle; [0-9]+ known$' 10
+expect-model-busy true
+
+# 4. The job let go: the ports read, the preview follows.
+mark
+hold-model-display false
+wait-log '^Flex edit: end ports read, [0-9]+$' 30
+wait-log '^Preview Flex: ok' 30
+wait-idle 30
+
+# Adding ended by a click on the "+", the node let go, the session cancelled.
+mark
+click-logged '^Flex add end at '
+wait-log '^Flex edit add: ended by a click on [+]' 10
+wait-idle
+mark
+key Escape
+wait-log '^Flex node selected: none' 10
+mark
+key Escape
+wait-log '^Command Flex cancelled' 20
+wait-idle
+expect-never 'The document was read while a job computes it|TestDriver: FAIL'

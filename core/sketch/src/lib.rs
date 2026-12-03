@@ -251,6 +251,17 @@ mod meet_projected_2840_tests;
 pub mod trace_fit;
 #[cfg(test)]
 mod trace_fit_2674_tests;
+// The face's leftover bounded by the outline projected when the sketch was
+// made is no part of the outline set while the drawn curves bound an area:
+// a circle drawn inside the face is no hole (mitcad#2903).
+#[cfg(test)]
+mod outline_set_2903_tests;
+// A projection of a part of its source curve (mitcad#2921).
+#[cfg(test)]
+mod curve_part_2921_tests;
+// Trim of a circle's cap cut off by a chord held on it (mitcad#2788).
+#[cfg(test)]
+mod trim_cap_2788_tests;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -1882,6 +1893,16 @@ pub struct Projection {
     /// out.
     #[serde(default, skip_serializing_if = "Vec::is_empty", with = "curves_serde")]
     pub boundaries: Vec<EntityUid>,
+    /// The part of the source's curve the projection takes (mitcad#2921):
+    /// from and to, as fractions of its parameter range (0 its start, 1 its
+    /// end; a line's or a conic's also past them; [`project::curve_part`]),
+    /// of an edge's one curve or of a chain's curve joined. A curve an import links to a piece of an edge: the
+    /// file's own edge, which the replay's model makes a part of a longer
+    /// one (a sweep whose side faces it splits elsewhere). Only with an
+    /// edge source, not a section or an outline. Without it the whole
+    /// curve.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<[f64; 2]>,
 }
 
 impl Projection {

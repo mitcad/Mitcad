@@ -32,3 +32,6 @@ mod split_body_other_component_reported_2299_tests;
 // The reporter's plunger of GitHub mitcad/Mitcad#828 returns to its rest
 // value when a drag lets go (mitcad#2812).
 mod slider_return_on_release_reported_2812_tests;
+// The sketch rebuilt from the screenshots of GitHub mitcad/Mitcad#859: one
+// Trim click removes the circle's cap and keeps the chord (mitcad#3042).
+mod sketch_trim_cap_reported_3042_tests;

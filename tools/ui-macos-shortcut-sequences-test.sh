@@ -5,6 +5,7 @@
 # check-all sources: app/printing/PaperPrint.cpp app/framework/TestDriver.cpp app/platform/macos/MacChrome.mm tools/cli
 # check-all sources: tools/ui-scripts/shortcut-sequences.mitcad-ui tools/ui-scripts/shortcut-sequences-menu.mitcad-ui
 # check-all sources: tools/ui-scripts/shortcut-sequences.json
+# check-all sources: app/framework/ShortcutSequenceWait.cpp tools/ui-scripts/shortcut-sequences-wait.mitcad-ui
 # Key sequences in Keyboard Shortcuts and the Keyboard and Mouse Overview's
 # cheat sheet (mitcad#2095) in the Qt frontend on macOS, as
 # tools/ui-shortcut-sequences-test.sh on Linux: the shared steps
@@ -12,6 +13,11 @@
 # tools/ui-scripts/shortcut-sequences-menu.mitcad-ui: the Help menu's
 # Keyboard and Mouse Overview with G, L shows the sequence in its title
 # (Qt's " (G, L)"), has no key equivalent, and runs on G, L, not on G alone.
+# Then tools/ui-scripts/shortcut-sequences-wait.mitcad-ui (mitcad#2900):
+# with G, R and G, R, R saved by the shared steps, in a sketch the pause
+# after G, R starts only 2-Point Rectangle and the third R only 2-Point
+# Rounded Rectangle; a text field, another window or leaving the sketch
+# gives started keys up.
 # Usage: tools/ui-macos-shortcut-sequences-test.sh <app> <mitcad-cli> <output>
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -54,6 +60,12 @@ ui_expect_log '^Keyboard Shortcuts key: Keyboard and Mouse Overview \| .* = G, L
 ui_expect_log '^Shortcut overview: [0-9]+ command shortcuts$' 'G, L runs the menu command'
 ui_expect_log '^TestDriver: done' 'the menu bar shows and runs the sequence'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed menu bar assertion'
+MITCAD_TEST_INPUT=$here/ui-scripts/shortcut-sequences-wait.mitcad-ui MITCAD_TEST_STEP_MS=100 \
+  ui_run_app shortcut-sequences-wait --ui=qt --no-recovery --no-mcp --no-native-dialogs --open "$design"
+ui_expect_log '^Shortcut sequence after the pause: G, R$' 'G, R and a pause start 2-Point Rectangle'
+ui_expect_log '^Shortcut sequence: G, R, R$' 'G, R, R starts 2-Point Rounded Rectangle'
+ui_expect_log '^TestDriver: done' 'every step of the waiting sequences passed'
+ui_expect_no_log 'TestDriver: FAIL' 'no failed waiting sequence assertion'
 if [ "$UI_FAILURES" != 0 ]; then
   # A full disk ends the log while the app still runs (its FAIL line lost).
   df -h "$UI_OUT" | sed 's/^/     | /'

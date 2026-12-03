@@ -1,0 +1,26 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The library's Gridfinity Drawer Baseplate (mitcad#2691), opened as tools/libraries/script_designs.py built it (gridfinity-library-test.cmake): the cells a drawer takes, the leftover as padding."},
+  {"comment": "300 x 200 x 60, the default row: 7 x 4 cells, 6 and 32 mm left, half of it on each side; the highest bin floor((60 - 5 + 4.65 - 4.4) / 7) = 7 units."},
+  {"expect": {"parameter": "Width", "value": 7}},
+  {"expect": {"parameter": "Depth", "value": 4}},
+  {"expect": {"parameter": "Leftover_X", "value": 6}},
+  {"expect": {"parameter": "Pad_Y", "value": 16}},
+  {"expect": {"parameter": "Max_Units", "value": 7}},
+  {"expect": {"bodies": 1, "body": "Baseplate", "bbox": {"min": [0, 0, 0], "max": [300, 200, 5]}, "tolerance": 1e-6}},
+  {"expect": {"query": {"query": "mount_frames"}, "result": {"frames": [{"name": "base", "kind": "face", "joint": "planar", "frame": {"origin": [0, 0, 0]}}, {"name": "grid", "kind": "grid", "cells": [7, 4], "pitch": [42, 42],
+    "frame": {"origin": [3, 16, 5]}}]}}},
+
+  {"comment": "250 mm wide with the cells at the start: 5 cells, 40 mm left at the end, the grid at the drawer's corner."},
+  {"cmd": "configure", "values": {"Drawer_W": "250 mm", "Align": "start"}},
+  {"expect": {"parameter": "Width", "value": 5}},
+  {"expect": {"parameter": "Pad_X", "value": 0}},
+  {"expect": {"bodies": 1, "body": "Baseplate", "bbox": {"min": [0, 0, 0], "max": [250, 200, 5]}, "tolerance": 1e-6}},
+  {"expect": {"query": {"query": "mount_frames"}, "result": {"frames": [{"name": "base"}, {"name": "grid", "cells": [5, 4], "frame": {"origin": [0, 0, 5]}}]}}},
+  {"expect": {"feature": "Sockets", "status": "ok"}},
+
+  {"comment": "At the end: the 40 mm before the first cell."},
+  {"cmd": "configure", "values": {"Align": "end"}},
+  {"expect": {"parameter": "Pad_X", "value": 40}},
+  {"expect": {"query": {"query": "mount_frames"}, "result": {"frames": [{"name": "base"}, {"name": "grid", "frame": {"origin": [40, 32, 5]}}]}}}
+]

@@ -104,8 +104,8 @@ pub use reorient::ReorientReport;
 // Mount frames of any part and placing a part by one (mitcad#525).
 mod mounts;
 pub use mounts::{
-    FrameAt, GridPlace, Inserted, MountAt, MountFrame, MountInput, MountPlan, MountPreview,
-    MountSource,
+    FrameAt, GridPlace, Inserted, MountAt, MountFrame, MountInput, MountOptions, MountPlan,
+    MountPreview, MountSource,
 };
 // Materials as objects, component default materials (mitcad#640).
 mod materials;
@@ -328,8 +328,11 @@ pub struct DocState {
     pub named_views: Vec<NamedView>,
     /// The Origin folder's light bulb and Isolate (P9).
     pub(crate) display: DisplayState,
-    /// Favourite parameters (P9: Change Parameters' star).
-    pub favorites: BTreeSet<ParamId>,
+    /// The form properties of user parameters (mitcad#2691,
+    /// `parameter_forms.rs`) that have any: published, label, help,
+    /// widget, value labels and pictures, condition and formula. The star
+    /// of Change Parameters (P9's favourites) is `published`.
+    pub parameter_forms: BTreeMap<ParamId, crate::parameter_forms::FieldProperties>,
     /// Timeline groups (P9), in the order they were made.
     pub groups: Vec<TimelineGroup>,
     /// Analyses kept in the document (mitcad#41), in the order they were
@@ -474,7 +477,7 @@ impl Default for DocState {
             datum_display_sizes: BTreeMap::new(),
             named_views: Vec::new(),
             display: DisplayState::default(),
-            favorites: BTreeSet::new(),
+            parameter_forms: BTreeMap::new(),
             groups: Vec::new(),
             analyses: Vec::new(),
             appearances: Vec::new(),
@@ -697,7 +700,13 @@ impl DocState {
             .flat_map(|f| f.def.params())
             .collect();
         // A derived part's values take its source's units (mitcad#801).
-        let part_units = crate::part_options::slot_units(self, def);
+        let mut part_units = crate::part_options::slot_units(self, def);
+        // A table pattern's variables take their parameters' own units
+        // (mitcad#2691).
+        part_units.extend(crate::features::table_pattern::variable_units(
+            &self.parameters,
+            def,
+        ));
         let params = &mut self.parameters;
         let mut resolved = def.map_params(&mut |slot, value| -> Result<ParamId, ModelError> {
             if let ValueInput::Name(expression) = value {
@@ -973,8 +982,10 @@ impl DocState {
     /// user parameters when the feature is gone.
     pub fn release_params(&mut self, owner: FeatureUid) {
         let mut used = used_params(&self.features);
-        // Those that bindings use stay too (mitcad#800).
+        // Those that bindings use stay too (mitcad#800), and those of the
+        // form's conditions and formulas (mitcad#2691).
         used.extend(self.binding_param_ids());
+        used.extend(self.form_param_ids());
         // And those CAM's values use (mitcad#1830).
         used.extend(
             self.cam
@@ -1310,6 +1321,8 @@ impl DocState {
         let name = self.parameters.name(id);
         users.extend(self.binding_users(&name));
         users.extend(self.cam.parameter_users(&name));
+        // The form's conditions and formulas (mitcad#2691).
+        users.extend(self.form_users(&name));
         users
     }
 
@@ -1889,6 +1902,10 @@ pub struct PreviewReport {
     pub remarks: crate::notice::WarningPlaces,
     /// A pattern's elements by number, suppressed ones too (P9).
     pub elements: Vec<crate::transform::Transform>,
+    /// Where each element is, by the same numbers (mitcad#3050): the
+    /// middle of its copy as built, or of the originals moved there (a
+    /// suppressed element); None where the originals have no box.
+    pub element_points: Vec<Option<[f64; 3]>>,
     pub anchor: Option<crate::features::point_pattern::PatternAnchor>,
     /// Where a sweep's profile lies on its path (mitcad#795).
     pub sweep_place: Option<crate::features::sweep::SweepPlace>,
@@ -1984,6 +2001,11 @@ pub struct Document<K: Kernel> {
     /// The last loaded or saved design's folder. Runtime context only:
     /// copied appearances resolve relative image paths against it.
     source_directory: RwLock<Option<PathBuf>>,
+    /// The folders relative link paths were recorded against by inserts
+    /// into a design with no folder yet (never saved), by path as recorded
+    /// (mitcad#2691): its links are read again from where they were read,
+    /// as an occurrence moved to other options does. Runtime only.
+    link_folders: BTreeMap<String, PathBuf>,
     /// Flat Pattern evaluations (mitcad#208), separate from modelling results.
     flat_cache: flat_patterns::FlatCache<K::Shape>,
     /// Print Analysis meshes and results (mitcad#620), separate from
@@ -2103,6 +2125,7 @@ impl<K: Kernel> Document<K> {
             monitor: None,
             resolver: None,
             source_directory: RwLock::new(None),
+            link_folders: BTreeMap::new(),
             flat_cache: Default::default(),
             print_cache: Default::default(),
             side_caches: Default::default(),
@@ -2207,6 +2230,30 @@ impl<K: Kernel> Document<K> {
             .read()
             .unwrap_or_else(|e| e.into_inner())
             .clone()
+    }
+
+    /// The folder an insert into this design, not saved yet, recorded the
+    /// relative link path `path` against (mitcad#2691); None when the
+    /// design has a folder or the path was not recorded so.
+    pub(crate) fn link_folder(&self, path: &str) -> Option<PathBuf> {
+        if self.source_directory().is_some() {
+            return None;
+        }
+        self.link_folders.get(path).cloned()
+    }
+
+    /// Keeps the folder `base` a linked insert into this design recorded
+    /// `recorded` against, while the design has no folder of its own and the
+    /// path is relative ([`Document::link_folder`]).
+    pub(crate) fn remember_link_folder(&mut self, recorded: &str, base: Option<&Path>) {
+        let Some(base) = base else {
+            return;
+        };
+        if self.source_directory().is_some() || Path::new(recorded).is_absolute() {
+            return;
+        }
+        let folder = std::path::absolute(base).unwrap_or_else(|_| base.to_path_buf());
+        self.link_folders.insert(recorded.to_owned(), folder);
     }
 
     pub(crate) fn set_source_directory(&self, directory: &Path) {
@@ -2516,6 +2563,7 @@ impl<K: Kernel> Document<K> {
             monitor: None,
             resolver: self.resolver.clone(),
             source_directory: RwLock::new(self.source_directory()),
+            link_folders: self.link_folders.clone(),
             flat_cache: Default::default(),
             print_cache: Default::default(),
             side_caches: Default::default(),
@@ -3214,6 +3262,14 @@ impl<K: Kernel> Document<K> {
         {
             recompute = true;
         }
+        // A Split for the print bed takes the printer's bed when its own
+        // is left out (mitcad#2691): a change of it splits again.
+        if !recompute
+            && next.has_bed_splits()
+            && next.design_print_volume() != self.state.design_print_volume()
+        {
+            recompute = true;
+        }
         // Every placement the edit stores is a rotation and a translation
         // (mitcad#1664): one a little off (solver rounding) is straightened,
         // one far off refuses the edit, so no design is kept or saved that
@@ -3287,6 +3343,8 @@ impl<K: Kernel> Document<K> {
                 next.rename_in_tree_options(&old, &new);
                 // So do the formulas of equation curves (mitcad#2237).
                 next.rename_in_equation_curves(&old, &new);
+                // And the form's conditions and formulas (mitcad#2691).
+                next.rename_in_parameter_forms(&old, &new);
             }
         }
         recompute |= next.settle_bindings();
@@ -3301,6 +3359,10 @@ impl<K: Kernel> Document<K> {
         // parameter group (mitcad#2180).
         if next.parameters != self.state.parameters {
             next.parameter_groups.retain_users(&next.parameters);
+            // So do its form properties (mitcad#2691).
+            let parameters = &next.parameters;
+            next.parameter_forms
+                .retain(|id, _| parameters.get(*id).is_some());
         }
         // Studies and contact sets lose what deleted joints and
         // occurrences leave behind (mitcad#454).
@@ -3486,6 +3548,9 @@ impl<K: Kernel> Document<K> {
         // Where an assembly cut lies against what it machines (mitcad#2131).
         let framed = self.with_machined_frames(def, None);
         let def = framed.as_ref();
+        // A rigid group holds its members where they are (mitcad#2946).
+        let grouped = self.with_group_placements(def, None);
+        let def = grouped.as_ref();
         // A new component of a component that takes none goes beside it
         // (mitcad#292).
         let beside = self.component_parent_beside(component);
@@ -3552,6 +3617,9 @@ impl<K: Kernel> Document<K> {
         // Where an assembly cut lies against what it machines (mitcad#2131).
         let framed = self.with_machined_frames(def, Some(uid));
         let def = framed.as_ref();
+        // A rigid group holds its members where they are (mitcad#2946).
+        let grouped = self.with_group_placements(def, Some(uid));
+        let def = grouped.as_ref();
         // What works only on its geometry when the operation changes
         // (mitcad#2185).
         let follow = self.operation_follow(uid, def);
@@ -4105,7 +4173,7 @@ impl<K: Kernel> Document<K> {
                 .into());
             }
             state.parameters.remove(id)?;
-            state.favorites.remove(&id);
+            state.parameter_forms.remove(&id);
             Ok((format!("Delete Parameter {name}"), (), false))
         })
     }
@@ -5077,6 +5145,7 @@ impl<K: Kernel> Document<K> {
                         outline: group.outline,
                         automatic,
                         boundaries: Vec::new(),
+                        part: None,
                     });
                 }
             }
@@ -5498,6 +5567,9 @@ impl<K: Kernel> Document<K> {
         };
         self.check_profiles(def)?;
         let beside = self.component_parent_beside(component);
+        // A rigid group holds its members where they are (mitcad#2946).
+        let grouped = self.with_group_placements(def, None);
+        let def = grouped.as_ref();
         let mut state = self.state.clone();
         let added = state.add_feature_in(def, name, component)?;
         state.place_made_beside(added.uid, None, beside);
@@ -5529,6 +5601,9 @@ impl<K: Kernel> Document<K> {
     ) -> Result<PreviewReport, ModelError> {
         self.check_profiles(def)?;
         let (made, beside) = self.made_and_beside(uid);
+        // A rigid group holds its members where they are (mitcad#2946).
+        let grouped = self.with_group_placements(def, Some(uid));
+        let def = grouped.as_ref();
         let mut state = self.state.clone();
         let (_, kept) = state.edit_feature_keeping(uid, def)?;
         state.place_made_beside(uid, made, beside);
@@ -5695,6 +5770,11 @@ impl<K: Kernel> Document<K> {
                 .result(uid)
                 .and_then(|r| r.output.as_ref())
                 .map(|o| o.elements.clone())
+                .unwrap_or_default(),
+            element_points: result
+                .result(uid)
+                .and_then(|r| r.output.as_ref())
+                .map(|o| o.element_points.clone())
                 .unwrap_or_default(),
             anchor: result
                 .result(uid)
@@ -5903,8 +5983,12 @@ fn display_only(a: &DocState, b: &DocState) -> bool {
 }
 
 /// Display names of every body the timeline creates: the stored name, or
-/// the next free `Body<n>` in the order the bodies first appear.
-fn display_names<S>(state: &DocState, result: &Recomputed<S>) -> BTreeMap<BodyUid, String> {
+/// the next free `Body<n>` in the order the bodies first appear (also a
+/// derived part's names of its source's bodies, mitcad#2909).
+pub(crate) fn display_names<S>(
+    state: &DocState,
+    result: &Recomputed<S>,
+) -> BTreeMap<BodyUid, String> {
     let mut names = state.body_names.clone();
     let mut used: BTreeSet<String> = names.values().cloned().collect();
     let mut next = 1;
@@ -5932,6 +6016,15 @@ fn display_names<S>(state: &DocState, result: &Recomputed<S>) -> BTreeMap<BodyUi
                 .map(|f| f.name.clone())
                 .filter(|name| !used.contains(name));
             if let Some(name) = envelope {
+                used.insert(name.clone());
+                names.insert(*uid, name);
+                continue;
+            }
+            // A Split for the print bed's pieces and pins are named after
+            // the body it split (mitcad#2691): `Shelf piece 1`.
+            let part =
+                bed_split::part_name(state, &names, *uid).filter(|name| !used.contains(name));
+            if let Some(name) = part {
                 used.insert(name.clone());
                 names.insert(*uid, name);
                 continue;
@@ -6036,6 +6129,8 @@ mod flange_profile;
 // Flex items (mitcad#1713).
 mod flex;
 pub use flex::{EndPortView, FlexLength, FlexTypeWrite, PortsSeen};
+// Kerf Cuts features: their layouts (mitcad/Mitcad#964).
+mod kerf_cuts;
 // The direction of gravity (mitcad#1713, Part B).
 mod gravity;
 // A Flex item let hang (mitcad#1713).
@@ -6198,9 +6293,23 @@ pub use replace_component::{
 };
 // Interference checks kept in the document (mitcad#2664).
 pub use analyses::{InterferenceAnalysis, InterferenceBody};
+// Typed and published parameters, their form properties and the design's
+// form (mitcad#2691).
+mod parameter_forms;
+pub use parameter_forms::{
+    Allowed, AllowedValue, FieldEdit, Form, FormField, FormSection, GroupEdit,
+};
+// Split for the print bed: the printer's bed it reads, its pieces' names
+// and the alike pieces a print plate counts (mitcad#2691).
+mod bed_split;
 // A design linked with its components and options: a row and values of
 // its own, followed in place (mitcad#2695).
 mod link_tree_options;
+// Inserted configurable components shared by their values, one occurrence
+// in other values, values kept per occurrence and the component's form
+// (mitcad#2691).
+mod component_reuse;
+pub use component_reuse::{ComponentForm, VariantFamily};
 // Thickness Analysis kept in the document (mitcad#2639).
 mod thickness_analysis;
 pub use thickness_analysis::{
@@ -6275,5 +6384,19 @@ mod midsurface;
 mod board_design;
 mod board_link;
 pub use board_link::{BoardInsert, BoardInserted, is_board_path};
+// MitCad's folders for the variables of boards' 3D model paths (mitcad#3110).
+pub use board_design::{board_model_folders, set_board_model_folders};
 // Copy and paste of a planar sketch as a sketch of its own (mitcad#2904).
 mod sketch_paste;
+// Library designs of several parts (mitcad#2909): a component per part,
+// the parts' options shared.
+mod design_parts;
+// New bodies made from a body (a pattern's copies, Move/Copy's, a split's
+// pieces) show and weigh as it does until they get a material or an
+// appearance of their own (mitcad#3103).
+mod made_from;
+
+// The faces of linked designs followed when their files are read again
+// (mitcad#3087): references stay on their faces when a linked body lists
+// its faces in another order.
+mod linked_faces;

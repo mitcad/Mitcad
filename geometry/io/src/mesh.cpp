@@ -14,10 +14,13 @@
 #include <memory>
 #include <mutex>
 #include <new>
+#include <numeric>
+#include <set>
 #include <system_error>
 #include <thread>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
@@ -54,6 +57,7 @@
 #include <IMeshTools_CurveTessellator.hxx>
 #include <IMeshTools_MeshAlgo.hxx>
 #include <IMeshTools_MeshAlgoFactory.hxx>
+#include <IMeshTools_MeshBuilder.hxx>
 #include <IMeshTools_ModelAlgo.hxx>
 #include <IMeshTools_Parameters.hxx>
 #include <Message_ProgressIndicator.hxx>
@@ -66,6 +70,7 @@
 #include <Precision.hxx>
 #include <Standard_ErrorHandler.hxx>
 #include <Standard_Failure.hxx>
+#include <Standard_NumericError.hxx>
 #include <Standard_OutOfMemory.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
@@ -438,13 +443,56 @@ bool segments_cross(const WireSegment& s, const WireSegment& t) {
   return ((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0)) && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0));
 }
 
-// The pairs of edges of different wires of a face whose polygons cross in
-// the face's parameter plane, each pair once.
-std::vector<std::pair<IMeshData::IEdgePtr, IMeshData::IEdgePtr>> crossing_wire_edges(
-    const IMeshData::IFaceHandle& face) {
-  std::vector<std::pair<IMeshData::IEdgePtr, IMeshData::IEdgePtr>> pairs;
+using EdgePairs = std::vector<std::pair<IMeshData::IEdgePtr, IMeshData::IEdgePtr>>;
+
+// Adds the pair of `s`'s and `t`'s edges to `pairs` unless it is there.
+void add_edge_pair(EdgePairs& pairs, const WireSegment& s, const WireSegment& t) {
+  const auto known = [&s, &t](const std::pair<IMeshData::IEdgePtr, IMeshData::IEdgePtr>& pair) {
+    return (pair.first == s.edge && pair.second == t.edge) || (pair.first == t.edge && pair.second == s.edge);
+  };
+  if (std::none_of(pairs.begin(), pairs.end(), known)) {
+    pairs.emplace_back(s.edge, t.edge);
+  }
+}
+
+// The pairs of different edges of one wire whose polygons cross
+// (mitcad#2954), added to `pairs`: the segments swept along u (sorted by
+// their smallest u, each compared with the segments that start before it
+// ends there and overlap it in v), so that a wire of many points costs
+// about as much as sorting them.
+void add_crossing_edges_of_wire(const std::vector<WireSegment>& segments, EdgePairs& pairs) {
+  std::vector<std::size_t> order(segments.size());
+  std::iota(order.begin(), order.end(), std::size_t{0});
+  const auto low_u = [&segments](std::size_t i) { return std::min(segments[i].a.X(), segments[i].b.X()); };
+  std::sort(order.begin(), order.end(), [&low_u](std::size_t i, std::size_t j) { return low_u(i) < low_u(j); });
+  for (std::size_t k = 0; k < order.size(); ++k) {
+    const WireSegment& s = segments[order[k]];
+    const double high_u = std::max(s.a.X(), s.b.X());
+    const double low_v = std::min(s.a.Y(), s.b.Y());
+    const double high_v = std::max(s.a.Y(), s.b.Y());
+    for (std::size_t j = k + 1; j < order.size() && !(low_u(order[j]) > high_u); ++j) {
+      const WireSegment& t = segments[order[j]];
+      if (t.edge == s.edge || std::max(t.a.Y(), t.b.Y()) < low_v || std::min(t.a.Y(), t.b.Y()) > high_v) {
+        continue;
+      }
+      if (segments_cross(s, t)) {
+        add_edge_pair(pairs, s, t);
+      }
+    }
+  }
+}
+
+// The pairs of edges of a face whose polygons cross in the face's parameter
+// plane, each pair once: edges of different wires, and different edges of
+// one wire (mitcad#2954: two edges of a plane's outer wire that pass closer
+// than their chords sag, crossing at less than the 5 degrees BRepMesh's
+// check of a wire's own crossings passes over; the plane was left without a
+// triangulation at High). Edges that touch (neighbours in a wire) are told
+// apart by their distance in separate_close_wires.
+EdgePairs crossing_wire_edges(const IMeshData::IFaceHandle& face) {
+  EdgePairs pairs;
   const int wires = face->WiresNb();
-  if (wires < 2) {
+  if (wires < 1) {
     return pairs;
   }
   std::vector<std::vector<WireSegment>> segments(static_cast<std::size_t>(wires));
@@ -462,6 +510,9 @@ std::vector<std::pair<IMeshData::IEdgePtr, IMeshData::IEdgePtr>> crossing_wire_e
         boxes[static_cast<std::size_t>(w)].Add(gp_Pnt2d(b));
       }
     }
+  }
+  for (const std::vector<WireSegment>& wire : segments) {
+    add_crossing_edges_of_wire(wire, pairs);
   }
   const auto box_of = [](const WireSegment& s) {
     Bnd_Box2d box;
@@ -489,15 +540,8 @@ std::vector<std::pair<IMeshData::IEdgePtr, IMeshData::IEdgePtr>> crossing_wire_e
       }
       for (const WireSegment* s : near1) {
         for (const WireSegment* t : near2) {
-          if (!segments_cross(*s, *t)) {
-            continue;
-          }
-          const auto known = [s, t](const std::pair<IMeshData::IEdgePtr, IMeshData::IEdgePtr>& pair) {
-            return (pair.first == s->edge && pair.second == t->edge) ||
-                   (pair.first == t->edge && pair.second == s->edge);
-          };
-          if (std::none_of(pairs.begin(), pairs.end(), known)) {
-            pairs.emplace_back(s->edge, t->edge);
+          if (segments_cross(*s, *t)) {
+            add_edge_pair(pairs, *s, *t);
           }
         }
       }
@@ -519,8 +563,11 @@ constexpr int kSeparationRounds = 4;
 // circle joined to it), then cross each other wherever the chords of the
 // outer one sag inside the inner one, and the face cannot be triangulated:
 // BRepMesh leaves it without triangles, or with the outer wire's polygon
-// filled and the hole's points unused. Here each pair of edges of
-// different wires of a face whose polygons cross, the curves themselves
+// filled and the hole's points unused. The same holds for two edges of one
+// wire that pass that close without touching (mitcad#2954: a plane's outer
+// wire, left without triangles at High). Here each pair of edges of
+// different wires of a face, or different edges of one wire
+// (crossing_wire_edges), whose polygons cross, the curves themselves
 // apart (more than twice their tolerances in the model's space), is
 // discretized again at a quarter of their distance (no finer than
 // Precision::Confusion), so that neither polygon sags as far as the other
@@ -536,7 +583,7 @@ void separate_close_wires(const occ::handle<IMeshData_Model>& model, const IMesh
   std::vector<int> faces;
   for (int i = 0; i < model->FacesNb(); ++i) {
     const IMeshData::IFaceHandle& face = model->GetFace(i);
-    if (face->WiresNb() > 1 && !face->IsSet(IMeshData_Failure)) {
+    if (face->WiresNb() > 0 && !face->IsSet(IMeshData_Failure)) {
       faces.push_back(i);
     }
   }
@@ -690,6 +737,14 @@ struct MeshShared {
   bool abandoned = false;
   std::size_t busy = 0;      // faces being triangulated (PrivateFaceAlgo)
   std::size_t left = 0;      // of them, abandoned
+  // MeshOptions::face_seconds, and whether the abandon gave up faces for
+  // their time (MeshReport::overdue) rather than after a stop.
+  double face_seconds = 0.0;
+  bool overdue = false;
+  // The faces given up for their time, by their index in the mesher's
+  // model (mitcad#3066): their threads may still write their status flags,
+  // so the meshing reads them as failed instead (BoundedMesh).
+  std::vector<int> given_up;
   bool timed = false;        // each face's time into `times`
   std::vector<MeshReport::FaceTime> times;
   std::atomic<std::size_t> redone{0}; // CheckedPlaneAlgo
@@ -1364,7 +1419,16 @@ struct FaceWork {
       OSD::SetThreadLocalSignal(OSD::SignalMode(), catch_fpe);
       const occ::handle<SharedStop> stop = new SharedStop(shared);
       for (int index = next++; index < model->FacesNb(); index = next++) {
+        {
+          const std::lock_guard<std::mutex> lock(mutex);
+          under_way[index] = Clock::now();
+        }
         process(index, stop->Start());
+        {
+          const std::lock_guard<std::mutex> lock(mutex);
+          under_way.erase(index);
+          late.erase(index); // ended late, before the meshing gave it up
+        }
       }
     } catch (const Standard_OutOfMemory&) {
       shared->out_of_memory = true;
@@ -1391,6 +1455,10 @@ struct FaceWork {
   // Set, under `mutex`, when the meshing gives up the workers still
   // running; each of them counts in g_abandonedWorkers until it ends.
   bool abandoned = false;
+  // Under `mutex`: the faces being triangulated, by index, with when each
+  // started, and those of them past MeshOptions::face_seconds (mitcad#3031).
+  std::map<int, Clock::time_point> under_way;
+  std::set<int> late;
 };
 
 // A detached worker of StoppableFaceDiscret (mitcad#936): its faces, then
@@ -1418,6 +1486,10 @@ void work_on_faces(std::shared_ptr<FaceWork> work) {
 // under way are counted (MeshShared::left), their results discarded when
 // they end (PrivateFaceAlgo), and this returns as stopped; the workers
 // still running count in abandoned_faces until they end (mitcad#936).
+// With MeshOptions::face_seconds, a face under way longer than that is
+// late: another worker takes the faces not taken yet in place of its own,
+// and once every worker still running is on a late face, those faces are
+// abandoned the same way without a stop (mitcad#3031).
 // Without such a range, BRepMesh's own parallel loop.
 class StoppableFaceDiscret : public IMeshTools_ModelAlgo {
 public:
@@ -1464,7 +1536,10 @@ protected:
       work->run(); // no thread to be had: here, to the end
     }
     const auto grace = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(kMeshAbandonSeconds));
+    const auto face_limit =
+        std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(m_shared->face_seconds));
     bool stopped = false;
+    bool overdue = false;
     Clock::time_point deadline;
     std::unique_lock<std::mutex> lock(work->mutex);
     while (work->running > 0) {
@@ -1479,12 +1554,20 @@ protected:
         if (stopped) {
           m_shared->stop = true;
           deadline = Clock::now() + grace;
+        } else if (m_shared->face_seconds > 0.0 && lateFaces(work, face_limit)) {
+          overdue = true; // every worker left is on a face past its time
+          break;
         }
       } else if (Clock::now() >= deadline) {
         break;
       }
     }
     const bool abandon = work->running > 0;
+    const std::size_t late = work->late.size();
+    std::vector<int> givenUp;
+    if (abandon && overdue) {
+      givenUp.assign(work->late.begin(), work->late.end());
+    }
     if (abandon) {
       // Counted before any of them can end (under the work's mutex, which
       // each takes to end; work_on_faces counts it off).
@@ -1495,10 +1578,38 @@ protected:
     if (abandon) {
       const std::lock_guard<std::mutex> guard(m_shared->mutex);
       m_shared->abandoned = true;
-      m_shared->left = m_shared->busy;
+      m_shared->overdue = overdue;
+      m_shared->left = overdue ? late : m_shared->busy;
+      m_shared->given_up = std::move(givenUp);
+      // Given up for their time, not stopped: BRepMesh goes on as after a
+      // face it failed on, without its post-processing (the faces' edges'
+      // polygons on their triangulations), which would read the faces
+      // still under way. The stop is not set: the given-up faces' status
+      // is not marked as a user break, so the meshing reads as not stopped.
       return false;
     }
     return range.More();
+  }
+
+  // With MeshOptions::face_seconds (mitcad#3031), under the work's mutex:
+  // marks the faces under way past `limit` as late, starts a worker in
+  // place of each one's, for the faces not taken yet, and returns whether
+  // every worker still running is on a late face (so every other face is
+  // done or was never taken by a worker that failed).
+  static bool lateFaces(const std::shared_ptr<FaceWork>& work, Clock::duration limit) {
+    const Clock::time_point now = Clock::now();
+    for (const auto& [index, since] : work->under_way) {
+      if (now - since < limit || !work->late.insert(index).second) {
+        continue;
+      }
+      ++work->running;
+      try {
+        std::thread(work_on_faces, work).detach();
+      } catch (const std::system_error&) {
+        --work->running;
+      }
+    }
+    return !work->late.empty() && static_cast<std::size_t>(work->running) == work->late.size();
   }
 
 private:
@@ -1530,6 +1641,7 @@ public:
         m_asked(options.linear_deflection), m_record(options.size_deviation > 0.0 || options.hold_face_triangles),
         m_report(report), m_shared(std::make_shared<MeshShared>()) {
     m_shared->timed = m_report != nullptr;
+    m_shared->face_seconds = options.face_seconds;
     const std::size_t held = options.hold_face_triangles ? options.face_triangles : 0;
     SetFaceDiscret(new StoppableFaceDiscret(
         new FaceAlgoFactory(options.fast_planes, options.check_planes, held, m_smallCircles, m_shared), m_shared));
@@ -1600,7 +1712,7 @@ public:
     if (m_report != nullptr) {
       const std::lock_guard<std::mutex> lock(m_shared->mutex);
       if (m_shared->abandoned) {
-        m_report->abandoned += m_shared->left;
+        (m_shared->overdue ? m_report->overdue : m_report->abandoned) += m_shared->left;
       }
     }
     return done;
@@ -1617,6 +1729,15 @@ public:
 
   // Whether an allocation failed in a face's triangulation (mitcad#936).
   bool outOfMemory() const { return m_shared->out_of_memory.load(); }
+
+  // The faces given up for their time (MeshShared::given_up), by their
+  // index in the model, sorted.
+  std::vector<int> givenUp() const {
+    const std::lock_guard<std::mutex> lock(m_shared->mutex);
+    std::vector<int> faces = m_shared->given_up;
+    std::sort(faces.begin(), faces.end());
+    return faces;
+  }
 
 private:
   void add(double MeshReport::*phase, Clock::time_point start) {
@@ -1734,7 +1855,7 @@ public:
     const Clock::time_point start = Clock::now();
     BoundedContext* context = new BoundedContext(m_options, report);
     const occ::handle<IMeshTools_Context> held = context;
-    BRepMesh_IncrementalMesh::Perform(held, range);
+    performWith(held, *context, range);
     if (report != nullptr) {
       report->total += milliseconds_since(start);
     }
@@ -1751,6 +1872,61 @@ public:
   }
 
 private:
+  // BRepMesh_IncrementalMesh::Perform with a context, except that the faces
+  // the meshing gave up for their time (MeshOptions::face_seconds) count as
+  // failed in the status flags instead of having theirs read (mitcad#3066):
+  // a given-up face's thread goes on in the background and may still write
+  // its face's flags (a failure, a stop), and BRepMesh read them on this
+  // thread meanwhile. Their wires' flags are read as before: only the
+  // model's healing, done before any face's triangulation, writes them.
+  void performWith(const occ::handle<IMeshTools_Context>& held, const BoundedContext& context,
+                   const Message_ProgressRange& range) {
+    // BRepMesh_IncrementalMesh::initParameters.
+    if (myParameters.Deflection < Precision::Confusion() || myParameters.Angle < Precision::Angular()) {
+      throw Standard_NumericError("BRepMesh_IncrementalMesh::initParameters : invalid parameter value");
+    }
+    if (myParameters.DeflectionInterior < Precision::Confusion()) {
+      myParameters.DeflectionInterior = myParameters.Deflection;
+    }
+    if (myParameters.MinSize < Precision::Confusion()) {
+      myParameters.MinSize =
+          std::max(IMeshTools_Parameters::RelMinSize() *
+                       std::min(myParameters.Deflection, myParameters.DeflectionInterior),
+                   Precision::Confusion());
+    }
+    if (myParameters.AngleInterior < Precision::Angular()) {
+      myParameters.AngleInterior = 2.0 * myParameters.Angle;
+    }
+    held->SetShape(Shape());
+    held->ChangeParameters() = myParameters;
+    held->ChangeParameters().CleanModel = false;
+    Message_ProgressScope scope(range, "Perform incmesh", 10);
+    IMeshTools_MeshBuilder builder(held);
+    builder.Perform(scope.Next(9));
+    if (!scope.More()) {
+      myStatus = IMeshData_UserBreak;
+      return;
+    }
+    myStatus = IMeshData_NoError;
+    const occ::handle<IMeshData_Model>& model = held->GetModel();
+    if (!model.IsNull()) {
+      const std::vector<int> givenUp = context.givenUp();
+      for (int i = 0; i < model->FacesNb(); ++i) {
+        const IMeshData::IFaceHandle& face = model->GetFace(i);
+        if (std::binary_search(givenUp.begin(), givenUp.end(), i)) {
+          myStatus |= IMeshData_Failure;
+        } else {
+          myStatus |= face->GetStatusMask();
+        }
+        for (int w = 0; w < face->WiresNb(); ++w) {
+          myStatus |= face->GetWire(w)->GetStatusMask();
+        }
+      }
+    }
+    scope.Next(1);
+    setDone();
+  }
+
   MeshOptions m_options;
   MeshReport* m_report;
   bool m_presentation;
@@ -1860,6 +2036,9 @@ std::string MeshReport::line() const {
   }
   if (abandoned > 0) {
     out += "; abandoned " + std::to_string(abandoned);
+  }
+  if (overdue > 0) {
+    out += "; overdue " + std::to_string(overdue);
   }
   return out;
 }

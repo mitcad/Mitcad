@@ -1087,6 +1087,16 @@ QJsonObject MainWindow::mcpTool(const QString& name, const QJsonObject& argument
   if (name == QStringLiteral("document_new")) {
     return mcpNew(arguments);
   }
+  // Suggest with AI's answer (mitcad#2609): the Start page's open publish
+  // form filled; nothing is published.
+  if (name == QStringLiteral("cloud_publish_suggest")) {
+    return mcpPublishSuggest(arguments);
+  }
+  // Refine with AI's answer (mitcad#2626): Send Feedback's open form
+  // filled; nothing is sent.
+  if (name == QStringLiteral("feedback_refine")) {
+    return mcpFeedbackRefine(arguments);
+  }
   // Clicks, keys and dialogs for viewing (mitcad#1735), only in a run
   // started with --mcp-folder.
   if (name == QStringLiteral("ui_click")) {

@@ -369,7 +369,23 @@ protected:
     const auto pages = m_frame.documents();
     m_pressedDocument = index >= 0 && index < pages.size() ? pages[index] : nullptr;
     m_start = event->position().toPoint();
+    const QPointer<MainWindow> pressed = m_pressedDocument;
     QTabBar::mousePressEvent(event);
+    // A click on a design's tab shows that design, also when it was left
+    // on the Start page (Home) while another design was shown
+    // (mitcad#3041): the tab is current by now (QTabBar sets it on the
+    // press, after tabBarClicked, when the old design is still the shown
+    // one), and the design leaves its page in the same click. The shown
+    // design's tab leaves it too: in the top bar's title row (mitcad#1990,
+    // both layouts since mitcad#2082; the owner, 17.11.2026: the Start
+    // page has no workspace panel to leave it by) and in the macOS Docked
+    // tab row under the menu bar, which hides its toolbar over the page
+    // while the tabs show (MainWindow::updateStartToolbar). Only the left
+    // button: a right click opens the tab's menu, a middle click closes it.
+    if (event->button() == Qt::LeftButton && pressed && DocumentFrame::containing(pressed) == &m_frame &&
+        m_frame.activeDocument() == pressed) {
+      pressed->leaveStartPageForDesign();
+    }
   }
   void mouseReleaseEvent(QMouseEvent* event) override {
     if (event->button() == Qt::MiddleButton) {
@@ -486,19 +502,8 @@ DocumentFrame::DocumentFrame(WindowManager& manager)
     updateActiveDocument();
     logShownTab();
   });
-  // A click on the shown design's tab leaves the Start page for the
-  // design: in the top bar's title row (mitcad#1990, both layouts since
-  // mitcad#2082; the owner, 17.11.2026: the Start page has no workspace
-  // panel to leave it by) and in the macOS Docked tab row under the menu
-  // bar, which hides its toolbar over the page while the tabs show
-  // (MainWindow::updateStartToolbar).
-  connect(m_tabs, &QTabBar::tabBarClicked, this, [this](int index) {
-    if (index >= 0 && index == m_tabs->currentIndex()) {
-      if (MainWindow* document = activeDocument()) {
-        document->leaveStartPageForDesign();
-      }
-    }
-  });
+  // A click on a design's tab leaves that design's Start page: in
+  // DocumentTabs::mousePressEvent, once the tab is current (mitcad#3041).
   // Where the shown design's tab is, for the UI tests (ui_click_logged).
   new PlaceWatcher(m_tabs, [this] { logShownTab(); });
   connect(m_tabs, &QTabBar::tabMoved, this, [this](int from, int to) {
@@ -646,7 +651,14 @@ void DocumentFrame::updateDocument(MainWindow* document) {
   const int index = m_stack->indexOf(document);
   if (index < 0) return;
   const QString path = document->documentFilePath();
-  QString title = path.isEmpty() ? tr("Untitled") : QFileInfo(path).completeBaseName();
+  // A design without a file shows the name it was given (a version opened
+  // as a design of its own, an import opened as a new design, mitcad#2456),
+  // else "Untitled", as the window's title does.
+  QString title = path.isEmpty() ? document->documentTitleName() : QFileInfo(path).completeBaseName();
+  // A Community publication opened read-only says so (mitcad#2978).
+  if (const QString community = document->communityTabTitle(); !community.isEmpty()) {
+    title = community;
+  }
   if (document->isWindowModified()) title += QStringLiteral(" •");
   m_tabs->setTabText(index, title);
   m_tabs->setTabToolTip(index, path);

@@ -13,8 +13,9 @@ use crate::configurations::{
     ConfigurationMove, Configurations, ConfigureOutcome, ConfigureReport, OptionValue, RulesReport,
     SelectorMigration, apply_values, cascade,
 };
-use crate::expr::{ParamSpec, Unit, text_literal, value_to_expression};
+use crate::expr::{ParamKind, ParamSpec, Unit, text_literal, value_to_expression};
 use crate::kernel::Kernel;
+use crate::parameter_forms::is_by_formula;
 use crate::parameters::Parameters;
 
 /// What `set_configurations` did besides setting the table.
@@ -208,12 +209,25 @@ impl<K: Kernel> Document<K> {
     /// Chooses option values (the `configure` command): writes each as its
     /// option's constant and runs the cascade, as one undo step (`Configure
     /// Color = Black`). When the cascade cannot repair the change nothing
-    /// changes and the outcome says which rule refused it.
+    /// changes and the outcome says which rule refused it; else it gives
+    /// the warnings of the rules that apply (mitcad#2691).
     pub fn configure(
         &mut self,
         values: &BTreeMap<String, OptionValue>,
     ) -> Result<ConfigureOutcome, ModelError> {
-        let expressions = self.option_expressions(values)?;
+        self.configure_with_resets(values, &BTreeSet::new())
+    }
+
+    /// [`Document::configure`] that also takes any published user
+    /// parameter beside the options, and `resets`, parameters whose
+    /// formula goes back as their expression (mitcad#2691: the design's
+    /// form writes this way): one undo step, the cascade after them.
+    pub fn configure_with_resets(
+        &mut self,
+        values: &BTreeMap<String, OptionValue>,
+        resets: &BTreeSet<String>,
+    ) -> Result<ConfigureOutcome, ModelError> {
+        let expressions = self.option_expressions(values, resets)?;
         // Tried first, so that a refusal is an answer, not an error.
         let mut trial = self.state.parameters.clone();
         let table = self.state.configurations.clone();
@@ -234,10 +248,10 @@ impl<K: Kernel> Document<K> {
             "Configure {}",
             expressions
                 .iter()
-                .map(|(name, expression)| format!(
-                    "{name} = {}",
-                    label_value(&values[name], expression)
-                ))
+                .map(|(name, expression)| match values.get(name) {
+                    Some(value) => format!("{name} = {}", label_value(value, expression)),
+                    None => format!("{name} by formula"),
+                })
                 .collect::<Vec<_>>()
                 .join(", ")
         );
@@ -258,6 +272,7 @@ impl<K: Kernel> Document<K> {
         if same {
             return Ok(ConfigureOutcome {
                 row: row(self),
+                warnings: table.warnings(&self.state.parameters),
                 ..ConfigureOutcome::default()
             });
         }
@@ -290,6 +305,7 @@ impl<K: Kernel> Document<K> {
             moves: self.configuration_moves().to_vec(),
             row: row(self),
             refused: None,
+            warnings: self.state.configurations.warnings(&self.state.parameters),
         })
     }
 
@@ -300,7 +316,7 @@ impl<K: Kernel> Document<K> {
         &self,
         values: &BTreeMap<String, OptionValue>,
     ) -> Result<ConfigureReport, ModelError> {
-        let expressions = self.option_expressions(values)?;
+        let expressions = self.option_expressions(values, &BTreeSet::new())?;
         let table = &self.state.configurations;
         let mut trial = self.state.parameters.clone();
         let before = broken_rules(table, &self.state.parameters)?;
@@ -326,6 +342,9 @@ impl<K: Kernel> Document<K> {
         report.row = table.matching_row(shown).map(|r| r.name.clone());
         report.designation_values = table.designation_values(shown);
         report.problems = table.problems(shown);
+        // Warnings allow the combination (mitcad#2691): apart from the
+        // problems.
+        report.warnings = table.warnings(shown);
         for violation in table.violations(shown).map_err(invalid)? {
             let text = violation.text();
             if !report.problems.contains(&text) {
@@ -344,17 +363,33 @@ impl<K: Kernel> Document<K> {
     }
 
     /// The constants `values` writes, by option, in the table's option
-    /// order; a name that is no option, or a driven option, is refused.
+    /// order, then those of other published user parameters (mitcad#2691)
+    /// by name; `resets` write their formulas. A name that is neither, or
+    /// a driven one (a formula that is not its formula default), is
+    /// refused, and so is a reset without a formula.
     fn option_expressions(
         &self,
         values: &BTreeMap<String, OptionValue>,
+        resets: &BTreeSet<String>,
     ) -> Result<Vec<(String, String)>, ModelError> {
         let table = &self.state.configurations;
         let params = &self.state.parameters;
-        for name in values.keys() {
-            if !table.is_option(name) {
+        let formula_of = |name: &str| {
+            params
+                .find(name)
+                .and_then(|id| self.state.parameter_forms.get(&id))
+                .map_or("", |f| f.formula.as_str())
+        };
+        for name in values.keys().chain(resets) {
+            let id = params.find(name);
+            let published = id.is_some_and(|id| {
+                self.state.is_published(id)
+                    && params.get(id).is_some_and(|p| p.kind() == ParamKind::User)
+            });
+            if !table.is_option(name) && !published {
                 return Err(invalid(format!(
-                    "{name} is not an option of the configurations (options: {})",
+                    "{name} is not an option of the configurations nor a published parameter \
+                     (options: {})",
                     if table.options.is_empty() {
                         "none".to_owned()
                     } else {
@@ -362,10 +397,15 @@ impl<K: Kernel> Document<K> {
                     }
                 )));
             }
-            let driven = params
-                .find(name)
-                .and_then(|id| params.get(id))
-                .is_some_and(|p| !p.expr().is_constant());
+            if resets.contains(name) {
+                if formula_of(name).is_empty() {
+                    return Err(invalid(format!("{name} has no formula to go back to")));
+                }
+                continue;
+            }
+            let driven = id.and_then(|id| params.get(id)).is_some_and(|p| {
+                !p.expr().is_constant() && !is_by_formula(p.expression(), formula_of(name))
+            });
             if driven {
                 return Err(invalid(format!(
                     "option {name} is by formula: its value is calculated from its expression; \
@@ -373,15 +413,27 @@ impl<K: Kernel> Document<K> {
                 )));
             }
         }
+        let written = |name: &String| -> Option<Result<(String, String), ModelError>> {
+            if resets.contains(name) {
+                return Some(Ok((name.clone(), formula_of(name).to_owned())));
+            }
+            let value = values.get(name)?;
+            Some(
+                option_expression(params, name, value)
+                    .map(|expression| (name.clone(), expression))
+                    .map_err(invalid),
+            )
+        };
+        let others: BTreeSet<&String> = values
+            .keys()
+            .chain(resets)
+            .filter(|name| !table.is_option(name))
+            .collect();
         table
             .options
             .iter()
-            .filter_map(|name| values.get(name).map(|value| (name, value)))
-            .map(|(name, value)| {
-                option_expression(params, name, value)
-                    .map(|expression| (name.clone(), expression))
-                    .map_err(invalid)
-            })
+            .chain(others)
+            .filter_map(written)
             .collect()
     }
 }

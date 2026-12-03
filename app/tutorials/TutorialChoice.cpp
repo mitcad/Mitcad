@@ -32,6 +32,7 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "../cloud/CloudCourses.hpp"
 #include "../files/Libraries.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/GlassCard.hpp"
@@ -260,8 +261,9 @@ TutorialChoice::TutorialChoice(Host host, QWidget* parent) : QWidget(parent), m_
   connect(add, &QAction::triggered, this, [this] { addSource(); });
   QAction* update = menu->addAction(tr("Update"));
   update->setObjectName(QStringLiteral("tutorialsUpdate"));
-  update->setToolTip(tr("Fetches the sources' newest tutorials"));
-  connect(update, &QAction::triggered, this, [this] { fetch(TutorialSettings::load().sources); });
+  update->setToolTip(m_host.cloudUpdate ? tr("Fetches the sources' newest tutorials and the courses' from MitCad Cloud")
+                                        : tr("Fetches the sources' newest tutorials"));
+  connect(update, &QAction::triggered, this, [this] { updateAll(); });
   m_sources->setMenu(menu);
   header->addWidget(m_sources);
   column->addLayout(header);
@@ -356,6 +358,53 @@ void TutorialChoice::fetch(const QStringList& urls) {
   }
 }
 
+void TutorialChoice::updateAll() {
+  fetch(TutorialSettings::load().sources);
+  if (!m_host.cloudUpdate) {
+    return;
+  }
+  QPointer<TutorialChoice> self(this);
+  m_host.cloudUpdate([self](const QString& note) {
+    if (self == nullptr) {
+      return;
+    }
+    self->m_cloudNote = note;
+    self->refresh();
+  });
+}
+
+void TutorialChoice::listCloudLessons() {
+  if (!m_host.startLesson) {
+    return;
+  }
+  // The courses installed from MitCad Cloud (mitcad#2401,
+  // cloud/CloudCourses.hpp): no network.
+  QStringList ids;
+  for (const ListedTutorial& listed : std::as_const(m_listed)) {
+    ids << listed.id();
+  }
+  for (const CloudLesson& lesson : installedCloudLessons(tutorialsDirectory())) {
+    ListedTutorial listed;
+    listed.tutorial = lesson.tutorial;
+    listed.rev = lesson.tutorial.value(QStringLiteral("version")).toString();
+    listed.source = tr("MitCad Cloud: %1").arg(lesson.courseTitle);
+    listed.folder = lesson.folder;
+    listed.page = lesson.page;
+    listed.course = lesson.course;
+    listed.from = lesson.author.isEmpty()
+                      ? tr("From MitCad Cloud at %1").arg(lesson.serviceHost)
+                      : tr("By %1, from MitCad Cloud at %2").arg(lesson.author, lesson.serviceHost);
+    // One card per id: its progress and its controls are kept by it.
+    if (listed.id().isEmpty() || ids.contains(listed.id())) {
+      qWarning().noquote() << QStringLiteral("Tutorials: the MitCad Cloud course %1's lesson %2 is listed already")
+                                  .arg(lesson.course, listed.id());
+      continue;
+    }
+    ids << listed.id();
+    m_listed << listed;
+  }
+}
+
 void TutorialChoice::refresh() {
   const TutorialSettings settings = TutorialSettings::load();
   const QJsonArray sources = listedSources(settings.sources);
@@ -367,6 +416,7 @@ void TutorialChoice::refresh() {
     }
   }
   m_listed = listedTutorials(sources, settings.sources);
+  listCloudLessons();
 
   // The language: the UI's by default, a choice only between several.
   const QStringList languages = tutorialLanguages(m_listed);
@@ -496,7 +546,7 @@ void TutorialChoice::refresh() {
     }
     details << listed.source;
     auto* detailLine = new LineText(details.join(QStringLiteral("  ·  ")), ColorRole::TextSecondary, 0.85, false);
-    detailLine->setToolTip(QDir::toNativeSeparators(listed.url));
+    detailLine->setToolTip(listed.folder.isEmpty() ? QDir::toNativeSeparators(listed.url) : listed.from);
     bottom->addWidget(detailLine, 1, Qt::AlignVCenter);
     auto* start = new CapsuleButton(action, true);
     start->setObjectName(QStringLiteral("tutorialStart_") + id);
@@ -510,7 +560,10 @@ void TutorialChoice::refresh() {
     m_cardWidgets.append(card);
     new PlaceWatcher(start, [this] { logPlaces(); });
     qInfo().noquote() << QStringLiteral("Tutorials: listed %1 (%2) from %3: %4")
-                             .arg(id, titleText, listed.url, progress.words());
+                             .arg(id, titleText,
+                                  listed.folder.isEmpty() ? listed.url
+                                                          : QStringLiteral("MitCad Cloud course %1").arg(listed.course),
+                                  progress.words());
   }
   if (m_cardWidgets.isEmpty()) {
     const bool none = settings.sources.isEmpty();
@@ -519,7 +572,12 @@ void TutorialChoice::refresh() {
     qInfo().noquote() << QStringLiteral("Tutorials: none listed (%1)")
                              .arg(none ? QStringLiteral("no sources") : QStringLiteral("none fetched"));
   }
-  m_note->setVisible(m_cardWidgets.isEmpty());
+  // The last Update's note about the courses from MitCad Cloud (a course
+  // removed, one that could not be updated), in place of the note above.
+  if (!m_cloudNote.isEmpty()) {
+    m_note->setText(m_cloudNote);
+  }
+  m_note->setVisible(m_cardWidgets.isEmpty() || !m_cloudNote.isEmpty());
   m_cards->setVisible(!m_cardWidgets.isEmpty());
   m_columns = 0; // placed again
   layoutCards();
@@ -596,6 +654,13 @@ void TutorialChoice::startTutorial(const ListedTutorial& tutorial, bool over) {
   // Once the click is done: the start may ask a question, or take the Start
   // page away.
   QTimer::singleShot(0, this, [this, tutorial] {
+    if (!tutorial.folder.isEmpty()) {
+      // A lesson of a course from MitCad Cloud: installed already.
+      if (m_host.startLesson) {
+        m_host.startLesson(tutorial.folder, tutorial.page, tutorial.tutorial, tutorial.course);
+      }
+      return;
+    }
     if (m_host.start) {
       m_host.start(tutorial.url, tutorial.tutorial);
     }
@@ -606,6 +671,19 @@ QString TutorialChoice::pictureFile(const ListedTutorial& listed) const {
   const QString picture = listed.tutorial.value(QStringLiteral("picture")).toString();
   if (picture.isEmpty()) {
     return QString();
+  }
+  if (!listed.folder.isEmpty()) {
+    // A lesson of a course from MitCad Cloud: the picture in its installed
+    // folder, never a file outside it.
+    const QString root = QFileInfo(listed.folder).canonicalFilePath();
+    const QString file = QFileInfo(QDir(listed.folder).filePath(picture)).canonicalFilePath();
+#ifdef Q_OS_WIN
+    const Qt::CaseSensitivity sensitivity = Qt::CaseInsensitive;
+#else
+    const Qt::CaseSensitivity sensitivity = Qt::CaseSensitive;
+#endif
+    return !root.isEmpty() && !file.isEmpty() && file.startsWith(root + QLatin1Char('/'), sensitivity) ? file
+                                                                                                         : QString();
   }
   // One file per version of the source: a newer version's picture is read
   // again.

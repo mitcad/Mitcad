@@ -3,6 +3,7 @@
 # check-all sources: app/browser/FavoriteParametersCard.cpp app/browser/FavoriteParametersCard.hpp
 # check-all sources: app/browser/FavoriteParameterRows.cpp app/browser/FavoriteParameterRows.hpp
 # check-all sources: app/browser/MainWindowFavoriteParameters.cpp app/browser/BrowserController.cpp
+# check-all sources: app/forms/ParameterForm.cpp app/forms/ParameterForm.hpp app/forms/FormData.cpp
 # check-all sources: app/browser/ParametersDialog.cpp app/framework/FloatingLayout.cpp app/framework/GlassCard.cpp
 # check-all sources: app/MainWindowDocks.cpp app/framework/TestDriver.cpp tools/cli
 # check-all sources: tools/ui-scripts/favorite-parameters.mitcad-ui tools/ui-scripts/favorite-parameters.json
@@ -15,10 +16,11 @@
 # of tools/ui-scripts/favorite-parameters.json, in the Floating layout and
 # then in the Docked one: MANAGE > Favorite Parameters shows the empty
 # card, its Open Parameters... the Parameters window where two parameters
-# are starred (one with a slider, one a formula); a value typed (one undo
-# step), the slider dragged (the field shows the value at the handle, the
-# model takes it on release), a value above the strict maximum refused
-# (the old value kept, the reason shown, Esc restores), undo followed, a
+# are starred (one a slider, one by its formula); the card shows them as
+# the design's form does (mitcad#2691); a value typed (one undo step), the
+# slider dragged (the field shows the value at the handle, the model takes
+# it on release), a value above the strict maximum refused (the old value
+# kept, the reason in the form's notice), undo followed, a
 # favorite unstarred (its row goes), the empty state again; the toggle
 # hides and shows it. After each layout's run a second start finds the
 # card shown as chosen and its own close button hides it
@@ -67,7 +69,7 @@ for layout in floating docked; do
   echo "--- $layout: the card's rows, fields and slider"
   run_script favorite-parameters.mitcad-ui "$layout" "Favorite Parameters ($layout)"
   ui_expect_log 'Favorite parameter width set: 900 mm = 900 mm' "$layout: a typed value, the unit added"
-  ui_expect_log 'Favorite parameter width refused: 2600: ' "$layout: a value above the strict maximum refused"
+  ui_expect_log 'Favorite parameter width refused: 2600 mm: ' "$layout: a value above the strict maximum refused"
   ui_expect_log 'Favorite parameters card: none' "$layout: the empty card"
   for picture in empty light dark drag; do
     [ -s "$work/favorite-parameters-$picture-$layout.png" ] || ui_fail "no picture $picture ($layout)"

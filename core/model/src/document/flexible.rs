@@ -135,6 +135,10 @@ impl<K: Kernel> Document<K> {
             )));
         }
         let motions = kind.motions(slide);
+        // Its limits hold here as in the joint's own component
+        // (mitcad#2911): a value past them is refused, as `drive_joint`
+        // refuses it, not kept to be held at the limit.
+        let limits = self.state.joint_limits(joint);
         let mut set: BTreeMap<Motion, Option<f64>> = BTreeMap::new();
         for (motion, value) in values {
             if !motions.contains(motion) {
@@ -144,6 +148,13 @@ impl<K: Kernel> Document<K> {
                 .as_ref()
                 .map(|v| self.motion_value(v, *motion))
                 .transpose()?;
+            if let (Some(v), Some((min, max))) = (value, limits.get(motion))
+                && (min.is_some_and(|min| v < min - 1e-9) || max.is_some_and(|max| v > max + 1e-9))
+            {
+                return Err(invalid(format!(
+                    "the position of {motion} is outside its limits"
+                )));
+            }
             set.insert(*motion, value);
         }
         // Contact sets (mitcad#454): from where the joint is in the

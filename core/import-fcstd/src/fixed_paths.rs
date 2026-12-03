@@ -10,6 +10,10 @@
 //!   (Angle) has no fixed helix path: its stored edges (the B-splines
 //!   FreeCAD builds of it) are a path of fixed curves. Both also as model
 //!   curves, which a Part extrusion extrudes (mitcad#2856).
+//! - [`Importer::part_helix_sizes`]: a cylindrical Part helix's sizes as
+//!   a Helix Curve's (mitcad#2896): its radius, pitch and turns (Height /
+//!   Pitch), each FreeCAD's expression where one drives the property, so
+//!   the Helix Curve follows the parameters the helix follows.
 //! - [`fixed_curves`]: curves in model space (an object's stored edges in
 //!   no plane) as a `fixed_curves` path.
 
@@ -19,6 +23,7 @@ use serde_json::{Value, json};
 
 use super::Importer;
 use super::history::Target;
+use super::params::{Kind, Q};
 use mitcad_import_base::geom::unit;
 
 /// The most edges of an object a fixed path reads.
@@ -36,6 +41,26 @@ pub(super) struct PartHelix {
     /// What the report says of it (the import is partial: FreeCAD's sizes
     /// are not carried over).
     pub note: String,
+}
+
+/// A cylindrical Part helix's sizes as a Helix Curve's (mitcad#2896):
+/// FreeCAD's values, each with its expression where one drives it.
+pub(super) struct HelixSizes {
+    pub radius: Q,
+    pub pitch: Q,
+    /// Height / Pitch.
+    pub revolutions: Q,
+}
+
+impl HelixSizes {
+    /// Puts the sizes in a `helix_curve` definition of the helix
+    /// ([`super::part::helix_curve`]): the same numbers, as expressions
+    /// where FreeCAD's are parametric.
+    pub fn apply(&self, def: &mut Value) {
+        def["radius"] = self.radius.json();
+        def["pitch"] = self.pitch.json();
+        def["revolutions"] = self.revolutions.json();
+    }
 }
 
 impl<K: Kernel> Importer<'_, '_, K> {
@@ -111,6 +136,28 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 h.name
             ),
         })
+    }
+
+    /// A cylindrical Part helix's (`h`) sizes as a Helix Curve's
+    /// (mitcad#2896): Radius, Pitch, and the turns Height / Pitch, each
+    /// FreeCAD's expression of the property where one drives it (else
+    /// FreeCAD's number). Call it only once the definition that uses them
+    /// is made: it marks the properties' expressions as carried over.
+    pub(super) fn part_helix_sizes(&mut self, h: &Object) -> HelixSizes {
+        let radius = self.prop(h, "Radius", Kind::Length, 0.0);
+        let pitch = self.prop(h, "Pitch", Kind::Length, 0.0);
+        let height = self.prop(h, "Height", Kind::Length, 0.0);
+        let revolutions = Q::combine(
+            &[&height, &pitch],
+            height.value / pitch.value,
+            Kind::Number,
+            |o| format!("{} / {}", o[0], o[1]),
+        );
+        HelixSizes {
+            radius,
+            pitch,
+            revolutions,
+        }
     }
 }
 

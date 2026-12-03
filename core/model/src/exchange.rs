@@ -79,6 +79,7 @@ pub use urdf::{UrdfExported, UrdfOptions, UrdfPlan};
 // Faces coloured on their own in STEP and IGES files as face appearances,
 // and face appearances written as the faces' colours (mitcad#2313).
 mod face_colors;
+pub(crate) use face_colors::{color_key, imported_color_look};
 
 // The data the kernel reads and writes, below the model (mitcad#777).
 pub use mitcad_model_base::exchange::{
@@ -1278,9 +1279,7 @@ impl<K: Kernel> Document<K> {
             return Ok((mesh, color));
         }
         let own = color.unwrap_or_else(|| {
-            self.body_attributes(body.uid)
-                .appearance
-                .as_deref()
+            self.body_appearance(body.uid)
                 .and_then(|id| self.appearance(id))
                 .map_or_else(
                     || crate::appearance::Appearance::default().display_color(),

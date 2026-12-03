@@ -349,6 +349,8 @@ void MainWindow::occurrenceDragStarted(const SelectionItem& item, const gp_Pnt& 
   state.parent = parent.isEmpty() ? gp_Trsf() : m_placements.value(parent);
   state.grabbed = grabbed.Transformed(state.parent.Inverted());
   state.target = state.grabbed;
+  state.reached = state.grabbed;
+  state.serial = ++m_dragSerial;
   state.bodies = m_viewer->shownBodies();
   std::function<QString(const QVector<DocumentSnapshot::Occurrence>&)> nameOf =
       [&](const QVector<DocumentSnapshot::Occurrence>& level) {
@@ -371,18 +373,57 @@ void MainWindow::occurrenceDragStarted(const SelectionItem& item, const gp_Pnt& 
 }
 
 void MainWindow::occurrenceDragged(const gp_Pnt& target) {
-  if (!m_drag || modelBusy()) {
+  if (!m_drag) {
     return;
   }
   m_drag->target = target.Transformed(m_drag->parent.Inverted());
-  QJsonObject answer;
-  try {
-    answer = queryObject({{QStringLiteral("query"), QStringLiteral("joint_drag")},
-                          {QStringLiteral("occurrence"), m_drag->path},
-                          {QStringLiteral("point"), xyz(m_drag->grabbed)},
-                          {QStringLiteral("target"), xyz(m_drag->target)}});
-  } catch (const std::exception&) {
-    return; // the bodies stay where the last move put them
+  m_drag->pending = true;
+  queryDragPreview();
+}
+
+// The preview is a job off the UI thread (mitcad#3048): with contact sets
+// its check can take long (bodies whose boxes meet are checked by a
+// boolean at each sample), and the view keeps answering meanwhile. One
+// query at a time: the mouse moves that come while it runs are merged
+// into the next one, to where the mouse is then. Each goes on from where
+// the last one ended (`from`), so it checks only the way since then.
+void MainWindow::queryDragPreview() {
+  if (!m_drag || !m_drag->pending || m_drag->querying) {
+    return;
+  }
+  const QJsonObject request{{QStringLiteral("query"), QStringLiteral("joint_drag")},
+                            {QStringLiteral("occurrence"), m_drag->path},
+                            {QStringLiteral("point"), xyz(m_drag->grabbed)},
+                            {QStringLiteral("from"), xyz(m_drag->reached)},
+                            {QStringLiteral("target"), xyz(m_drag->target)}};
+  const quint64 serial = m_drag->serial;
+  // Another job (not this drag's) holds the model: the next move asks again.
+  const bool started = queryInJob(
+      QStringLiteral("drag preview"), request, this,
+      [this, serial](const QJsonObject& answer, bool cancelled, const QString& error) {
+        if (!m_drag || m_drag->serial != serial) {
+          return; // the drag ended meanwhile
+        }
+        m_drag->querying = false;
+        // Refused or given up: the bodies stay where the last move put them.
+        if (!cancelled && error.isEmpty()) {
+          showDragAnswer(answer);
+        }
+        queryDragPreview();
+      });
+  if (started) {
+    m_drag->pending = false;
+    m_drag->querying = true;
+  }
+}
+
+void MainWindow::showDragAnswer(const QJsonObject& answer) {
+  if (!m_drag) {
+    return;
+  }
+  const QJsonArray reached = answer.value(QStringLiteral("reached")).toArray();
+  if (reached.size() == 3) {
+    m_drag->reached = gp_Pnt(reached.at(0).toDouble(), reached.at(1).toDouble(), reached.at(2).toDouble());
   }
   // A contact set stops it where the bodies touch (mitcad#454).
   const QJsonObject contact = answer.value(QStringLiteral("contact")).toObject();
@@ -431,6 +472,11 @@ void MainWindow::occurrenceDragFinished(const gp_Pnt& target, bool cancelled) {
   }
   OccurrenceDragState state = *m_drag;
   m_drag.reset();
+  // A preview still running is given up (mitcad#3048): its answer would
+  // come after the drag; the release goes on from the last one shown.
+  if (state.querying) {
+    m_documentSession->cancelJob();
+  }
   if (cancelled) {
     qDebug().noquote() << QStringLiteral("Drag of %1 cancelled").arg(state.name);
     whenIdle(this, [this] { refreshScene(); });
@@ -439,9 +485,12 @@ void MainWindow::occurrenceDragFinished(const gp_Pnt& target, bool cancelled) {
   state.target = target.Transformed(state.parent.Inverted());
   // Not inside the view's mouse event: the command is a job.
   whenIdle(this, [this, state] {
+    // The contact sets checked from where the last preview ended
+    // (mitcad#3048): only the way since then.
     const QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("drag_occurrence")},
                               {QStringLiteral("occurrence"), state.path},
                               {QStringLiteral("point"), xyz(state.grabbed)},
+                              {QStringLiteral("from"), xyz(state.reached)},
                               {QStringLiteral("target"), xyz(state.target)}};
     QJsonObject result;
     if (!runModelCommand(command, &result)) {

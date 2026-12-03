@@ -24,6 +24,8 @@
 #include "../agent/ChatSettings.hpp"
 #include "../browser/ActivateQuestion.hpp"
 #include "../browser/BrowserBackground.hpp"
+#include "../cloud/CloudLinkData.hpp"
+#include "../cloud/LinkScheme.hpp"
 #include "../browser/BrowserPreferences.hpp"
 #include "../framework/ExtrudeStartPreference.hpp"
 #include "../browser/JointHolderQuestion.hpp"
@@ -32,6 +34,7 @@
 #include "../framework/AppSettings.hpp"
 #include "../framework/AppTheme.hpp"
 #include "../framework/ChromeStyle.hpp"
+#include "../framework/CompactView.hpp"
 #include "../framework/DebugLog.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/InterfaceSize.hpp"
@@ -143,6 +146,7 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     m_settings.orthographicFaces = fresh.orthographicFaces; // mitcad#2473
     m_settings.cubeProjection = fresh.cubeProjection;
     m_settings.cubeSize = fresh.cubeSize; // mitcad#2071
+    m_settings.cubeLabelHeight = fresh.cubeLabelHeight; // mitcad#3131
     m_settings.focalLength = fresh.focalLength;
     m_settings.anaglyphFocalLength = fresh.anaglyphFocalLength;
     m_settings.stereoDepth = fresh.stereoDepth;
@@ -155,6 +159,7 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     m_settings.navigationBar = fresh.navigationBar;
     m_settings.sketchesThroughBodies = fresh.sketchesThroughBodies; // mitcad#1931
     m_settings.selectionThroughBodies = fresh.selectionThroughBodies; // mitcad#1956
+    saveCompactView(false); // mitcad#3093: every window's Floating layout follows
   }
   if (resets("navigation") || resets("display")) {
     m_settings.save();
@@ -230,6 +235,9 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     VersionSettings().save();
   }
 
+  // MitCad Cloud (mitcad#2322) is the person's connection, not a setting
+  // with a default: Restore Defaults leaves it on or off as it is.
+
   if (resets("updates")) {
     UpdateSettings updates = UpdateSettings::load();
     const UpdateSettings defaults{};
@@ -294,6 +302,14 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
 
   if (resets("assembly")) {
     saveJointHolderPreference(JointHolderChoice::Ask);
+  }
+
+  // MitCad links (mitcad#2403): opened, and asked about first.
+  if (resets("links")) {
+    links::setCloudLinksOn(true);
+    links::setCloudLinksAsk(true);
+    // The start's question about where links open (mitcad#2450).
+    links::setSchemeAsk(true);
   }
 
   qDebug().noquote() << QStringLiteral("Preferences: restore defaults, %1: %2")

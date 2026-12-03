@@ -7,7 +7,8 @@
 # tools/ui-scripts/board-import.mitcad-ui on the reader's sample board
 # (written for the tests): File > Import of it into a new design asks
 # Insert Board, whose defaults link the board with its three parts, boxes
-# standing for their models; one undo step takes it back.
+# standing for their models; Board Options… on its Browser row reads it
+# again with its silkscreen (mitcad#2847); undo takes both back.
 # Usage: tools/ui-macos-board-import-test.sh <app> <output>
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)

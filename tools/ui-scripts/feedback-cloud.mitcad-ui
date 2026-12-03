@@ -1,0 +1,198 @@
+# SPDX-License-Identifier: MIT
+# Feedback through MitCad Cloud (mitcad#1961), the shared steps of the
+# feedback journey against the stand-in service (mitcad-cli cloud
+# test-server --scenario feedback: Ben Example's public issue "Fillet fails
+# on a shelled body", and MitCad's team asking a question on each new one;
+# MITCAD_CLOUD_SERVICE, MITCAD_TEST_CLOUD_BROWSER, MITCAD_TEST_KEYCHAIN=off,
+# MITCAD_FEEDBACK_DESIGN and MITCAD_FEEDBACK_SHOTS set by the wrapper):
+#   0. Without an account (mitcad-cloud#36): Send Feedback's Send Without
+#      an Account; the preview's Community preselection; the first Send's
+#      sentence; this computer's key registered behind the stand-in's bot
+#      check; the report filed as issue 2; My Reports shows the team's
+#      reply and the notices of it; Open in MitCad Cloud opens the one-time
+#      link with the test's browser.
+#   1. A design opened; Sign In to MitCad Cloud as Ada Example; File ›
+#      MitCad Cloud then has Sign Out and no Sign In (mitcad#2334).
+#   2. Help › Send Feedback… is Send Feedback to MitCad Cloud, every report
+#      kind open (mitcad#2725); the summary
+#      finds the similar public report, Me Too on it; the screenshot and
+#      the design included.
+#   3. The preview: masked as ever, Who Sees It preselected (text and
+#      diagnostics public, screenshot, logs and files private; the design
+#      private always, without a choice);
+#      the diagnostics made private and public again.
+#   4. Send: uploaded with progress; Report Sent names the new issue (3).
+#   5. Help › My Reports opens the account's reports page on the web
+#      (mitcad#2344); Send Feedback's My Reports: the report, Needs info,
+#      Public, the team's reply.
+#   6. The answer to the team sent from My Reports: the report is New again
+#      with both replies.
+# Screenshots of every step go to ${MITCAD_FEEDBACK_SHOTS} for the
+# reviewer of the journeys (a15-*, w37-*, w46-*).
+# Run by tools/ui-feedback-cloud-test.sh (Linux),
+# tools/ui-windows-feedback-cloud-test.ps1 (Windows) and
+# tools/ui-macos-feedback-cloud-test.sh (macOS).
+wait-idle
+
+# 1. A design.
+mark
+open-file ${MITCAD_FEEDBACK_DESIGN}
+wait-idle 120
+
+# 0. Without an account (mitcad-cloud#36): nothing reaches the service
+# before the first Send.
+mark
+command help.send_feedback
+focus-dialog '^Send Feedback$'
+wait-log '^Feedback Send Without an Account at '
+screenshot-dialog ${MITCAD_FEEDBACK_SHOTS}/w46-form-without-account.png
+button '^Send Without an Account$'
+wait-log '^Feedback: to MitCad Cloud without an account$'
+focus-dialog '^Send Feedback to MitCad Cloud$'
+focus-widget feedbackSummary
+type Sketch snaps to the wrong point
+button '^Preview$'
+focus-dialog '^Review Report$' 30
+wait-log '^Cloud feedback policy: community \(without an account\)$'
+wait-log '^Report to MitCad Cloud without an account: text public, diagnostics public, screenshot private, logs private, design private, files private$' 60
+screenshot-dialog ${MITCAD_FEEDBACK_SHOTS}/w46-preview-without-account.png
+button '^Send$'
+focus-dialog '^Send Without an Account$' 30
+wait-log '^Cloud identity: asked$'
+screenshot-dialog ${MITCAD_FEEDBACK_SHOTS}/w46-first-send.png
+button '^Send$'
+wait-log '^Cloud: the app.s identity signed in as MitCad app user, installation$' 60
+wait-log '^Cloud identity: registered, installation$' 30
+# The app's own identity is no account: the account indicator's menu
+# keeps Sign In beside Sign Out (mitcad#2334, mitcad#2628).
+wait-log '^Cloud commands: on, no account signed in$'
+wait-log '^Account menu: Sign In to MitCad Cloud. [|] Sign Out of MitCad Cloud [|] MitCad Cloud Preferences.$'
+wait-log '^Cloud report sending: .Bug: Sketch snaps to the wrong point., bug, text public, diagnostics public' 60
+wait-log '^Cloud report sent: issue 2, public, ' 120
+focus-dialog '^Report Sent$' 30
+wait-log '^Cloud report Open in MitCad Cloud at '
+screenshot-dialog ${MITCAD_FEEDBACK_SHOTS}/w46-sent-without-account.png
+button '^Close$'
+focus-main
+wait-idle
+
+# 0. My Reports without an account: the team's reply, the notices of it;
+# Open in MitCad Cloud through the one-time link.
+mark
+command help.my_reports
+focus-dialog '^My Reports$'
+wait-log '^My reports: shown, without an account as MitCad app user \(installation\)$'
+wait-log '^My reports row: Bug: Sketch snaps to the wrong point; Needs info; Public; 1 replies$' 30
+wait-log '^My reports notices: 2 new: ' 30
+wait-log '^My reports notices: read, 0 unread$' 30
+wait-log '^My reports row Bug: Sketch snaps to the wrong point at '
+dialog-click-logged '^My reports row Bug: Sketch snaps to the wrong point at '
+wait-log "^My reports detail: Bug: Sketch snaps to the wrong point; Needs info; Public; replies: Mia Example, MitCad's team: Thank you[.] Which version of the design shows it[?]$" 30
+screenshot-dialog ${MITCAD_FEEDBACK_SHOTS}/w46-my-reports-without-account.png
+button '^Open in MitCad Cloud$'
+wait-log '^My reports: Open in MitCad Cloud$'
+wait-log '^Cloud web link: opened$' 30
+button '^Close$'
+focus-main
+
+# 1. The sign-in.
+mark
+command cloud.sign_in
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as Ada Example$' 60
+focus-main
+wait-log '^Cloud: signed in as Ada Example$'
+# Signed in: the account indicator's menu has Sign Out and no Sign In
+# (mitcad#2334; out of the File menu since mitcad#2628).
+wait-log '^Cloud commands: on, an account signed in$'
+wait-log '^Account indicator: on, signed in as Ada Example$'
+wait-log '^Account menu: (?!.*Sign In to MitCad Cloud).*Sign Out of MitCad Cloud [|] MitCad Cloud Preferences.$'
+
+# 2. The form, to MitCad Cloud.
+mark
+command help.send_feedback
+focus-dialog '^Send Feedback to MitCad Cloud$'
+wait-log '^Feedback: to MitCad Cloud as Ada Example$'
+wait-log '^Cloud feedback policy: community$' 30
+# The report kinds open to the user (mitcad#2725): no reporting limits in
+# the stand-in, every kind open.
+wait-log '^Feedback kinds: all open$' 30
+screenshot-dialog ${MITCAD_FEEDBACK_SHOTS}/a15-form.png
+type Fillet preview flickers
+wait-log '^Feedback similar: 1: Fillet fails on a shelled body$' 30
+wait-log '^Feedback similar Me Too Fillet fails on a shelled body at '
+screenshot-dialog ${MITCAD_FEEDBACK_SHOTS}/a15-form-similar.png
+dialog-click-logged '^Feedback similar Me Too Fillet fails on a shelled body at '
+wait-log '^Feedback Me Too taken: Fillet fails on a shelled body$' 30
+# Attach's toggle tiles by their names and object names (mitcad#2322).
+button '^Screenshot$' feedbackScreenshot
+wait-log '^Feedback screenshot [0-9]+x[0-9]+$'
+button '^The design$' feedbackDesign
+wait-log '^Feedback design on$'
+screenshot-dialog ${MITCAD_FEEDBACK_SHOTS}/a15-form-filled.png
+
+# 3. The preview with Who Sees It.
+mark
+# A button by its text as the driver reads it: no & and no closing "…".
+button '^Preview$'
+focus-dialog '^Review Report$' 30
+wait-log "^Feedback form: kind bug, summary 'Fillet preview flickers'"
+wait-log '^Report to MitCad Cloud as Ada Example: text public, diagnostics public, screenshot private, logs private, design private, files private$' 60
+wait-log '^Report section design: Bug-Fillet-preview-flickers-'
+wait-log '^Report visibility design: private \(always\)$'
+screenshot-dialog ${MITCAD_FEEDBACK_SHOTS}/a15-preview.png
+qt-choice reportVisibility_diagnostics "Private: you and MitCad's developers"
+wait-log '^Report visibility diagnostics private$'
+qt-choice reportVisibility_diagnostics "Public: everyone on the feedback board"
+wait-log '^Report visibility diagnostics public$'
+
+# 4. Send: the report and its files uploaded; the new issue.
+mark
+button '^Send$'
+wait-log '^Cloud report sending: .Bug: Fillet preview flickers., bug, text public, diagnostics public; attachments: screenshot[.]png private, Bug-Fillet-preview-flickers-[0-9-]+[.]zip private$' 60
+wait-log '^Cloud report sent: issue 3, public, 2 attachments, new issue; 1 occurrences$' 120
+focus-dialog '^Report Sent$' 30
+screenshot-dialog ${MITCAD_FEEDBACK_SHOTS}/a15-sent.png
+button '^Close$'
+focus-main
+wait-idle
+
+# 5. My Reports: signed in, Help › My Reports is the account's reports
+# page on the web (mitcad#2344), opened through the one-time link; the
+# list in MitCad is behind Send Feedback's My Reports.
+mark
+command help.my_reports
+wait-log '^My reports: opened in MitCad Cloud$'
+wait-log '^Cloud web link: opened$' 30
+mark
+command help.send_feedback
+focus-dialog '^Send Feedback to MitCad Cloud$'
+button '^My Reports$' feedbackMyReports
+wait-log '^Feedback: My Reports$'
+focus-dialog '^My Reports$'
+wait-log '^My reports: shown, signed in as Ada Example$'
+wait-log '^My reports row: Bug: Fillet preview flickers; Needs info; Public; 1 replies$' 30
+wait-log '^My reports row Bug: Fillet preview flickers at '
+dialog-click-logged '^My reports row Bug: Fillet preview flickers at '
+wait-log "^My reports detail: Bug: Fillet preview flickers; Needs info; Public; replies: Mia Example, MitCad's team: Thank you[.] Which version of the design shows it[?]$" 30
+screenshot-dialog ${MITCAD_FEEDBACK_SHOTS}/w37-my-reports.png
+
+# 6. Answer the team from My Reports: the report goes back to them.
+wait-log '^My reports answer at '
+mark
+# The answer field by its name: the keys must reach it, never the window
+# behind the dialog.
+focus-widget myReportsAnswer
+type It is the bracket design.
+button '^Send Answer$'
+wait-log '^My reports answer sent: Bug: Fillet preview flickers$' 30
+wait-log '^My reports row: Bug: Fillet preview flickers; New; Public; 2 replies$' 30
+wait-log "^My reports detail: Bug: Fillet preview flickers; New; Public; replies: Mia Example, MitCad's team: Thank you[.] Which version of the design shows it[?] [|] Ada Example: It is the bracket design[.]$" 30
+screenshot-dialog ${MITCAD_FEEDBACK_SHOTS}/w37-my-reports-answered.png
+button '^Close$'
+focus-dialog '^Send Feedback to MitCad Cloud$'
+button '^Cancel$'
+wait-log '^Send Feedback cancelled$'
+focus-main

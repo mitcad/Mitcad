@@ -18,6 +18,8 @@
 #include <QPushButton>
 #include <QtLogging>
 
+#include "../cloud/CloudController.hpp"
+#include "../cloud/CloudDialogs.hpp"
 #include "../framework/AppSettings.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Dialogs.hpp"
@@ -83,7 +85,7 @@ void MainWindow::registerProjectCommands() {
     return d;
   };
   CommandDef project = def("file.new_project", tr("New Project…"), "new-project",
-                           tr("A folder whose designs keep their versions, on this computer or shared"),
+                           tr("A folder whose designs keep their versions: Local, Git or MitCad Cloud"),
                            [this] { newProject(); });
   project.keywords = {QStringLiteral("project"),         QStringLiteral("folder"),
                       QStringLiteral("git"),             QStringLiteral("cloud"),
@@ -109,15 +111,18 @@ void MainWindow::registerProjectCommands() {
                      QStringLiteral("design"),  QStringLiteral("find"),   QStringLiteral("search"),
                      QStringLiteral("files"),   QStringLiteral("read only")};
   m_registry->add(browse);
-  CommandDef cloud = def("file.open_remote", tr("Open from Cloud…"), "remote-open",
-                         tr("Opens a Cloud project from its git repository into a new folder"),
+  // Open from Git (Open from Cloud before mitcad#2628: the git-shared
+  // storage is Git, the word cloud MitCad Cloud's); the id stays.
+  CommandDef cloud = def("file.open_remote", tr("Open from Git…"), "remote-open",
+                         tr("Opens a Git project from its git repository into a new folder"),
                          [this] { openFromCloud(); });
   cloud.keywords = {QStringLiteral("clone"),  QStringLiteral("remote"), QStringLiteral("download"),
                     QStringLiteral("git"),    QStringLiteral("cloud"),  QStringLiteral("server"),
-                    QStringLiteral("github"), QStringLiteral("gitlab"), QStringLiteral("forgejo")};
+                    QStringLiteral("github"), QStringLiteral("gitlab"), QStringLiteral("forgejo"),
+                    QStringLiteral("open from cloud")};
   m_registry->add(cloud);
   CommandDef settings = def("file.project_settings", tr("Project Settings…"), "settings",
-                            tr("The current project's storage, sharing, edit locks and syncing"),
+                            tr("The project's storage (Local, Git, MitCad Cloud), sharing, locks and syncing"),
                             [this] { showProjectSettings(); });
   settings.keywords = {QStringLiteral("connect"), QStringLiteral("remote"),     QStringLiteral("share"),
                        QStringLiteral("git"),     QStringLiteral("cloud"),      QStringLiteral("address"),
@@ -138,6 +143,8 @@ void MainWindow::registerProjectCommands() {
   registerProjectsPanelCommands();
   // The project's web viewer (mitcad#423).
   registerWebViewerCommands();
+  // MitCad Cloud projects (mitcad#1957).
+  registerCloudCommands();
 }
 
 // ---------------------------------------------------------------------------
@@ -152,6 +159,13 @@ void MainWindow::setCurrentProject(const ProjectState& project, bool check) {
     qInfo().noquote() << QStringLiteral("Project: %1").arg(project.describe());
   }
   m_indicator->setProject(m_project);
+  // File › Project's title and entries (mitcad#2628), and the commands
+  // whose state follows the project's kind (Sync, Open in Browser, Close
+  // Project).
+  updateProjectMenu();
+  if (changed) {
+    updateActions();
+  }
   if (changed && project.isProject()) {
     // A project made, opened or cloned here: in the Projects panel's list
     // (mitcad#145).
@@ -159,8 +173,14 @@ void MainWindow::setCurrentProject(const ProjectState& project, bool check) {
     refreshProjectsPanel();
   }
   if (changed) {
+    // The Projects panel lists the open projects (mitcad#2469).
+    updateOpenProjects(this);
     m_remote->projectChanged(check);
     m_locks->projectChanged();
+    // MitCad Cloud's uploads and live events follow the project (mitcad#1957).
+    if (m_cloud != nullptr) {
+      m_cloud->projectChanged(project);
+    }
     if (!project.unfollowedRemotes.isEmpty()) {
       showHint(tr("The repository of %1 has several remotes and follows none of them: choose one in Project "
                   "Settings.")
@@ -174,10 +194,16 @@ void MainWindow::followFileProject(const QString& path) {
   if (m_project.isProject() && isInside(path, m_project.root) &&
       sameFolderPath(qstr(find_project(rustStr(path.toUtf8()))), m_project.root)) {
     updateProjectIndicator(); // the same project
+    if (m_cloud != nullptr) {
+      m_cloud->designShown(path);
+    }
     return;
   }
   // Another project's design, or a loose file (no project now).
   setCurrentProject(projectOfFile(path), false);
+  if (m_cloud != nullptr) {
+    m_cloud->designShown(path);
+  }
 }
 
 void MainWindow::updateProjectIndicator() {
@@ -190,11 +216,33 @@ void MainWindow::updateProjectIndicator() {
 // New Project
 
 void MainWindow::newProject() {
-  if (!maybeSave()) {
+  // The Start page's add card of Projects (mitcad#2336): the project opens
+  // once it is made there (the save question then).
+  if (showStartAddCard(QStringLiteral("projects"))) {
+    return;
+  }
+  if (projectReplacesDesign() && !maybeSave()) {
     return;
   }
   NewProjectOptions options;
+  // Its Storage offers MitCad Cloud while it is on (mitcad#2628).
+  options.mitcadCloud = mitcadCloudOn();
   handleNewProject(askNewProject(this, options), QString());
+}
+
+bool MainWindow::projectReplacesDesign() const {
+  return m_windowManager == nullptr || GeneralSettings::load().openInCurrentWindow ||
+         m_windowManager->reusable(const_cast<MainWindow*>(this));
+}
+
+MainWindow* MainWindow::windowForProject() {
+  if (projectReplacesDesign()) {
+    return this;
+  }
+  MainWindow* tab = m_windowManager->createWindow(false, this, false);
+  m_windowManager->present(tab);
+  qInfo().noquote() << QStringLiteral("Project: opens in a new tab, the open design kept");
+  return tab;
 }
 
 bool MainWindow::handleNewProject(const std::optional<NewProjectResult>& result, const QString& moving) {
@@ -215,8 +263,20 @@ bool MainWindow::handleNewProject(const std::optional<NewProjectResult>& result,
     openFromCloud(options, false);
     return false;
   }
+  case NewProjectResult::Kind::MitCadCloud:
+    // Storage MitCad Cloud (mitcad#2628): New Project in MitCad Cloud asks
+    // the rest.
+    newMitCadCloudProject();
+    return false;
   case NewProjectResult::Kind::Created:
     break;
+  }
+  if (moving.isEmpty()) {
+    // The design open here stays (mitcad#2461).
+    MainWindow* target = windowForProject();
+    if (target != this) {
+      return target->handleNewProject(result, moving);
+    }
   }
   const QString root = result->folder;
   // The author typed is MitCad's default when there was none.
@@ -263,9 +323,9 @@ bool MainWindow::handleNewProject(const std::optional<NewProjectResult>& result,
   }
   const bool sendAtOnce = projectSync(root).sendAtOnce;
   showHint(state.kind == ProjectState::Kind::Cloud
-               ? (sendAtOnce ? tr("Cloud project %1 is in %2: New Design adds a design; every save records a version "
+               ? (sendAtOnce ? tr("Git project %1 is in %2: New Design adds a design; every save records a version "
                                  "and sends it.")
-                             : tr("Cloud project %1 is in %2: New Design adds a design; Sync Now sends recorded "
+                             : tr("Git project %1 is in %2: New Design adds a design; Sync Now sends recorded "
                                   "versions."))
                      .arg(state.name(), QDir::toNativeSeparators(root))
                : tr("Local project %1 is in %2: New Design adds a design; every save records a version.")
@@ -277,23 +337,35 @@ bool MainWindow::handleNewProject(const std::optional<NewProjectResult>& result,
 // Opening projects
 
 void MainWindow::openProjectFolder(const QString& given, bool ask) {
-  if (ask && !maybeSave()) {
+  if (ask && projectReplacesDesign() && !maybeSave()) {
     return;
   }
   QString folder = given;
   if (folder.isEmpty()) {
-    // The projects the Projects panel lists (mitcad#176); Another Folder...
-    // the folder dialog, for a folder not listed (made a project below).
+    // The projects MitCad remembers and the projects folder's (mitcad#176);
+    // Another Folder... the folder dialog, for a folder not listed (made a
+    // project below).
     ProjectPickerOptions options;
     options.mode = ProjectPickerOptions::Mode::Project;
     options.title = tr("Open a Project");
     options.text = tr("The project to open:");
     options.acceptText = tr("&Open");
     options.otherText = tr("&Another Folder…");
+    // MitCad Cloud's community beside the folders while it is on
+    // (mitcad#2978): the Start page's Community view.
+    if (mitcadCloudOn() && m_cloud != nullptr && m_cloud->community() != nullptr && m_ribbon != nullptr) {
+      options.communityText = tr("Browse &Community…");
+    }
     options.root = panelProjectSelection().first;
     const std::optional<ProjectPickerResult> picked = pickInProjects(this, options);
     if (!picked) {
       qInfo().noquote() << QStringLiteral("Open Project cancelled");
+      return;
+    }
+    if (picked->community) {
+      if (!showStartCommunity(QStringLiteral("Open Project"))) {
+        showHint(tr("MitCad Cloud is off: the account indicator's Turn on MitCad Cloud… connects it"));
+      }
       return;
     }
     folder = picked->other ? dialogDirectory(this, tr("Open Project"), projectsDirectory()) : picked->root;
@@ -315,6 +387,12 @@ void MainWindow::openProjectFolder(const QString& given, bool ask) {
     return;
   }
   if (kind == QLatin1String("project") || kind == QLatin1String("inside_project")) {
+    // The design open here stays (mitcad#2461).
+    MainWindow* target = windowForProject();
+    if (target != this) {
+      target->openProjectFolder(folder, false);
+      return;
+    }
     const QString root = QDir::cleanPath(inspection.value(QStringLiteral("project_root")).toString());
     ProjectState state = projectOfInspection(inspection);
     if (state.kind == ProjectState::Kind::NoHistory && state.outer.isEmpty()) {
@@ -421,7 +499,8 @@ bool MainWindow::openProjectDesign(const QString& root, const QString& preferred
 }
 
 void MainWindow::openFromCloud(const OpenFromCloudOptions& options, bool ask) {
-  if ((ask && !maybeSave()) || !m_remote->settle(tr("open another project"))) {
+  const bool replaces = projectReplacesDesign();
+  if ((ask && replaces && !maybeSave()) || (replaces && !m_remote->settle(tr("open another project")))) {
     return;
   }
   const std::optional<OpenFromCloudResult> result = askOpenFromCloud(this, options);
@@ -430,16 +509,18 @@ void MainWindow::openFromCloud(const OpenFromCloudOptions& options, bool ask) {
   }
   const QString root = result->root;
   const ProjectState state = projectOfInspection(inspectFolder(root));
-  setCurrentProject(state, false);
+  // The design open here stays (mitcad#2461).
+  MainWindow* target = windowForProject();
+  target->setCurrentProject(state, false);
   qInfo().noquote() << QStringLiteral("Open from Cloud: opened %1 (%2): %3")
                            .arg(root, result->action, designsOf(inspectFolder(root)).join(QStringLiteral(", ")));
-  if (!openProjectDesign(root, QString())) {
+  if (!target->openProjectDesign(root, QString())) {
     return;
   }
   const QString cls = errorClassOf(result->answer);
   if (!cls.isEmpty()) {
-    m_remote->retryLater();
-    showError(tr("The project %1 is made, but its versions could not be sent: %2 They are sent when the "
+    target->m_remote->retryLater();
+    target->showError(tr("The project %1 is made, but its versions could not be sent: %2 They are sent when the "
                  "repository can be reached.")
                   .arg(state.name(), errorMessageOf(result->answer)));
   }
@@ -498,7 +579,7 @@ void MainWindow::openFromProject() {
     if (chosen->readOnly) {
       openReadOnly();
     } else {
-      openDocument();
+      openFromComputer();
     }
     return;
   }
@@ -540,6 +621,16 @@ void MainWindow::showProjectSettings() {
     }
     return;
   }
+  if (m_project.kind == ProjectState::Kind::MitCadCloud) {
+    // A MitCad Cloud project (mitcad#2628): its Storage and its Sharing
+    // with Rights…, which File › MitCad Cloud had.
+    ProjectSettingsHost cloudHost;
+    const QString cloudRoot = m_project.root;
+    cloudHost.rights = [cloudRoot](QWidget* parent) { showCloudRights(parent, cloudRoot, QString()); };
+    showMitCadCloudProjectSettings(this, cloudRoot, m_project.name(), m_project.cloudSpace, cloudHost);
+    updateProjectIndicator();
+    return;
+  }
   ProjectSettingsHost host;
   host.projectChanged = [this] {
     setCurrentProject(projectOfInspection(inspectFolder(m_project.root)), true);
@@ -574,6 +665,11 @@ void MainWindow::showProjectSettings() {
   // Remove Project (mitcad#1562), after the dialog closed.
   const QString root = m_project.root;
   host.removeProject = [this, root] { removeProject(root); };
+  // The Storage's MitCad Cloud choice while it is on (mitcad#2628): the
+  // move, as cloud.move_project.
+  if (mitcadCloudOn()) {
+    host.moveToMitCadCloud = [this, root] { moveProjectToMitCadCloud(root); };
+  }
   mitcad::showProjectSettings(this, root, host);
   updateProjectIndicator();
 }

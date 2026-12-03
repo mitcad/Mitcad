@@ -1,0 +1,146 @@
+# SPDX-License-Identifier: MIT
+# Insert from Community (mitcad#2360) against the stand-in service
+# (mitcad-cli cloud test-server --scenario community: Cleo Example's five
+# published projects and the draft "Desk organizer", listed by Explore over projects; MITCAD_CLOUD_SERVICE,
+# MITCAD_TEST_CLOUD_BROWSER, MITCAD_TEST_KEYCHAIN=off,
+# MITCAD_COMMUNITY_PARTS_DIR and MITCAD_THUMBNAIL_DIR set by the wrapper,
+# fresh preferences: MitCad Cloud off, a new design open):
+#   1. MitCad Cloud off: Browse Components has no MitCad Cloud tab and
+#      nothing is asked of the community.
+#   2. Turn on MitCad Cloud: the sign-in as Ada Example turns it on.
+#   3. Insert from Community opens Browse Components on its MitCad Cloud
+#      tab: the categories and the five published projects as cards, no
+#      draft.
+#   4. Show drafts lists the draft too, marked; off again, the five.
+#   5. The search field: "hex" leaves the hex key holder (MIT), whose details
+#      offer Insert.
+#   6. Insert: the part is forked into Ada's projects, fetched into the
+#      cache of Community parts and inserted linked, its license and
+#      attribution in its component's properties, as one undo step (Undo
+#      takes it back).
+#   7. Inserted again: taken from the cache, nothing forked or fetched.
+#   8. Sign Out turns the cloud off: no MitCad Cloud tab again, nothing more
+#      asked of the community.
+# Run by tools/ui-insert-community-test.sh (Linux),
+# tools/ui-windows-insert-community-test.ps1 (Windows) and
+# tools/ui-macos-insert-community-test.sh (macOS).
+wait-idle
+sleep 500
+
+# 1. Off: no MitCad Cloud tab, nothing asked.
+mark
+command insert.library_component
+focus-dialog '^Browse Components$'
+wait-log '^Library browser views: Installed \| Community \| Favorites$' 10
+key Escape
+focus-main
+expect-never '^Cloud community: '
+expect-never '^Insert from Community'
+
+# 2. Turned on: the sign-in.
+mark
+command cloud.turn_on
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as Ada Example$' 60
+focus-main
+wait-log '^Cloud: turned on$' 30
+wait-idle
+
+# 3. Insert from Community: the MitCad Cloud tab, published projects only.
+mark
+command cloud.insert_community
+focus-dialog '^Browse Components$'
+wait-log '^Library browser views: Installed \| Community \| Favorites \| MitCad Cloud$' 10
+wait-log '^Library browser view: MitCad Cloud$' 10
+wait-log '^Cloud community: projects all$' 10
+wait-log '^Insert from Community: categories Mechanical \| Household \| Tools \| Enclosures$' 30
+wait-log '^Insert from Community cards: 5 of 5 \(.*p4 Hex key holder' 30
+expect-no-log 'Desk organizer'
+
+# 4. Show drafts: the service's drafts too, marked (Cleo's "Desk organizer"
+# and Ben's "Fixtures", every saved project of a personal space without a
+# publication); off again.
+wait-idle
+sleep 300
+mark
+button '^Show drafts$' communityDrafts
+wait-log '^Insert from Community drafts: on$' 10
+wait-log '^Cloud community: projects all, drafts$' 10
+wait-log '^Insert from Community cards: 7 of 7 \(.*Desk organizer \(draft\)' 30
+wait-idle
+sleep 300
+mark
+button '^Show drafts$' communityDrafts
+wait-log '^Insert from Community drafts: off$' 10
+wait-log '^Insert from Community cards: 5 of 5 \(' 30
+
+# 5. The search: the hex key holder, Insert offered.
+wait-idle
+sleep 300
+mark
+focus-widget communitySearch
+type hex
+wait-log '^Cloud community: projects "hex"$' 10
+wait-log '^Insert from Community cards: 1 of 1 \(p4 Hex key holder\)$' 30
+wait-log '^Cloud community: publication p4$' 10
+wait-log '^Insert from Community details: p4 Hex key holder; license MIT; insert$' 30
+wait-log '^Library browser button: Insert$' 10
+
+# 6. Insert: forked, fetched into the cache, inserted linked with its
+# license and attribution.
+wait-idle
+sleep 300
+mark
+button '^Insert$' libraryPrimary
+wait-log '^Library browser: insert from the Community p4 \(MIT\)$' 10
+focus-main
+wait-log '^Insert from Community: fetching p4$' 10
+wait-log '^Cloud community: fetching part p4$' 10
+wait-log '^Cloud community: part p4 fetched$' 60
+wait-log '^Inserted component hex-key-holder \(linked\) from the Community p4, license MIT$' 30
+wait-log '^Insert from Community properties of hex-key-holder: Title, Author, License, Attribution, Page, Publication, Project, Published, State$' 10
+wait-idle
+# One undo step takes the part and its properties back.
+mark
+key ctrl+z
+wait-log '^Undo: Insert Hex key holder from the Community$' 10
+wait-idle
+
+# 7. Again: from the cache, nothing forked.
+mark
+command cloud.insert_community
+focus-dialog '^Browse Components$'
+wait-log '^Library browser view: MitCad Cloud$' 10
+wait-log '^Insert from Community cards: 5 of 5 ' 30
+wait-idle
+sleep 300
+focus-widget communitySearch
+type hex
+wait-log '^Insert from Community cards: 1 of 1 \(p4 Hex key holder\)$' 30
+wait-log '^Insert from Community details: p4 Hex key holder; license MIT; insert$' 30
+wait-idle
+sleep 300
+button '^Insert$' libraryPrimary
+focus-main
+wait-log '^Cloud community: part p4 from the cache$' 60
+wait-log '^Inserted component hex-key-holder.* \(linked\) from the Community p4, license MIT$' 30
+expect-no-log '^Cloud community: part p4 fetched$'
+wait-idle
+
+# 8. Off: no MitCad Cloud tab, nothing more asked.
+sleep 300
+mark
+command cloud.sign_out
+wait-log '^Cloud: signed out$' 10
+wait-idle
+mark
+command insert.library_component
+focus-dialog '^Browse Components$'
+wait-log '^Library browser views: Installed \| Community \| Favorites$' 10
+key Escape
+focus-main
+sleep 500
+expect-no-log '^Cloud community: (search|projects|publication|draft|fetching)'
+expect-never 'TestDriver: FAIL'

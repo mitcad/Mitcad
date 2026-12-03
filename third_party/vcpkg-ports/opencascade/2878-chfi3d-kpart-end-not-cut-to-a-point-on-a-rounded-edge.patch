@@ -1,0 +1,103 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: an analytic blend whose contact leaves its face into the face at
+the end before the vertex is not ended in a point on the edge Eq between
+its other face and the face at the end where Eq is rounded too, by another
+stripe meeting it at the vertex: the corner of the two stripes closes it
+(mitcad#2878).
+
+ChFi3d_KPartCutToEnd (patch 0059 and later) handles an analytic blend at an
+open spine's end whose contact on one face N leaves N across an edge E into
+the face B at the end before the end vertex V: B cuts the blend all along,
+and the other contact runs into B at the edge Eq between its face Fo and B
+at V (or meets Eq's line prolonged past V), where the blend ends in a point,
+a singular end that needs no corner. That holds only while Eq stays sharp.
+Where another stripe rounds Eq, its blend meets this one at V and the two
+make a corner there; ended in a point on Eq's line, the stripe was given
+the status FreeBoundary, the vertex's corner was taken as a degenerate one
+and went to PerformMoreThreeCorner's filling, which made a corner patch
+reaching far past the blends (its box hundreds of mm across), two slivers
+on the planes at the vertex and a shell that was not closed.
+
+The case: a boss standing on a wall drafted 2 degrees, the boss's top
+tilted 2 degrees and its side turned 10 degrees in plan and drafted 3
+degrees, its top's and side's edges against the wall rounded 10 (with or
+without the top's edge along the side). The top's blend's contact on the
+top reaches the side's edge 1.6 mm before the vertex; its contact on the
+wall ends on the wall's boundary edge with the wall's own rounding (a
+cylinder tangent to the wall, 30 mm beyond the boss), not on an arc of its
+own, so the cut applied; with that edge sharp, the contact ends on it and
+the corner of the two stripes was built by their intersection as it should
+be. ChFi3d_KPartCutToEnd now takes the builder's stripes and leaves the end
+to the corner where another stripe's spine holds Eq and ends at V (a
+stripe running on through V, or closed round, keeps the cut as before).
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -11640,7 +11640,10 @@
+ //            edges with no piece. The other contact runs into B at the edge
+ //            between its face and B at V; there the cut meets it and the
+ //            blend ends in a point (a singular end of the stripe, which needs
+-//            no corner). Where B goes on from N tangentially across E, the
++//            no corner). Not where that edge is rounded too, by another
++//            stripe (Stripes) ending at V: its blend meets this one there,
++//            where the corner of the two closes the end. Where B goes on from N
++//            tangentially across E, the
+ //            contact on a fillet's end piece reaching E at V's section, B
+ //            cuts the blend past V only: the end edge's blend runs on past
+ //            the spine's end, on N's surface continued, up to where the
+@@ -11799,7 +11802,8 @@
+   const ChFiDS_Map&                                                       EFMap,
+   const ChFiDS_Map&                                                       VFMap,
+   const double                                                            tol3d,
+-  const bool                                                              isFirst)
++  const bool                                                              isFirst,
++  const NCollection_List<occ::handle<ChFiDS_Stripe>>&                     Stripes)
+ {
+   if (Spine->IsPeriodic())
+   {
+@@ -12065,6 +12069,22 @@
+   {
+     return false;
+   }
++  // (Eq rounded by another stripe that ends at V too, whose blend meets
++  // this one there: no singular end, the corner of the two closes it. Cut to its end
++  // along Eq kept sharp, a boss's top rounded up to a drafted wall with
++  // the boss's side against the wall rounded too came out with the wall's
++  // contact ending in a point on Eq's line prolonged past V, and the corner
++  // of the two stripes, one of them so ended, a filling that left the body
++  // open, mitcad#2878.)
++  for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itS(Stripes); itS.More(); itS.Next())
++  {
++    const occ::handle<ChFiDS_Spine>& aSp = itS.Value()->Spine();
++    if (aSp != Spine && !aSp->IsPeriodic() && aSp->Index(Eq) > 0
++        && (aSp->FirstVertex().IsSame(V) || aSp->LastVertex().IsSame(V)))
++    {
++      return false;
++    }
++  }
+   double                        fq = 0., lq = 0.;
+   const occ::handle<Geom_Curve> CEq = BRep_Tool::Curve(Eq, fq, lq);
+   if (CEq.IsNull())
+@@ -23516,7 +23536,18 @@
+       {
+         continue;
+       }
+-      if (!ChFi3d_KPartCutToEnd(DStr, Spine, aLSD, aFull, aState, aIntf, aIntl, myEFMap, myVFMap, tolapp3d, isFirst))
++      if (!ChFi3d_KPartCutToEnd(DStr,
++                                Spine,
++                                aLSD,
++                                aFull,
++                                aState,
++                                aIntf,
++                                aIntl,
++                                myEFMap,
++                                myVFMap,
++                                tolapp3d,
++                                isFirst,
++                                myListStripe))
+       {
+         // (The face at the end cuts the blend before its contact comes back
+         // into its face over a gap.)

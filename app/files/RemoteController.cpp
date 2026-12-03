@@ -29,6 +29,7 @@
 #include "../framework/Json.hpp"
 #include "../framework/TestSync.hpp"
 #include "../report/ReportCenter.hpp"
+#include "BackgroundSyncText.hpp"
 #include "CloudAddress.hpp"
 #include "RemoteDialogs.hpp"
 #include "RemoteTask.hpp"
@@ -223,9 +224,26 @@ void RemoteController::registerCommands(CommandRegistry& registry) {
     d.run = std::move(run);
     return d;
   };
+  // One Sync for every kind of project (mitcad#2628): the window's choice
+  // when it has one (a MitCad Cloud project's newer versions and uploads).
+  const auto offered = [this](const char* id) {
+    return [this, command = QString::fromLatin1(id)] { return !m_host.offered || m_host.offered(command); };
+  };
+  const auto refusal = [this](const char* id) {
+    return [this, command = QString::fromLatin1(id)] {
+      return m_host.refusal ? m_host.refusal(command) : QString();
+    };
+  };
   CommandDef syncDef = def("file.sync", tr("Sync"), "sync",
-                           tr("Takes the remote's newer versions and sends yours"),
-                           [this] { sync(); });
+                           tr("Gets the project's newer versions and sends yours"), [this] {
+                             if (m_host.syncProject) {
+                               m_host.syncProject();
+                             } else {
+                               sync();
+                             }
+                           });
+  syncDef.enabled = offered("file.sync");
+  syncDef.disabledReason = refusal("file.sync");
   syncDef.shortcut = QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Y);
   syncDef.keywords = {QStringLiteral("push"),  QStringLiteral("pull"),   QStringLiteral("fetch"),
                       QStringLiteral("remote"), QStringLiteral("cloud"), QStringLiteral("share"),
@@ -238,8 +256,15 @@ void RemoteController::registerCommands(CommandRegistry& registry) {
                        QStringLiteral("git"), QStringLiteral("cloud")};
   registry.add(checkDef);
   CommandDef browserDef = def("file.remote_browser", tr("Open in Browser"), "remote-open",
-                              tr("The Cloud project's repository on its service's web page"),
-                              [this] { openInBrowser(); });
+                              tr("The project's page: its Git repository's or its MitCad Cloud page"), [this] {
+                                if (m_host.openProjectPage) {
+                                  m_host.openProjectPage();
+                                } else {
+                                  openInBrowser();
+                                }
+                              });
+  browserDef.enabled = offered("file.remote_browser");
+  browserDef.disabledReason = refusal("file.remote_browser");
   browserDef.keywords = {QStringLiteral("remote"), QStringLiteral("web"), QStringLiteral("github"),
                          QStringLiteral("cloud"), QStringLiteral("repository")};
   registry.add(browserDef);
@@ -306,7 +331,8 @@ ProjectIndicator::Remote RemoteController::indicatorState() const {
     // edit lock closed in the background, a Projects panel's push;
     // mitcad#1895). Lock polls are no sending.
     const QString running = VersionQueue::instance().running(m_state.root);
-    if (running == QLatin1String("sync") || running == QLatin1String("push")) {
+    if (running == QLatin1String("sync") || running == QLatin1String("push") ||
+        running == QLatin1String("background_sync")) {
       remote.busy = running;
     }
   }
@@ -867,7 +893,7 @@ void RemoteController::check() {
   if (m_state.name.isEmpty()) {
     qInfo().noquote() << QStringLiteral("Check for Newer Versions: not a Cloud project");
     QMessageBox box(QMessageBox::Information, tr("Check for Newer Versions"),
-                    tr("The project is not a Cloud project: its versions are on this computer only."),
+                    tr("The project is not a Git project: its versions are on this computer only."),
                     QMessageBox::Close, &m_window);
     box.setInformativeText(tr("Project Settings shares it through a git repository."));
     QPushButton* settings = m_host.projectRoot().isEmpty()
@@ -913,9 +939,12 @@ void RemoteController::startCheck(Mode mode) {
                     false);
     }
     updateNotice(false);
-    // Versions that waited go now, unless the remote has newer ones.
+    // Versions that waited go now, unless the remote has newer ones; newer
+    // ones are taken when nothing is in the way (mitcad#2348).
     if (m_state.ahead > 0 && m_state.behind == 0 && m_sync.sendAtOnce) {
       push();
+    } else {
+      takeNewerIfFree();
     }
   });
   if (!started && !m_holding) {
@@ -966,6 +995,51 @@ void RemoteController::push() {
   if (!started && !m_holding) {
     m_pushWaiting = true;
   }
+}
+
+void RemoteController::takeNewerIfFree() {
+  if (m_state.name.isEmpty() || !m_sync.takeNewer || m_state.behind <= 0 || m_state.ahead != 0 || m_state.conflict) {
+    return;
+  }
+  const QString root = m_state.root;
+  const QString name = QFileInfo(root).fileName();
+  // What taking them changes in the folder, against what is open.
+  const QJsonObject incoming = local(root, named("incoming"));
+  const QStringList changed = texts(incoming.value(QStringLiteral("changed_paths")));
+  const QString blocked = m_host.takeBlocked ? m_host.takeBlocked(root, changed) : QString();
+  if (!blocked.isEmpty()) {
+    // The notice of a newer version stays, as before.
+    qInfo().noquote() << QStringLiteral("Background sync: %1 left: %2 (open)").arg(name, blocked);
+    return;
+  }
+  auto* task = RemoteTask::command(root,
+                                   {{QStringLiteral("cmd"), QStringLiteral("background_sync")},
+                                    {QStringLiteral("take"), true},
+                                    {QStringLiteral("send"), m_sync.sendAtOnce}},
+                                   this);
+  // Another task runs: the next check tries again.
+  startTask(task, [this, root, name](const QJsonObject& answer) {
+    refreshStatus();
+    if (m_state.root != root) {
+      return; // another project's design is open now
+    }
+    qInfo().noquote() << QStringLiteral("Background sync: %1 %2 (open)").arg(name, background::logged(answer));
+    const QJsonObject pushed = answer.value(QStringLiteral("push")).toObject();
+    if (pushed.value(QStringLiteral("pushed")).toBool()) {
+      emit versionsSent(root, pushed.value(QStringLiteral("branch")).toString(),
+                        pushed.value(QStringLiteral("head")).toString());
+    }
+    if (background::changed(answer)) {
+      // The history moved: what Save compares with, the indicator's version.
+      m_host.versionsChanged();
+      if (answer.value(QStringLiteral("outcome")).toString() == QLatin1String("took")) {
+        m_host.status(tr("Took %n newer version(s) from %1.", nullptr, answer.value(QStringLiteral("taken")).toInt())
+                          .arg(m_state.upstream),
+                      false);
+      }
+    }
+    updateNotice(false);
+  });
 }
 
 void RemoteController::scheduleRetry() {
@@ -1090,8 +1164,8 @@ void RemoteController::sync() {
   if (!repo) {
     qInfo().noquote() << QStringLiteral("Sync: no project with versions");
     sheetInformation(&m_window, tr("Sync"),
-                             tr("Sync shares the versions of a Cloud project's designs: make one with File › "
-                                "Project › New Project, or share a Local project in its Project Settings."));
+                             tr("Sync shares the versions of a Git project's designs: make one with New Project, or "
+                                "share a Local project in its Project Settings."));
     return;
   }
   refreshStatus();
@@ -1620,7 +1694,7 @@ void RemoteController::openInBrowser() {
   refreshStatus();
   const QString page = addressWebPage(m_state.url);
   if (page.isEmpty()) {
-    m_host.status(m_state.name.isEmpty() ? tr("The project is not a Cloud project: it has no repository to show.")
+    m_host.status(m_state.name.isEmpty() ? tr("The project is not a Git project: it has no repository to show.")
                                          : tr("%1 has no web page MitCad knows of.").arg(m_state.url),
                   true);
     return;

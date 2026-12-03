@@ -31,15 +31,6 @@ pub struct BlockEdit {
     pub warnings: Vec<String>,
 }
 
-/// A count in words: "a constraint" or "3 constraints".
-fn counted(n: usize, one: &str, many: &str) -> String {
-    if n == 1 {
-        one.to_owned()
-    } else {
-        format!("{n} {many}")
-    }
-}
-
 impl DocState {
     /// A block by its name or its number.
     pub fn block_id(&self, block: &str) -> Result<u32, ModelError> {
@@ -300,10 +291,19 @@ impl<K: Kernel> Document<K> {
         let name = self.state.block(id)?.name.clone();
         let count = self.state.block_instance_count(id);
         if count > 0 {
-            return Err(invalid(format!(
-                "block {name} cannot be deleted: it has {}; explode or delete them first",
-                counted(count, "an instance", "instances")
-            )));
+            // One whole message for one and for several, the count a
+            // plural template's (mitcad#3005).
+            let plural_count = count;
+            return Err(invalid(if count == 1 {
+                format!(
+                    "block {name} cannot be deleted: it has an instance; explode or delete it first"
+                )
+            } else {
+                format!(
+                    "block {name} cannot be deleted: it has {plural_count} instances; explode or \
+                     delete them first"
+                )
+            }));
         }
         self.apply(|state| {
             state.sketch_blocks.retain(|b| b.id != id);
@@ -381,15 +381,17 @@ impl<K: Kernel> Document<K> {
                     edit.explode_block(instance, &block)
                 })?;
             let mut warnings = Vec::new();
-            if left_out > 0 {
+            let plural_count = left_out;
+            if left_out == 1 {
+                warnings.push(
+                    "a constraint or dimension of the block left out: a turned instance has no \
+                     horizontal or vertical of its block"
+                        .to_owned(),
+                );
+            } else if left_out > 1 {
                 warnings.push(format!(
-                    "{} of the block left out: a turned instance has no horizontal or vertical \
-                     of its block",
-                    counted(
-                        left_out,
-                        "a constraint or dimension",
-                        "constraints and dimensions"
-                    )
+                    "{plural_count} constraints and dimensions of the block left out: a turned \
+                     instance has no horizontal or vertical of its block"
                 ));
             }
             Ok((
@@ -454,15 +456,19 @@ impl<K: Kernel> Document<K> {
                 edit.open_block(instance, &definition, temporary)
             })?;
             let mut warnings = Vec::new();
-            if left_out > 0 {
+            let plural_count = left_out;
+            if left_out == 1 {
+                warnings.push(
+                    "a constraint or dimension of the block left out while it is edited here: a \
+                     turned instance has no horizontal or vertical of its block; edit the block on \
+                     its own to keep it"
+                        .to_owned(),
+                );
+            } else if left_out > 1 {
                 warnings.push(format!(
-                    "{} of the block left out while it is edited here: a turned instance has no \
-                     horizontal or vertical of its block; edit the block on its own to keep them",
-                    counted(
-                        left_out,
-                        "a constraint or dimension",
-                        "constraints and dimensions"
-                    )
+                    "{plural_count} constraints and dimensions of the block left out while it is \
+                     edited here: a turned instance has no horizontal or vertical of its block; \
+                     edit the block on its own to keep them"
                 ));
             }
             Ok((
@@ -522,11 +528,14 @@ impl<K: Kernel> Document<K> {
                 }
                 state.sketch_blocks = blocks;
                 let lost = state.follow_block(id)?;
-                if lost > 0 {
+                let plural_count = lost;
+                if lost == 1 {
+                    warnings.push(
+                        "a constraint lost its geometry with the edit of the block".to_owned(),
+                    );
+                } else if lost > 1 {
                     warnings.push(format!(
-                        "{} lost {} geometry with the edit of the block",
-                        counted(lost, "a constraint", "constraints"),
-                        if lost == 1 { "its" } else { "their" }
+                        "{plural_count} constraints lost their geometry with the edit of the block"
                     ));
                 }
                 report

@@ -14,16 +14,21 @@
 // u = 0 and u = 1 are the contacts on the first and the second support,
 // and the sections are the minor arcs between them.
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 
 #include <Geom2d_BSplineCurve.hxx>
 #include <Geom_BSplineSurface.hxx>
+#include <Geom_BSplineCurve.hxx>
 #include <Geom_Circle.hxx>
 #include <Geom_CylindricalSurface.hxx>
 #include <Geom_Line.hxx>
 #include <Geom_Plane.hxx>
+#include <Geom_RectangularTrimmedSurface.hxx>
 #include <Geom_ToroidalSurface.hxx>
+#include <Geom_TrimmedCurve.hxx>
+#include <GeomConvert.hxx>
 #include <GeomAPI_ProjectPointOnCurve.hxx>
 #include <NCollection_Array1.hxx>
 #include <Standard_Failure.hxx>
@@ -142,6 +147,119 @@ void between_a_plane_and_a_circle() {
   const Handle(Geom_Surface) t = mitcad::brep::rolling_ball_surface(floor, rim, spine, r, 0.0, quarter, 0.0, quarter);
   CHECK(t->Value(0.0, a).Distance(on_floor) < 1e-5);
   CHECK(t->Value(1.0, a).Distance(on_rim) < 1e-5);
+}
+
+// The same rim as a B-spline (a body's edge a blend rolls along, mitcad#2929):
+// carried by a ruled surface following it towards the ball's centre, the
+// same surface.
+void between_a_plane_and_a_bspline_edge() {
+  const double r = 2.0;
+  const double rho = 10.0 - std::sqrt(3.0);
+  const double quarter = test::kPi / 2;
+  BlendSupport rim;
+  rim.curve = GeomConvert::CurveToBSplineCurve(
+      new Geom_TrimmedCurve(new Geom_Circle(gp_Ax2(gp_Pnt(0, 0, 3), gp_Dir(0, 0, 1)), 10.0), -0.5, quarter + 0.5));
+  BlendSupport floor;
+  floor.surface = new Geom_Plane(gp_Ax3(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)));
+  const Handle(Geom_Curve) spine = new Geom_Circle(gp_Ax2(gp_Pnt(0, 0, 2), gp_Dir(0, 0, 1)), rho);
+  const Handle(Geom_Surface) s = mitcad::brep::rolling_ball_surface(floor, rim, spine, r, 0.0, quarter, 0.0, quarter);
+  CHECK(off_the_ball(s, spine, r) < 1e-5);
+  const double a = 0.3;
+  CHECK(s->Value(0.0, a).Distance(gp_Pnt(rho * std::cos(a), rho * std::sin(a), 0)) < 1e-5);
+  CHECK(s->Value(1.0, a).Distance(gp_Pnt(10 * std::cos(a), 10 * std::sin(a), 3)) < 1e-5);
+  CHECK(std::hypot(s->Value(0.5, a).X(), s->Value(0.5, a).Y()) > rho);
+}
+
+// The rim as a B-spline over more than half a turn, and a closed one (a
+// periodic B-spline) the ball rolls round the whole way: the curve's carrier
+// follows it (mitcad#2929: an extrusion along the direction from the contact
+// to the centre at the walk's start stopped the walk about a quarter of the
+// way round, where the rim's tangent turns towards that direction).
+void round_a_bspline_edge() {
+  const double r = 2.0;
+  const double rho = 10.0 - std::sqrt(3.0);
+  const Handle(Geom_Circle) circle = new Geom_Circle(gp_Ax2(gp_Pnt(0, 0, 3), gp_Dir(0, 0, 1)), 10.0);
+  BlendSupport floor;
+  floor.surface = new Geom_Plane(gp_Ax3(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)));
+  const Handle(Geom_Curve) spine = new Geom_Circle(gp_Ax2(gp_Pnt(0, 0, 2), gp_Dir(0, 0, 1)), rho);
+  // The ball's contacts at the spine's parameter a.
+  auto on_floor = [&](double a) { return gp_Pnt(rho * std::cos(a), rho * std::sin(a), 0); };
+  auto on_rim = [&](double a) { return gp_Pnt(10 * std::cos(a), 10 * std::sin(a), 3); };
+
+  BlendSupport arc;
+  arc.curve = GeomConvert::CurveToBSplineCurve(new Geom_TrimmedCurve(circle, -0.5, 3.5));
+  const Handle(Geom_Surface) s = mitcad::brep::rolling_ball_surface(floor, arc, spine, r, 0.0, 3.0, 0.0, 3.0);
+  CHECK(off_the_ball(s, spine, r) < 1e-5);
+  for (const double a : {0.2, 1.5, 2.2, 3.0}) {
+    CHECK(s->Value(0.0, a).Distance(on_floor(a)) < 1e-5);
+    CHECK(s->Value(1.0, a).Distance(on_rim(a)) < 1e-5);
+  }
+
+  const Handle(Geom_BSplineCurve) closed = GeomConvert::CurveToBSplineCurve(circle);
+  if (!closed->IsPeriodic()) {
+    closed->SetPeriodic();
+  }
+  CHECK(closed->IsPeriodic());
+  BlendSupport rim;
+  rim.curve = closed;
+  const double turn = 2 * test::kPi;
+  for (const double start : {0.0, 2.0}) {
+    // The rim second, and first (u then runs from the rim).
+    const Handle(Geom_Surface) t =
+        mitcad::brep::rolling_ball_surface(floor, rim, spine, r, start, start + turn, start, start + turn);
+    CHECK(t->IsVPeriodic());
+    CHECK(off_the_ball(t, spine, r) < 1e-5);
+    const Handle(Geom_Surface) w =
+        mitcad::brep::rolling_ball_surface(rim, floor, spine, r, start, start + turn, start, start + turn);
+    CHECK(off_the_ball(w, spine, r) < 1e-5);
+    for (const double a : {start, start + 1.6, start + 3.2, start + 4.8, start + 6.0}) {
+      CHECK(t->Value(0.0, a).Distance(on_floor(a)) < 1e-5);
+      CHECK(t->Value(1.0, a).Distance(on_rim(a)) < 1e-5);
+      CHECK(w->Value(0.0, a).Distance(on_rim(a)) < 1e-5);
+      CHECK(w->Value(1.0, a).Distance(on_floor(a)) < 1e-5);
+    }
+  }
+}
+
+// A blend's surface as another blend's support, continued past its contacts
+// along the ball (mitcad#2929: a ball rolling on a blend touched it a hair
+// beyond the blend's contact with its own support, outside the surface as
+// built): the floor and wall blend of between_two_planes, its sections
+// quarter circles about the spine x = z = 2, run on round the ball past
+// both contacts, the surface between the contacts unchanged.
+void continued_past_its_contacts() {
+  BlendSupport floor;
+  floor.surface = new Geom_Plane(gp_Ax3(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)));
+  BlendSupport wall;
+  wall.surface = new Geom_Plane(gp_Ax3(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0)));
+  const Handle(Geom_Curve) spine = new Geom_Line(gp_Pnt(2, 0, 2), gp_Dir(0, 1, 0));
+  const Handle(Geom_Surface) s = mitcad::brep::rolling_ball_surface(floor, wall, spine, 2.0, 0.0, 10.0, 0.0, 10.0);
+  const Handle(Geom_Surface) c = mitcad::brep::continued_past_contacts(s);
+  double u0 = 0.0;
+  double u1 = 0.0;
+  double v0 = 0.0;
+  double v1 = 0.0;
+  c->Bounds(u0, u1, v0, v1);
+  CHECK(u0 < -0.1);
+  CHECK(u1 > 1.1);
+  CHECK_NEAR_TOL(v0, 0.0, 1e-9);
+  CHECK_NEAR_TOL(v1, 10.0, 1e-9);
+  for (const double v : {0.0, 3.0, 10.0}) {
+    for (const double u : {0.0, 0.25, 0.5, 1.0}) {
+      CHECK(c->Value(u, v).Distance(s->Value(u, v)) < 1e-9);
+    }
+    // Past the contacts: on the ball's circle about the spine, running on
+    // from its lowest point (the floor's contact) to x > 2 before u = 0 and
+    // from its point nearest the wall up to z > 2 after u = 1.
+    for (const double u : {u0, 0.5 * u0, 1.0 + 0.5 * (u1 - 1.0), u1}) {
+      const gp_Pnt p = c->Value(u, v);
+      CHECK(std::abs(std::hypot(p.X() - 2.0, p.Z() - 2.0) - 2.0) < 1e-6);
+      CHECK_NEAR_TOL(p.Y(), v, 1e-6);
+      CHECK(u < 0.0 ? p.X() > 2.0 + 1e-6 : p.Z() > 2.0 + 1e-6);
+    }
+  }
+  // Another surface is returned as it is.
+  CHECK(mitcad::brep::continued_past_contacts(floor.surface) == floor.surface);
 }
 
 void past_a_quarter_turn_and_over_a_seam() {
@@ -295,7 +413,7 @@ void a_blend_not_walked_is_its_stored_approximation_and_said() {
   int said = 0;
   for (const std::string& m : built.report.messages) {
     if (m.rfind("stored approximation of surface 0: ", 0) == 0) {
-      CHECK(m.find("not the radius") != std::string::npos);
+      CHECK(m.find("off the radius") != std::string::npos);
       ++said;
     }
     CHECK(m.rfind("stored approximation of surface 1", 0) != 0);
@@ -311,7 +429,37 @@ void a_spine_off_the_supports_is_refused() {
   wall.surface = new Geom_Plane(gp_Ax3(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0)));
   const Handle(Geom_Curve) spine = new Geom_Line(gp_Pnt(3, 0, 2), gp_Dir(0, 1, 0));
   CHECK(test::throws_with([&] { mitcad::brep::rolling_ball_surface(floor, wall, spine, 2.0, 0.0, 10.0, 0.0, 10.0); },
-                          "not the radius"));
+                          "off the radius"));
+}
+
+// A support whose surface ends where the face does (the floor's extent
+// y >= 0, a stored extent): the ball centred on the spine's start before it,
+// the margin before the face, is off the floor; the walk starts in the
+// middle of the face instead, goes to the end and back to where the floor
+// ends, and covers the face (mitcad#2929; OCCT's walk does not start on the
+// floor's boundary).
+void a_support_ending_where_the_face_does() {
+  BlendSupport floor;
+  floor.surface = new Geom_RectangularTrimmedSurface(new Geom_Plane(gp_Ax3(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1))),
+                                                     -20.0, 20.0, 0.0, 10.0);
+  BlendSupport wall;
+  wall.surface = new Geom_Plane(gp_Ax3(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0)));
+  const Handle(Geom_Curve) spine = new Geom_Line(gp_Pnt(2, 0, 2), gp_Dir(0, 1, 0));
+  const Handle(Geom_Surface) s = mitcad::brep::rolling_ball_surface(floor, wall, spine, 2.0, -2.0, 10.0, 0.0, 10.0);
+  double u0 = 0.0;
+  double u1 = 0.0;
+  double v0 = 0.0;
+  double v1 = 0.0;
+  s->Bounds(u0, u1, v0, v1);
+  // Walked from the middle both ways, to where the floor ends (y = 0) and
+  // to the spine's end.
+  CHECK(std::abs(v0) < 1e-5);
+  CHECK(v1 > 10.0 - 1e-5);
+  // Its sections a quarter of the cylinder about the spine.
+  for (const double v : {0.0, 5.0, 10.0}) {
+    const gp_Pnt p = s->Value(0.5 * (u0 + u1), std::min(v, v1));
+    CHECK(std::abs(std::hypot(p.X() - 2.0, p.Z() - 2.0) - 2.0) < 1e-4);
+  }
 }
 
 } // namespace
@@ -320,10 +468,14 @@ MITCAD_BUNDLED_TEST(blend_surfaces) {
   try {
     test::guarded("between_two_planes", between_two_planes);
     test::guarded("between_a_plane_and_a_circle", between_a_plane_and_a_circle);
+    test::guarded("between_a_plane_and_a_bspline_edge", between_a_plane_and_a_bspline_edge);
     test::guarded("past_a_quarter_turn_and_over_a_seam", past_a_quarter_turn_and_over_a_seam);
     test::guarded("round_a_whole_closed_spine", round_a_whole_closed_spine);
     test::guarded("between_a_circle_and_a_torus", between_a_circle_and_a_torus);
     test::guarded("a_spine_off_the_supports_is_refused", a_spine_off_the_supports_is_refused);
+    test::guarded("a_support_ending_where_the_face_does", a_support_ending_where_the_face_does);
+    test::guarded("round_a_bspline_edge", round_a_bspline_edge);
+    test::guarded("continued_past_its_contacts", continued_past_its_contacts);
     test::guarded("a_blend_not_walked_is_its_stored_approximation_and_said",
                   a_blend_not_walked_is_its_stored_approximation_and_said);
   } catch (const Standard_Failure& e) {

@@ -1245,3 +1245,152 @@ fn unground_items_free_their_occurrences_again() {
         "{relative:?}"
     );
 }
+
+/// An occurrence the design no longer has (mitcad#3003): a path whose
+/// first level's GUID no occurrence object of the file holds (the
+/// decoder's `unknown_levels`), also with a level inside it.
+fn gone(levels: usize) -> Value {
+    let guids: Vec<String> = (0..levels).map(|k| format!("gone-{k}")).collect();
+    json!({"kind": "occurrence",
+           "_f3d": {"path": vec![Value::Null; levels], "path_guids": guids,
+                    "unknown_levels": (0..levels).collect::<Vec<_>>(), "context_component": 3}})
+}
+
+/// Captured positions and rigid groups naming occurrences the design no
+/// longer has (mitcad#3003, the reported assembly package's top design):
+/// the file's items place and hold nothing there either, so those
+/// positions and members are told apart, not left out: a captured
+/// position with Arm's position comes in fully parametric, one of only
+/// such positions and a rigid group of only such members are left out as
+/// the file has them (no geometry), and a rigid group with such a member
+/// joins the others.
+#[test]
+fn positions_and_members_of_occurrences_no_longer_in_the_design() {
+    let at = shift([5.0, 0.0, 0.0]);
+    let items = vec![
+        json!({"index": 0, "name": "Position1", "objectType": "Snapshot", "_f3d": {"component": 3},
+               "detail": {"positions": [
+                   {"occurrence": occurrence(json!([200])), "transform": cm(&at)},
+                   {"occurrence": gone(1), "transform": cm(&Transform::IDENTITY)},
+                   {"occurrence": gone(2), "transform": cm(&Transform::IDENTITY)}]}}),
+        json!({"index": 1, "name": "Position2", "objectType": "Snapshot", "_f3d": {"component": 3},
+               "detail": {"positions": [
+                   {"occurrence": gone(1), "transform": cm(&Transform::IDENTITY)}]}}),
+        json!({"index": 2, "name": "As-built1", "objectType": "RigidGroup", "_f3d": {"component": 3},
+               "detail": {"occurrences": [gone(1), gone(2)]}}),
+        json!({"index": 3, "name": "As-built2", "objectType": "RigidGroup", "_f3d": {"component": 3},
+               "detail": {"occurrences": [occurrence(json!([200])), occurrence(json!([900])),
+                                          gone(1)]}}),
+    ];
+    let dump = assembly(&shift([50.0, 0.0, 0.0]), items, Vec::new());
+    let mut doc = Document::new(MockKernel::default());
+    let report = import(&mut doc, &dump);
+    let text = report.text();
+    let item = |k: usize| (report.items[k].outcome, report.items[k].note.as_deref());
+    assert_eq!(
+        item(0),
+        (
+            Outcome::Parametric,
+            Some(
+                "2 × a position of an occurrence no longer in the design (it places nothing in \
+                 the file either)"
+            )
+        ),
+        "{text}"
+    );
+    let arm = doc.placement(occurrence_named(&doc, "Arm:1")).unwrap();
+    assert!((arm.translation[0] - 5.0).abs() < 1e-9, "{arm:?}");
+    assert_eq!(
+        item(1),
+        (
+            Outcome::Skipped,
+            Some("no geometry: its positions are of occurrences no longer in the design")
+        ),
+        "{text}"
+    );
+    assert_eq!(
+        item(2),
+        (
+            Outcome::Skipped,
+            Some("no geometry: its members are occurrences no longer in the design")
+        ),
+        "{text}"
+    );
+    assert_eq!(report.joints.positions, 1, "{text}");
+    assert_eq!(report.joints.rigid_groups, 1, "{text}");
+    let FeatureDef::RigidGroup(def) = feature_of(&doc, &report, 3) else {
+        panic!("a rigid group: {text}");
+    };
+    assert_eq!(def.occurrences.len(), 2);
+    assert_eq!(
+        report.items[3].note.as_deref(),
+        Some("1 of its members is an occurrence no longer in the design"),
+        "{text}"
+    );
+}
+
+/// mitcad#3057: a captured position (of joints' values, in the reported
+/// assembly package a geared motor's) records Arm 58.52 mm along z and
+/// turned 22.1° about it, while Arm's own placements say where the file
+/// left it once the item was recomputed: where they put it after the
+/// item, at the item's own step or at an earlier one. Those win, in the
+/// item's feature and at the end, as they do for the joints between.
+/// Before, the decoded placement placed Arm, which ended 58.52 mm off.
+#[test]
+fn a_captured_position_follows_the_occurrences_own_placements() {
+    let stored = shift([100.0, 100.0, 40.0]);
+    let at = arm_placement(DEG30, 5.0, true, 1.0);
+    let recorded =
+        |t: &Transform| shift([0.0, 0.0, 58.52]).after(&turn([0.0, 0.0, 1.0], -0.386).after(t));
+    let position = |t: &Transform| {
+        vec![
+            json!({"index": 1, "name": "Position1", "objectType": "Snapshot",
+            "_f3d": {"component": 3},
+            "detail": {"positions": [{"occurrence": occurrence(json!([200])),
+                                      "transform": cm(&recorded(t))}],
+                       "_f3d": {"joint_values": [{"values": [{"code": 2, "value": 0.91}]}]}}}),
+        ]
+    };
+    // (Where each case leaves Arm: the item's own placement, at the end.)
+    let run = |dump: &Dump, expected: &Transform| {
+        let mut doc = Document::new(MockKernel::default());
+        let report = import(&mut doc, dump);
+        let text = report.text();
+        assert_eq!(report.joints.positions, 1, "{text}");
+        assert_eq!(report.items[0].outcome, Outcome::Parametric, "{text}");
+        let FeatureDef::CapturePosition(def) = feature_of(&doc, &report, 0) else {
+            panic!("a captured position: {text}");
+        };
+        assert_eq!(def.positions.len(), 1, "{text}");
+        let t = def.positions[0].transform;
+        assert!(
+            (0..3).all(|i| (t.translation[i] - expected.translation[i]).abs() < 1e-6),
+            "{t:?}\n{text}"
+        );
+        assert!(
+            (0..3).all(|r| (0..3).all(|c| (t.linear[r][c] - expected.linear[r][c]).abs() < 1e-9)),
+            "{t:?}\n{text}"
+        );
+        doc.recompute();
+        let arm = doc.placement(occurrence_named(&doc, "Arm:1")).unwrap();
+        assert!(
+            (0..3).all(|i| (arm.translation[i] - expected.translation[i]).abs() < 1e-6),
+            "{arm:?}\n{text}"
+        );
+    };
+    // Arm's step at the item.
+    let dump = with_placements(assembly(&stored, position(&at), Vec::new()), 0, &[(1, at)]);
+    run(&dump, &at);
+    // No step at the item: the item left Arm where it was (as the geared
+    // motor's gearbox lid and shell).
+    let dump = with_placements(assembly(&stored, position(&stored), Vec::new()), 0, &[]);
+    run(&dump, &stored);
+    // A recorded placement where the placements have Arm stays as it is.
+    let items = vec![
+        json!({"index": 1, "name": "Position1", "objectType": "Snapshot",
+        "_f3d": {"component": 3},
+        "detail": {"positions": [{"occurrence": occurrence(json!([200])), "transform": cm(&at)}]}}),
+    ];
+    let dump = with_placements(assembly(&stored, items, Vec::new()), 0, &[(1, at)]);
+    run(&dump, &at);
+}

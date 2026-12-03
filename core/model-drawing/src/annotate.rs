@@ -1146,7 +1146,13 @@ pub fn lay_out(
             let lines: Vec<String> = value
                 .map(|v| v.text.lines().map(|l| l.trim_end().to_owned()).collect())
                 .unwrap_or_default();
-            leader_text(&mut g, tip, knee, &lines, h);
+            // ASME: a short shoulder, the text beside its end, as a
+            // radius's and a diameter's callout (mitcad#3099).
+            if frame.standard.unidirectional() {
+                leader_beside(&mut g, tip, knee, &lines, h);
+            } else {
+                leader_text(&mut g, tip, knee, &lines, h);
+            }
         }
         AnnotationType::Datum => {
             let tip = leader_tip(annotation, &seen[0], frame);
@@ -2634,6 +2640,29 @@ fn leader_text(g: &mut Group, tip: P2, knee: P2, lines: &[String], h: f64) {
     };
     for (i, line) in lines.iter().rev().enumerate() {
         let y = knee[1] + 1.0 + i as f64 * h * 1.6;
+        g.text([x, y], h, 0.0, anchor, line.clone());
+    }
+}
+
+/// ASME's leader from `tip` (its arrow there) to text lines (`h` high)
+/// beside a short shoulder (mitcad#3099), as a radius's and a diameter's
+/// callout has it (mitcad#2621): the leader to its bend at `knee`, the
+/// shoulder [`ASME_SHOULDER`] on from there away from the tip, the first
+/// line's letters' middle level with it and the others below, starting the
+/// text gap right of the shoulder's end or ending the text gap left of it.
+fn leader_beside(g: &mut Group, tip: P2, knee: P2, lines: &[String], h: f64) {
+    let side = if knee[0] >= tip[0] { 1.0 } else { -1.0 };
+    let end = add2(knee, [side * ASME_SHOULDER, 0.0]);
+    g.line(Pen::Thin, tip, knee);
+    g.line(Pen::Thin, knee, end);
+    arrow(g, tip, unit2(sub2(tip, knee)));
+    let (x, anchor) = if side > 0.0 {
+        (end[0] + TEXT_GAP, Anchor::Start)
+    } else {
+        (end[0] - TEXT_GAP, Anchor::End)
+    };
+    for (i, line) in lines.iter().enumerate() {
+        let y = end[1] - h / 2.0 - i as f64 * h * LINE_PITCH;
         g.text([x, y], h, 0.0, anchor, line.clone());
     }
 }
@@ -5042,7 +5071,11 @@ mod tests {
         picked(&d).unwrap();
         n.tip_along = None;
         n.terminator = Some(Terminator::Dot);
-        assert!(picked(&n).unwrap_err().contains("no terminator"));
+        assert!(
+            picked(&n)
+                .unwrap_err()
+                .contains("only a datum label has a terminator")
+        );
     }
 
     #[test]

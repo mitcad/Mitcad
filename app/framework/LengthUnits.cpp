@@ -143,6 +143,58 @@ QString defaultLengthText(const QString& text, const QString& unit) {
   return plainDecimal(niceLength(millimetres, unit), 9) + QLatin1Char(' ') + unit;
 }
 
+QString exactLengthText(double millimetres, const QString& unit) {
+  const QString name = knownUnit(unit) ? unit : QStringLiteral("mm");
+  const double size = lengthUnitSize(name);
+  const double value = millimetres / size;
+  if (!std::isfinite(value)) {
+    return QString::number(value) + QLatin1Char(' ') + name;
+  }
+  // The fewest decimals within 1e-8 mm: a length that came from another
+  // unit's rounded text goes back to its own short one.
+  constexpr int kMostDecimals = 12;
+  for (int decimals = 0; decimals < kMostDecimals; ++decimals) {
+    const double scale = std::pow(10.0, decimals);
+    if (std::abs(std::round(value * scale) / scale - value) * size <= 1e-8) {
+      return plainDecimal(value, decimals) + QLatin1Char(' ') + name;
+    }
+  }
+  return plainDecimal(value, kMostDecimals) + QLatin1Char(' ') + name;
+}
+
+std::optional<double> plainLength(const QString& text, const QString& bareUnit, QString* written) {
+  static const QRegularExpression plain(
+      QStringLiteral(R"(^\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)\s*([A-Za-z]+)?\s*$)"));
+  const QRegularExpressionMatch match = plain.match(text);
+  if (!match.hasMatch()) {
+    return std::nullopt;
+  }
+  bool ok = false;
+  const double number = match.captured(1).toDouble(&ok);
+  const QString unit = match.captured(2);
+  const QString in = unit.isEmpty() ? bareUnit : unit;
+  if (!ok || !std::isfinite(number) || !knownUnit(in)) {
+    return std::nullopt;
+  }
+  if (written != nullptr) {
+    *written = unit;
+  }
+  return number * lengthUnitSize(in);
+}
+
+QString sameLengthText(const QString& text, const QString& unit) {
+  if (unit == QLatin1String("mm") || !knownUnit(unit)) {
+    return text;
+  }
+  QString written;
+  const std::optional<double> millimetres = plainLength(text, QStringLiteral("mm"), &written);
+  if (!millimetres || (!written.isEmpty() && written != QLatin1String("mm")) ||
+      (*millimetres == 0.0 && written.isEmpty())) {
+    return text;
+  }
+  return exactLengthText(*millimetres, unit);
+}
+
 QString lengthInUnit(double millimetres, const QString& unit) {
   return coordinateInUnit(millimetres, unit) + QLatin1Char(' ') + unitName(unit);
 }
@@ -161,6 +213,24 @@ QString volumeInUnit(double cubicMillimetres, const QString& unit) {
 
 QString coordinateInUnit(double millimetres, const QString& unit) {
   return plainDecimal(millimetres / lengthUnitSize(unit), decimalsFor(unit, 1));
+}
+
+UnitLengthField unitLengthField(double minimumMillimetres, double maximumMillimetres, const QString& unit) {
+  const double size = lengthUnitSize(unit);
+  UnitLengthField field;
+  field.minimum = minimumMillimetres / size;
+  field.maximum = maximumMillimetres / size;
+  if (!(field.minimum > 0.0)) {
+    return field;
+  }
+  // The decimals of the smallest value's first digit; a hair below an exact
+  // power of ten (0.001 mm) is still that power.
+  const int resolving = std::clamp(static_cast<int>(std::ceil(-std::log10(field.minimum) - 1e-9)), 0, 12);
+  const double decades = std::log10(size);
+  const bool decimal = std::abs(decades - std::round(decades)) < 1e-9;
+  field.decimals = std::min(resolving + (decimal ? 0 : 1), 12);
+  field.step = std::pow(10.0, -resolving);
+  return field;
 }
 
 } // namespace mitcad

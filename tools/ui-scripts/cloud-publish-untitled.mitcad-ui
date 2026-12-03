@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: MIT
+# Publish Design to MitCad Cloud… of an untitled design (owner 26.11.2026:
+# the Save question there, on this computer or to a project, does not fit
+# publishing), the shared steps against the stand-in service (mitcad-cli
+# cloud test-server --scenario groups; MITCAD_CLOUD_SERVICE,
+# MITCAD_TEST_CLOUD_BROWSER and MITCAD_TEST_KEYCHAIN=off set by the
+# wrapper). The wrapper starts MitCad on a new, untitled design:
+#   1. A box in it; Sign In to MitCad Cloud.
+#   2. Publish Design to MitCad Cloud…: no Save question; the design is
+#      staged for the Start page's add card, whose line says it is saved in
+#      MitCad Cloud as a project of its own.
+#   3. Its name Hook, Publish: the project Hook is made with the design as
+#      Hook.mitcad and published in the gallery; the window's design is
+#      that file now, saved in the project, and its band says so.
+#   4. A second box and Save: saved in Hook and uploaded, no question.
+# The wrapper then checks that the stand-in holds the project Hook with the
+# one design Hook.mitcad and its publication.
+# Run by tools/ui-cloud-publish-untitled-test.sh (Linux),
+# tools/ui-windows-cloud-publish-untitled-test.ps1 (Windows) and
+# tools/ui-macos-cloud-publish-untitled-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+
+# 1. A box in the untitled design; sign in.
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[0,0],"length":20,"width":10,"height":5,"operation":"new_body"}}'
+wait-idle
+mark
+command cloud.sign_in
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as ' 60
+focus-main
+wait-log '^Cloud: signed in as '
+
+# 2. Publish Design to MitCad Cloud…: no Save question; the add card says
+#    the design is saved in MitCad Cloud.
+mark
+command cloud.publish_design
+wait-log '^Cloud publish design: the untitled design staged as Untitled[.]mitcad$' 30
+wait-log '^Design preview saved: Untitled[.]mitcad ' 30
+wait-log '^Cloud: publish design Untitled[.]mitcad \(untitled\)$' 30
+wait-log '^Start page add card: Publish Untitled[.]mitcad to My public projects$' 60
+wait-log '^Start page add card categories: ' 60
+wait-log '^Start page add card create at ' 30
+wait-idle
+expect-no-log '^Save question: '
+expect-no-log '^Save of a new design: '
+expect-widget-property startAddCardSubtitle text 'This design is saved in MitCad Cloud as a project of its own; every save of it goes there.'
+expect-widget-property startAddName text 'Untitled'
+screenshot ${MITCAD_CLOUD_SHOTS}/publish-untitled.png
+
+# 3. Its name Hook; Publish.
+focus-widget startAddName
+key ctrl+a
+type 'Hook'
+wait-idle
+expect-widget-property startAddName text 'Hook'
+mark
+button '^Publish$' startAddCreate
+wait-log '^Start page add card: publishing Hook[.]mitcad as Hook$' 10
+wait-log '^Cloud spaces: published a copy of Hook[.]mitcad as Hook in My public projects$' 120
+wait-log '^Cloud spaces: published Hook as p[0-9]+$' 120
+wait-log '^Start page add card: published Hook$' 30
+wait-log '^Saved .*/Hook( [0-9]+)?/Hook[.]mitcad$' 60
+wait-log '^Cloud publish design: the untitled design saved in its project as Hook[.]mitcad$' 30
+wait-log '^Cloud: published Hook as Hook, licence CC-BY-4.0$' 30
+wait-log '^Cloud band: .Hook. is published in the Community gallery and saved in My public projects; every save goes there[.] \[View on the Web, Dismiss\]$' 60
+expect-no-log '^Save question: '
+expect-no-log '^Save of a new design: '
+screenshot ${MITCAD_CLOUD_SHOTS}/published-untitled.png
+
+# 4. A second box and Save: into Hook and uploaded, no question.
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[30,0],"length":10,"width":10,"height":5,"operation":"new_body"}}'
+wait-idle
+mark
+command file.save
+wait-log '^Saved .*/Hook( [0-9]+)?/Hook[.]mitcad$' 30
+wait-log '^Cloud: upload: [1-9][0-9]* sent, 0 held, done$' 60
+expect-no-log '^Save of a new design: '
+expect-never 'TestDriver: FAIL'

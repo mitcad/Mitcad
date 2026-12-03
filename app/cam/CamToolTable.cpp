@@ -553,11 +553,11 @@ void CamMachinesDialog::copyTools() {
   if (tools.isEmpty()) {
     return;
   }
-  auto* data = new QMimeData;
-  data->setData(toolsMime(), tools.toUtf8());
+  auto* mime = new QMimeData;
+  mime->setData(toolsMime(), tools.toUtf8());
   // A spreadsheet takes the rows as a table.
-  data->setText(table);
-  QApplication::clipboard()->setMimeData(data);
+  mime->setText(table);
+  QApplication::clipboard()->setMimeData(mime);
   tell(tr("Copied %n tool(s): Paste (Ctrl+V) in another machine, here or in a library.", nullptr,
           static_cast<int>(numbers.size())));
   qInfo().noquote() << QStringLiteral("CAM tools copied: %1 tool(s) from %2").arg(numbers.size()).arg(currentMachine());
@@ -565,16 +565,16 @@ void CamMachinesDialog::copyTools() {
 
 void CamMachinesDialog::pasteTools() {
   const QString id = currentMachine();
-  const QMimeData* data = QApplication::clipboard()->mimeData();
+  const QMimeData* mime = QApplication::clipboard()->mimeData();
   if (id.isEmpty()) {
     return;
   }
-  if (data == nullptr || !data->hasFormat(toolsMime())) {
+  if (mime == nullptr || !mime->hasFormat(toolsMime())) {
     sheetInformation(this, windowTitle(), tr("The clipboard holds no tools: select tools and Copy (Ctrl+C) first."));
     return;
   }
   const QJsonArray tools =
-      QJsonDocument::fromJson(data->data(toolsMime())).object().value(QStringLiteral("tools")).toArray();
+      QJsonDocument::fromJson(mime->data(toolsMime())).object().value(QStringLiteral("tools")).toArray();
   addTools(places().first(), id, tools, tr("Pasted"));
 }
 

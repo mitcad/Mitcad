@@ -10,4 +10,4 @@ add_test(NAME app.ui-windows-command-layout
           -App "$<TARGET_FILE:mitcad>"
           -Out "${CMAKE_BINARY_DIR}/ui-windows-command-layout"
           -QtBin "$<TARGET_FILE_DIR:Qt6::Core>")
-set_tests_properties(app.ui-windows-command-layout PROPERTIES TIMEOUT 720)
+set_tests_properties(app.ui-windows-command-layout PROPERTIES TIMEOUT 1320)

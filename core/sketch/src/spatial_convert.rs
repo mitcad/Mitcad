@@ -130,7 +130,11 @@ fn linked(projection: &Projection) -> Result<Linked, String> {
             named()
         ));
     }
-    if !projection.chain.is_empty() || projection.outline || projection.after.is_some() {
+    if !projection.chain.is_empty()
+        || projection.outline
+        || projection.after.is_some()
+        || projection.part.is_some()
+    {
         return Err(format!(
             "{} is not one edge, vertex or sketch entity, which is what a 3D sketch keeps linked",
             named()

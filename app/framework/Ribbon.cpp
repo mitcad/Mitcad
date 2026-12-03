@@ -56,6 +56,7 @@
 #include "BoostButton.hpp"
 #include "CommandLayout.hpp"
 #include "CommandRegistry.hpp"
+#include "CubeNest.hpp"
 #include "Icons.hpp"
 #include "PlaceWatcher.hpp"
 #include "QuickAccess.hpp"
@@ -2030,7 +2031,9 @@ namespace {
     // Laser's Nest and the cut sheet's Cutting (mitcad#2553).
     QT_TRANSLATE_NOOP("RibbonName", "Nest"), QT_TRANSLATE_NOOP("RibbonName", "Cutting"),
     // Manage's Libraries, the design's side of the libraries (mitcad#2774).
-    QT_TRANSLATE_NOOP("RibbonName", "Libraries")};
+    QT_TRANSLATE_NOOP("RibbonName", "Libraries"),
+    // Manage's Share, publishing the open design (mitcad#2777).
+    QT_TRANSLATE_NOOP("RibbonName", "Share")};
 
 // Subgroups shown by another name than their key, which stays in the
 // layout and the user's layer (a "/" would split a place's path): the
@@ -2444,7 +2447,28 @@ ToolbarPins::Command Ribbon::pinCommand(const QString& id) const {
     return {};
   }
   const LayoutPlace home = m_layout.home(def->id);
-  return {def->id, home.tab, home.group};
+  // Every toolbar group that holds it (mitcad#2996: a pin per placement),
+  // a submenu's as its group's.
+  QStringList places;
+  for (const QString& place : m_layout.placesOf(def->id)) {
+    const QString group = place.section(QLatin1Char('/'), 0, 1);
+    if (!place.startsWith(QLatin1String("menu/")) && !places.contains(group)) {
+      places.append(group);
+    }
+  }
+  return {def->id, home.tab, home.group, places};
+}
+
+Ribbon::PinPlace Ribbon::pinPlace(const QString& tab, const QString& place, const QString& id) const {
+  // The group the row or button is in, when it holds the command (a
+  // placement of its own, mitcad#2996); else the command's home, on its
+  // own tab (mitcad#1084); one without a home is the shown tab's.
+  const ToolbarPins::Command command = pinCommand(id);
+  const QString group = place.section(QLatin1Char('/'), 0, 1);
+  if (place.section(QLatin1Char('/'), 0, 0) == tab && command.places.contains(group)) {
+    return {tab, place.section(QLatin1Char('/'), 1, 1)};
+  }
+  return {command.tab.isEmpty() ? tab : command.tab, command.group};
 }
 
 void Ribbon::loadPins() {
@@ -3000,6 +3024,7 @@ void Ribbon::customizeToolbar(const QString& tab) {
     QStringList siblings; // a submenu's other commands
     bool own = false;     // a button of its own, or the submenu's split button
     bool pinned = false;  // the user's pin in this group
+    QString home;         // the command's home group when on this tab
     QCheckBox* box = nullptr;
   };
   struct GroupRow {
@@ -3025,16 +3050,20 @@ void Ribbon::customizeToolbar(const QString& tab) {
   const auto addRow = [&](const QString& place, const QString& id, const QString& prefix, bool own,
                           const QStringList& siblings) {
     QAction* action = m_registry.action(id);
-    if (action == nullptr || seen.contains(id)) {
+    // A row per group the command is in: each has its own pin (mitcad#2996).
+    const QString seenKey = place.section(QLatin1Char('/'), 0, 1) + QLatin1Char('|') + id;
+    if (action == nullptr || seen.contains(seenKey)) {
       return;
     }
-    seen << id;
+    seen << seenKey;
     Row row;
     row.place = place;
     row.id = id;
     row.siblings = siblings;
     row.own = own;
-    row.pinned = m_pins.isPinned(tab, id) && pinCommand(id).group == place.section(QLatin1Char('/'), 1, 1);
+    row.pinned = m_pins.isPinned(tab, place.section(QLatin1Char('/'), 1, 1), id);
+    const ToolbarPins::Command home = pinCommand(id);
+    row.home = home.tab == tab ? home.group : QString();
     QString text = action->text();
     text.remove(QLatin1Char('&'));
     row.box = new QCheckBox(prefix.isEmpty() ? text : prefix + QStringLiteral(" › ") + text);
@@ -3133,8 +3162,14 @@ void Ribbon::customizeToolbar(const QString& tab) {
         continue;
       }
       if (row.pinned) {
+        // The pin of this group (mitcad#2996): kept with its group, or as
+        // the id alone where this group is the command's one place.
+        const QString group = row.place.section(QLatin1Char('/'), 1, 1);
         QStringList pins = layer.pins.value(tab);
-        pins.removeAll(row.id);
+        pins.removeAll(ToolbarPins::entry(row.id, group));
+        if (row.home == group) {
+          pins.removeAll(row.id);
+        }
         if (pins.isEmpty()) {
           layer.pins.remove(tab);
         } else {
@@ -3382,11 +3417,12 @@ QWidget* Ribbon::createGroup(const QString& tab, const QString& group, GroupInfo
     std::vector<const LayoutEntry*> commands;
     if (entry.kind == LayoutEntry::Kind::Submenu) {
       for (const LayoutEntry& child : entry.entries) {
-        if (child.kind == LayoutEntry::Kind::Command && m_registry.action(child.id) != nullptr) {
+        if (child.kind == LayoutEntry::Kind::Command && m_registry.action(child.id) != nullptr &&
+            !commandUnavailable(m_registry.action(child.id))) {
           commands.push_back(&child);
         }
       }
-    } else if (m_registry.action(entry.id) != nullptr) {
+    } else if (m_registry.action(entry.id) != nullptr && !commandUnavailable(m_registry.action(entry.id))) {
       commands.push_back(&entry);
     }
     if (commands.empty()) {
@@ -3598,15 +3634,16 @@ QMenu* Ribbon::showRowMenu(QWidget* over, const QString& tab, const QString& pla
   menu->setObjectName(QStringLiteral("ribbonRowMenu"));
   // Gone once it closes (a chosen entry hides it without closing it).
   connect(menu, &QMenu::aboutToHide, menu, &QObject::deleteLater);
-  // The command is pinned in its own group, on its own tab (mitcad#1084):
-  // its home in the layout. One without a home is the shown tab's, as pin()
-  // takes it.
-  const QString home = pinCommand(id).tab;
-  const QString own = !home.isEmpty() ? home : tab;
-  const bool pinned = m_pins.isPinned(own, id);
+  // The command is pinned in the group the row is in, one of its
+  // placements (mitcad#2996), else in its own group, on its own tab
+  // (mitcad#1084): its home in the layout. One without a home is the shown
+  // tab's, as pin() takes it.
+  const PinPlace pinAt = pinPlace(tab, place, id);
+  const bool pinned = pinAt.group.isEmpty() ? m_pins.isPinned(pinAt.tab, id)
+                                            : m_pins.isPinned(pinAt.tab, pinAt.group, id);
   QAction* pinAction = menu->addAction(pinned ? tr("Unpin from Toolbar") : tr("Pin to Toolbar"));
-  // A command that is already a button of its group has nothing to pin.
-  if (!pinned && hasOwnButton(own, id)) {
+  // A command that is already a button of that group has nothing to pin.
+  if (!pinned && hasOwnButton(pinAt.tab, pinAt.group, id)) {
     pinAction->setEnabled(false);
   }
   // The navigation bar's pin (mitcad#1589): the command one click away in
@@ -3685,11 +3722,15 @@ QMenu* Ribbon::showRowMenu(QWidget* over, const QString& tab, const QString& pla
   connect(moveAction, &QAction::triggered, this, [this, tab, place, groupPlace, id] {
     closePopups();
     TestSync::singleShot(0, this, [this, tab, place, groupPlace, id] {
-      chooseGroup(tr("Move to Group"), tab, groupPlace, [place, id, tab](const QString& group) {
+      chooseGroup(tr("Move to Group"), tab, groupPlace, [this, place, groupPlace, id, tab](const QString& group) {
         LayoutUserLayer layer = CommandLayoutStore::instance().userLayer();
         const QString to = tab + QLatin1Char('/') + group;
         layer.move(place, to, id);
         qDebug().noquote() << QStringLiteral("Layout: moved %1 from %2 to %3").arg(id, place, to);
+        // Its pin of the group it left goes with it (mitcad#2996).
+        if (m_pins.carry(&layer, tab, id, groupPlace.section(QLatin1Char('/'), 1, 1), group, false)) {
+          qDebug().noquote() << QStringLiteral("Toolbar pins: moved %1 from %2 to %3").arg(id, groupPlace, to);
+        }
         CommandLayoutStore::instance().setUserLayer(layer);
       });
     });
@@ -3697,22 +3738,36 @@ QMenu* Ribbon::showRowMenu(QWidget* over, const QString& tab, const QString& pla
   connect(alsoAction, &QAction::triggered, this, [this, tab, groupPlace, id] {
     closePopups();
     TestSync::singleShot(0, this, [this, tab, groupPlace, id] {
-      chooseGroup(tr("Also Show in Group"), tab, groupPlace, [id, tab](const QString& group) {
+      chooseGroup(tr("Also Show in Group"), tab, groupPlace, [this, groupPlace, id, tab](const QString& group) {
         LayoutUserLayer layer = CommandLayoutStore::instance().userLayer();
         const QString to = tab + QLatin1Char('/') + group;
         layer.add(to, id);
         qDebug().noquote() << QStringLiteral("Layout: added %1 to %2").arg(id, to);
+        // Pinned where it was shown, it is pinned in the new group too, and
+        // keeps that pin (mitcad#2996, GitHub #1004); unpinned, the new
+        // entry is unpinned as well.
+        if (m_pins.carry(&layer, tab, id, groupPlace.section(QLatin1Char('/'), 1, 1), group, true)) {
+          qDebug().noquote() << QStringLiteral("Toolbar pins: %1 pinned in %2 as in %3").arg(id, to, groupPlace);
+        }
         CommandLayoutStore::instance().setUserLayer(layer);
       });
     });
   });
   if (removeAction != nullptr) {
-    connect(removeAction, &QAction::triggered, this, [this, place, id] {
+    connect(removeAction, &QAction::triggered, this, [this, tab, place, groupPlace, id] {
       closePopups();
-      TestSync::singleShot(0, this, [place, id] {
+      TestSync::singleShot(0, this, [this, tab, place, groupPlace, id] {
         LayoutUserLayer layer = CommandLayoutStore::instance().userLayer();
         layer.hide(place, id);
         qDebug().noquote() << QStringLiteral("Layout: removed %1 from %2").arg(id, place);
+        // Its pin of this group goes with it (mitcad#2996); its other
+        // groups keep theirs. Not when it stays in the group (taken out of
+        // a submenu of a group that holds it as well).
+        const CommandLayout after = layer.applied(CommandLayoutStore::instance().defaults());
+        if (after.commandPlace(groupPlace, id).isEmpty() &&
+            m_pins.carry(&layer, tab, id, groupPlace.section(QLatin1Char('/'), 1, 1), QString(), false)) {
+          qDebug().noquote() << QStringLiteral("Toolbar pins: unpinned %1 from %2").arg(id, groupPlace);
+        }
         CommandLayoutStore::instance().setUserLayer(layer);
       });
     });
@@ -3730,13 +3785,13 @@ QMenu* Ribbon::showRowMenu(QWidget* over, const QString& tab, const QString& pla
   }
   // The menus closed first; then the change, which may remake the group
   // the menu was opened from.
-  connect(pinAction, &QAction::triggered, this, [this, tab, id, pinned] {
+  connect(pinAction, &QAction::triggered, this, [this, pinAt, id, pinned] {
     closePopups();
-    TestSync::singleShot(0, this, [this, tab, id, pinned] {
+    TestSync::singleShot(0, this, [this, pinAt, id, pinned] {
       if (pinned) {
-        unpin(tab, id);
+        unpin(pinAt.tab, pinAt.group, id);
       } else {
-        pin(tab, id);
+        pin(pinAt.tab, pinAt.group, id);
       }
     });
   });
@@ -3924,9 +3979,17 @@ void Ribbon::setNavigationBarPins(std::function<bool(const QString& id)> pinned)
   m_navigationBarPinned = std::move(pinned);
 }
 
-bool Ribbon::hasOwnButton(const QString& tab, const QString& id) const {
-  const QWidget* page = m_pageOfTab.value(tab);
-  return page != nullptr && page->findChild<QToolButton*>(QStringLiteral("ribbon_") + id) != nullptr;
+bool Ribbon::hasOwnButton(const QString& tab, const QString& group, const QString& id) const {
+  QWidget* page = m_pageOfTab.value(tab);
+  if (page == nullptr) {
+    return false;
+  }
+  for (const GroupInfo& info : m_groupsOfPage.value(page)) {
+    if (info.tab == tab && info.group == group && info.buttons != nullptr) {
+      return info.buttons->findChild<QToolButton*>(QStringLiteral("ribbon_") + id) != nullptr;
+    }
+  }
+  return false;
 }
 
 int Ribbon::addPinnedButtons(const QString& tab, const QString& group, QWidget* row, bool show) {
@@ -3938,7 +4001,8 @@ int Ribbon::addPinnedButtons(const QString& tab, const QString& group, QWidget* 
     QAction* action = m_registry.action(id);
     // A command that is a button of the group already (a pin kept from an
     // earlier version) is not shown twice.
-    if (action == nullptr || row->findChild<QToolButton*>(QStringLiteral("ribbon_") + id) != nullptr) {
+    if (action == nullptr || commandUnavailable(action) ||
+        row->findChild<QToolButton*>(QStringLiteral("ribbon_") + id) != nullptr) {
       continue;
     }
     const CommandDef* def = m_registry.find(id);
@@ -4021,57 +4085,72 @@ void Ribbon::reloadPins() {
   }
 }
 
-void Ribbon::pin(const QString& tab, const QString& id) {
+void Ribbon::pin(const QString& tab, const QString& id) { pin(tab, QString(), id); }
+
+void Ribbon::pin(const QString& tab, const QString& group, const QString& id) {
   const CommandDef* def = m_registry.find(id);
   if (def == nullptr || m_registry.action(def->id) == nullptr) {
     return;
   }
-  // In the command's own group, on its tab (mitcad#1084).
-  const ToolbarPins::Command home = pinCommand(def->id);
-  const QString own = home.tab.isEmpty() ? tab : home.tab;
-  if (!m_pins.pin(own, def->id)) {
+  // In the group asked for when it holds the command (mitcad#2996), else
+  // in the command's own group, on its tab (mitcad#1084).
+  const PinPlace at = pinPlace(tab, group.isEmpty() ? QString() : key(tab, group), def->id);
+  if (!m_pins.pin(at.tab, at.group, def->id)) {
     return;
   }
-  qDebug().noquote() << QStringLiteral("Pinned to toolbar: %1 (%2)").arg(def->name, displayName(own));
-  updatePinnedButtons(own, home.group);
-  emit pinsChanged(own);
+  qDebug().noquote() << QStringLiteral("Pinned to toolbar: %1 (%2)").arg(def->name, displayName(at.tab));
+  if (!at.group.isEmpty()) {
+    updatePinnedButtons(at.tab, at.group);
+  }
+  emit pinsChanged(at.tab);
 }
 
-void Ribbon::unpin(const QString& tab, const QString& id) {
+void Ribbon::unpin(const QString& tab, const QString& id) { unpin(tab, QString(), id); }
+
+void Ribbon::unpin(const QString& tab, const QString& group, const QString& id) {
   const CommandDef* def = m_registry.find(id);
   const QString command = def != nullptr ? def->id : id;
   const ToolbarPins::Command home = pinCommand(command);
-  const QString own = !home.tab.isEmpty() ? home.tab : tab;
-  if (!m_pins.unpin(own, command)) {
+  // The pin of the group asked for (mitcad#2996); without one, every pin
+  // of the command on its own tab.
+  const bool one = !group.isEmpty() && m_pins.isPinned(tab, group, command);
+  const QString own = one ? tab : !home.tab.isEmpty() ? home.tab : tab;
+  if (!(one ? m_pins.unpin(own, group, command) : m_pins.unpin(own, command))) {
     return;
   }
   qDebug().noquote() << QStringLiteral("Unpinned: %1 (%2)").arg(def != nullptr ? def->name : id, displayName(own));
-  if (!home.group.isEmpty()) {
-    updatePinnedButtons(own, home.group);
+  if (one) {
+    updatePinnedButtons(own, group);
+  } else {
+    for (const QString& place : home.places) {
+      if (place.section(QLatin1Char('/'), 0, 0) == own) {
+        updatePinnedButtons(own, place.section(QLatin1Char('/'), 1, 1));
+      }
+    }
   }
   emit pinsChanged(own);
 }
 
-void Ribbon::movePin(const QString& tab, const QString& id, int index) {
+void Ribbon::movePin(const QString& tab, const QString& group, const QString& id, int index) {
   const CommandDef* def = m_registry.find(id);
   if (def == nullptr) {
     return;
   }
-  const ToolbarPins::Command home = pinCommand(def->id);
-  const QString own = home.tab.isEmpty() ? tab : home.tab;
-  const bool moved = m_pins.moveInGroup(own, def->id, index);
+  // The pin of the group its button is in (mitcad#2996).
+  const PinPlace at = pinPlace(tab, key(tab, group), def->id);
+  const bool moved = m_pins.moveInGroup(at.tab, at.group, def->id, index);
   if (moved) {
     QStringList names;
-    for (const QString& pinned : m_pins.pins(own, home.group)) {
+    for (const QString& pinned : m_pins.pins(at.tab, at.group)) {
       const CommandDef* other = m_registry.find(pinned);
       names.append(other != nullptr ? other->name : pinned);
     }
-    qDebug().noquote() << QStringLiteral("Pinned order %1: %2").arg(key(own, home.group), names.join(QStringLiteral(", ")));
+    qDebug().noquote() << QStringLiteral("Pinned order %1: %2").arg(key(at.tab, at.group), names.join(QStringLiteral(", ")));
   }
   // Also when it is where it was: the buttons in the pins' order again.
-  updatePinnedButtons(own, home.group);
+  updatePinnedButtons(at.tab, at.group);
   if (moved) {
-    emit pinsChanged(own);
+    emit pinsChanged(at.tab);
   }
 }
 
@@ -4153,9 +4232,10 @@ bool Ribbon::dragPinned(QToolButton* button, QEvent* event) {
     }
     const QString tab = button->property(kPinTabProperty).toString();
     const QString id = button->property(kPinIdProperty).toString();
+    const QString group = button->property(kPinGroupProperty).toString().section(QLatin1Char('/'), 1, 1);
     // Not while the button's own event is handled: its buttons are made
     // again.
-    TestSync::singleShot(0, this, [this, tab, id, index] { movePin(tab, id, index); });
+    TestSync::singleShot(0, this, [this, tab, group, id, index] { movePin(tab, group, id, index); });
     return true;
   }
   default:
@@ -5282,25 +5362,32 @@ QList<QWidget*> Ribbon::panelRowParts() const {
 
 QRect Ribbon::panelFreeCorner() const {
   if (!m_panel || m_panelBody == nullptr || m_panelBody->isHidden() || m_panelTabRow == nullptr ||
-      m_pages->isHidden()) {
+      m_panelTabRow->layout() == nullptr) {
     return {};
   }
-  QWidget* page = m_pages->currentWidget();
-  if (page == nullptr) {
-    return {};
-  }
+  // Right of the tab row's contents at their least width, the search moved
+  // left beside the tabs (mitcad#3093): the row's left edge and the width
+  // its layout asks for with its usual margins (the shift a cut-out gave
+  // its right margin taken off).
+  const int tabRowEnd = m_panelTabRow->mapTo(this, QPoint(0, 0)).x() + m_panelTabRow->layout()->sizeHint().width() -
+                        m_panelTabRowShift;
   // Right of everything the groups' row shows (the groups, a tab's own
   // content, the »), with the row's own margin after them.
-  int left = m_panelBody->mapTo(this, QPoint(0, 0)).x();
-  for (const QWidget* child : page->findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly)) {
-    if (!child->isHidden()) {
-      left = std::max(left, child->mapTo(this, QPoint(child->width(), 0)).x());
+  int groupsEnd = m_panelBody->mapTo(this, QPoint(0, 0)).x();
+  QWidget* page = m_pages->isHidden() ? nullptr : m_pages->currentWidget();
+  if (page != nullptr) {
+    for (const QWidget* child : page->findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly)) {
+      if (!child->isHidden()) {
+        groupsEnd = std::max(groupsEnd, child->mapTo(this, QPoint(child->width(), 0)).x());
+      }
+    }
+    if (page->layout() != nullptr) {
+      groupsEnd += page->layout()->contentsMargins().right();
     }
   }
-  if (page->layout() != nullptr) {
-    left += page->layout()->contentsMargins().right();
-  }
-  const int top = m_panelTabRow->mapTo(this, QPoint(0, m_panelTabRow->height())).y();
+  const int left = freeCornerLeft(tabRowEnd, groupsEnd);
+  // From the panel's upper edge: the cube beside the tabs.
+  const int top = m_panelBody->mapTo(this, QPoint(0, 0)).y();
   if (left > rect().right() || top > rect().bottom()) {
     return {};
   }
@@ -5325,6 +5412,20 @@ void Ribbon::setPanelCutout(const QRect& cutout) {
                                              .arg(cut.y())
                                              .arg(cut.width())
                                              .arg(cut.height()));
+  // The tab row's contents move left of the cut-out (Compact view,
+  // mitcad#3093): the search ends at the row's margin left of the cube's
+  // corner. The tab row ends at the ribbon's right edge (the panel's card
+  // is the outer row's last part, without margins), so the ribbon's own
+  // width is its right end also while its layout has not followed a resize.
+  if (m_panelTabRow != nullptr && m_panelTabRow->layout() != nullptr) {
+    const int shift = tabRowShift(width(), cut);
+    if (shift != m_panelTabRowShift) {
+      m_panelTabRowShift = shift;
+      m_panelTabRow->layout()->setContentsMargins(kPanelPad, 4, kPanelPad + shift, 4);
+      qDebug().noquote() << (shift == 0 ? QStringLiteral("Ribbon search moved left: none")
+                                        : QStringLiteral("Ribbon search moved left: %1").arg(shift));
+    }
+  }
   update();
 }
 
@@ -5489,7 +5590,8 @@ void Ribbon::paintEvent(QPaintEvent* event) {
       }
       // The orientation cube's corner left to the view (mitcad#2872): the
       // card is its row across the top above the corner and its part left
-      // of it, each with rounded corners, as one shape.
+      // of it, each with rounded corners, as one shape (with Compact view,
+      // mitcad#3093, the corner starts at the top: the part left of it alone).
       QPainterPath upper;
       if (cut.top() > box.top()) {
         upper.addRoundedRect(QRectF(box.topLeft(), QPointF(box.right(), cut.top() - hairline / 2)), kPanelRadius,

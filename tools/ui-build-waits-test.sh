@@ -11,7 +11,11 @@
 # after Place, Timber's for the start of a member by two points and for the
 # edge or face of one along an edge: each a hint (`Inspect <command>: asks:
 # ...`), Place off (`OK off while it asks`), never `failed:`; Enter places
-# no second wall.
+# no second wall. The Build edit commands wait for their first pick
+# (mitcad#2893): Timber Frame, Fasteners, Swap Fastener, Length, Rotate
+# 90°, Flip, Placement and Spacing Set (in a design with a set made here)
+# say what to select as a hint, and Enter is refused with it (`<command>:
+# OK refused: Select ...`); Ends, whose pick is optional, asks as above.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-build-waits-test.sh
@@ -21,6 +25,16 @@ source "$here/ui-test-lib.sh"
 source "$here/ui-timber-lib.sh"
 
 timber_library ui-build-waits
+# A design with a lone member and a spacing set of three members 500 apart
+# (mitcad#2893): the script opens it for Spacing Set's wait.
+design "$WORK/set.mitcad" << EOF
+[
+  {"cmd": "build_place", "part": {"library": "test-timber", "url": "$LIB", "rev": "HEAD", "component": "timber-48-test"},
+   "at": {"point": [0, 0, 0]}, "length": 600},
+  {"cmd": "build_place", "part": {"source": "S1"}, "at": {"point": [0, 900, 0]}, "length": 600,
+   "spacing": {"along": [1, 0, 0], "length": 1300, "distance": 500}}
+]
+EOF
 export MITCAD_TEST_WORK=$WORK MITCAD_TEST_STEP_MS=100
 export MITCAD_TEST_INPUT=$here/ui-scripts/build-waits.mitcad-ui
 ui_start_display
@@ -32,7 +46,7 @@ waits() {
   shift
   echo "=== Build waits, $name"
   ui_start_app --ui=qt --no-mcp --no-native-dialogs "$@"
-  for _ in $(seq 1 900); do
+  for _ in $(seq 1 1500); do
     kill -0 "$UI_RUNNER" 2> /dev/null || break
     sleep 0.2
   done
@@ -43,8 +57,14 @@ waits() {
   ui_expect_log 'Inspect Timber: asks: Click where the member starts' "$name: Timber asks where the member starts"
   ui_expect_log 'Inspect Timber: asks: Click the straight edge the member runs along' \
     "$name: Timber asks for the edge or the face"
+  ui_expect_log 'Timber Frame: OK refused: Select member.' "$name: Timber Frame waits for a member"
+  ui_expect_log 'Swap Fastener: OK refused: Select fasteners.' "$name: Swap Fastener waits for fasteners"
+  ui_expect_log 'Inspect Ends: asks: Pick a component of the Build tab, near the end to cut.' \
+    "$name: Ends asks for a component"
+  ui_expect_log 'Spacing Set: OK refused: Select member.' "$name: Spacing Set waits for a member"
   ui_expect_log 'TestDriver: done' "$name: the waits are hints with Place off, never failures"
-  if grep -E '^Inspect (Wall|Timber): failed: ' "$UI_LOG" | sed 's/^/     /' | grep .; then
+  if grep -E '^Inspect (Wall|Timber|Timber Frame|Spacing Set|Fasteners|Swap Fastener|Length|Ends|Rotate 90.|Flip|Placement): failed: ' \
+    "$UI_LOG" | sed 's/^/     /' | grep .; then
     ui_fail "$name: a wait shown as a failure"
   else
     echo "ok   $name: no wait shown as a failure"

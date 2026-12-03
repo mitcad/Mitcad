@@ -2,6 +2,7 @@
 #pragma once
 
 #include <functional>
+#include <limits>
 #include <optional>
 
 #include <QHash>
@@ -86,6 +87,18 @@ struct PanelSizeKey {
   bool matches(const PanelSizeKey& other) const;
 };
 
+// A remembered length in another design's unit (mitcad#3032, app/COMMANDS.md
+// "Remembered values"): beside a length input's remembered text, the
+// design unit it was given in and its value in mm
+// ("commands/<command id>/lengths/<input id>/unit" and ".../mm"), so that
+// a new panel in a design of another unit starts at the same length, in
+// its own unit: a 2 mm radius (also a bare 2 typed in a design in mm)
+// opens as 0.0787401575 in.
+struct RememberedLength {
+  QString unit;                                             // the design's unit on that OK
+  double millimetres = std::numeric_limits<double>::quiet_NaN(); // the value, NaN when unknown
+};
+
 // A panel's settings: input id -> the value's rememberedText, the choice's
 // option id, the check's state.
 struct PanelSettings {
@@ -93,11 +106,17 @@ struct PanelSettings {
   QHash<QString, QString> values;
   QHash<QString, QString> choices;
   QHash<QString, bool> checks;
+  // A length value's design unit and size in mm (mitcad#3065), so that a
+  // panel in a design of another unit starts at the same length
+  // (keptLengthText); kept as "lengths/<id>/unit" and ".../mm".
+  QHash<QString, RememberedLength> lengths;
   // Repeat's only (CommandDef::repeatState, mitcad#1845): the state beside
   // the inputs that says what was set by hand, by key; never kept in the
   // local settings.
   QHash<QString, QJsonObject> stateObjects;
   QHash<QString, bool> stateChecks;
+  // And a hidden text input's (mitcad#3027: Constraint's holder).
+  QHash<QString, QString> stateTexts;
 };
 
 // The settings group of a command's kept settings.
@@ -114,5 +133,37 @@ std::optional<PanelSettings> keptPanelSettings(const QString& command);
 // The input ids whose value, choice or check differs between two sets of
 // settings (one that only one of them has counts), sorted.
 QStringList changedSettings(const PanelSettings& from, const PanelSettings& to);
+
+// A panel ended: on a new feature's OK (committed, not editing) each length
+// input's unit and value given, (input id, length) pairs, are kept beside
+// its remembered text (an empty unit keeps nothing); Cancel or an edit
+// keeps nothing.
+void rememberPanelLengths(const QString& command, const QVector<QPair<QString, RememberedLength>>& lengths,
+                          bool committed, bool editing);
+
+// The unit and value kept beside an input's remembered text; none when
+// none is kept (a value remembered before mitcad#3032).
+std::optional<RememberedLength> rememberedLength(const QString& command, const QString& input);
+
+// A remembered length's text for a new panel in a design in `unit`:
+// - an expression that names parameters (`references`): as remembered;
+// - a plain length in the unit it was given in ("2 mm", "2" with `kept`'s
+//   unit mm) and that unit is not `unit`: the same length in `unit`
+//   (exactLengthText: "0.0787401575 in"); a value remembered without
+//   `kept` counts its written unit as the design's;
+// - a plain length written in another unit than its design's (5 mm typed
+//   in a design in inches): as remembered, the unit was chosen;
+// - another expression without parameters ("2 + 1") given in another
+//   unit: `kept`'s value in `unit`;
+// - anything else (the same unit, a bare number without `kept`): as
+//   remembered.
+QString rememberedLengthText(const QString& remembered, const std::optional<RememberedLength>& kept,
+                             const QString& unit, bool references);
+
+// A length value of kept settings (Thread's by size, Repeat's) for a panel
+// in a design in `unit` (mitcad#3065): rememberedLengthText of its text
+// with the unit and size kept beside it (`settings.lengths`); settings kept
+// before mitcad#3065 have none, their written unit counts as the design's.
+QString keptLengthText(const PanelSettings& settings, const QString& input, const QString& unit, bool references);
 
 } // namespace mitcad

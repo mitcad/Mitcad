@@ -22,6 +22,7 @@
 #include <BRepBuilderAPI_MakeSolid.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_Sewing.hxx>
+#include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepClass_FaceClassifier.hxx>
 #include <BRepFill.hxx>
 #include <BRepGProp.hxx>
@@ -400,6 +401,93 @@ ShapePtr cut_named(const ShapePtr& prism, const std::vector<ShapePtr>& tools, do
   return namer.shape();
 }
 
+// Points well inside the bands the walls sweep (mitcad#3000): for each
+// straight or circular wall, halfway up the prism, a quarter of the top's
+// offset in from the middle of its edge, where the band spans half of it.
+// A narrowing taper cuts every band from the prism and a widening one adds
+// it, so none of these points may lie inside the narrowed solid and none
+// outside the widened one. Each lies at least `margin` from every face of
+// its band (else it is left out): a boolean that lost its tools, and gave
+// back the prism unchanged, valid and reaching the far end, shows in them.
+std::vector<gp_Pnt> band_probes(const std::vector<std::vector<Wall>>& loops, const gp_Dir& normal, const gp_Vec& up,
+                                double d, double angle, double margin) {
+  std::vector<gp_Pnt> probes;
+  const double across = 0.25 * std::abs(d) * std::cos(angle);
+  if (!(across > margin) || !(0.5 * up.Magnitude() > margin)) {
+    return probes;
+  }
+  for (const std::vector<Wall>& loop : loops) {
+    for (const Wall& wall : loop) {
+      const BRepAdaptor_Curve curve(wall.edge);
+      const GeomAbs_CurveType type = curve.GetType();
+      const double middle = 0.5 * (wall.first + wall.last);
+      double along = 0.0;
+      if (type == GeomAbs_Line) {
+        along = 0.5 * wall.at_first.Distance(wall.at_last);
+      } else if (type == GeomAbs_Circle) {
+        // The band is the section at the arc's start turned along it: the
+        // middle lies half the span from its ends. Toward the centre, the
+        // section halfway up must not have reached the centre yet.
+        const gp_Circ circle = curve.Circle();
+        const double r = circle.Radius();
+        const std::optional<gp_Vec> out = out_at(wall, normal, middle);
+        if (!out) {
+          continue;
+        }
+        const gp_Vec radial(circle.Location(), curve.Value(middle));
+        const double grows = radial.Magnitude() > 0.0 ? out->Dot(radial) / radial.Magnitude() : 0.0;
+        if (!(r + 0.5 * grows * d > margin)) {
+          continue;
+        }
+        const double half_span = std::min(0.5 * std::abs(wall.last - wall.first), 0.5 * 3.14159265358979323846);
+        along = 0.5 * r * std::sin(half_span);
+      } else {
+        continue;
+      }
+      if (!(along > margin)) {
+        continue;
+      }
+      const std::optional<gp_Vec> out = out_at(wall, normal, middle);
+      if (!out) {
+        continue;
+      }
+      probes.push_back(curve.Value(middle).Translated(up * 0.5).Translated(*out * (0.25 * d)));
+    }
+  }
+  return probes;
+}
+
+// Whether the taper's solid holds the bands as it must (band_probes): no
+// probe inside a narrowed solid, none outside a widened one. A probe the
+// classifier cannot place counts as neither.
+bool holds_bands(const TopoDS_Shape& shape, const std::vector<gp_Pnt>& probes, bool widening) {
+  if (probes.empty()) {
+    return true;
+  }
+  std::vector<std::unique_ptr<BRepClass3d_SolidClassifier>> classifiers;
+  for (TopExp_Explorer s(shape, TopAbs_SOLID); s.More(); s.Next()) {
+    classifiers.push_back(std::make_unique<BRepClass3d_SolidClassifier>(s.Current()));
+  }
+  for (const gp_Pnt& probe : probes) {
+    bool inside = false;
+    bool outside = true;
+    for (const std::unique_ptr<BRepClass3d_SolidClassifier>& classifier : classifiers) {
+      classifier->Perform(probe, Precision::Confusion());
+      const TopAbs_State state = classifier->State();
+      if (state == TopAbs_IN) {
+        inside = true;
+      }
+      if (state != TopAbs_OUT) {
+        outside = false;
+      }
+    }
+    if (widening ? outside : inside) {
+      return false;
+    }
+  }
+  return true;
+}
+
 } // namespace
 
 std::string taper_vanishes_error(const Shape& solid, int near, double angle, double height, double reached) {
@@ -613,16 +701,41 @@ ShapePtr resolved_taper(const Shape& solid, const std::vector<bool>& leaned, int
     }
   }
 
+  // Points inside the bands, which the result must have removed or added
+  // (mitcad#3000).
+  std::vector<gp_Pnt> probes;
+  try {
+    OCC_CATCH_SIGNALS
+    probes = band_probes(loops, normal, up, d, angle, std::max(1.0e-4, 1.0e-5 * scale));
+  } catch (const Standard_Failure&) {
+    probes.clear();
+  }
+
   // Widening: the prism with the bands; narrowing: without them. Exactly,
-  // then with the pieces' corners a little apart counted as one.
+  // then with the pieces' corners a little apart counted as one. A
+  // narrowing cut that leaves a band in place (OCCT's cut by many tools
+  // gave back the prism unchanged, a valid solid, mitcad#3000) is tried
+  // again as the cut of the bands' union, exactly and then fuzzy.
   const ShapePtr prism = pieces.front();
   const std::vector<ShapePtr> tools(pieces.begin() + 1, pieces.end());
+  const double loose = std::max(1.0e-7, 1.0e-7 * scale);
+  std::vector<std::pair<bool, double>> attempts{{false, 0.0}, {false, loose}};
+  if (d < 0.0) {
+    attempts.emplace_back(true, 0.0);
+    attempts.emplace_back(true, loose);
+  }
   ShapePtr result;
-  for (const double fuzzy : {0.0, std::max(1.0e-7, 1.0e-7 * scale)}) {
+  for (const auto& [united, fuzzy] : attempts) {
     ShapePtr built;
     try {
       OCC_CATCH_SIGNALS
-      built = d > 0.0 ? fused(pieces, "the taper", true, fuzzy) : cut_named(prism, tools, fuzzy);
+      if (d > 0.0) {
+        built = fused(pieces, "the taper", true, fuzzy);
+      } else if (united) {
+        built = cut_named(prism, {fused(tools, "the taper", true, fuzzy)}, fuzzy);
+      } else {
+        built = cut_named(prism, tools, fuzzy);
+      }
     } catch (const Cancelled&) {
       throw;
     } catch (const std::runtime_error& error) {
@@ -641,24 +754,44 @@ ShapePtr resolved_taper(const Shape& solid, const std::vector<bool>& leaned, int
       ++solids;
     }
     if (solids == 0) {
-      // Narrowing, nothing left at all.
+      // A widening taper only adds to the prism, so a fuse without a solid
+      // is the boolean's failure, not the profile closing (mitcad#3055):
+      // tried again with the tolerance, else null for the caller to explain
+      // (taper_failure). Narrowing: nothing left at all.
+      if (d > 0.0) {
+        continue;
+      }
       throw std::invalid_argument(taper_vanishes_error(solid, near, angle, height, 0.0));
     }
     if (!is_valid(built->occt())) {
       continue;
     }
+    bool held = false;
+    try {
+      OCC_CATCH_SIGNALS
+      held = holds_bands(built->occt(), probes, d > 0.0);
+    } catch (const Standard_Failure&) {
+      held = false;
+    }
+    if (!held) {
+      continue;
+    }
+    // Nothing of the profile reaches the far end: a narrowing taper closes
+    // the whole profile there; a widened result that falls short (it
+    // holds the prism, which reaches the end) is a failed boolean, tried
+    // again as above (mitcad#3055).
+    GProp_GProps volume;
+    BRepGProp::VolumeProperties(built->occt(), volume);
+    const double reached = reach_of(built->occt(), neutral, pull);
+    if (!(volume.Mass() > tolerance * scale * scale) ||
+        reached < height - std::max(1.0e-6, 1.0e-7 * scale)) {
+      if (d > 0.0) {
+        continue;
+      }
+      throw std::invalid_argument(taper_vanishes_error(solid, near, angle, height, reached));
+    }
     result = built;
     break;
-  }
-  if (!result) {
-    return nullptr;
-  }
-  GProp_GProps volume;
-  BRepGProp::VolumeProperties(result->occt(), volume);
-  const double reached = reach_of(result->occt(), neutral, pull);
-  if (!(volume.Mass() > tolerance * scale * scale) ||
-      reached < height - std::max(1.0e-6, 1.0e-7 * scale)) {
-    throw std::invalid_argument(taper_vanishes_error(solid, near, angle, height, reached));
   }
   return result;
 }

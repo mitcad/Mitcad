@@ -14,7 +14,10 @@
 //! shorter. The end faces are always `<F>:end_a` and `<F>:end_b`, cut or
 //! not. Every `mount:<name>` joint origin of the source becomes a frame of
 //! the feature, `<F>:mount(<name>)`, which joints and other features name
-//! as `{"mount": ...}`.
+//! as `{"mount": ...}`. A part of a library design of several parts
+//! (mitcad#2909, `bodies`) also gives the frames of its design's joints,
+//! `<F>:mount(joint.F12.a)` (mitcad#2948), on which a joint between two of
+//! its parts joins them where they are inserted.
 //!
 //! A library part or a linked design inserted with options is a derived
 //! part too (mitcad#801, `crate::part_options`): its `parameters` may be
@@ -159,6 +162,11 @@ pub struct DerivedPartDef<P = ParamId> {
     /// length and the frames stay.
     #[serde(default = "CutBack::none", skip_serializing_if = "CutBack::is_none")]
     pub cut_back: CutBack<P>,
+    /// Only the source's bodies of these names, in the source's order
+    /// (mitcad#2909: one part of a library design of several parts, the
+    /// manifest's `parts`); every body when empty.
+    #[serde(default = "Vec::new", skip_serializing_if = "Vec::is_empty")]
+    pub bodies: Vec<String>,
 }
 
 /// How far an end is cut back (mitcad#2243), mm; a missing end is not.
@@ -284,6 +292,7 @@ impl<P> DerivedPartDef<P> {
             operation: self.operation,
             cuts,
             cut_back,
+            bodies: self.bodies.clone(),
         })
     }
 }
@@ -370,7 +379,41 @@ pub struct Evaluated<S> {
     /// Each body's id in the source, when it is a body of the source's
     /// root component placed as it is (Convert to Features, mitcad#1815).
     pub ids: Vec<Option<BodyUid>>,
+    /// Each body's name as the source names it (empty for a body it gives
+    /// no name).
+    pub names: Vec<String>,
     pub mounts: BTreeMap<String, Transform>,
+    /// The frames of the source's joints that hold, in its coordinates,
+    /// by [`joint_frame_name`] (mitcad#2948): a part of a library design
+    /// of several parts gives them as frames of its own, on which a joint
+    /// between two of its parts joins them where they are inserted.
+    pub joints: BTreeMap<String, Transform>,
+}
+
+/// The name of the frame of a source's joint `joint` at its origin `a`
+/// (or `b` when `b`) that a derived part of one of the source's parts
+/// gives (mitcad#2948): `joint.F12.a`.
+pub(crate) fn joint_frame_name(joint: FeatureUid, b: bool) -> String {
+    format!("joint.{joint}.{}", if b { "b" } else { "a" })
+}
+
+impl<S> Evaluated<S> {
+    /// Only the bodies of these names, in their order (mitcad#2909: one
+    /// part of a library design of several parts); all when `names` is
+    /// empty. Returns how many of the names no body has.
+    pub fn keep_named(&mut self, names: &[String]) -> usize {
+        if names.is_empty() {
+            return 0;
+        }
+        let keep: Vec<bool> = self.names.iter().map(|n| names.contains(n)).collect();
+        let mut flags = keep.iter();
+        self.bodies.retain(|_| *flags.next().unwrap_or(&false));
+        let mut flags = keep.iter();
+        self.ids.retain(|_| *flags.next().unwrap_or(&false));
+        let mut flags = keep.iter();
+        self.names.retain(|_| *flags.next().unwrap_or(&false));
+        names.iter().filter(|n| !self.names.contains(n)).count()
+    }
 }
 
 /// The source's state with the row and the parameters applied (numbers in
@@ -416,6 +459,9 @@ pub fn evaluate_source<K: Kernel>(
     };
     let mut bodies = Vec::new();
     let mut ids = Vec::new();
+    let mut names = Vec::new();
+    // Named as the design names them (its stored names, else `Body<n>`).
+    let display = crate::document::display_names(state, &result);
     for instance in assembly.instances(&placement, &owned) {
         let shown = state
             .body_attributes
@@ -430,6 +476,7 @@ pub fn evaluate_source<K: Kernel>(
         ids.push(
             (instance.path.is_empty() && instance.transform.is_identity()).then_some(instance.body),
         );
+        names.push(display.get(&instance.body).cloned().unwrap_or_default());
         bodies.push(if instance.transform.is_identity() {
             shape.value.clone()
         } else {
@@ -476,10 +523,49 @@ pub fn evaluate_source<K: Kernel>(
         };
         mounts.insert(name.to_owned(), at);
     }
+    // Its joints' frames (mitcad#2948): each origin's frame, moved by the
+    // placements of the occurrences it lies in into the source's root.
+    let holding: BTreeSet<FeatureUid> = result
+        .results
+        .iter()
+        .filter(|r| r.status.is_ok())
+        .map(|r| r.uid)
+        .collect();
+    let mut joints = BTreeMap::new();
+    for entry in &state.features[..state.marker.min(state.features.len())] {
+        let FeatureDef::Joint(def) = &entry.def else {
+            continue;
+        };
+        if entry.suppressed || !holding.contains(&entry.uid) {
+            continue;
+        }
+        let Some(base) = assembly.paths_to(entry.component).into_iter().next() else {
+            continue;
+        };
+        for (b, origin) in [(false, &def.a), (true, &def.b)] {
+            let Ok(local) = crate::joints::resolved_origin_frame(
+                kernel,
+                state,
+                &result,
+                entry.component,
+                origin,
+            ) else {
+                continue;
+            };
+            let at = base
+                .iter()
+                .chain(origin.occurrence.0.iter())
+                .fold(Transform::IDENTITY, |t, o| t.after(&placement(*o)))
+                .after(&local);
+            joints.insert(joint_frame_name(entry.uid, b), at);
+        }
+    }
     Ok(Evaluated {
         bodies,
         ids,
+        names,
         mounts,
+        joints,
     })
 }
 
@@ -736,7 +822,26 @@ impl<K: Kernel> Evaluate<K> for DerivedPartDef {
             None => None,
         };
         let kernel = ctx.kernel;
-        let at_length = evaluate_source(kernel, &state).map_err(|e| format!("{label}: {e}"))?;
+        let mut at_length = evaluate_source(kernel, &state).map_err(|e| format!("{label}: {e}"))?;
+        // One part of a library design of several parts (mitcad#2909).
+        let missing = at_length.keep_named(&self.bodies);
+        if !self.bodies.is_empty() && at_length.bodies.is_empty() {
+            return Err(format!(
+                "{label}: its design shows none of the bodies of this part in these options"
+            ));
+        }
+        if missing > 0 {
+            ctx.warn(format!(
+                "{label}: {missing} of the bodies this part names are not in its design in \
+                 these options"
+            ));
+        }
+        // A part's frames of its design's joints (mitcad#2948), which a
+        // joint between it and another part of the design stands on.
+        if !self.bodies.is_empty() {
+            let joints = std::mem::take(&mut at_length.joints);
+            at_length.mounts.extend(joints);
+        }
         let tilts = [false, true].map(|end| {
             self.ends.end(end).map(|cut| {
                 shared_mitre_tilt(ctx, &at_length.mounts, cut.angle, end)

@@ -2,7 +2,8 @@
 # Preferences › Display › Theme (mitcad#1330, GitHub mitcad/Mitcad#151) on
 # a light platform scheme, MitCad started with appearance/theme=dark; the
 # widgets as the window draws them ("TestDriver: widget theme ..."):
-#   1. Dark at launch: the Start page, then on the Solid tab the Browser's
+#   1. Dark at launch, from the first frame on (the palette the window's
+#      first paint has, mitcad#2922): the Start page, then on the Solid tab the Browser's
 #      card (its dock in the Docked layout), the Browser and the timeline.
 #   2. Light chosen in Preferences: light, without a restart.
 #   3. Dark chosen again: dark.
@@ -14,6 +15,9 @@
 # and tools/ui-windows-theme-preference-test.ps1 (Windows), which read the
 # log for which path decided.
 expect-ever '^Start page shown$' 30
+# The first frame already dark (mitcad#2922, GitHub mitcad/Mitcad#944),
+# before the platform's answer and the settle wait below.
+expect-ever '^Theme at the first frame: dark [(]window #[0-9a-f]+, the Start page shown[)]$' 30
 expect-ever '^Theme: dark [(]preference' 10
 wait-idle
 sleep 500

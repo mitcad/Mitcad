@@ -33,10 +33,17 @@ namespace mitcad {
 extern const char* const kModelMessageTemplates[];
 extern const int kModelMessageTemplateCount;
 
-// A message matched to its template: the template's index and its values.
+// The generated list and the plural forms of its templates with a count
+// (ModelMessagePluralTemplates.h, mitcad#3005): what the application
+// matches a message against.
+std::vector<const char*> modelMessageTemplates();
+
+// A message matched to its template: the template's index and its values;
+// its count (%n) apart, -1 for a template without one.
 struct ModelMessageMatch {
   int index = -1;
   QStringList values;
+  int count = -1;
   bool found() const { return index >= 0; }
 };
 
@@ -58,14 +65,25 @@ public:
   // that is no template is translated line by line, and after a lead-in
   // that ends in ": " (an application's "Could not export: <message>").
   // `untranslated` is set when a part of it stayed English.
-  using Translate = std::function<QString(const char* source)>;
+  //
+  // A template with a count, %n (mitcad#3005: "%n edges of %1 were left
+  // out", from a Rust message's {plural_count}), is a plural entry of the
+  // catalogues: `translated(source, count)` gives the language's form for
+  // the count the message has there (-1 for a template without one), as
+  // QCoreApplication::translate does. The count is no value of %1, %2, ...
+  // A `translated` without the count gives one form, its %n replaced by the
+  // count.
+  using Translate = std::function<QString(const char* source, int count)>;
+  using TranslateText = std::function<QString(const char* source)>;
   QString translate(const QString& message, const Translate& translated, bool* untranslated = nullptr) const;
+  QString translate(const QString& message, const TranslateText& translated, bool* untranslated = nullptr) const;
 
 private:
   struct Template {
     const char* source = nullptr;
     QRegularExpression pattern;
     int fixed = 0; // its length without the placeholders
+    int countGroup = 0; // the capture of its count (%n), or 0 without one
   };
   QString translateWhole(const QString& message, const Translate& translated, int depth, bool* matched) const;
 
@@ -77,7 +95,7 @@ private:
 };
 
 // `text` with %1, %2, ... (up to %99) replaced by `values`; a placeholder
-// without a value stays as it is.
+// without a value, and %n, stay as they are.
 QString fillTemplate(const QString& text, const QStringList& values);
 
 // A message of the model as the user sees it, in the interface language

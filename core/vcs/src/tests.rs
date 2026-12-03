@@ -45,6 +45,14 @@ mod tutorials_tests;
 mod library_print;
 // Other files of a project (mitcad#2204).
 mod project_files;
+// The installed libraries as the model's resolver lists them
+// (mitcad#2691).
+mod library_installed;
+// The Library Manager and Community library versions kept as clones
+// (mitcad#2776).
+mod library_manager;
+// Library designs of several parts (mitcad#2909).
+mod library_parts;
 
 /// A fresh folder in the temporary directory, removed afterwards.
 struct Scratch(PathBuf);
@@ -1092,7 +1100,8 @@ fn versions_summarise_their_changes_and_follow_renames() {
         .into_iter()
         .map(|s| s.map(Result::unwrap))
         .collect();
-    let diff = |from: &str, to: &str| repo.diff(&renamed, from, Some(to)).unwrap().summary;
+    // The summary for a person (mitcad#1741, mitcad#3077).
+    let diff = |from: &str, to: &str| repo.diff(&renamed, from, Some(to)).unwrap().plain_summary();
     assert_eq!(
         summaries,
         [
@@ -1218,7 +1227,7 @@ fn versions_follow_renames_when_the_destination_name_was_reused() {
     let diff = repo.diff(&plate, &first, Some("HEAD")).unwrap();
     assert_eq!(
         summaries[0].as_ref().unwrap().as_ref().unwrap(),
-        &diff.summary
+        &diff.plain_summary()
     );
     assert!(diff.summary.starts_with("d3 20 mm -> 25 mm"));
     let outcome = repo.restore(&plate, &first, None, &author()).unwrap();

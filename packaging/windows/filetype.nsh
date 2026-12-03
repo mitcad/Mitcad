@@ -24,6 +24,8 @@
   !insertmacro MitcadImportExtensions MitcadOpenWithRegister
   ; Explorer's thumbnails of designs (below).
   !insertmacro MitcadThumbnailsRegister
+  ; MitCad links (below).
+  !insertmacro MitcadLinkSchemeRegister
   ; Tell the shell that file associations changed.
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 !macroend
@@ -31,6 +33,7 @@
 !macro MitcadFileTypeUnregister
   !insertmacro MitcadThumbnailsUnregister
   !insertmacro MitcadThumbnailsMoveAside
+  !insertmacro MitcadLinkSchemeUnregister
   !insertmacro MitcadImportExtensions MitcadOpenWithUnregister
   DeleteRegKey SHCTX "Software\Classes\Mitcad.Import"
   DeleteRegKey SHCTX "Software\Classes\.mitcad"
@@ -136,4 +139,22 @@
     Rename "$INSTDIR\bin\${MITCAD_THUMBNAIL_DLL}" "$INSTDIR\bin\${MITCAD_THUMBNAIL_DLL}.old"
     Delete /REBOOTOK "$INSTDIR\bin\${MITCAD_THUMBNAIL_DLL}.old"
   ${EndIf}
+!macroend
+
+; MitCad links (mitcad#2403): the mitcad:// scheme, which a web page's Open
+; in MitCad starts MitCad with (app/cloud/CloudLinks.hpp), in the scope of
+; the installation as the file type: HKCU\Software\Classes for an
+; installation just for the current user. The link comes after "--", so
+; that nothing in it can be read as an option, and alone: MitCad refuses a
+; start with more than one file or link.
+!macro MitcadLinkSchemeRegister
+  WriteRegStr SHCTX "Software\Classes\mitcad" "" "URL:MitCad link"
+  WriteRegStr SHCTX "Software\Classes\mitcad" "URL Protocol" ""
+  WriteRegStr SHCTX "Software\Classes\mitcad\DefaultIcon" "" '"$INSTDIR\bin\mitcad.exe",0'
+  WriteRegStr SHCTX "Software\Classes\mitcad\shell\open\command" "" \
+    '"$INSTDIR\bin\mitcad.exe" -- "%1"'
+!macroend
+
+!macro MitcadLinkSchemeUnregister
+  DeleteRegKey SHCTX "Software\Classes\mitcad"
 !macroend

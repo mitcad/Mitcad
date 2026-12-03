@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: MIT
+# mitcad#2628: one Open and one Save As with their places. The runner
+# (tools/ui-open-save-places-test.sh on Linux,
+# tools/ui-windows-open-save-places-test.ps1,
+# tools/ui-macos-open-save-places-test.sh) made the Local project Shop
+# (${MITCAD_TEST_SHOP}) of the projects folder with plate.mitcad and
+# bracket.mitcad recorded, and the loose design gear.mitcad in
+# ${MITCAD_TEST_LOOSE}, in no project; MitCad starts on an untitled
+# design, MitCad Cloud off. All designs are synthetic.
+wait-idle
+
+# 1. Open… from This computer: Browse… hands over to the system's file
+# dialog, where the path is typed.
+mark
+command file.open
+focus-dialog '^Open$'
+wait-log '^Open dialog places: computer, projects, git$' 10
+wait-log '^Open dialog place: computer$' 10
+button '^Browse'
+wait-log '^Open dialog: chose browse$' 10
+focus-dialog '^Open$'
+key ctrl+a
+type "${MITCAD_TEST_LOOSE}/gear.mitcad"
+sleep 300
+key Return
+focus-main
+wait-log '^Opened ${MITCAD_TEST_LOOSE:re}/gear\.mitcad$' 30
+wait-idle
+
+# 2. Save As… into a project: A project, Continue, then Save to Project's
+# picker: Shop selected and Save. The file it came from stays.
+mark
+command file.save_as
+focus-dialog '^Save As$'
+wait-log '^Save As dialog places: computer, projects$' 10
+wait-log '^Save As dialog place: computer$' 10
+focus-widget saveAsPlaces
+key Down
+wait-log '^Save As dialog place: projects$' 10
+button '^Continue$'
+wait-log '^Save As dialog: chose project$' 10
+focus-dialog '^Save to Project$' 30
+wait-log '^Project picker Save to Project: 1 projects: Shop \(local\)$' 30
+wait-log '^Project picker row Shop at ' 10
+dialog-click-logged '^Project picker row Shop at '
+wait-log '^Project picker selected Shop$' 10
+wait-log '^Project picker target Shop/gear\.mitcad: free$' 10
+button '^Save$'
+wait-log '^Project picker Save to Project: chose ${MITCAD_TEST_SHOP:re}/gear\.mitcad$' 10
+focus-main
+wait-log '^Save to Project: ${MITCAD_TEST_SHOP:re}/gear\.mitcad saved in ' 30
+expect-file '${MITCAD_TEST_SHOP}/gear.mitcad'
+expect-file '${MITCAD_TEST_LOOSE}/gear.mitcad'
+wait-idle
+
+# 3. Open… from Projects: the project's designs listed; plate.mitcad
+# chosen (typed to select it) and opened.
+mark
+command file.open
+focus-dialog '^Open$'
+wait-log '^Open dialog place: computer$' 10
+focus-widget openPlaces
+key Down
+wait-log '^Open dialog place: projects$' 10
+wait-log '^Open dialog projects: Shop \(local\): .*plate\.mitcad' 30
+focus-widget openProjects
+type plate
+wait-log '^Open dialog selected Shop/plate\.mitcad$' 10
+button '^Open$'
+wait-log '^Open dialog: chose design ${MITCAD_TEST_SHOP:re}/plate\.mitcad$' 10
+focus-main
+wait-log '^Opened ${MITCAD_TEST_SHOP:re}/plate\.mitcad$' 30
+expect-no-log '^Open Read-Only: '
+wait-idle
+
+# 4. Open… with Read-only: bracket.mitcad opens without its edit lock.
+mark
+command file.open
+focus-dialog '^Open$'
+focus-widget openPlaces
+key Down
+wait-log '^Open dialog place: projects$' 10
+wait-log '^Open dialog projects: Shop \(local\): .*bracket\.mitcad' 30
+focus-widget openProjects
+type bracket
+wait-log '^Open dialog selected Shop/bracket\.mitcad$' 10
+button '^Read-only$'
+wait-log '^Open dialog read-only: on$' 10
+button '^Open$'
+wait-log '^Open dialog: chose design ${MITCAD_TEST_SHOP:re}/bracket\.mitcad \(read-only\)$' 10
+focus-main
+wait-log '^Open Read-Only: ${MITCAD_TEST_SHOP:re}/bracket\.mitcad$' 30
+expect-no-log '^Open Read-Only: .* failed$'
+wait-idle
+expect-never 'TestDriver: FAIL'

@@ -1,0 +1,16 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The synthetic library design of the Insert from Library form UI test (mitcad#2691, tools/ui-library-form-test.sh): a cable box 60 mm wide, Length long (80 mm ... 200 mm, step 10 mm) and 40 mm high, 50 mm with the hinged lid. Length and Lid ('flat' or 'hinged', each with a label) are published in the group Size and are its options; the rows Standard (120 mm, flat: 288000 mm3) and Large (200 mm, hinged)."},
+  {"cmd": "add_parameter", "name": "Length", "expression": "120 mm", "min": "80 mm", "max": "200 mm", "step": "10 mm", "group": "Size"},
+  {"cmd": "set_parameter", "name": "Length", "published": true, "help": "The box's outside length"},
+  {"cmd": "add_parameter", "name": "Lid", "unit": "Text", "expression": "'flat'", "values": ["'flat'", "'hinged'"], "group": "Size"},
+  {"cmd": "set_parameter", "name": "Lid", "published": true, "value_labels": {"'flat'": "Flat lid", "'hinged'": "Hinged lid"}},
+  {"cmd": "add_parameter", "name": "Height", "expression": "if(Lid == 'hinged'; 50 mm; 40 mm)"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": "Length", "width": 60,
+    "height": "Height", "operation": "new_body"}},
+  {"cmd": "set_configurations", "configurations": {"options": ["Length", "Lid"], "closed": false,
+    "default": "Standard",
+    "rows": [{"name": "Standard", "values": {"Length": "120 mm", "Lid": "'flat'"}},
+             {"name": "Large", "values": {"Length": "200 mm", "Lid": "'hinged'"}}]}},
+  {"expect": {"bodies": 1}}
+]

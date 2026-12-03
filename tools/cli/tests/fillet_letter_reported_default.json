@@ -1,0 +1,6 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. GitHub #1066's design (mitcad#3031, mitcad#3066; see fillet_letter_reported_fits.json): every edge of the capital A's flat top rounded with the Fillet command's default 2 mm, twice the letter's 1 mm height. tools/cli/fillet-letter-reported-test.cmake reads the outcome from the report: the rounding refused in words, or built and written as BRep (the A, rounded or not, is written either way) for the view's meshing to be probed face by face, which must end for every face."},
+  {"cmd": "add_feature", "def": {"type": "fillet", "body": "F2.b1", "sets": [
+    {"faces": ["F2:end(r{t9.g0.c0})"], "size": {"type": "constant", "radius": 2}}]}},
+  {"cmd": "export", "path": "letter-default.brep", "bodies": ["F2.b1"]}
+]

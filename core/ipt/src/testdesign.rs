@@ -714,6 +714,94 @@ pub fn block_design(major: u8) -> Vec<([u8; 16], Vec<u8>)> {
     w.finish()
 }
 
+/// [`block_design`] with the block stored as a 2021 part stores one that
+/// was not moved (mitcad#3069): the instance ends after its definition
+/// with the reference to its group of points and two u32, no placement, so
+/// the 1 cm square stays where its definition lays it out (x and y from 0
+/// to 1 cm). The sketch sees the square's left and bottom sides as block
+/// points, and a free point at (-0.5, -0.5) cm is 5 mm from each of them:
+/// `d2` to the left side, `d3` to the bottom one. The extrusion of the
+/// square by `d0` = 1 cm makes a new body.
+pub fn unmoved_block_design(major: u8) -> Vec<([u8; 16], Vec<u8>)> {
+    let mut w = DesignWriter::new(major);
+    let length = w.unit(LENGTH, 1.0);
+    let mm = w.unit(METRE, 1e-3);
+    let n = w.number(1.0, mm);
+    let d0 = w.parameter("d0", length, n, 1.0);
+    let angle = w.unit(ANGLE, 1.0);
+    let deg = w.unit(DEGREE, 1.0);
+    let n = w.number(0.0, deg);
+    let taper = w.parameter("d1", angle, n, 0.0);
+    let n = w.number(0.5, mm);
+    let d2 = w.parameter("d2", length, n, 0.5);
+    let n = w.number(0.5, mm);
+    let d3 = w.parameter("d3", length, n, 0.5);
+
+    let sketch = w.sketch();
+    let definition = w.push(crate::sketch::BLOCK_DEFINITION, Vec::new());
+    let corners = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+    let points: Vec<usize> = corners
+        .iter()
+        .map(|&c| w.sketch_point(definition, c))
+        .collect();
+    let lines: Vec<usize> = (0..4)
+        .map(|i| w.sketch_line(definition, points[i], points[(i + 1) % 4], 0))
+        .collect();
+    let mut members = points.clone();
+    members.extend(&lines);
+    let mut b = w.header(None);
+    b.extend_from_slice(&3i32.to_le_bytes());
+    b.extend_from_slice(&0u32.to_le_bytes());
+    b.extend_from_slice(&list(8, &members));
+    b.extend_from_slice(&[0; 4]);
+    w.records[definition].1 = b;
+    // The group of the instance and its points, written once they are.
+    let group = w.push(crate::sketch::BLOCK_GROUP, Vec::new());
+    let mut rest = r(definition).to_vec();
+    rest.extend_from_slice(&r(group));
+    rest.extend_from_slice(&0x00EE_0111u32.to_le_bytes());
+    rest.extend_from_slice(&1u32.to_le_bytes());
+    let instance = w.entity(crate::sketch::BLOCK_INSTANCE, sketch, 0, &rest);
+    let seen: Vec<usize> = [lines[3], lines[0]]
+        .iter()
+        .map(|&line| {
+            let rest = [r(instance), r(line)].concat();
+            w.entity(crate::sketch::BLOCK_POINT, sketch, 0, &rest)
+        })
+        .collect();
+    let mut b = w.header(None);
+    b.extend_from_slice(&w.prefix());
+    b.extend_from_slice(&0u32.to_le_bytes());
+    b.extend_from_slice(&r(sketch));
+    for &e in std::iter::once(&instance).chain(&seen) {
+        b.extend_from_slice(&r(e));
+    }
+    w.records[group].1 = b;
+    let free = w.sketch_point(sketch, [-0.5, -0.5]);
+    let left = w.sketch_constraint(DISTANCE, Some(d2), &[None, Some(free), Some(seen[0])]);
+    let bottom = w.sketch_constraint(DISTANCE, Some(d3), &[None, Some(free), Some(seen[1])]);
+    let identity = [
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ];
+    let transform = w.transform(identity);
+    let normal = w.direction([0.0, 0.0, 1.0]);
+    w.finish_sketch(
+        sketch,
+        &[free, instance, seen[0], seen[1], group, left, bottom],
+        transform,
+        normal,
+    );
+    w.label(sketch, "Sketch1", &[], [0; 16]);
+    let (extrusion, node) = w.extrusion(1, 1, d0, taper, [0.0, 0.0, 1.0], false, &[]);
+    w.label(extrusion, "Extrusion1", &[sketch], EXTRUSION);
+    w.top.push(extrusion);
+    w.states(&[(node, 2, 1)]);
+    w.finish()
+}
+
 /// The cube's design extruded on two sides: 10 mm along the direction and
 /// `d4` = `second` (cm) the other way (slots 27 to 29).
 pub fn two_sided_cube_design(major: u8, second: f64) -> Vec<([u8; 16], Vec<u8>)> {

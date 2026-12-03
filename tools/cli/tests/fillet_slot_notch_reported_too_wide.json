@@ -1,8 +1,12 @@
 [
-  {"comment": "SPDX-License-Identifier: MIT. GitHub #799's design (mitcad#2697; the design: fillet_slot_notch_reported_r5.json). A rounding of the right slot floor edge wider than the slot (16 in a 15 wide slot, Fillet1 at 5 on the left): no ball of 16 touches both the floor and the right wall inside the slot, so Fillet2 fails with an error and adds no broken solid; the body stays one body."},
+  {"comment": "SPDX-License-Identifier: MIT. GitHub #799's design (mitcad#2697; the design and the sections: fillet_slot_notch_reported_r5.json). A rounding of the right slot floor edge wider than the floor (16 in a 15 wide slot, Fillet1 at 5 on the left) set in its panel (the preview, then OK). Like any rounding wider than the face beside its edge (mitcad#121), it takes the floor away and is built at its size, as if the floor went on past its far edge: the arc of 16 round (-8.5, 31) seen along the slot, which meets Fillet1's quarter-round of 5 round (-2.5, 20) at x -4.628 and cuts it back there. One body, checked by the section across the slot at y 19: the R5/R5 one (608.021577018) less the right quarter-round of 5, plus the area under the higher of the two arcs over the slot's width, worked out from the circles (geometry.fillet_slot_wall_low_stretch builds the same on a plain slot)."},
+  {"preview": {"cmd": "edit_feature", "uid": "F18", "def": {"type": "fillet", "body": "F2.b0", "radius": 16,
+    "edges": ["E{F10:end(r{c12[c15,c13],c13[c12,c14],c14[c13,c15],c15[c14,c12]})|F10:side(c13[c12,c14])}"]}}},
   {"cmd": "edit_feature", "uid": "F18", "def": {"type": "fillet", "body": "F2.b0", "radius": 16,
     "edges": ["E{F10:end(r{c12[c15,c13],c13[c12,c14],c14[c13,c15],c15[c14,c12]})|F10:side(c13[c12,c14])}"]}},
   {"expect": {"feature": "Fillet1", "status": "ok"}},
-  {"expect": {"feature": "Fillet2", "status": "error"}},
-  {"expect": {"bodies": 1}}
+  {"expect": {"feature": "Fillet2", "status": "ok"}},
+  {"expect": {"bodies": 1}},
+  {"expect": {"query": {"query": "section", "plane": {"origin": [0, 19, 0], "normal": [0, 1, 0]}, "bodies": ["F2.b0"]},
+              "result": {"area": 656.653921129, "bodies": [{"uid": "F2.b0", "faces": 1}]}, "tolerance": 2e-6}}
 ]

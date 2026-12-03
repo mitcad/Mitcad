@@ -39,9 +39,18 @@ namespace mitcad::geometry::detail {
 // one the prism without them (cut: a narrow part both of whose walls
 // sweep through it ends where they meet). Faces in one plane or surface
 // are merged; the leaned walls carry the names of the prism's walls, the
-// caps theirs. Null where a piece or the boolean fails, or the result is
-// not a valid solid. Throws std::invalid_argument (taper_vanishes_error)
-// when nothing of the profile reaches the prism's far end.
+// caps theirs. A narrowing cut is tried with the bands as many tools, then
+// as their union. Each result is checked with points well inside the bands
+// (mitcad#3000): a narrowed solid holding one, or a widened one missing
+// one, is not taken (a cut by many tools gave back the prism unchanged, a
+// valid solid reaching the far end). Null where a piece or every boolean
+// fails, or no result is a valid solid that holds the bands as it must.
+// Throws std::invalid_argument (taper_vanishes_error)
+// when a narrowing taper leaves nothing of the profile reaching the
+// prism's far end. A widening taper never closes the profile: a fuse with
+// no solid or one falling short of the far end is a failed boolean, tried
+// again with the tolerance and else null, for the caller to explain
+// (mitcad#3055).
 ShapePtr resolved_taper(const Shape& solid, const std::vector<bool>& leaned, int near, const gp_Pln& neutral,
                         const gp_Dir& pull, double angle);
 

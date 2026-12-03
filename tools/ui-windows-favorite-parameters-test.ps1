@@ -45,7 +45,7 @@ function Run-Script([string]$Script, [string]$Layout, [string]$What) {
 foreach ($layout in @('floating', 'docked')) {
   Run-Script 'favorite-parameters.mitcad-ui' $layout "Favorite Parameters ($layout)"
   Ui-ExpectLog 'Favorite parameter width set: 900 mm = 900 mm' "${layout}: a typed value, the unit added"
-  Ui-ExpectLog 'Favorite parameter width refused: 2600: ' "${layout}: a value above the strict maximum refused"
+  Ui-ExpectLog 'Favorite parameter width refused: 2600 mm: ' "${layout}: a value above the strict maximum refused"
   Ui-ExpectLog 'Favorite parameters card: none' "${layout}: the empty card"
   foreach ($picture in @('empty', 'light', 'dark', 'drag')) {
     $path = Join-Path $work "favorite-parameters-$picture-$layout.png"

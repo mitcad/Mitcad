@@ -704,6 +704,36 @@ bool chooseTestPopup(const QString& title, const std::function<void()>& open,
   return true;
 }
 
+QString urlSchemeHandler(const QString& scheme) {
+  @autoreleasepool {
+    NSURL* url = [NSURL URLWithString:[scheme.toNSString() stringByAppendingString:@"://open"]];
+    if (url == nil) return QString();
+    NSURL* application = [NSWorkspace.sharedWorkspace URLForApplicationToOpenURL:url];
+    return application == nil ? QString() : QString::fromNSString(application.path);
+  }
+}
+
+SchemeHandlerResult setUrlSchemeHandler(const QString& scheme, int timeoutMs) {
+  if (@available(macOS 12.0, *)) {
+    // Launch Services answers on a queue of its own: waited for here, at
+    // most timeoutMs (the block may still end later; its result is then
+    // not read).
+    dispatch_semaphore_t answered = dispatch_semaphore_create(0);
+    __block SchemeHandlerResult result = SchemeHandlerResult::Refused;
+    [NSWorkspace.sharedWorkspace setDefaultApplicationAtURL:NSBundle.mainBundle.bundleURL
+                                       toOpenURLsWithScheme:scheme.toNSString()
+                                          completionHandler:^(NSError* error) {
+      result = error == nil ? SchemeHandlerResult::Done : SchemeHandlerResult::Refused;
+      dispatch_semaphore_signal(answered);
+    }];
+    const dispatch_time_t deadline =
+        dispatch_time(DISPATCH_TIME_NOW, static_cast<int64_t>(timeoutMs) * static_cast<int64_t>(NSEC_PER_MSEC));
+    if (dispatch_semaphore_wait(answered, deadline) != 0) return SchemeHandlerResult::NoAnswer;
+    return result;
+  }
+  return SchemeHandlerResult::TooOld;
+}
+
 bool screenCaptureAllowed() {
   if (CGPreflightScreenCaptureAccess()) {
     return true;
@@ -717,6 +747,58 @@ bool screenCaptureAllowed() {
     return CGRequestScreenCaptureAccess();
   }
   return false;
+}
+
+// View › Full Screen (mitcad#3150): the NSWindow of the top-level window
+// that shows `widget`, nil before it has one.
+static NSWindow* systemWindowOf(QWidget* widget) {
+  QWidget* top = widget != nullptr ? widget->window() : nullptr;
+  const WId handle = top != nullptr ? top->internalWinId() : 0;
+  if (handle == 0) return nil;
+  NSView* view = (__bridge NSView*)reinterpret_cast<void*>(handle);
+  return view.window;
+}
+
+void followSystemFullScreen(QWidget* widget, QObject* context, std::function<void(bool, bool)> changed) {
+  if (widget == nullptr || context == nullptr || !changed) return;
+  // Every window's notifications, filtered by the window that shows the
+  // widget when one arrives: the widget may not have its window yet, or
+  // move to another one.
+  QPointer<QWidget> guarded = widget;
+  auto notify = [guarded, changed](NSNotification* note, bool on, bool ended) {
+    if (guarded && note.object != nil && note.object == systemWindowOf(guarded.data())) changed(on, ended);
+  };
+  NSNotificationCenter* center = NSNotificationCenter.defaultCenter;
+  id entering = [center addObserverForName:NSWindowWillEnterFullScreenNotification object:nil queue:nil
+                                usingBlock:^(NSNotification* note) { notify(note, true, false); }];
+  id entered = [center addObserverForName:NSWindowDidEnterFullScreenNotification object:nil queue:nil
+                               usingBlock:^(NSNotification* note) { notify(note, true, true); }];
+  id leaving = [center addObserverForName:NSWindowWillExitFullScreenNotification object:nil queue:nil
+                               usingBlock:^(NSNotification* note) { notify(note, false, false); }];
+  id left = [center addObserverForName:NSWindowDidExitFullScreenNotification object:nil queue:nil
+                            usingBlock:^(NSNotification* note) { notify(note, false, true); }];
+  QObject::connect(context, &QObject::destroyed, [entering, entered, leaving, left] {
+    NSNotificationCenter* center = NSNotificationCenter.defaultCenter;
+    [center removeObserver:entering];
+    [center removeObserver:entered];
+    [center removeObserver:leaving];
+    [center removeObserver:left];
+  });
+}
+
+bool toggleSystemFullScreen(QWidget* widget, QString& error) {
+  error.clear();
+  if (qEnvironmentVariableIsEmpty("MITCAD_TEST_INPUT")) {
+    error = QStringLiteral("only a UI script turns the system's full screen");
+    return false;
+  }
+  NSWindow* window = systemWindowOf(widget);
+  if (window == nil) {
+    error = QStringLiteral("the design has no shown system window");
+    return false;
+  }
+  [window toggleFullScreen:nil];
+  return true;
 }
 
 #ifdef MITCAD_MAC_UI

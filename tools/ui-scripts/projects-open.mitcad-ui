@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: MIT
+# mitcad#2469: the Projects panel lists the open projects only, in the order
+# they were opened. The runner makes two projects, Alpha and Beta (each with
+# base.mitcad, in ${MITCAD_TEST_WORK}), a project Shelf in the projects
+# folder that is never opened, and a loose design loose.mitcad (no project),
+# and opens Alpha/base.mitcad (the folders matched by their names: a
+# temporary folder may be reached through a link, /var and /private/var):
+#   1. The panel shown: Alpha only (not Shelf of the projects folder).
+#   2. Beta's design in a second tab: both listed, Alpha first.
+#   3. The loose design in a third tab: nothing added.
+#   4. Remove from List is not in a project row's menu; Add Existing
+#      Project Folder… is.
+#   5. Alpha's last design closed: Alpha leaves the panel, Beta stays.
+#   6. Beta's closed too: no project open, and the panel says so in words.
+# Run by tools/ui-projects-open-test.sh (Linux),
+# tools/ui-windows-projects-open-test.ps1 (Windows) and
+# tools/ui-macos-projects-open-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+expect-document-windows 1
+expect-ever '^Open projects: [^|]*/Alpha$' 30
+
+# 1. Shown: the open project only.
+mark
+command view.projects
+wait-log '^Projects panel: shown' 10
+wait-log '^Projects panel: 1 project: Alpha$' 30
+wait-log '^Projects top rows: Alpha$' 30
+
+# 2. Beta's design in a second tab: both, in the order opened.
+mark
+open-file '${MITCAD_TEST_WORK}/Beta/base.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle 30
+expect-document-windows 2
+wait-log '^Open projects: [^|]*/Alpha \| [^|]*/Beta$' 30
+wait-log '^Projects panel: 2 projects: Alpha \| Beta$' 30
+wait-log '^Projects top rows: Alpha \| Beta$' 30
+
+# 3. A loose design in a third tab: no project added.
+mark
+open-file '${MITCAD_TEST_WORK}/loose.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle 30
+expect-document-windows 3
+wait-log '^Projects panel: 2 projects: Alpha \| Beta$' 30
+expect-no-log '^Open projects: '
+
+# 4. A project row's menu: no Remove from List (the Start page's), Add
+# Existing Project Folder… there.
+# A tab switch logs no rows again: the rows' places are the same in every
+# tab, and context-menu-logged takes the newest one logged.
+focus-document-path '${MITCAD_TEST_WORK}/Beta/base.mitcad'
+wait-idle
+expect-ever '^Projects row Beta at '
+context-menu-logged '^Projects row Beta at ' cancel
+wait-log '^Context menu: .*Remove Project' 10
+expect-log '^Context menu: .*Add Existing Project Folder'
+expect-no-log '^Context menu: .*Remove from List'
+
+# 5. Alpha's last design closed: Alpha leaves, Beta stays.
+focus-document-path '${MITCAD_TEST_WORK}/Alpha/base.mitcad'
+wait-idle
+mark
+command file.close
+wait-log '^Open projects: [^|]*/Beta$' 30
+expect-document-windows 2
+focus-document-path '${MITCAD_TEST_WORK}/Beta/base.mitcad'
+wait-idle
+wait-log '^Projects panel: 1 project: Beta$' 30
+wait-log '^Projects top rows: Beta$' 30
+
+# 6. Beta's last design closed: no project open; the loose design's panel
+# says so in words.
+mark
+command file.close
+wait-log '^Open projects: none$' 30
+expect-document-windows 1
+wait-log '^Projects panel: 0 projects$' 30
+wait-log '^Projects panel: no project open: No project is open\. ' 30
+
+# The projects folder's project was never listed.
+expect-never '^Projects (panel: |top rows: |names: |tree: ).*Shelf'
+expect-never 'TestDriver: FAIL'

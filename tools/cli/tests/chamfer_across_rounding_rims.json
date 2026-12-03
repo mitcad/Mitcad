@@ -1,0 +1,28 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#3140, after mitcad#3038 (port patch 3038): chamfers across the rims of the stress corpus' remaining shapes, each its own body. (1) The upper half of a torus of 1000 by 1, cut flat at z = 0: both rims of the flat face chamfered 0.05 across the flat and 0.1 down the tube. The bevel's section, a triangle with legs 0.05 and the chord 0.1 plus the circular segment beyond the chord, swept round z at both rims takes 16.679 from the half torus's pi^2 * 500 * 0.25 = 1233.7006: 1217.0216 (within 1e-5). (2) A closed spline outline extruded 1000, its top rim rounded 64, then the edge between the top and that rounding chamfered 128 across the top and 64 down the rounding (the bevel across a tangent edge on a free-form side). (3) A cone frustum of radii 1000 and 400, 2000 tall, its top rim rounded 40 and chamfered 80 across the top and 40 down the rounding. The bodies overlap, each built and chamfered on its own; a separate small cylinder stands beside the second and third, as in the corpus items. Before port patch 3038 each chamfer was refused."},
+  {"cmd": "add_feature", "uid": "F1", "def": {"type": "torus", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [0.0, 0.0], "diameter": 1000.0, "section_diameter": 1.0, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F2", "def": {"type": "box", "plane": {"origin": [0.0, 0.0, -1.5], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "corner": [-501.5, -501.5], "length": 1003.0, "width": 1003.0, "height": 1.5, "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "uid": "F3", "def": {"type": "chamfer", "body": "F1.b0", "sets": [{"edges": ["E{F1:side0|F2:top}#1", "E{F1:side0|F2:top}#0"], "size": {"type": "two_distances", "distance1": 0.05, "distance2": 0.1}, "reference_face": "F2:top"}]}},
+  {"expect": {"feature": "F3", "status": "ok", "body": "F1.b0", "volume": 1217.0216, "tolerance": 1e-5}},
+  {"cmd": "add_feature", "uid": "F4", "def": {"type": "sketch", "plane": "xy", "entities": [
+    {"type": "point", "at": [1200.0, 0.0], "fixed": true, "id": "p1"},
+    {"type": "point", "at": [909.0, 606.0], "fixed": true, "id": "p2"},
+    {"type": "point", "at": [0.0, 720.0], "fixed": true, "id": "p3"},
+    {"type": "point", "at": [-909.0, 606.0], "fixed": true, "id": "p4"},
+    {"type": "point", "at": [-1200.0, 0.0], "fixed": true, "id": "p5"},
+    {"type": "point", "at": [-789.0, -526.0], "fixed": true, "id": "p6"},
+    {"type": "point", "at": [0.0, -880.0], "fixed": true, "id": "p7"},
+    {"type": "point", "at": [789.0, -526.0], "fixed": true, "id": "p8"},
+    {"type": "fitted_spline", "points": ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"], "closed": true, "id": "c9"}]}},
+  {"cmd": "add_feature", "uid": "F5", "def": {"type": "extrude", "profiles": [{"sketch": "F4", "region": "r{c9}"}], "extent": {"type": "distance", "distance": 1000.0}, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F6", "def": {"type": "fillet", "body": "F5.b0", "edges": ["E{F5:end(r{c9})|F5:side(c9)}"], "radius": 64.0}},
+  {"cmd": "add_feature", "uid": "F7", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [1405.0, 0.0], "diameter": 150.0, "height": 150.0, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F8", "def": {"type": "chamfer", "body": "F5.b0", "sets": [{"edges": ["E{F5:end(r{c9})|F6:fillet(E{F5:end(r{c9})|F5:side(c9)})}"], "size": {"type": "two_distances", "distance1": 128.0, "distance2": 64.0}, "reference_face": "F5:end(r{c9})"}]}},
+  {"expect": {"feature": "F8", "status": "ok", "body": "F5.b0", "volume": 2986469294.352, "tolerance": 1e-6}},
+  {"cmd": "add_feature", "uid": "F9", "def": {"type": "cone", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [0.0, 0.0], "radius": 1000.0, "top_radius": 400.0, "height": 2000.0, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F10", "def": {"type": "fillet", "body": "F9.b0", "edges": ["E{F9:side0|F9:top}"], "radius": 40.0}},
+  {"cmd": "add_feature", "uid": "F11", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [1128.0, 0.0], "diameter": 96.0, "height": 96.0, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F12", "def": {"type": "chamfer", "body": "F9.b0", "sets": [{"edges": ["E{F9:top|F10:fillet(E{F9:side0|F9:top})}"], "size": {"type": "two_distances", "distance1": 80.0, "distance2": 40.0}, "reference_face": "F9:top"}]}},
+  {"expect": {"feature": "F12", "status": "ok", "body": "F9.b0", "volume": 3264702539.3, "tolerance": 1e-6}}
+]

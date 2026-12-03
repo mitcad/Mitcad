@@ -17,6 +17,7 @@ class QEvent;
 class QLabel;
 class QLineEdit;
 class QPushButton;
+class QScrollArea;
 class QTabWidget;
 class QTreeWidget;
 class QTreeWidgetItem;
@@ -25,6 +26,7 @@ namespace mitcad {
 
 class DecimalAlignDelegate;
 class DocumentHost;
+class ParameterForm;
 class TablesPage;
 
 // Change Parameters: the user parameters and the model's (the
@@ -33,8 +35,9 @@ class TablesPage;
 // expressions, units and comments are edited in place (double-click or
 // F2), and what the model refuses (a cycle, a unit that does not fit, an
 // unknown name) stays in the cell in red with the reason. The star column
-// marks favourites (P9), which are also listed in a Favorites group at the
-// top. Limits (mitcad#665): Min, Max and Step are expressions edited in
+// publishes a parameter on the design's form (P9's favourites until
+// mitcad#2691), and the published parameters are also listed in a
+// Published group at the top; the Form tab shows that form (below). Limits (mitcad#665): Min, Max and Step are expressions edited in
 // place, Strict refuses a result outside them instead of clamping it, a
 // limited value is marked in its cell (`372 mm → 300 mm ▲max`, the tooltip
 // says why), a parameter with a minimum and a maximum gets a slider, and
@@ -191,7 +194,16 @@ private:
     QString expression;
     QString comment;
     QString refusal; // the model's reason, in words
+    // The message line its last refusal or cancel put there, cleared from
+    // the line when the row is typed in again while the line still says it
+    // (mitcad#3049).
+    QString message;
   };
+  // The new row's refusal or cancel said in the message line, and that line
+  // taken away again when the row changes while the line still says it
+  // (mitcad#3049).
+  void setNewRowMessage(const QString& text);
+  void clearNewRowMessage();
   QTreeWidgetItem* newRow() const;
   void addNewRow(QTreeWidgetItem* users, const QString& after);
   void newRowEdited(QTreeWidgetItem* item, int column);
@@ -217,6 +229,23 @@ private:
   QString m_loggedNewRow;
   QString m_loggedInUse;
   QString m_loggedHeld; // the slider value last told during a drag
+
+  // Parameter forms (mitcad#2691, docs/parameter-forms.md): the Form tab
+  // shows the design's own form as its user sees it (the `form` query in
+  // a ParameterForm, whose edits run `configure` here, one undo step each),
+  // and Form Properties… (a parameter's or a group's row, a field's or a
+  // section's context menu) edits how a parameter or a group shows on it.
+  // The ★ column publishes a parameter (`published`, which replaces
+  // `favorite`); its section at the top is Published.
+  void refreshForm();
+  void runFormCommand(const QJsonObject& command);
+  void openFormProperties(const QString& name);
+  void openGroupFormProperties(const QString& group);
+  void runFormPropertiesCommands(const QString& subject, const QJsonArray& commands);
+  void showFormMenu(const QString& name, const QString& group, const QPoint& global);
+  QWidget* m_parametersPage = nullptr;
+  QScrollArea* m_formPage = nullptr;
+  ParameterForm* m_form = nullptr;
 };
 
 } // namespace mitcad

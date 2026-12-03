@@ -24,11 +24,11 @@ use mitcad_model_api::DocumentApi;
 
 const V1: &str = "2913291329132913291329132913291329132913";
 
-fn query(doc: &Document<MockKernel>, query: Value) -> Value {
+pub(super) fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     serde_json::from_str(&doc.query(&query.to_string()).unwrap()).unwrap()
 }
 
-fn command(doc: &mut Document<MockKernel>, command: Value) -> Result<Value, String> {
+pub(super) fn command(doc: &mut Document<MockKernel>, command: Value) -> Result<Value, String> {
     doc.command(&command.to_string())
         .map(|text| serde_json::from_str(&text).unwrap())
         .map_err(|e| e.to_string())
@@ -39,7 +39,7 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Result<Value, Stri
 /// by 20 mm, 10 mm high; the purchased items `Magnet 6x2` (four per cell
 /// while magnets are on) and `Hinge pin` (`Pin_Count` of them, as long as
 /// the case is wide less 2 mm, with a supplier's article).
-fn case() -> Document<MockKernel> {
+pub(super) fn case() -> Document<MockKernel> {
     let mut doc = Document::new(MockKernel::default());
     command(
         &mut doc,
@@ -332,6 +332,7 @@ impl LinkResolver for Library {
             build: None,
             rows: Default::default(),
             non_printable: false,
+            parts: Vec::new(),
         })
     }
 }

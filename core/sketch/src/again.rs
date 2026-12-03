@@ -1058,6 +1058,7 @@ mod tests {
             outline: false,
             automatic: false,
             boundaries: Vec::new(),
+            part: None,
         };
         let def: SketchDef = SketchDef {
             entities: vec![

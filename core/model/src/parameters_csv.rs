@@ -277,7 +277,8 @@ pub fn parse(text: &str) -> Result<CsvTable, CsvError> {
     let unit = column(&["unit"]);
     let value = column(&["value"]);
     let comment = column(&["comment", "comments"]);
-    let favorite = column(&["favorite", "favourite"]);
+    // The star, published on the form since mitcad#2691.
+    let favorite = column(&["favorite", "favourite", "published"]);
     let min = column(&["min"]);
     let max = column(&["max"]);
     let step = column(&["step"]);
@@ -339,7 +340,8 @@ fn number_in_unit(value: f64, unit: crate::expr::Unit) -> String {
     text.split(' ').next().unwrap_or(&text).to_owned()
 }
 
-/// Mitcad's table of the parameters, in creation order.
+/// Mitcad's table of the parameters, in creation order; `favorites` are
+/// the published ones (mitcad#2691), the `favorite` column.
 pub fn write(parameters: &Parameters, favorites: &BTreeSet<ParamId>) -> String {
     let mut out = String::new();
     write_record(&mut out, &HEADER);

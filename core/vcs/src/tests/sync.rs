@@ -1199,3 +1199,116 @@ fn newer_versions_on_the_remote_are_told_by_file() {
     // Nothing changed.
     check(&p.b, &["part.mitcad"]);
 }
+
+/// A project following its remote by itself (mitcad#2348, the background
+/// sync of a project that is not open): the remote's newer versions taken
+/// when nothing local is in the way, the versions that wait sent, and the
+/// project left as it is, with the reason, for changes no version holds,
+/// taking turned off, versions on both sides and a conflict. `incoming`
+/// names the paths taking the newer versions changes.
+#[test]
+fn a_project_follows_its_remote_when_nothing_local_is_in_the_way() {
+    let Some(p) = pair("background-sync") else {
+        return;
+    };
+    let follow = |repo: &ProjectRepo, command: Value| {
+        let answer = run(repo, command);
+        assert_eq!(answer["error"], Value::Null, "{answer}");
+        answer
+    };
+    let background = json!({"cmd": "background_sync"});
+    // Up to date: nothing to do.
+    let same = follow(&p.b, background.clone());
+    assert_eq!(same["outcome"], "up_to_date", "{same}");
+    assert_eq!(same["left"], Value::Null);
+    // A records two versions; B learns of them, and which files they change.
+    new_version(&p.a, &p.part_a, 30.0);
+    record_file(&p.a, "notes.txt", "notes\n", &author());
+    assert!(p.a.push(None).unwrap().pushed);
+    p.b.fetch(None).unwrap();
+    let incoming = p.b.incoming(None).unwrap();
+    assert_eq!(incoming.behind, 2);
+    assert_eq!(incoming.changed_paths, ["notes.txt", "part.mitcad"]);
+    // Taken at once: a fast-forward, the folder's files with them.
+    let took = follow(&p.b, background.clone());
+    assert_eq!(took["outcome"], "took", "{took}");
+    assert_eq!(took["taken"], 2);
+    assert_eq!(took["changed_paths"], json!(["notes.txt", "part.mitcad"]));
+    assert_eq!((&took["ahead"], &took["behind"]), (&json!(0), &json!(0)));
+    assert_eq!(head(&p.b), head(&p.a));
+    assert_eq!(
+        fs::read_to_string(p.b.root().join("notes.txt")).unwrap(),
+        "notes\n"
+    );
+    assert!(
+        p.b.remote_info(false).unwrap().last_sync.is_some(),
+        "a version taken is a sync"
+    );
+    check(&p.b, &["part.mitcad", "notes.txt"]);
+    // B's version waits: sent.
+    record_file(&p.b, "plan.txt", "plan\n", &other());
+    let sent = follow(&p.b, background.clone());
+    assert_eq!(sent["outcome"], "sent", "{sent}");
+    assert_eq!(sent["sent"], 1);
+    assert_eq!(sent["push"]["pushed"], true);
+    assert_eq!(tip(&p.remote, "refs/heads/main"), head(&p.b));
+    let text = p.b.command_text(&background.to_string()).unwrap();
+    assert!(text.contains("Up to date"), "{text}");
+    // A's newer version with taking turned off: left as it is.
+    p.a.fetch(None).unwrap();
+    p.a.fast_forward(None).unwrap();
+    new_version(&p.a, &p.part_a, 35.0);
+    assert!(p.a.push(None).unwrap().pushed);
+    let before = head(&p.b);
+    let off = follow(&p.b, json!({"cmd": "background_sync", "take": false}));
+    assert_eq!(
+        (&off["outcome"], &off["left"]),
+        (&json!("left"), &json!("off")),
+        "{off}"
+    );
+    assert_eq!((&off["ahead"], &off["behind"]), (&json!(0), &json!(1)));
+    assert_eq!(head(&p.b), before);
+    // A change no version holds is in the way: nothing changes, the reason
+    // names the file.
+    fs::write(p.b.root().join("notes.txt"), "changed here\n").unwrap();
+    let local = follow(&p.b, background.clone());
+    assert_eq!(local["outcome"], "left", "{local}");
+    assert_eq!(local["left"], "local_changes");
+    assert_eq!(local["uncommitted"], json!(["notes.txt"]));
+    assert!(
+        local["reason"].as_str().unwrap().contains("notes.txt"),
+        "{local}"
+    );
+    assert_eq!(local["behind"], 1);
+    assert_eq!(head(&p.b), before);
+    let text = p.b.command_text(&background.to_string()).unwrap();
+    assert!(text.contains("Left as it is: local changes"), "{text}");
+    // Recorded: versions on both sides, other files: the remote diverged.
+    p.b.commit(&[p.b.root().join("notes.txt")], "Notes", &other())
+        .unwrap();
+    let diverged = follow(&p.b, background.clone());
+    assert_eq!(diverged["left"], "diverged", "{diverged}");
+    assert_eq!(
+        (&diverged["ahead"], &diverged["behind"]),
+        (&json!(1), &json!(1))
+    );
+    assert_eq!(
+        tip(&p.remote, "refs/heads/main"),
+        head(&p.a),
+        "nothing was sent"
+    );
+    // The same file changed on both sides: a conflict, named.
+    p.a.fetch(None).unwrap();
+    record_file(&p.a, "notes.txt", "changed there\n", &author());
+    assert!(p.a.push(None).unwrap().pushed);
+    let conflict = follow(&p.b, background.clone());
+    assert_eq!(conflict["left"], "conflict", "{conflict}");
+    assert!(
+        conflict["reason"].as_str().unwrap().contains("notes.txt"),
+        "{conflict}"
+    );
+    assert_eq!(
+        fs::read_to_string(p.b.root().join("notes.txt")).unwrap(),
+        "changed here\n"
+    );
+}

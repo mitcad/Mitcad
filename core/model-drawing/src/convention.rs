@@ -10,10 +10,13 @@
 //!   (or the polyline or the short lines a triangulation made of it, or a
 //!   chamfer's short line) is left out with the tangent edges that end at
 //!   it, and the edges on either side are extended to meet. Tangent edges
-//!   that lie that close to other edges all along are left out, and so is
-//!   any edge shorter than its pen is wide (the round caps of the lines it
-//!   joins cover the gap it leaves). `compose::render` draws what is left,
-//!   at the view's scale.
+//!   that lie that close to other edges all along are left out, whole (all
+//!   the pieces a projection made of one) and only by edges drawn before
+//!   them (a hidden line never takes a seen tangent edge's place,
+//!   mitcad#2976), and so is any edge shorter than its pen is wide (the
+//!   round caps of the lines it joins cover the gap it leaves) unless it
+//!   and the short edges it joins end to end are longer together.
+//!   `compose::render` draws what is left, at the view's scale.
 //! - **Coincident lines once** ([`simplified`], mitcad#2772): lines of a
 //!   dashed pen (hidden lines, and the chain and phantom lines the drawing
 //!   adds) that lie on one another within [`COINCIDENT`] on the sheet are
@@ -384,16 +387,69 @@ pub fn simplified(edges: &[ViewEdge], scale: f64) -> Vec<ViewEdge> {
         COINCIDENT / scale,
         PATH_COINCIDENT / scale,
     );
-    // Edges shorter than their pen is wide.
-    for (edge, keep) in work.iter_mut().zip(&protected) {
-        let short = edge.as_ref().is_some_and(|e| {
-            extent(&points_of(&e.curve)) < edge_pen(e.visible, e.kind).width() / scale
-        });
-        if short && !keep {
+    short_edges(&mut work, &protected, scale, detail);
+    work.into_iter().flatten().collect()
+}
+
+/// Edges shorter than their pen is wide are left out where the round caps
+/// of the lines they join cover the gap they leave: alone, or with the
+/// short edges of their visibility they join end to end, together no
+/// longer than the widest of their pens. A run of short pieces longer than
+/// that stays whole (mitcad#2976): the outer contour over a fillet, which
+/// the projection drew in pieces of a few tenths of a millimetre where it
+/// runs from a tube onto the fillet, lost every piece and was drawn with a
+/// gap of over a millimetre in an isometric view at 1:2.
+fn short_edges(work: &mut [Option<ViewEdge>], protected: &[bool], scale: f64, detail: f64) {
+    let width = |e: &ViewEdge| edge_pen(e.visible, e.kind).width() / scale;
+    let short: Vec<bool> = work
+        .iter()
+        .enumerate()
+        .map(|(i, e)| {
+            !protected.get(i).copied().unwrap_or(false)
+                && e.as_ref()
+                    .is_some_and(|e| extent(&points_of(&e.curve)) < width(e))
+        })
+        .collect();
+    if !short.contains(&true) {
+        return;
+    }
+    // The runs: short edges of one visibility joined where they end.
+    let mut parent: Vec<usize> = (0..work.len()).collect();
+    let mut nodes = Nodes::new(detail * 0.02);
+    let mut first_at: HashMap<(usize, bool), usize> = HashMap::new();
+    for (i, e) in work.iter().enumerate() {
+        let Some(e) = e else { continue };
+        if !short[i] {
+            continue;
+        }
+        let Some(ends) = ends_of(&e.curve) else {
+            continue;
+        };
+        for p in ends {
+            let first = *first_at.entry((nodes.of(p), e.visible)).or_insert(i);
+            join(&mut parent, first, i);
+        }
+    }
+    // Each run's points and its widest pen.
+    let mut runs: HashMap<usize, (Vec<P2>, f64)> = HashMap::new();
+    for (i, e) in work.iter().enumerate() {
+        let Some(e) = e else { continue };
+        if !short[i] {
+            continue;
+        }
+        let run = runs.entry(set_of(&mut parent, i)).or_default();
+        run.0.extend(points_of(&e.curve));
+        run.1 = run.1.max(width(e));
+    }
+    for (i, edge) in work.iter_mut().enumerate() {
+        if short[i]
+            && runs
+                .get(&set_of(&mut parent, i))
+                .is_some_and(|(points, pen)| extent(points) < *pen)
+        {
             *edge = None;
         }
     }
-    work.into_iter().flatten().collect()
 }
 
 fn is_smooth(e: &ViewEdge) -> bool {
@@ -673,39 +729,88 @@ fn sharp_corners(work: &mut Vec<Option<ViewEdge>>, protected: &mut Vec<bool>, de
 }
 
 /// Tangent edges that lie within `detail` of other edges all along are
-/// left out: they would merge with them.
+/// left out: they would merge with them. Only an edge drawn before a
+/// tangent edge by ISO 128's order of coinciding lines covers it: a seen
+/// sharp edge or outline a seen tangent edge, any sharp edge or outline a
+/// hidden one; a hidden line never covers a seen tangent edge. A tangent
+/// edge goes whole or not at all: the pieces a projection made of it (the
+/// lines and arcs fitted to a triangulation's chords), joined end to end,
+/// go only when every one of them is covered (mitcad#2976: in a reported
+/// view with Hidden Edges, a fillet's seen tangent edges were drawn in
+/// pieces where they passed within the pen of a hidden circle behind them,
+/// and in its isometric view a tangent edge running into the outline lost
+/// its last pieces, those within the pen of the outline).
 fn close_tangent_edges(work: &mut [Option<ViewEdge>], protected: &[bool], detail: f64) {
     if !work.iter().flatten().any(is_smooth) {
         return;
     }
-    let mut grid = EdgeGrid::new(grid_cell(work, detail));
+    let cell = grid_cell(work, detail);
+    let mut seen_lines = EdgeGrid::new(cell);
+    let mut all_lines = EdgeGrid::new(cell);
     for (i, e) in work.iter().enumerate() {
         if let Some(e) = e
             && !is_smooth(e)
         {
-            grid.insert(i, &e.curve);
+            all_lines.insert(i, &e.curve);
+            if e.visible {
+                seen_lines.insert(i, &e.curve);
+            }
         }
     }
-    let mut gone = Vec::new();
+    // Each piece: whether it is covered all along.
+    let mut covered = vec![false; work.len()];
     for (i, e) in work.iter().enumerate() {
         let Some(e) = e else { continue };
         if !is_smooth(e) || protected.get(i).copied().unwrap_or(false) {
             continue;
         }
+        let grid = if e.visible { &seen_lines } else { &all_lines };
         let step = (extent(&points_of(&e.curve)) / 8.0).max(detail / 4.0);
-        let covered = dense_points(&e.curve, step, 64).into_iter().all(|p| {
+        covered[i] = dense_points(&e.curve, step, 64).into_iter().all(|p| {
             grid.near(p).into_iter().any(|o| {
                 work[o]
                     .as_ref()
                     .is_some_and(|o| curve_distance(p, &o.curve) <= detail)
             })
         });
-        if covered {
-            gone.push(i);
+    }
+    if !covered.contains(&true) {
+        return;
+    }
+    // The tangent edges: their pieces of one visibility joined where
+    // exactly two of them end.
+    let mut parent: Vec<usize> = (0..work.len()).collect();
+    let mut nodes = Nodes::new(detail * 0.02);
+    let mut ends_at: HashMap<(usize, bool), Vec<usize>> = HashMap::new();
+    for (i, e) in work.iter().enumerate() {
+        let Some(e) = e else { continue };
+        if !is_smooth(e) {
+            continue;
+        }
+        let Some(ends) = ends_of(&e.curve) else {
+            continue;
+        };
+        for p in ends {
+            ends_at.entry((nodes.of(p), e.visible)).or_default().push(i);
         }
     }
-    for i in gone {
-        work[i] = None;
+    for pieces in ends_at.values() {
+        if let [a, b] = pieces[..] {
+            join(&mut parent, a, b);
+        }
+    }
+    // A tangent edge goes when all its pieces are covered.
+    let mut whole: HashMap<usize, bool> = HashMap::new();
+    for (i, e) in work.iter().enumerate() {
+        if e.as_ref().is_some_and(is_smooth) {
+            let all = whole.entry(set_of(&mut parent, i)).or_insert(true);
+            *all = *all && covered[i];
+        }
+    }
+    for (i, e) in work.iter_mut().enumerate() {
+        if e.as_ref().is_some_and(is_smooth) && whole.get(&set_of(&mut parent, i)) == Some(&true) {
+            *e = None;
+        }
     }
 }
 

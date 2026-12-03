@@ -56,6 +56,9 @@ struct ProjectRow {
     NoHistory,  // a project folder without versions (inside another repository)
     Missing,    // a known project whose folder is gone
     Unreadable, // its tree could not be read (`problem` says why)
+    // A MitCad Cloud project's working copy (mitcad#1957): its tree from
+    // the core's cloud project_tree, no git.
+    MitCadCloud,
   };
   Kind kind = Kind::Local;
   QString root; // the project's folder (absolute, '/')
@@ -77,6 +80,15 @@ struct ProjectRow {
   bool truncated = false;
   bool known = false; // in the list of known projects (else from the projects folder)
   QString problem;
+  // MitCad Cloud: the space's name, the saves waiting for upload and those
+  // that wait for the user's choice.
+  QString cloudSpace;
+  int cloudWaiting = 0;
+  int cloudNeedsChoice = 0;
+  // Its space's and project's ids (mitcad#2336): the Start page shows the
+  // working copy in its cloud group, on its project's row.
+  QString cloudSpaceId;
+  QString cloudProjectId;
 };
 
 // What the panel lists, read with the core (no network, no writes): the

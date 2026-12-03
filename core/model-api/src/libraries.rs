@@ -27,13 +27,16 @@ pub(super) fn physical_material_column(key: &str) -> bool {
 }
 
 /// A library part in `insert_component`.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct LibraryInput {
     /// The library's id.
     id: String,
     #[serde(default)]
     url: String,
+    /// A commit or a tag; left out, the newest version on this computer
+    /// (mitcad#2691), whose commit is recorded.
+    #[serde(default)]
     rev: String,
     component: String,
     #[serde(default)]
@@ -42,6 +45,10 @@ pub(crate) struct LibraryInput {
     /// (mitcad#949, the Standard filter's: `DIN 912`).
     #[serde(default)]
     standard: String,
+    /// One part of a library design of several parts (mitcad#2909): its
+    /// id in the manifest's `parts`; every part when left out.
+    #[serde(default)]
+    part: Option<String>,
 }
 
 impl LibraryInput {
@@ -53,6 +60,7 @@ impl LibraryInput {
             component: self.component,
             config: self.config,
             standard: self.standard,
+            part: self.part,
         }
     }
 }
@@ -728,4 +736,34 @@ pub(crate) fn library_source_json<K: Kernel>(
         "sha256": def.design.sha256.to_string(),
         "text": def.design.text(),
     }))
+}
+
+/// The `installed_libraries` query (mitcad#2691): the component libraries
+/// on this computer, each at its newest version, with their components,
+/// as the library resolver lists them without fetching anything: what
+/// `insert_component`'s `library` names. `libraries` is empty where no
+/// libraries are set up.
+pub(crate) fn installed_libraries_json<K: Kernel>(doc: &Document<K>) -> Result<Value, ApiError> {
+    let libraries = match doc.link_resolver() {
+        Some(resolver) => resolver.installed_libraries().map_err(ApiError)?,
+        None => Vec::new(),
+    };
+    let libraries: Vec<Value> = libraries
+        .iter()
+        .map(|library| {
+            let components: Vec<Value> = library
+                .components
+                .iter()
+                .map(|c| {
+                    json!({"id": c.id, "name": c.name, "category": c.category,
+                           "configurable": !c.options.is_empty() || !c.published.is_empty(),
+                           "options": c.options, "published": c.published, "rows": c.rows,
+                           "default_row": c.default_row})
+                })
+                .collect();
+            json!({"id": library.id, "name": library.name, "url": library.url,
+                   "rev": library.rev, "label": library.label, "components": components})
+        })
+        .collect();
+    Ok(json!({"libraries": libraries}))
 }

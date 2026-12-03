@@ -61,6 +61,134 @@ impl fmt::Display for Limited {
     }
 }
 
+/// The type of a user parameter (mitcad#2691, `docs/parameter-forms.md`):
+/// what it holds and the control a form gives it. A parameter without a
+/// type set has the one its unit and limits give
+/// ([`Parameter::value_type`](super::Parameter::value_type)).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ParamType {
+    /// A number with a unit, or unitless.
+    Number,
+    /// A unitless whole number: an implicit step of 1.
+    Integer,
+    /// A truth value, `1` or `0`: the implicit allowed values 0 and 1.
+    Boolean,
+    /// One of its allowed values (`values`): numbers or texts.
+    Choice,
+    /// A text (the unit Text).
+    Text,
+}
+
+impl ParamType {
+    /// Every type, in the order the documents list them.
+    pub const ALL: [Self; 5] = [
+        Self::Number,
+        Self::Integer,
+        Self::Boolean,
+        Self::Choice,
+        Self::Text,
+    ];
+
+    /// Its name in commands, queries and the design file.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Number => "number",
+            Self::Integer => "integer",
+            Self::Boolean => "boolean",
+            Self::Choice => "choice",
+            Self::Text => "text",
+        }
+    }
+
+    /// The type of a name ([`ParamType::as_str`]); None for another text.
+    pub fn parse(text: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|t| t.as_str() == text.trim())
+    }
+
+    /// Its name with its article, for messages: `an integer`, `a boolean`.
+    pub const fn with_article(self) -> &'static str {
+        match self {
+            Self::Number => "a number",
+            Self::Integer => "an integer",
+            Self::Boolean => "a boolean",
+            Self::Choice => "a choice",
+            Self::Text => "a text",
+        }
+    }
+
+    /// The type a parameter has without one set: a text with allowed
+    /// values is a choice, another text a text; a unitless number whose
+    /// step is 1 an integer; any other number a number.
+    pub fn derived(unit: Unit, has_values: bool, step: Option<f64>) -> Self {
+        if unit.is_text() {
+            if has_values { Self::Choice } else { Self::Text }
+        } else if unit == Unit::NONE && step.is_some_and(|s| (s - 1.0).abs() < 1e-12) {
+            Self::Integer
+        } else {
+            Self::Number
+        }
+    }
+}
+
+impl fmt::Display for ParamType {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// Why a parameter does not fit the type set on it (mitcad#2691).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TypeMismatch {
+    /// A boolean or an integer with a unit: the type and the unit.
+    HasUnit { value_type: ParamType, unit: String },
+    /// A type of numbers on a text parameter.
+    IsText(ParamType),
+    /// A choice without allowed values.
+    NoValues,
+    /// A text type on a number: its unit (`""` when unitless).
+    NotText { unit: String },
+}
+
+impl fmt::Display for TypeMismatch {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::HasUnit { value_type, unit } => {
+                write!(f, "is in {unit}: {} has no unit", value_type.with_article())
+            }
+            Self::IsText(value_type) => {
+                write!(f, "is a text: {} is a number", value_type.with_article())
+            }
+            Self::NoValues => f.write_str("has no allowed values: a choice needs values"),
+            Self::NotText { unit } if unit.is_empty() => {
+                f.write_str("is a number: a text has the unit Text")
+            }
+            Self::NotText { unit } => write!(f, "is in {unit}: a text has the unit Text"),
+        }
+    }
+}
+
+/// Whether a parameter of `unit` fits `value_type`; `has_values` tells
+/// whether it has allowed values.
+pub fn check_type(value_type: ParamType, unit: Unit, has_values: bool) -> Result<(), TypeMismatch> {
+    match value_type {
+        ParamType::Number if unit.is_text() => Err(TypeMismatch::IsText(value_type)),
+        ParamType::Integer | ParamType::Boolean if unit.is_text() => {
+            Err(TypeMismatch::IsText(value_type))
+        }
+        ParamType::Integer | ParamType::Boolean if unit != Unit::NONE => {
+            Err(TypeMismatch::HasUnit {
+                value_type,
+                unit: unit.to_string(),
+            })
+        }
+        ParamType::Choice if !has_values => Err(TypeMismatch::NoValues),
+        ParamType::Text if !unit.is_text() => Err(TypeMismatch::NotText {
+            unit: unit.to_string(),
+        }),
+        _ => Ok(()),
+    }
+}
+
 /// The limits of a parameter as written. The field names are the names in
 /// the design file, the `parameters` query and the `add_parameter` and
 /// `set_parameter` commands: `min`, `max` and `step` (expression texts,
@@ -76,12 +204,18 @@ pub struct ParamLimits {
     /// not set (an empty list is none). The only limit a text parameter
     /// can have.
     pub values: Option<Vec<String>>,
+    /// The type set explicitly (mitcad#2691, `type` in the file and the
+    /// commands); None: the type its unit and limits give. An integer has
+    /// an implicit step of 1, a boolean the implicit allowed values 0 and
+    /// 1, when they have none of their own.
+    pub value_type: Option<ParamType>,
 }
 
 impl ParamLimits {
-    /// No limits and not strict: what a parameter has by default.
+    /// No limits, not strict and no type set: what a parameter has by
+    /// default.
     pub fn is_none(&self) -> bool {
-        !self.has_bounds() && !self.strict && self.values.is_none()
+        !self.has_bounds() && !self.strict && self.values.is_none() && self.value_type.is_none()
     }
 
     /// Whether any of `min`, `max` and `step` is set.
@@ -155,6 +289,8 @@ pub(crate) struct LimitExprs {
     /// one entry that is a column reference (`["Screws.Size"]`), as
     /// `(table, column)`; `values` is then empty.
     values_column: Option<(String, String)>,
+    /// The type set explicitly (mitcad#2691); None when it is derived.
+    value_type: Option<ParamType>,
 }
 
 /// The table and the column of a column reference standing alone
@@ -190,16 +326,32 @@ impl LimitExprs {
             && let Some((table, column)) = column_reference(only)
         {
             exprs.values_column = Some((table.to_owned(), column.to_owned()));
-            return Ok(exprs);
+        } else {
+            for text in limits.values.iter().flatten() {
+                let expr = Expr::parse(text).map_err(|error| LimitError::Parse {
+                    limit: Limited::Values,
+                    error,
+                })?;
+                exprs.values.push(expr);
+            }
         }
-        for text in limits.values.iter().flatten() {
-            let expr = Expr::parse(text).map_err(|error| LimitError::Parse {
-                limit: Limited::Values,
-                error,
-            })?;
-            exprs.values.push(expr);
+        // A type's implicit limits (mitcad#2691): an integer's step of 1, a
+        // boolean's values 0 and 1, unless it has its own.
+        exprs.value_type = limits.value_type;
+        let number = |text: &str| Expr::parse(text).expect("a number parses");
+        match limits.value_type {
+            Some(ParamType::Integer) if exprs.step.is_none() => exprs.step = Some(number("1")),
+            Some(ParamType::Boolean) if !exprs.has_values() => {
+                exprs.values = vec![number("0"), number("1")];
+            }
+            _ => {}
         }
         Ok(exprs)
+    }
+
+    /// The type set explicitly (mitcad#2691).
+    pub(crate) fn value_type(&self) -> Option<ParamType> {
+        self.value_type
     }
 
     fn get_mut(&mut self, which: Limited) -> &mut Option<Expr> {
@@ -302,6 +454,8 @@ pub enum LimitError {
         value: String,
         values: String,
     },
+    /// The parameter does not fit the type set on it (mitcad#2691).
+    Type(TypeMismatch),
 }
 
 impl fmt::Display for LimitError {
@@ -332,6 +486,7 @@ impl fmt::Display for LimitError {
             Self::NotAllowed { value, values } => {
                 write!(f, "{value} is not one of its allowed values {values}")
             }
+            Self::Type(mismatch) => write!(f, "it {mismatch}"),
         }
     }
 }
@@ -480,6 +635,63 @@ pub(crate) fn snap_to_values(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn types_have_names_and_are_derived_when_not_set() {
+        for t in ParamType::ALL {
+            assert_eq!(ParamType::parse(t.as_str()), Some(t));
+        }
+        assert_eq!(ParamType::parse(" boolean "), Some(ParamType::Boolean));
+        assert_eq!(ParamType::parse("bool"), None);
+        assert_eq!(
+            ParamType::derived(Unit::TEXT, true, None),
+            ParamType::Choice
+        );
+        assert_eq!(ParamType::derived(Unit::TEXT, false, None), ParamType::Text);
+        assert_eq!(
+            ParamType::derived(Unit::NONE, false, Some(1.0)),
+            ParamType::Integer
+        );
+        assert_eq!(
+            ParamType::derived(Unit::NONE, false, Some(2.0)),
+            ParamType::Number
+        );
+        // A step of 1 mm is no integer: it has a unit.
+        assert_eq!(
+            ParamType::derived(Unit::MM, false, Some(1.0)),
+            ParamType::Number
+        );
+        // Numbers with allowed values stay numbers unless set to choice.
+        assert_eq!(ParamType::derived(Unit::MM, true, None), ParamType::Number);
+    }
+
+    #[test]
+    fn a_type_that_does_not_fit_says_why() {
+        let reason = |t, unit, values| check_type(t, unit, values).unwrap_err().to_string();
+        assert_eq!(
+            reason(ParamType::Boolean, Unit::MM, false),
+            "is in mm: a boolean has no unit"
+        );
+        assert_eq!(
+            reason(ParamType::Integer, Unit::TEXT, false),
+            "is a text: an integer is a number"
+        );
+        assert_eq!(
+            reason(ParamType::Choice, Unit::MM, false),
+            "has no allowed values: a choice needs values"
+        );
+        assert_eq!(
+            reason(ParamType::Text, Unit::NONE, false),
+            "is a number: a text has the unit Text"
+        );
+        assert_eq!(
+            reason(ParamType::Text, Unit::MM, false),
+            "is in mm: a text has the unit Text"
+        );
+        assert!(check_type(ParamType::Number, Unit::MM, false).is_ok());
+        assert!(check_type(ParamType::Choice, Unit::TEXT, true).is_ok());
+        assert!(check_type(ParamType::Boolean, Unit::NONE, false).is_ok());
+    }
 
     #[test]
     fn numbers_snap_to_their_allowed_values() {

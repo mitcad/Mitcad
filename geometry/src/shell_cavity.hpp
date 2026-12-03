@@ -39,6 +39,11 @@ namespace mitcad::geometry::detail {
 //     the wall runs past them.
 // Where the cavity comes nearer than the wall to a face it leaves out, the
 // faces its nearest part is offset from go deeper by the difference.
+// Where the offset's faces cross each other (the tubes of wall round holes
+// nearer to each other than twice the wall), the cavity is the part of the
+// offset on the inside of all its faces (mitcad#2968); a result still
+// solid further than twice the wall from every face whose wall it has
+// (where the void belongs) gives null.
 // The faces of `from` keep their names; the cavity's are
 // <feature>:offset(<face>) and what is left of a removed face
 // <feature>:offset_cap(<face>). The result's notes name the faces the wall
@@ -81,6 +86,16 @@ struct WallThroughOpening {
 std::optional<WallThroughOpening> wall_through_opening(const Shape& body, int face, const std::set<int>& removed,
                                                        double wall);
 
+// Whether the faces of the geometry kernel's closed offset `offset` (one
+// shell) cross each other in several places (mitcad#2968): made into
+// volumes where they cross, they make at least three, which together hold
+// other than the offset's own volume (which counts the overlaps against it).
+// A single fold (a rounding's offset where it vanishes) is left alone. The kernel's
+// offset of a drum with a ring of radial bores nearer to each other than
+// twice the wall comes out so (a tube of wall round each bore, the tubes
+// crossing), valid by the shape check, and a shell made of it is wrong.
+bool offset_crosses_itself(const TopoDS_Shape& offset);
+
 // Whether MITCAD_SHELL_TRACE is set (mitcad#2050): the shell then writes to
 // stderr why the geometry kernel's offset failed and where the cavity
 // stopped, for a design whose shell fails.
@@ -93,5 +108,19 @@ void shell_trace(const std::string& line);
 // variable names a folder (mitcad#2462): the geometry kernel's input and
 // result of a shell, to take a failure apart outside MitCad.
 void shell_dump(const std::string& what, const TopoDS_Shape& shape);
+
+// Whether the wall beside a face, `wall` thick there by the shell, is
+// thinner than given where the inside of the wall comes `distance` from the
+// face (note_missing_walls, mitcad#3070): by at least a hundredth of the
+// wall. A difference smaller than that (the inside of the wall a few
+// nanometres nearer beside a tiny rounding or bevel) is no thinning to warn
+// about.
+bool wall_thinner(double distance, double wall);
+
+// The amounts of the warning that the wall is thinner than given:
+// ": down to <thinnest> mm (<shortfall> mm less)", with two decimals, or as
+// many more (up to six) as the shortfall needs to show (mitcad#3070: never
+// "(0.00 mm less)").
+std::string thinning_amounts(double thinnest, double shortfall);
 
 } // namespace mitcad::geometry::detail

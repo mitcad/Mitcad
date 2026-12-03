@@ -2,7 +2,7 @@
 //! Tests of the display normals that keep a mesh's sharp edges
 //! (mitcad#2795, `shading.rs`).
 
-use crate::shading::{CREASE_DEGREES, CreaseShading, crease_shading};
+use crate::shading::{CREASE_DEGREES, CreaseShading, crease_shading, crease_shading_by_face};
 use mitcad_vec3::{Vec3, dot};
 
 fn close(a: Vec3, b: Vec3) -> bool {
@@ -222,4 +222,105 @@ fn a_flat_face_is_not_tilted_by_how_it_is_cut() {
             assert!(close(shading.normals[vertex as usize], [0.0, 0.0, 1.0]));
         }
     }
+}
+
+// Face by face, for the headless pictures of mesh bodies (mitcad#2852).
+
+#[test]
+fn faces_are_shaded_each_on_its_own_with_their_sharp_edges_kept() {
+    // The box as two faces: its bottom and top (four triangles), then its
+    // four walls (eight), sharing the corner nodes.
+    let (nodes, triangles) = shared_box();
+    let shading = crease_shading_by_face(&nodes, &triangles, &[4, 8], CREASE_DEGREES);
+    assert_eq!(shading.face_triangles, vec![4, 8]);
+    assert_eq!(shading.triangles.len(), 12);
+    // Every corner drawn once for the cap and twice for the walls.
+    assert_eq!(shading.sources.len(), 24);
+    // Each triangle's vertices carry its own flat normal, along an axis.
+    for (drawn, original) in shading.triangles.iter().zip(&triangles) {
+        let [a, b, c] = original.map(|i| nodes[i as usize]);
+        let facet = mitcad_vec3::unit(mitcad_vec3::cross(
+            mitcad_vec3::sub(b, a),
+            mitcad_vec3::sub(c, a),
+        ))
+        .unwrap();
+        for (vertex, node) in drawn.iter().zip(original) {
+            assert_eq!(shading.sources[*vertex as usize], *node);
+            assert!(
+                close(shading.normals[*vertex as usize], facet),
+                "{:?} against {facet:?}",
+                shading.normals[*vertex as usize]
+            );
+        }
+    }
+    // The faces' vertices are their own: none of the first face's is used
+    // by the second.
+    let first: Vec<u32> = shading.triangles[..4].iter().flatten().copied().collect();
+    assert!(
+        shading.triangles[4..]
+            .iter()
+            .flatten()
+            .all(|v| !first.contains(v))
+    );
+}
+
+#[test]
+fn faces_leave_out_triangles_without_area_and_keep_their_count() {
+    // A curved wall of 32 pieces as one face, its caps as a second face,
+    // and a third face with only a triangle without area.
+    let (mut nodes, triangles) = shared_cylinder(32);
+    let (wall, caps): (Vec<[u32; 3]>, Vec<[u32; 3]>) = triangles
+        .chunks(4)
+        .map(|c| ([c[0], c[1]], [c[2], c[3]]))
+        .fold((Vec::new(), Vec::new()), |(mut w, mut k), (a, b)| {
+            w.extend(a);
+            k.extend(b);
+            (w, k)
+        });
+    let first = nodes.len() as u32;
+    nodes.extend([[10.0, 0.0, 0.0], [11.0, 0.0, 0.0], [12.0, 0.0, 0.0]]);
+    let mut all = wall.clone();
+    all.extend(&caps);
+    all.push([first, first + 1, first + 2]);
+    let shading = crease_shading_by_face(
+        &nodes,
+        &all,
+        &[wall.len() as u32, caps.len() as u32, 1],
+        CREASE_DEGREES,
+    );
+    assert_eq!(
+        shading.face_triangles,
+        vec![wall.len() as u32, caps.len() as u32, 0]
+    );
+    // The wall is smooth: each of its nodes once, its normal radial.
+    let wall_vertices: Vec<u32> = shading.triangles[..wall.len()]
+        .iter()
+        .flatten()
+        .copied()
+        .collect();
+    for &v in &wall_vertices {
+        let p = nodes[shading.sources[v as usize] as usize];
+        assert!(close(
+            shading.normals[v as usize],
+            [p[0] / 5.0, p[1] / 5.0, 0.0]
+        ));
+    }
+    let mut distinct = wall_vertices;
+    distinct.sort_unstable();
+    distinct.dedup();
+    assert_eq!(distinct.len(), 64);
+    // The sliver's nodes are not drawn.
+    assert!(shading.sources.iter().all(|&s| s < first));
+}
+
+#[test]
+fn faces_without_counts_are_one_face_and_bad_indices_are_left_out() {
+    let (nodes, mut triangles) = shared_box();
+    triangles.push([0, 1, 99]);
+    let shading = crease_shading_by_face(&nodes, &triangles, &[], CREASE_DEGREES);
+    assert_eq!(shading.face_triangles, vec![12]);
+    assert_eq!(shading.sources.len(), 24);
+    // As crease_shading of the whole mesh.
+    let whole = crease_shading(&nodes, &triangles, CREASE_DEGREES);
+    assert_eq!(shading.normals.len(), whole.normals.len());
 }

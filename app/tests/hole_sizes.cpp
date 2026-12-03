@@ -7,9 +7,12 @@
 // holding an expression) is kept and marked, Reset to size makes it follow
 // again; M24, which has no countersink, leaves none of M20's but an empty,
 // marked field; an untyped Depth is raised to fit a counterdrill, a typed
-// one is kept.
+// one is kept. Inch screws (mitcad#3034): Screw Standard Inch offers #10
+// and 1/4, fills 1/4's ASME values with the 82° countersink, keeps a typed
+// field, and Metric goes back to M6.
 #include "UnitTests.hpp"
 #include "commands/HoleSizes.hpp"
+#include "framework/LengthUnits.hpp"
 
 #include <cmath>
 #include <cstdio>
@@ -39,9 +42,19 @@ using mitcad::CommandState;
 using mitcad::FieldMark;
 using mitcad::cmd::fillSized;
 using mitcad::cmd::followSizeAgain;
+using mitcad::cmd::holeSizeFamily;
+using mitcad::cmd::holeSizeFamilyOf;
+using mitcad::cmd::holeSizeName;
 using mitcad::cmd::kClearance;
+using mitcad::cmd::loadScrewSize;
+using mitcad::cmd::markLoaded;
+using mitcad::cmd::savedScrewSize;
 using mitcad::cmd::kFit;
+using mitcad::cmd::kMetric;
+using mitcad::cmd::kScrewFamily;
 using mitcad::cmd::kScrewSize;
+using mitcad::cmd::screwSizeChoices;
+using mitcad::cmd::startScrewFamily;
 using mitcad::cmd::markDepthTyped;
 using mitcad::cmd::markTyped;
 using mitcad::cmd::resetToSize;
@@ -73,6 +86,23 @@ QJsonObject screw(const char* size, double d, QJsonArray clearance, double bore,
   return entry;
 }
 
+// An inch size (mitcad#3034), in mm as the model gives it: its flat head's
+// countersink at 82 degrees.
+QJsonObject inchScrew(const char* size, double d, QJsonArray clearance, double bore, double boreDepth, double sink) {
+  QJsonObject entry = screw(size, d, clearance, bore, boreDepth, 0.0);
+  entry.insert(QStringLiteral("family"), QStringLiteral("inch"));
+  entry.insert(QStringLiteral("countersink"),
+               QJsonObject{{QStringLiteral("diameter"), sink}, {QStringLiteral("angle"), 82.0}});
+  return entry;
+}
+
+QJsonArray fits(const char* fine, const char* coarse) {
+  return {QJsonObject{{QStringLiteral("fit"), QStringLiteral("fine")}, {QStringLiteral("title"), QString::fromLatin1(fine)}},
+          QJsonObject{{QStringLiteral("fit"), QStringLiteral("normal")}, {QStringLiteral("title"), QStringLiteral("Normal")}},
+          QJsonObject{{QStringLiteral("fit"), QStringLiteral("coarse")},
+                      {QStringLiteral("title"), QString::fromLatin1(coarse)}}};
+}
+
 // The model's `hole_sizes` query for a few sizes (core/model-api's
 // hole_sizes.rs).
 class SizeModel : public CommandContext {
@@ -81,14 +111,55 @@ public:
     if (request.value(QStringLiteral("query")).toString() != QStringLiteral("hole_sizes")) {
       throw std::runtime_error("not answered by the test's model");
     }
-    const QJsonArray sizes{screw("M6", 6, {6.4, 6.6, 7.0}, 11, 6.4, 13.44),
-                           screw("M8", 8, {8.4, 9.0, 10.0}, 15, 8.6, 17.92),
-                           screw("M10", 10, {10.5, 11.0, 12.0}, 18, 10.6, 22.4),
-                           screw("M20", 20, {21.0, 22.0, 24.0}, 33, 20.6, 40.32),
-                           screw("M24", 24, {25.0, 26.0, 28.0}, 40, 24.8, 0.0)};
-    QJsonObject answer{{QStringLiteral("sizes"), sizes},
-                       {QStringLiteral("default_fit"), QStringLiteral("normal")},
+    const QJsonArray metric{screw("M6", 6, {6.4, 6.6, 7.0}, 11, 6.4, 13.44),
+                            screw("M8", 8, {8.4, 9.0, 10.0}, 15, 8.6, 17.92),
+                            screw("M10", 10, {10.5, 11.0, 12.0}, 18, 10.6, 22.4),
+                            screw("M20", 20, {21.0, 22.0, 24.0}, 33, 20.6, 40.32),
+                            screw("M24", 24, {25.0, 26.0, 28.0}, 40, 24.8, 0.0)};
+    QJsonArray sizes = metric;
+    QJsonObject answer{{QStringLiteral("default_fit"), QStringLiteral("normal")},
                        {QStringLiteral("default_size"), QStringLiteral("M6")}};
+    // Both standards (mitcad#3034): #10 and 1/4 as ASME B18.2.8 and B18.3
+    // have them, in mm; 1 1/8 (mitcad#3078), which B18.3's socket head
+    // counterbores lack.
+    QJsonObject oneEighth = inchScrew("1 1/8", 28.575, {29.3624, 30.9626, 33.3248}, 0.0, 0.0, 55.5752);
+    oneEighth.remove(QStringLiteral("counterbore"));
+    oneEighth.remove(QStringLiteral("counterdrill"));
+    const QJsonArray inch{inchScrew("#10", 4.826, {5.2324, 5.6134, 6.0452}, 9.525, 4.826, 10.4394),
+                          inchScrew("1/4", 6.35, {6.7564, 7.1374, 7.5438}, 11.1125, 6.35, 13.4874), oneEighth};
+    // One size as written (mitcad#3078): the model reads `1/4-20` as the
+    // 1/4 screw (a size is the screw's whatever its pitch) and refuses a
+    // size it lacks. (A tapped hole's query names M6 beside its thread.)
+    const QString wanted = request.value(QStringLiteral("size")).toString();
+    if (!wanted.isEmpty() && !request.contains(QStringLiteral("thread")) && !request.contains(QStringLiteral("major"))) {
+      const QString name = wanted.section(QLatin1Char('-'), 0, 0).trimmed();
+      for (const QJsonArray& family : {metric, inch}) {
+        for (const QJsonValue& value : family) {
+          if (value.toObject().value(QStringLiteral("size")).toString() == name) {
+            answer.insert(QStringLiteral("sizes"), QJsonArray{value});
+            answer.insert(QStringLiteral("family"),
+                          value.toObject().value(QStringLiteral("family")).toString(QStringLiteral("metric")));
+            return answer;
+          }
+        }
+      }
+      throw std::runtime_error("no clearance hole for the screw size");
+    }
+    if (request.value(QStringLiteral("family")).toString() == QStringLiteral("all")) {
+      for (const QJsonValue& value : inch) {
+        sizes.append(value);
+      }
+      answer.insert(QStringLiteral("families"),
+                    QJsonArray{QJsonObject{{QStringLiteral("family"), QStringLiteral("metric")},
+                                           {QStringLiteral("title"), QStringLiteral("Metric")},
+                                           {QStringLiteral("fits"), fits("Fine", "Coarse")},
+                                           {QStringLiteral("default_size"), QStringLiteral("M6")}},
+                               QJsonObject{{QStringLiteral("family"), QStringLiteral("inch")},
+                                           {QStringLiteral("title"), QStringLiteral("Inch")},
+                                           {QStringLiteral("fits"), fits("Close", "Loose")},
+                                           {QStringLiteral("default_size"), QStringLiteral("1/4")}}});
+    }
+    answer.insert(QStringLiteral("sizes"), sizes);
     const QJsonObject thread = request.value(QStringLiteral("thread")).toObject();
     double major = request.value(QStringLiteral("major")).toDouble(0.0);
     if (!thread.isEmpty()) {
@@ -260,6 +331,177 @@ void depthTests(const SizeModel& model) {
   CHECK(through.text(QStringLiteral("depth")) == QStringLiteral("10 mm"));
 }
 
+// The size model in a design in inches.
+class InchModel : public SizeModel {
+public:
+  QString lengthUnit() const override { return QStringLiteral("in"); }
+};
+
+void plainDefaultTests() {
+  // A plain hole's Diameter and recess sizes (mitcad#3032): their defaults
+  // are shown in the design's unit at their own length (6 mm is
+  // 0.2362204724 in), not rounded to a usual size of the unit as Depth's.
+  const mitcad::InputDef diameter = mitcad::cmd::sizedValueInput(
+      QStringLiteral("diameter"), QStringLiteral("Diameter"), mitcad::ValueKind::Length, QStringLiteral("6 mm"));
+  CHECK(diameter.sameLengthDefault && !diameter.exactDefault);
+  CHECK(mitcad::sameLengthText(diameter.defaultText, QStringLiteral("in")) == QStringLiteral("0.2362204724 in"));
+  CHECK(mitcad::sameLengthText(diameter.defaultText, QStringLiteral("mm")) == QStringLiteral("6 mm"));
+  const mitcad::InputDef depth = mitcad::cmd::sizedValueInput(
+      QStringLiteral("cb_depth"), QStringLiteral("Counterbore Depth"), mitcad::ValueKind::Length,
+      QStringLiteral("3 mm"));
+  CHECK(mitcad::sameLengthText(depth.defaultText, QStringLiteral("in")) == QStringLiteral("0.118110236 in"));
+
+  // A Simple counterbored hole in inches as its panel starts: no size
+  // fills its fields, which keep those lengths, unmarked.
+  const InchModel inches;
+  CommandState state = newHole(QStringLiteral("simple"), QStringLiteral("counterbore"));
+  state.setText(QStringLiteral("diameter"), QStringLiteral("0.2362204724 in"));
+  state.setValue(QStringLiteral("diameter"), 6.0);
+  state.setText(QStringLiteral("cb_diameter"), QStringLiteral("0.3937007874 in"));
+  state.setValue(QStringLiteral("cb_diameter"), 10.0);
+  state.setText(QStringLiteral("cb_depth"), QStringLiteral("0.118110236 in"));
+  state.setValue(QStringLiteral("cb_depth"), 3.0);
+  followSizeAgain(state, inches);
+  CHECK(state.text(QStringLiteral("diameter")) == QStringLiteral("0.2362204724 in"));
+  CHECK(state.text(QStringLiteral("cb_diameter")) == QStringLiteral("0.3937007874 in"));
+  CHECK(sizeMark(state, QStringLiteral("diameter")).isEmpty());
+  CHECK(sizeMark(state, QStringLiteral("cb_diameter")).isEmpty());
+
+  // Clearance for M6, Normal: the size fills them, in inches, as before; the
+  // defaults are plain values, not typed ones.
+  state.setChoice(QStringLiteral("tap"), kClearance);
+  fillSized(state, inches);
+  CHECK(state.text(QStringLiteral("diameter")) == QStringLiteral("0.2598 in"));
+  CHECK(same(state.value(QStringLiteral("diameter")), 6.6));
+  CHECK(state.text(QStringLiteral("cb_diameter")) == QStringLiteral("0.4331 in"));
+  CHECK(same(state.value(QStringLiteral("cb_diameter")), 11.0));
+  CHECK(sizeMark(state, QStringLiteral("diameter")).isEmpty());
+  CHECK(sizeMark(state, QStringLiteral("cb_diameter")).isEmpty());
+  // A typed override is kept and marked; Reset to size restores the size's.
+  type(state, "cb_diameter", "0.5", 12.7, inches);
+  state.setChoice(kScrewSize, QStringLiteral("M8"));
+  fillSized(state, inches);
+  CHECK(state.text(QStringLiteral("cb_diameter")) == QStringLiteral("0.5"));
+  CHECK(!sizeMark(state, QStringLiteral("cb_diameter")).action.isEmpty());
+  resetToSize(QStringLiteral("cb_diameter"), state, inches);
+  CHECK(state.text(QStringLiteral("cb_diameter")) == QStringLiteral("0.5906 in"));
+  CHECK(same(state.value(QStringLiteral("cb_diameter")), 15.0));
+  CHECK(sizeMark(state, QStringLiteral("cb_diameter")).isEmpty());
+}
+
+void inchTests(const SizeModel& model) {
+  // mitcad#3034: Screw Standard Inch offers the inch sizes only, starts at
+  // 1/4 and fills the hole 0.281 in (Normal), the socket head's
+  // counterbore 7/16 in, 1/4 in deep.
+  CommandState state = newHole(kClearance, QStringLiteral("counterbore"));
+  state.setChoice(kScrewFamily, kMetric);
+  followSizeAgain(state, model);
+  CHECK(state.text(QStringLiteral("diameter")) == QStringLiteral("6.6 mm"));
+  state.setChoice(kScrewFamily, QStringLiteral("inch"));
+  startScrewFamily(state, model);
+  CHECK(state.choice(kScrewSize) == QStringLiteral("1/4"));
+  CHECK(logged.contains(QStringLiteral("Hole screw standard inch: size 1/4")));
+  QStringList offered;
+  for (const auto& option : screwSizeChoices(state, model)) {
+    offered << option.first;
+  }
+  CHECK(offered == QStringList({QStringLiteral("#10"), QStringLiteral("1/4"), QStringLiteral("1 1/8")}));
+  CHECK(holeSizeFamilyOf(model, QStringLiteral("1/4")) == QStringLiteral("inch"));
+  CHECK(holeSizeFamilyOf(model, QStringLiteral("M6")) == kMetric);
+  const auto& inchFits = holeSizeFamily(model, QStringLiteral("inch")).fits;
+  CHECK(inchFits.size() == 3 && inchFits.at(0).second == QStringLiteral("Close") &&
+        inchFits.at(2).second == QStringLiteral("Loose"));
+  CHECK(state.text(QStringLiteral("diameter")) == QStringLiteral("7.1374 mm"));
+  CHECK(state.text(QStringLiteral("cb_diameter")) == QStringLiteral("11.1125 mm"));
+  CHECK(state.text(QStringLiteral("cb_depth")) == QStringLiteral("6.35 mm"));
+  // The flat head's countersink at 82 degrees.
+  const QString degrees(QChar(0x00B0));
+  CHECK(state.text(QStringLiteral("cs_diameter")) == QStringLiteral("13.4874 mm"));
+  CHECK(state.text(QStringLiteral("cs_angle")) == QStringLiteral("82") + degrees);
+  CHECK(same(state.value(QStringLiteral("cs_angle")), 82.0 * kDegree));
+  // Close (stored as fine): 0.266 in.
+  state.setChoice(kFit, QStringLiteral("fine"));
+  fillSized(state, model);
+  CHECK(state.text(QStringLiteral("diameter")) == QStringLiteral("6.7564 mm"));
+  CHECK(logged.contains(QStringLiteral("Hole sizes for 1/4 fine: diameter 6.7564 mm, cb_diameter 11.1125 mm, "
+                                       "cb_depth 6.35 mm, cs_diameter 13.4874 mm, cs_angle 82%1, "
+                                       "cd_diameter 11.1125 mm, cd_depth 6.35 mm, cd_angle 90%1")
+                            .arg(degrees)));
+  // A typed counterbore (1/2 in) stays at #10, marked; the rest follows.
+  type(state, "cb_diameter", "12.7 mm", 12.7, model);
+  state.setChoice(kScrewSize, QStringLiteral("#10"));
+  fillSized(state, model);
+  CHECK(state.text(QStringLiteral("cb_diameter")) == QStringLiteral("12.7 mm"));
+  CHECK(!sizeMark(state, QStringLiteral("cb_diameter")).isEmpty());
+  CHECK(state.text(QStringLiteral("cb_depth")) == QStringLiteral("4.826 mm"));
+  CHECK(state.text(QStringLiteral("diameter")) == QStringLiteral("5.2324 mm"));
+  // An inch size is kept by Inch again; Metric goes back to M6 and 90°,
+  // the typed counterbore still kept.
+  startScrewFamily(state, model);
+  CHECK(state.choice(kScrewSize) == QStringLiteral("#10"));
+  state.setChoice(kScrewFamily, kMetric);
+  startScrewFamily(state, model);
+  CHECK(state.choice(kScrewSize) == QStringLiteral("M6"));
+  CHECK(state.text(QStringLiteral("cs_angle")) == QStringLiteral("90") + degrees);
+  CHECK(state.text(QStringLiteral("cb_diameter")) == QStringLiteral("12.7 mm"));
+  CHECK(state.text(QStringLiteral("diameter")) == QStringLiteral("6.4 mm"));
+}
+
+void pitchWrittenTests(const SizeModel& model) {
+  // mitcad#3078: a clearance hole saved as `1/4-20` (the model takes a
+  // size with its pitch) opens as Inch, 1/4, its fit kept; its stored
+  // values are 1/4's, none counted as typed; saved unchanged it names
+  // `1/4-20` again, another size as chosen.
+  CHECK(holeSizeName(model, QStringLiteral("1/4-20")) == QStringLiteral("1/4"));
+  CHECK(holeSizeName(model, QStringLiteral("1/4")) == QStringLiteral("1/4"));
+  CHECK(holeSizeName(model, QStringLiteral("M6")) == QStringLiteral("M6"));
+  CHECK(holeSizeName(model, QStringLiteral("M7")) == QStringLiteral("M7"));
+  CommandState state = newHole(kClearance, QStringLiteral("counterbore"));
+  state.setChoice(kFit, QStringLiteral("fine"));
+  loadScrewSize(QStringLiteral("1/4-20"), state, model);
+  CHECK(state.choice(kScrewFamily) == QStringLiteral("inch"));
+  CHECK(state.choice(kScrewSize) == QStringLiteral("1/4"));
+  CHECK(state.choice(kFit) == QStringLiteral("fine"));
+  CHECK(logged.contains(QStringLiteral("Hole screw size 1/4-20: inch 1/4")));
+  const QJsonObject feature{
+      {QStringLiteral("diameter"), 6.7564},
+      {QStringLiteral("kind"), QJsonObject{{QStringLiteral("type"), QStringLiteral("counterbore")},
+                                           {QStringLiteral("diameter"), 11.1125},
+                                           {QStringLiteral("depth"), 6.35}}},
+      {QStringLiteral("clearance"),
+       QJsonObject{{QStringLiteral("size"), QStringLiteral("1/4-20")}, {QStringLiteral("fit"), QStringLiteral("fine")}}}};
+  markLoaded(feature, state, model);
+  CHECK(sizeMark(state, QStringLiteral("diameter")).isEmpty());
+  CHECK(sizeMark(state, QStringLiteral("cb_diameter")).isEmpty());
+  CHECK(sizeMark(state, QStringLiteral("cb_depth")).isEmpty());
+  CHECK(savedScrewSize(state) == QStringLiteral("1/4-20"));
+  state.setChoice(kScrewSize, QStringLiteral("#10"));
+  CHECK(savedScrewSize(state) == QStringLiteral("#10"));
+  state.setChoice(kScrewSize, QStringLiteral("1/4"));
+  CHECK(savedScrewSize(state) == QStringLiteral("1/4-20"));
+  // A size as the table names it, and a new hole, save as chosen.
+  CommandState metric = newHole(kClearance, QStringLiteral("counterbore"));
+  loadScrewSize(QStringLiteral("M6"), metric, model);
+  CHECK(metric.choice(kScrewFamily) == kMetric && metric.choice(kScrewSize) == QStringLiteral("M6"));
+  CHECK(savedScrewSize(metric) == QStringLiteral("M6"));
+  CHECK(savedScrewSize(newHole(kClearance, QStringLiteral("simple"))) == QStringLiteral("M6"));
+
+  // A size over 1 in written with its pitch, `1 1/8-7`: Inch, 1 1/8, its
+  // hole 1.219 in (Normal) and flat head countersink 2.188 in; B18.3's
+  // socket head counterbores lack it, so the counterbore is empty and
+  // marked, never 1/4's.
+  CommandState large = newHole(kClearance, QStringLiteral("counterbore"));
+  loadScrewSize(QStringLiteral("1 1/8-7"), large, model);
+  CHECK(large.choice(kScrewFamily) == QStringLiteral("inch"));
+  CHECK(large.choice(kScrewSize) == QStringLiteral("1 1/8"));
+  followSizeAgain(large, model);
+  CHECK(large.text(QStringLiteral("diameter")) == QStringLiteral("30.9626 mm"));
+  CHECK(large.text(QStringLiteral("cs_diameter")) == QStringLiteral("55.5752 mm"));
+  CHECK(large.text(QStringLiteral("cb_diameter")).isEmpty());
+  CHECK(!sizeMark(large, QStringLiteral("cb_diameter")).isEmpty());
+  CHECK(savedScrewSize(large) == QStringLiteral("1 1/8-7"));
+}
+
 } // namespace
 
 int holeSizesTests() {
@@ -270,6 +512,9 @@ int holeSizesTests() {
   tappedTests(model);
   clearanceTests(model);
   depthTests(model);
+  plainDefaultTests();
+  inchTests(model);
+  pitchWrittenTests(model);
   qInstallMessageHandler(previous);
   if (failures == 0) {
     std::printf("hole sizes tests passed\n");

@@ -54,8 +54,9 @@ or `Shape::Unreadable`), the blocks, the point clouds whose points the
 container holds (`Cloud`, with `cloud_shown`; mitcad#2240), and
 `Skipped`: how many point clouds (those whose points cannot be read, and
 the tagged `SPCL` shapes), scan paths, pictures, hatches, texts,
-dimensions, layouts and history records the import does not take, in
-words (`Skipped::parts`).
+dimensions, layouts and history records the import does not take, a
+warning for each kind (`Skipped::warnings`: `not imported: 2 point
+clouds`, one whole message for one and for several, mitcad#3077).
 
 ## Untrusted files
 

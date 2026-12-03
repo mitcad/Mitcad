@@ -284,6 +284,7 @@ fn libraries_are_fetched_and_read_at_their_versions() {
         component: "pin".to_owned(),
         config: Some("M4x16".to_owned()),
         standard: String::new(),
+        part: None,
     };
     let (component, _) = doc
         .insert_library_component(&part, &InsertOptions::default())
@@ -742,6 +743,7 @@ fn parts_keep_resolving_after_their_library_is_renamed() {
         component: "pin".to_owned(),
         config: Some("M4x16".to_owned()),
         standard: String::new(),
+        part: None,
     };
     let (component, _) = doc
         .insert_library_component(&part, &InsertOptions::default())

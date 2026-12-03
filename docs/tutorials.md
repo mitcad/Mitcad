@@ -4,10 +4,14 @@ A MitCad tutorial is a set of web pages shown beside the design. Its steps
 point at what to use next. The tutorial pane outlines a button, an input,
 a Browser row or a place of the toolbar, and a callout says what to do. MitCad holds back other
 input until the user does the step. Tutorials are packages in git
-repositories, as [component libraries](libraries.md) are. Users choose
-them on the Start page: its Tutorials button (under User Guide) and Help ›
-Tutorials… show a card of each in the page's center. Nothing ships in the
-installers.
+repositories, as [component libraries](libraries.md) are, or courses
+published in MitCad Cloud ([Publishing a course in MitCad
+Cloud](#publishing-a-course-in-mitcad-cloud)). Users choose them on the
+Start page: its Tutorials button (under User Guide) and Help › Tutorials…
+show a card of each in the page's center, the lessons of the courses
+installed from MitCad Cloud after the sources' tutorials; a course's
+**Open in MitCad** link installs its course and starts a lesson. Nothing
+ships in the installers.
 
 This page gives the formats, so that you can write a tutorial and publish
 it. The user's side is in the [user guide](user-guide.md#tutorials). The
@@ -104,17 +108,36 @@ when the call leaves the tutorial (`leave`, `show_tutorials`).
 
 ## The strict policy
 
-The tutorial's files are given to its pages with a content security
-policy: scripts, styles, pictures, media and fonts only from the
-tutorial's folder or inline (pictures, media and fonts also as `data:`
-and `blob:` addresses), never from an address and never by `eval`; no
-frames, objects, workers, forms or `<base>`. A request for anything
-outside the folder (the web or another local file) is refused.
+Every tutorial's pages, whatever their source, are shown under a strict
+content security policy (mitcad#2401), the same as MitCad Cloud serves a
+course's pages with (mitcad-cloud#60):
+
+```
+default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline';
+img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self';
+object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; base-uri 'none';
+form-action 'none'
+```
+
+Scripts, styles, pictures, sound, video and fonts come from the
+tutorial's own folder or inline in its pages, never from an address:
+a `<script src="https://…">`, a font or a picture from the web is
+refused. `eval` and `new Function` are refused. No frames, objects,
+workers, forms or `<base>`. MitCad gives the folder's files itself with
+this policy, and it refuses a page's request for anything outside the
+tutorial's folder, the web or another local file (MitCad Cloud's own
+check refuses such a package before it is published); `data:` and
+`blob:` addresses are the page's own and allowed for pictures, media and
+fonts. The page itself never leaves the folder: links to the web are
+offered to the user's own browser ([What a page cannot
+do](#what-a-page-cannot-do)). A page hears of what the policy refused
+through the `securitypolicyviolation` event.
 
 ## What a page cannot do
 
-Anyone can publish a tutorial, so MitCad treats every page as someone
-else's (mitcad#2615):
+Anyone can publish a tutorial or a course in MitCad Cloud, so MitCad
+treats every page as someone else's (mitcad#2615), on top of the strict
+policy above:
 
 - **It stays in its folder.** A navigation to anything outside the
   tutorial's folder is refused, whether a script or a link asks; the
@@ -126,12 +149,13 @@ else's (mitcad#2615):
   page that asks to be kept open (`beforeunload`) is left anyway.
 - **No WebGL and no WebRTC**, and a browsing profile of its own in
   memory: no cookies, storage or cache shared with Component from Web,
-  with another tutorial or with a later start.
+  with another tutorial or with a later start; no prefetching.
 - **Its own design only.** A tutorial starts in an empty design of its
-  own, never in the user's design. `mitcad.query` and `mitcad.state().design`
-  read only that design, or the starting design `mitcad.openDesign` opened
-  in its place; when another design is opened in the tutorial's window,
-  the tutorial ends and its pane closes.
+  own, never in the user's design, whether it is opened from the Start
+  page or from a MitCad Cloud link. `mitcad.query` and
+  `mitcad.state().design` read only that design, or the starting design
+  `mitcad.openDesign` opened in its place; when another design is opened
+  in the tutorial's window, the tutorial ends and its pane closes.
 - **Limited calls.** At most 20 bridge calls a second, at most 4 of the
   same call waiting for their answers (a `Promise.all` of two queries is
   fine), none larger than 4 MB, one events
@@ -141,24 +165,31 @@ else's (mitcad#2615):
 - **Pictures over the target only.** A demonstration's pictures are drawn
   only over the step's target and 64 pixels around it.
 - **No outward commands from other sources.** A step of a tutorial from
-  another source than MitCad's public repository cannot show or allow a
-  command that sends the design or data out of MitCad, changes MitCad's
-  settings or account, or runs code (export, publish, cloud, feedback,
-  account, settings and preferences, orders, sync and remote designs,
-  scripts and macros, the web, quitting); the step is refused with the
-  reason.
+  another source than MitCad's public repository, a course from MitCad
+  Cloud included, cannot show or allow a command that sends the design or
+  data out of MitCad, changes MitCad's settings or account, or runs code
+  (export, publish, cloud, feedback, account, settings and preferences,
+  orders, sync and remote designs, scripts and macros, the web,
+  quitting); the step is refused with the reason.
 - **Its source is shown.** The pane names where the tutorial comes from
-  under its title (*From github.com/mitcad/tutorials*).
+  under its title: *From github.com/mitcad/tutorials* for a source's
+  tutorial, *By &lt;author&gt;, from MitCad Cloud at &lt;service&gt;* for a
+  lesson of a course from MitCad Cloud (told apart by where MitCad
+  installed it, never by a file of its package).
 - **Other sources only in the sandbox** (mitcad#2679). The browser runs
   its pages in Chromium's sandbox where the platform and the system allow
   it (on Linux: user namespaces, or the setuid helper; on macOS always;
   not yet on Windows; [The web browser component](development.md#the-web-browser-component)).
-  A tutorial from another source than MitCad's public repository opens
-  only there, and not in a run whose browser was started for Component
-  from Web (which may draw 3D previews in software, SwiftShader); it is
-  refused with a message that says why, before any design is made for
-  it. A browser started for a tutorial draws nothing in software for the
-  rest of the run. MitCad's own tutorials open everywhere.
+  A tutorial from another source than MitCad's public repository (a
+  lesson of a course from MitCad Cloud too) opens only there, and not in
+  a run whose browser was started for Component from Web (which may draw
+  3D previews in software, SwiftShader); it is refused with a message
+  that says why, before any design is made for it. A browser started for
+  a tutorial draws nothing in software for the rest of the run. MitCad's
+  own tutorials open everywhere.
+- **No clicks in its name.** MitCad clicks in a page only for the UI
+  tests (a test run, for the one link or button the test asked about); a
+  page's own console lines in MitCad's form do nothing.
 
 The web browser component keeps these rules from the version that has
 them; a MitCad with an older component shows no tutorials (and, with a
@@ -376,7 +407,17 @@ places in both layouts, with and without reduced motion.
 ## Guide steps
 
 A step names its target as the UI names it, never by pixels. MitCad
-finds the target and outlines it, and places the callout beside it.
+finds the target and outlines it, and places the callout beside it:
+right of it, below, above or left, the first place in the window that
+leaves the target uncovered (above a timeline at the bottom of the window).
+
+The user may move the callout out of the way (mitcad#3133): a drag on it,
+anywhere but its Leave Tutorial, puts it elsewhere in the window, and the
+step goes on. It stays where it was put for that step, while the target
+moves, a note shows or the window is resized, always whole inside the
+window. A double-click on it places it beside the target again, and so does
+the next step. The log has `Guide: step <id> callout moved by hand to x,y`
+and `Guide: step <id> callout placed beside its target again`.
 
 ```json
 {
@@ -804,6 +845,19 @@ The model's commands `tutorial_list`, `tutorial_install` and
 `tutorial_picture` do the listing, the installing and the cards' pictures
 ([commands.md](../core/model-api/src/commands.md#in-app-tutorials)).
 
+A course from MitCad Cloud is a source of its own kind (mitcad#2401):
+installed by its **Open in MitCad** link into `tutorials/_cloud/<course
+id>` from the service's package (its SHA-256 checked, unpacked only into
+that folder, with `.mitcad-cloud-course.json` naming the service, the
+course and its version), listed by the Start page's Tutorials after the
+sources' tutorials, a card per lesson with its source "MitCad Cloud:
+<course>" (the author and the service in its tooltip), started from its
+installed folder, updated by Sources › Update when the service has a
+newer version and removed when the service no longer serves it (hidden
+or deleted; the note under the cards says so). The core's commands are `tutorial_courses`,
+`tutorial_course_install` and `tutorial_courses_update`
+([commands.md](../core/model-api/src/commands.md#mitcad-cloud-tutorial-courses-mitcad2401)).
+
 An example, a sketch and an extrude, is in
 [docs/examples/tutorials](examples/tutorials/): a tutorials repository's
 layout to start from, and the seed of the public repository, with its
@@ -827,3 +881,45 @@ example fails a MitCad test.
    › Add Source…, and start the tutorial from its card to try it.
 4. Push it to a git host. For the public repository, open a pull request;
    its CI runs `tools/check-tutorials.py`, which you can run first.
+
+## Publishing a course in MitCad Cloud
+
+To link a learner straight into a lesson from your website or a README,
+publish the course in MitCad Cloud (mitcad-cloud#60) and use its
+**Open in MitCad** links:
+
+1. Make the course as above: `mitcad-tutorials.json` and a folder per
+   tutorial in `tutorials/`. Each tutorial is a lesson; a `tutorial.json`
+   may give an `order` (the course lists its lessons by it), a `level`,
+   a `duration` in minutes and a `picture`. Keep every script, style,
+   picture and font in the tutorial's folder ([The strict
+   policy](#the-strict-policy)).
+2. In MitCad Cloud, on a project of your own: **Publish as a Course…**
+   with a zip of the course's folder, or **Import from GitHub** with your
+   public repository on github.com and a branch or tag (MitCad Cloud
+   fetches it; MitCad never does). MitCad Cloud checks the package before
+   it publishes it: the file types, the sizes, the paths, the manifests,
+   every lesson's start page, and no remote scripts, styles or media.
+   **Upload New Version…** or **Update from GitHub** publishes the next
+   version; a version's files never change.
+3. The course's page has **Open in MitCad**, and so has each lesson. The
+   link the button opens is
+
+   ```
+   mitcad://cloud/tutorial?publication=<course id>[&lesson=<tutorial id>]
+   ```
+
+   with ids only: MitCad fetches the course from the MitCad Cloud service
+   it is set up with, never from an address in the link. Share the course's
+   page, or its **Open in MitCad** address (`/open/t/<course id>[/l/<lesson
+   id>]` on the service), which also offers MitCad's download to a visitor
+   who does not have it.
+4. A learner's MitCad asks once ("Open the lesson “…” from MitCad
+   Cloud?", with your name as the author), installs the course and starts
+   the lesson in an empty design. The Start page's Tutorials (Help ›
+   Tutorials…) then list the course's lessons, and Sources › Update
+   brings its newer version.
+
+A course that moderation hides is no longer served: its links are
+refused, and a learner's next Sources › Update removes the installed
+copy.

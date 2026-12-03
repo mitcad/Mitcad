@@ -316,6 +316,7 @@ Report readReport(const QJsonObject& query) {
     report.options.append(option);
   }
   report.row = query.value(QStringLiteral("row")).toString();
+  report.rowsByOptions = query.value(QStringLiteral("rows_by_options")).toBool();
   report.moves = readMoves(query.value(QStringLiteral("moves")));
   report.refused = readRefusal(query.value(QStringLiteral("refused")));
   report.problems = strings(query.value(QStringLiteral("problems")));
@@ -442,6 +443,32 @@ GeneratedRows readGeneratedRows(const QJsonObject& answer) {
   generated.created = strings(answer.value(QStringLiteral("created")));
   generated.moves = readMoves(answer.value(QStringLiteral("moves")));
   return generated;
+}
+
+QStringList rowValues(const Table& table, const QString& option, bool text) {
+  if (!table.closed) {
+    return {};
+  }
+  for (const QJsonValue& open : table.other.value(QStringLiteral("open")).toArray()) {
+    if (open.toString() == option) {
+      return {};
+    }
+  }
+  QStringList shown;
+  QStringList compared; // without spaces: 300 mm and 300mm are one value
+  for (const Row& row : table.rows) {
+    const QString expression = row.value(option);
+    if (expression.trimmed().isEmpty()) {
+      continue;
+    }
+    QString squeezed = expression;
+    squeezed.remove(QLatin1Char(' '));
+    if (!compared.contains(squeezed)) {
+      compared << squeezed;
+      shown << rowText(text, expression);
+    }
+  }
+  return shown;
 }
 
 QString valuesColumn(const QJsonObject& parameter) {

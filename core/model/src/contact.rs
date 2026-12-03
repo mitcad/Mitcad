@@ -17,6 +17,12 @@
 //! bodies touch, and the motion stops there. Pairs that already pass
 //! through each other where the motion starts are left out, so that an
 //! assembly that overlaps can still move apart.
+//!
+//! A drag (mitcad#3048) is sampled from the last point it is known to be
+//! clear at (`from`: where the previous preview of the same drag ended)
+//! instead of from the grabbed point, asks where it starts only of the
+//! pairs that pass through each other at a sample, and stops between its
+//! samples and inside the kernel's overlap when the job is cancelled.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -186,6 +192,19 @@ impl<S: Clone> ContactPairs<S> {
         flexed: &crate::joints::Flexed,
         skip: &BTreeSet<usize>,
     ) -> Result<Vec<(usize, f64)>, KernelError> {
+        self.overlapping_where(kernel, placements, flexed, |p| !skip.contains(&p))
+    }
+
+    /// [`ContactPairs::overlapping`] of the pairs (by index) `wanted` takes
+    /// alone (mitcad#3048: a drag asks where it starts only of the pairs
+    /// that pass through each other at a sample).
+    pub(crate) fn overlapping_where<K: Kernel<Shape = S>>(
+        &self,
+        kernel: &K,
+        placements: &BTreeMap<OccurrenceUid, Transform>,
+        flexed: &crate::joints::Flexed,
+        wanted: impl Fn(usize) -> bool,
+    ) -> Result<Vec<(usize, f64)>, KernelError> {
         let transforms: Vec<Transform> = self
             .bodies
             .iter()
@@ -200,7 +219,7 @@ impl<S: Clone> ContactPairs<S> {
         let mut asked = Vec::new();
         let mut pairs = Vec::new();
         for (p, (_, a, b)) in self.pairs.iter().enumerate() {
-            if skip.contains(&p) {
+            if !wanted(p) {
                 continue;
             }
             // Boxes apart: no kernel call. A body without a box is asked.

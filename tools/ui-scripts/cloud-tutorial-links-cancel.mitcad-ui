@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: MIT
+# MitCad Cloud tutorial links (mitcad#2401), a fresh MitCad started with a
+# lesson's link (${MITCAD_LINK_LESSON}, the wrapper's: the course "Sketch
+# basics", its lesson "Extrude a block"): no sign-in for the question (the
+# course is public), the one question "Open the lesson “Extrude a block” from
+# MitCad Cloud?" with the course's author; Cancel. The wrapper then checks
+# that the stand-in sent no package and nothing was installed. The link
+# carries a hand-over id the wrapper got from the stand-in (mitcad#2460):
+# MitCad reports `received`, then `cancelled`, which the wrapper reads in the
+# stand-in's state.
+# Run by tools/ui-cloud-tutorial-links-test.sh (Linux),
+# tools/ui-windows-cloud-tutorial-links-test.ps1 (Windows) and
+# tools/ui-macos-cloud-tutorial-links-test.sh (macOS) against mitcad-cli cloud
+# test-server --scenario links.
+wait-idle
+focus-dialog '^MitCad Cloud Link$' 60
+wait-log '^Cloud link question: Open the lesson .Extrude a block. from MitCad Cloud[?]$' 60
+screenshot-dialog ${MITCAD_CLOUD_SHOTS}/t0-question.png
+key Escape
+focus-main
+wait-log '^Cloud link: answer: cancel$'
+wait-log '^Cloud link: handoff reported received$'
+wait-log '^Cloud link: handoff reported cancelled$' 30
+expect-ever '^Cloud link from argument: cloud/tutorial publication [0-9a-f-]{36} lesson extrude-block; parser: ok; policy: ask$'
+expect-ever '^Cloud link: target tutorial, title Extrude a block$'
+expect-never '^Cloud sign-in: shown$'
+expect-never '^Cloud link: course '
+expect-never '^Tutorial: opened'
+expect-never 'TestDriver: FAIL'

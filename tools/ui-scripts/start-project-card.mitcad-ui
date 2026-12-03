@@ -1,0 +1,106 @@
+# SPDX-License-Identifier: MIT
+# The Start page's project card (mitcad#2363, mitcad#2387) against the
+# stand-in service (mitcad-cli cloud test-server --scenario groups: Ada
+# Example's space with the projects Terrace and Lamp shade at its top, each
+# public under CC BY 4.0, on the free plan; the gallery's categories
+# Mechanical, Household, Tools and Enclosures). MITCAD_CLOUD_SERVICE,
+# MITCAD_TEST_CLOUD_BROWSER, MITCAD_TEST_KEYCHAIN=off and MITCAD_START_PAGE=1
+# set by the wrapper, fresh preferences: MitCad Cloud off.
+#   1. Turn on MitCad Cloud: the sign-in as Ada, My public projects.
+#   2. Terrace shown (it is not on this computer): its card, a draft
+#      without tags or a description.
+#   3. The tags' pencil: the tags typed in place, Enter keeps them.
+#   4. The description's pencil: typed in place, Save keeps it.
+#   5. Publish…: its fields in the card, the description the project's, the
+#      gallery's categories; Publish makes the publication (no 3D view: the
+#      project's designs are not on this computer).
+#   6. The card then says Published.
+# Run by tools/ui-start-project-card-test.sh (Linux),
+# tools/ui-windows-start-project-card-test.ps1 (Windows) and
+# tools/ui-macos-start-project-card-test.sh (macOS).
+expect-ever '^Start page at launch: shown$' 30
+expect-ever '^Start page shown$' 30
+wait-idle
+sleep 500
+
+# 1. Turned on: the sign-in, then the cloud groups.
+expect-ever '^Start page cloud turn on at ' 10
+mark
+click-logged '^Start page cloud turn on at '
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as Ada Example$' 60
+focus-main
+wait-log '^Cloud: turned on$' 30
+wait-log '^Cloud spaces: loaded, plan community, 2 spaces$' 30
+wait-log '^Start page cloud project Terrace at ' 10
+
+# 2. Terrace shown: its card, a draft.
+wait-idle
+sleep 300
+mark
+context-menu-logged '^Start page cloud project Terrace at ' 'Open'
+wait-log '^Start page cloud project: Terrace$' 10
+wait-log '^Start page project card: Terrace; tags none; draft$' 20
+wait-log '^Start page project card tags edit at ' 10
+wait-log '^Start page project card description edit at ' 10
+wait-log '^Start page project card publish at ' 10
+expect-never '^Start page project card: Terrace; tags none; published$'
+
+# 3. The tags' pencil: typed in place, Enter keeps them.
+wait-idle
+sleep 300
+mark
+click-logged '^Start page project card tags edit at '
+wait-log '^Start page project card tags field: shown$' 10
+wait-idle
+sleep 300
+type 'garden, deck'
+key Return
+wait-log '^Cloud spaces: tags of Terrace: garden \| deck$' 30
+wait-log '^Start page project card tags: garden \| deck$' 10
+wait-log '^Start page project card: Terrace; tags garden \| deck; draft$' 10
+
+# 4. The description's pencil: typed in place, Save keeps it.
+wait-idle
+sleep 300
+mark
+click-logged '^Start page project card description edit at '
+wait-log '^Start page project card description field: shown$' 10
+wait-log '^Start page project card description save at ' 10
+wait-idle
+sleep 300
+type 'A deck for the garden.'
+mark
+click-logged '^Start page project card description save at '
+wait-log '^Cloud spaces: description of Terrace: 22 characters$' 30
+wait-log '^Start page project card description: A deck for the garden\.$' 10
+wait-log '^Start page project card description field: closed$' 10
+
+# 5. Publish…: the fields in the card, starting with the project's
+#    description; Publish makes the publication.
+wait-idle
+sleep 300
+mark
+click-logged '^Start page project card publish at '
+wait-log '^Start page publish: shown$' 10
+# The project's own tags and description rows give way to the form's
+# (owner 26.11.2026: the tags were shown twice).
+wait-log '^Start page publish: the tags and the description in the form only$' 10
+wait-log '^Start page publish description: A deck for the garden\.$' 10
+wait-log '^Start page publish categories: Mechanical \| Household \| Tools \| Enclosures$' 30
+wait-log '^Start page project card publish send at ' 10
+wait-idle
+sleep 300
+mark
+click-logged '^Start page project card publish send at '
+wait-log '^Start page publish: 3D view of 0 designs$' 30
+wait-log '^Cloud spaces: published Terrace as p1$' 60
+wait-log '^Start page publish: made p1$' 10
+
+# 6. The card says Published.
+wait-log '^Start page project card: Terrace; tags garden \| deck; published$' 30
+wait-log '^Start page project card view published at ' 10
+expect-never 'TestDriver: FAIL'
+expect-never '^Start page publish refused: '

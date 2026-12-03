@@ -35,6 +35,10 @@ impl<K: Kernel> Document<K> {
             return self.add_hiding_mesh(def, name, component, Some(position), meshes);
         }
         self.check_profiles(def)?;
+        // A rigid group holds its members where they are at the marker
+        // (mitcad#2946).
+        let grouped = self.with_group_placements(def, None);
+        let def = grouped.as_ref();
         // A new component of a component that takes none goes beside it
         // (mitcad#292).
         let beside = self.component_parent_beside(component);

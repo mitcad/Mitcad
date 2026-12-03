@@ -50,7 +50,13 @@ struct ShellSpec {
 // result's notes name the faces whose inside of the wall is missing: "the
 // wall does not fit under face …; it is left solid there", or "the inside
 // of the wall runs past face …". Where the wall fits under no face, the
-// shell fails with that message.
+// shell fails with that message. Where the offsets of faces that do not
+// meet cross each other (the walls of holes nearer to each other than twice
+// the wall), the cavity is the part of the offset on the inside of all its
+// faces (mitcad#2968), also where the kernel's closed offset itself
+// succeeds with its faces crossing (a closed shell); a cavity that leaves the body solid further than
+// twice the wall from every face whose wall it has is no shell, and the
+// kernel's failure stands.
 //
 // Faces with a thickness of their own (mitcad#2443) are offset by it in the
 // geometry kernel's own offset (a thickness for each face). The kernel
@@ -66,6 +72,11 @@ struct ShellSpec {
 // the kernel's offset fails, the shell fails, and where it succeeds at the
 // shell's thickness alone, the error paints the faces whose own thickness
 // the neighbouring walls cannot meet.
+//
+// With `tangent_chain`, a chain that reaches every face of the body is
+// refused in words that name it; one that removes more than half of the
+// body's faces makes a failure of the shell say so, the faces left painted
+// and the shell's own failure in the detail (mitcad#3070).
 ShapePtr shell(const std::string& feature, const Shape& body, const ShellSpec& spec);
 
 // Tilts the faces about their intersection with the fixed plane by `angle`.
@@ -110,7 +121,10 @@ ShapePtr draft(const std::string& feature, const Shape& body, const DraftSpec& s
 // <feature>:step(<moved face>). A face on the offset of a surface continuous
 // only in its first derivative, which the kernel counts as only C0 (a
 // shelled merged loft's inner wall), is split at its creases first and
-// comes out in those pieces ("#k"; mitcad#2546).
+// comes out in those pieces ("#k"; mitcad#2546). Planar faces moved so
+// are checked in the result (mitcad#2981): a body whose moved face is not
+// in its plane moved by the distance (or, moved out, is gone where the body
+// had no material) is refused in words, never returned.
 ShapePtr offset_faces(const std::string& feature, const Shape& body,
                       const std::vector<std::string>& faces, double distance,
                       bool tangent_chain = false);

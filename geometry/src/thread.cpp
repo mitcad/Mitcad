@@ -174,6 +174,10 @@ struct FaceTrace {
   double checks = 0.0;
 };
 
+// The batches of grooves of many turns cut after the first one
+// (mitcad#2973), over the process so far (thread_counts()).
+std::atomic<std::size_t> g_batched_cuts{0};
+
 double* tools_time(FaceTrace* trace) { return trace != nullptr ? &trace->tools : nullptr; }
 double* booleans_time(FaceTrace* trace) { return trace != nullptr ? &trace->booleans : nullptr; }
 double* checks_time(FaceTrace* trace) { return trace != nullptr ? &trace->checks : nullptr; }
@@ -194,6 +198,20 @@ private:
   double* m_total;
   Clock::time_point m_start;
 };
+
+// A batch of grooves of many turns built and cut (mitcad#2973), traced as
+// it ends (tracing()): the seconds its tool and its cut took and the
+// body's faces after it, whether the cut took only the body's faces near
+// the batch (`local`) or the whole body, so that a long thread shows where
+// its time goes before its own line at its end.
+void trace_batch(const std::string& name, int k, int batches, Clock::time_point started, Clock::time_point cut,
+                 const detail::LocalResult& result) {
+  if (tracing()) {
+    std::fprintf(stderr, "thread-trace: batch %d/%d of %s tool=%f cut=%f faces=%d %s\n", k + 1, batches,
+                 name.c_str(), std::chrono::duration<double>(cut - started).count(), seconds_since(cut),
+                 result.shape->face_count(), result.local ? "local" : "whole");
+  }
+}
 
 // The phases of one thread, traced when it ends (tracing()), as the
 // booleans' "boolean-trace" lines.
@@ -505,14 +523,14 @@ gp_Trsf start_turn(const Thread& t, int k) {
   return turn;
 }
 
-// The grooves between two radii, from `from` to `to` along the axis: whole
-// turns covering more than a pitch past both ends, cut to the length by a
-// cylinder of radius `outer`; for several starts, each start's groove (the
-// first one turned about the axis). `screws` gets the screw surfaces its
-// faces approximate (screw_surfaces). With `limits` (the run-outs' cones,
-// mitcad#1300) the length is that tube within them.
-TopoDS_Shape grooves(const Thread& t, double low, double high, double from, double to, double outer,
-                     std::vector<occ::handle<Geom_Surface>>& screws, const std::vector<HalfPlane>& limits) {
+// The whole turns of a face's grooves from `from` to `to` along the axis
+// (grooves): the angle the first one starts at, and how many there are.
+struct GrooveTurns {
+  double first = 0.0;
+  int turns = 0;
+};
+
+GrooveTurns groove_turns(const Thread& t, double from, double to) {
   const double sign = t.right_handed ? 1.0 : -1.0;
   // The turns start a pitch before the start of the thread's helix (the
   // low end of a right-hand thread, the high end of a left-hand one). The
@@ -520,11 +538,50 @@ TopoDS_Shape grooves(const Thread& t, double low, double high, double from, doub
   // pitch further back along the axis: three more turns than the length
   // takes cover them past both ends too.
   const double target = t.right_handed ? from - 1.5 * t.pitch : to + 1.5 * t.pitch;
-  const double first = t.angle + sign * kTwoPi * (target - t.groove_centre(t.angle)) / t.lead;
-  const int turns = static_cast<int>(std::ceil((to - from) / t.lead)) + 3;
+  GrooveTurns turns;
+  turns.first = t.angle + sign * kTwoPi * (target - t.groove_centre(t.angle)) / t.lead;
+  turns.turns = static_cast<int>(std::ceil((to - from) / t.lead)) + 3;
+  return turns;
+}
+
+// The fewest whole turns of a start in a batch of grooves (groove_batches).
+constexpr int kMinBatchTurns = 16;
+
+// In how many batches a face's grooves from `from` to `to` are built and
+// cut out of the body, one after another (mitcad#2973): one up to the
+// options' batch_turns turns over all the starts, else as many as keep
+// each at most that (but at least kMinBatchTurns turns of each start). A
+// boolean keeps a projection grid of about half a megabyte for each face
+// of a groove it touches, on each core it runs on: the 4000 turns of an
+// M1x0.25 thread a metre long (16000 faces) ran out of memory in one
+// cut, as their sweep in one piece would.
+int groove_batches(const Thread& t, double from, double to) {
+  const int turns = groove_turns(t, from, to).turns;
+  const int per_batch = std::max(kMinBatchTurns, detail::thread_options().batch_turns / std::max(1, t.starts));
+  return std::max(1, (turns + per_batch - 1) / per_batch);
+}
+
+// The grooves between two radii, from `from` to `to` along the axis: whole
+// turns covering more than a pitch past both ends, cut to the length by a
+// cylinder of radius `outer`; for several starts, each start's groove (the
+// first one turned about the axis). With `limits` (the run-outs' cones,
+// mitcad#1300) the length is that tube within them. Of grooves of many
+// turns (groove_batches) only the turns of batch `batch` (from 0, the
+// turns split evenly, in the order the helix runs): consecutive batches
+// meet in the groove's section where the one sweep's turns meet, so that
+// cut one after another they leave the faces the grooves in one piece
+// leave. Batch 0 gives `screws` the screw surfaces the faces of all the
+// turns approximate (screw_surfaces); the others leave it as it is.
+TopoDS_Shape grooves(const Thread& t, double low, double high, double from, double to, double outer,
+                     std::vector<occ::handle<Geom_Surface>>& screws, const std::vector<HalfPlane>& limits,
+                     int batch, int batches) {
+  const GrooveTurns span = groove_turns(t, from, to);
+  if (batch < 0 || batch >= batches) {
+    throw std::logic_error("the thread's grooves have no such batch");
+  }
   // (A taper pipe thread's faces lie on no screw surface.)
-  if (t.slope == 0.0) {
-    screws = screw_surfaces(t, first, turns, low, high);
+  if (batch == 0 && t.slope == 0.0) {
+    screws = screw_surfaces(t, span.first, span.turns, low, high);
     const std::size_t one = screws.size();
     for (int k = 1; k < t.starts; ++k) {
       const gp_Trsf turn = start_turn(t, k);
@@ -533,7 +590,11 @@ TopoDS_Shape grooves(const Thread& t, double low, double high, double from, doub
       }
     }
   }
-  TopoDS_Shape sweep = groove_sweep(t, first, turns, low, high);
+  // The batch's turns: the sweep from where the turns before it end, a
+  // whole turn of the helix (2 pi about the axis) each.
+  const int begin = static_cast<int>(static_cast<long long>(span.turns) * batch / batches);
+  const int end = static_cast<int>(static_cast<long long>(span.turns) * (batch + 1) / batches);
+  TopoDS_Shape sweep = groove_sweep(t, span.first + kTwoPi * begin, end - begin, low, high);
   if (t.starts > 1) {
     // The starts' grooves lie apart from each other (the teeth between
     // them): one argument of the common, a compound of them all.
@@ -879,11 +940,22 @@ using Screws = std::vector<occ::handle<Geom_Surface>>;
 // One tool of a face's thread: `build` makes it from the face's thread
 // alone (shapes of its own, nothing of the body), a null shape where it
 // takes nothing; the grooves' build gives `screws` the screw surfaces
-// their faces approximate. Its faces get `name`.
+// their faces approximate. Its faces get `name`. Grooves of many turns
+// (mitcad#2973) are `batches` tools: `build` makes the first, `batch(k)`
+// the k-th (k from 1), each built when the one before has been cut out of
+// the body, so that one batch's tool and boolean are in memory at a time.
 struct Step {
+  Step(Stage of_stage, std::string named, std::function<TopoDS_Shape(Screws&)> builds)
+      : stage(of_stage), name(std::move(named)), build(std::move(builds)) {}
+
   Stage stage;
   std::string name;
   std::function<TopoDS_Shape(Screws& screws)> build;
+  int batches = 1;
+  std::function<TopoDS_Shape(int k)> batch;
+
+  // The tool of batch k (0 the first).
+  TopoDS_Shape tool(Screws& screws, int k) const { return k == 0 ? build(screws) : batch(k); }
 };
 
 // The end chamfers at the free ends of the thread's part from `from` to
@@ -982,18 +1054,39 @@ TopoDS_Shape taper_tool(const Thread& t, double radius, double from, double to, 
 // A face's grooves from `from` to `to`, from the root to a little past the
 // crest (no further: the grooves of neighbouring turns must not meet), cut
 // to length within the radius `outer` (and within the run-outs' cones,
-// `limits`, mitcad#1300).
+// `limits`, mitcad#1300); of grooves of many turns batch `batch`
+// (grooves).
 TopoDS_Shape thread_grooves(const Thread& t, double from, double to, double outer, Screws& screws,
-                            const std::vector<HalfPlane>& limits = {}) {
+                            const std::vector<HalfPlane>& limits, int batch, int batches) {
   const double margin = 0.1 * t.pitch;
   // Where the flanks of a tooth meet.
   const double reach = t.reach();
   if (t.internal) {
     const double past = std::min(margin / 2.0, 0.5 * (t.minor_radius - (t.pitch_radius - reach)));
-    return grooves(t, t.minor_radius - past, t.major_radius, from, to, outer, screws, limits);
+    return grooves(t, t.minor_radius - past, t.major_radius, from, to, outer, screws, limits, batch, batches);
   }
   const double past = std::min(margin / 2.0, 0.5 * (t.pitch_radius + reach - t.major_radius));
-  return grooves(t, t.minor_radius, t.major_radius + past, from, to, outer, screws, limits);
+  return grooves(t, t.minor_radius, t.major_radius + past, from, to, outer, screws, limits, batch, batches);
+}
+
+// The step of a face's grooves from `from` to `to` (thread_grooves), its
+// faces named `name`: one tool, or for grooves of many turns a batch of
+// turns after another (groove_batches, mitcad#2973). The number of
+// batches is read here, on the thread that plans the face: the first
+// batch may be built on another core.
+Step grooves_step(const std::string& name, const Thread& t, double from, double to, double outer,
+                  const std::vector<HalfPlane>& limits) {
+  const int batches = groove_batches(t, from, to);
+  Step step(Stage::Grooves, name, [t, from, to, outer, limits, batches](Screws& screws) {
+    return thread_grooves(t, from, to, outer, screws, limits, 0, batches);
+  });
+  step.batches = batches;
+  step.batch = [t, from, to, outer, limits, batches](int k) {
+    // (The first batch gave the screw surfaces of all the turns.)
+    Screws unused;
+    return thread_grooves(t, from, to, outer, unused, limits, k, batches);
+  };
+  return step;
 }
 
 // One face of a thread as modeled_thread reads it from the body and the
@@ -1083,9 +1176,7 @@ std::vector<Step> other_steps(const Shape& body, const FacePlan& p, const Thread
                      }});
     const double widest = std::max(std::abs(t.slope * (from - run_low)), std::abs(t.slope * (to + run_high)));
     const double reach_out = t.major_radius + widest + margin;
-    steps.push_back({Stage::Grooves, p.name, [t, from, to, run_low, run_high, reach_out](Screws& screws) {
-                       return thread_grooves(t, from - run_low, to + run_high, reach_out, screws);
-                     }});
+    steps.push_back(grooves_step(p.name, t, from - run_low, to + run_high, reach_out, {}));
     return steps;
   }
   if (spec.groove) {
@@ -1166,9 +1257,7 @@ std::vector<Step> other_steps(const Shape& body, const FacePlan& p, const Thread
                        }});
     }
     const double reach_out = t.major_radius + margin;
-    steps.push_back({Stage::Grooves, p.name, [t, from, to, reach_out, limits](Screws& screws) {
-                       return thread_grooves(t, from, to, reach_out, screws, limits);
-                     }});
+    steps.push_back(grooves_step(p.name, t, from, to, reach_out, limits));
     return steps;
   }
   if (spec.taper > 0.0) {
@@ -1211,16 +1300,33 @@ ShapePtr thread_one_face(const Shape& body, const FacePlan& p, const ThreadSpec&
   ShapePtr current = std::make_shared<Shape>(body);
   const auto apply = [&](const std::vector<Step>& steps) {
     for (const Step& step : steps) {
-      TopoDS_Shape tool;
-      {
-        const Timed timed(tools_time(trace));
-        tool = step.build(screws);
+      // (Grooves of many turns a batch after another, mitcad#2973; the
+      // batches before the last with their faces' names only, the next
+      // batch reading no more.)
+      for (int k = 0; k < step.batches; ++k) {
+        const Clock::time_point started = Clock::now();
+        TopoDS_Shape tool;
+        {
+          const Timed timed(tools_time(trace));
+          tool = step.tool(screws, k);
+        }
+        if (tool.IsNull()) {
+          continue;
+        }
+        const Clock::time_point cut = Clock::now();
+        detail::LocalResult result;
+        {
+          const Timed timed(booleans_time(trace));
+          result = detail::local_boolean(*current, tool, operation_of(step.stage), step.name, k + 1 == step.batches);
+        }
+        current = result.shape;
+        if (k > 0) {
+          ++g_batched_cuts;
+        }
+        if (step.batches > 1) {
+          trace_batch(step.name, k, step.batches, started, cut, result);
+        }
       }
-      if (tool.IsNull()) {
-        continue;
-      }
-      const Timed timed(booleans_time(trace));
-      current = detail::local_boolean(*current, tool, operation_of(step.stage), step.name).shape;
     }
   };
   std::vector<Step> band;
@@ -1381,11 +1487,13 @@ ShapePtr per_turn_names(const Shape& body, const std::vector<TurnNamed>& threads
     std::vector<Place> legacy = places;
     std::sort(legacy.begin(), legacy.end(), [](const Place& a, const Place& b) { return a.legacy < b.legacy; });
     for (std::size_t k = 0; k < legacy.size(); ++k) {
-      bool apart = true;
-      for (const Place& other : legacy) {
-        apart = apart && (other.face == legacy[k].face ||
-                          std::llabs(other.legacy[0] - legacy[k].legacy[0]) > kLegacyApart);
-      }
+      // Apart from all the others in X: from its neighbours in the order,
+      // sorted by X first (mitcad#2973: a loop over all the others for each
+      // piece, 16000 of them on a thread a metre long).
+      const auto apart_from = [&](std::size_t other) {
+        return std::llabs(legacy[other].legacy[0] - legacy[k].legacy[0]) > kLegacyApart;
+      };
+      const bool apart = (k == 0 || apart_from(k - 1)) && (k + 1 == legacy.size() || apart_from(k + 1));
       if (apart) {
         names[static_cast<std::size_t>(legacy[k].face)].push_back(thread.name + '#' + std::to_string(k));
       }
@@ -1462,10 +1570,20 @@ ShapePtr on_screw_surfaces(const Shape& body, const std::vector<std::string>& th
     occ::handle<Geom_Surface> surface;
     occ::handle<ShapeAnalysis_Surface> analysis;
     std::optional<gp_GTrsf2d> last;
+    // A B-spline surface's piece round the last pieces put on it, from
+    // `block_from` to `block_to` in its second parameter: each piece's own
+    // surface is cut from it (mitcad#2973; a copy of a surface of 4000
+    // turns for each of its 16000 pieces took a time that grows with the
+    // square of the turns).
+    occ::handle<Geom_BSplineSurface> block;
+    double block_from = 0.0;
+    double block_to = 0.0;
   };
   std::vector<Screw> known;
   for (const occ::handle<Geom_Surface>& s : screws) {
-    known.push_back({s, nullptr, std::nullopt});
+    Screw entry;
+    entry.surface = s;
+    known.push_back(std::move(entry));
   }
   occ::handle<BRepTools_ReShape> reshape = new BRepTools_ReShape();
   bool any = false;
@@ -1502,7 +1620,7 @@ ShapePtr on_screw_surfaces(const Shape& body, const std::vector<std::string>& th
     // refines it), the derivatives from steps of an eighth of the piece (a
     // periodic parameter, a cylinder's angle, taken within its period), and
     // checked.
-    const Screw* screw = nullptr;
+    Screw* screw = nullptr;
     gp_GTrsf2d map;
     for (Screw& s : known) {
       if (s.analysis.IsNull()) {
@@ -1581,8 +1699,8 @@ ShapePtr on_screw_surfaces(const Shape& body, const std::vector<std::string>& th
     // faces of one surface into faces of many turns, and on a surface of
     // many turns they take far longer. A rounding along the pieces joins
     // their surfaces again: detail::join_surface_pieces.)
-    occ::handle<Geom_Surface> own = occ::down_cast<Geom_Surface>(screw->surface->Copy());
-    if (const auto spline = occ::down_cast<Geom_BSplineSurface>(own)) {
+    occ::handle<Geom_Surface> own;
+    if (const auto spline = occ::down_cast<Geom_BSplineSurface>(screw->surface)) {
       double v_low = RealLast(), v_high = -RealLast();
       for (const double fu : {0.0, 1.0}) {
         for (const double fv : {0.0, 1.0}) {
@@ -1598,8 +1716,27 @@ ShapePtr on_screw_surfaces(const Shape& body, const std::vector<std::string>& th
       const double from = std::max(b0, v_low - margin);
       const double to = std::min(b1, v_high + margin);
       if (from < to) {
-        spline->Segment(a0, a1, from, to);
+        // Cut from the block round it (Screw::block), made again where the
+        // piece lies outside it: its ends lie many spans from the piece's,
+        // so the piece cut from it is the one cut from the whole surface.
+        constexpr double kBlockPieces = 64.0;
+        if (screw->block.IsNull() || from < screw->block_from || to > screw->block_to) {
+          const double reach = kBlockPieces * (to - from);
+          screw->block_from = std::max(b0, from - reach);
+          screw->block_to = std::min(b1, to + reach);
+          screw->block = occ::down_cast<Geom_BSplineSurface>(spline->Copy());
+          if (screw->block_from > b0 || screw->block_to < b1) {
+            screw->block->Segment(a0, a1, screw->block_from, screw->block_to);
+          }
+        }
+        const occ::handle<Geom_BSplineSurface> piece = occ::down_cast<Geom_BSplineSurface>(screw->block->Copy());
+        piece->Segment(a0, a1, from, to);
+        own = piece;
+      } else {
+        own = occ::down_cast<Geom_Surface>(spline->Copy());
       }
+    } else {
+      own = occ::down_cast<Geom_Surface>(screw->surface->Copy());
     }
     builder.MakeFace(on_screw, own, BRep_Tool::Tolerance(face));
     for (TopoDS_Iterator w(face); w.More(); w.Next()) {
@@ -2011,22 +2148,61 @@ std::optional<ShapePtr> thread_planned(const Shape& body, const ThreadSpec& spec
         }
       }
     }
-    if (tools.empty()) {
-      continue;
+    if (!tools.empty()) {
+      bool merged = false;
+      if (options.merged && tools.size() > 1) {
+        current = detail::local_boolean_all(*current, tools, operation_of(stage), &merged);
+      } else {
+        for (const detail::NamedTool& tool : tools) {
+          current = detail::local_boolean(*current, tool.shape, operation_of(stage), tool.name).shape;
+        }
+      }
+      if (merged) {
+        ++g_merged_booleans;
+        g_merged_tools += tools.size();
+      }
+      trace.note(std::string(stage_name(stage)) + "-tools=" + std::to_string(tools.size()) +
+                 (merged ? " merged" : ""));
     }
-    bool merged = false;
-    if (options.merged && tools.size() > 1) {
-      current = detail::local_boolean_all(*current, tools, operation_of(stage), &merged);
-    } else {
-      for (const detail::NamedTool& tool : tools) {
-        current = detail::local_boolean(*current, tool.shape, operation_of(stage), tool.name).shape;
+    // The later batches of grooves of many turns (mitcad#2973), each built
+    // when the one before has been cut out of the body: the faces'
+    // batches do not reach each other's either.
+    std::size_t later = 0;
+    for (std::size_t k = 0; k < count; ++k) {
+      for (const Step& step : steps[k]) {
+        if (step.stage != stage) {
+          continue;
+        }
+        for (int b = 1; b < step.batches; ++b) {
+          const Clock::time_point started = Clock::now();
+          TopoDS_Shape tool;
+          {
+            const Timed timed(tools_time(&traces[k]));
+            tool = step.batch(b);
+          }
+          if (tool.IsNull()) {
+            continue;
+          }
+          const Clock::time_point cut = Clock::now();
+          detail::LocalResult result;
+          {
+            // (The batches before the last with their faces' names only.)
+            const Timed timed(booleans_time(&traces[k]));
+            result = detail::local_boolean(*current, tool, operation_of(stage), step.name, b + 1 == step.batches);
+          }
+          current = result.shape;
+          ++later;
+          trace_batch(step.name, b, step.batches, started, cut, result);
+        }
       }
     }
-    if (merged) {
-      ++g_merged_booleans;
-      g_merged_tools += tools.size();
+    if (tools.empty() && later == 0) {
+      continue;
     }
-    trace.note(std::string(stage_name(stage)) + "-tools=" + std::to_string(tools.size()) + (merged ? " merged" : ""));
+    if (later > 0) {
+      g_batched_cuts += later;
+      trace.note(std::string(stage_name(stage)) + "-later-batches=" + std::to_string(later));
+    }
     trace.mark(stage_name(stage));
   }
   for (std::size_t k = 0; k < count; ++k) {
@@ -2080,6 +2256,7 @@ ThreadCounts thread_counts() {
   counts.ordered_faces = g_ordered_faces.load();
   counts.merged_booleans = g_merged_booleans.load();
   counts.merged_tools = g_merged_tools.load();
+  counts.batched_cuts = g_batched_cuts.load();
   return counts;
 }
 

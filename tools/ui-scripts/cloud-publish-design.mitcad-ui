@@ -1,0 +1,129 @@
+# SPDX-License-Identifier: MIT
+# Publish Design to MitCad Cloud… (mitcad#2470, mitcad#2480, mitcad#2487),
+# the shared steps against the stand-in service (mitcad-cli cloud
+# test-server --scenario groups, whose gallery has its categories;
+# MITCAD_CLOUD_SERVICE, MITCAD_TEST_CLOUD_BROWSER and
+# MITCAD_TEST_KEYCHAIN=off set by the wrapper). The wrapper makes the
+# project ${MITCAD_TEST_WORK}/Garden with mitcad-cli: the design
+# parts/Bench.mitcad, another design table.mitcad and a note, notes.txt,
+# and starts MitCad with Bench open:
+#   1. Sign In to MitCad Cloud.
+#   2. Publish Design to MitCad Cloud… from Manage › Share (mitcad#2777;
+#      enabled there once signed in): the Start page shows My public
+#      projects' add card in its publish form (mitcad#2480), titled after
+#      the design, saying that a copy becomes a project of its own while the
+#      design here stays as it is and, in one line, that it is made at once
+#      with no review, unlike Submit to Community Library (mitcad#2777),
+#      its Name the design's, its License the
+#      first one, the gallery's categories in Category and its button
+#      Publish; the design's preview made from the view.
+#   3. Tags and a description typed (Enter in the tags publishes nothing),
+#      Publish: the copy is made a project of its own with its tags and
+#      published in the gallery at once (mitcad#2487), with the design's
+#      preview as its picture and a 3D view; the window goes back to the
+#      design, which stays open, and its band says the copy is published
+#      in the gallery, with View on the Web; Dismiss clears it.
+# The wrapper then checks that the stand-in received one project, Bench,
+# holding the one design and keeping the tags, its publication with the
+# title, description, tags, category, a picture and the 3D view, and that
+# the local project is unchanged.
+# Run by tools/ui-cloud-publish-design-test.sh (Linux),
+# tools/ui-windows-cloud-publish-design-test.ps1 (Windows) and
+# tools/ui-macos-cloud-publish-design-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+
+# 1. Sign in.
+mark
+command cloud.sign_in
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as ' 60
+focus-main
+wait-log '^Cloud: signed in as '
+
+# 2. Publish Design to MitCad Cloud…: the Start page's add card in its
+#    publish form; a copy, the design here as it is. Run from the Manage
+#    tab's Share group (mitcad#2777), which does what File › Share's entry
+#    does; signed in, it is enabled there.
+workspace DESIGN
+wait-idle
+expect-ever '^Ribbon tab MANAGE at ' 30
+mark
+click-logged '^Ribbon tab MANAGE at '
+wait-log '^Ribbon tab shown: MANAGE$'
+wait-log '^Ribbon MANAGE/SHARE at '
+wait-idle
+mark
+click-logged '^Ribbon MANAGE/SHARE at '
+wait-log '^Ribbon menu MANAGE/SHARE: Publish Design to MitCad Cloud. \| '
+expect-no-log '^Ribbon menu disabled MANAGE/SHARE: Publish Design'
+popup 'Publish Design to MitCad Cloud'
+wait-log '^Design preview saved: Bench[.]mitcad ' 30
+wait-log '^Cloud: publish design Bench[.]mitcad$' 30
+wait-log '^Start page add card: Publish Bench[.]mitcad to My public projects$' 60
+wait-log '^Start page add card categories: Mechanical [|] Household [|] Tools [|] Enclosures$' 60
+wait-log '^Start page add card tags at ' 30
+wait-log '^Start page add card create at ' 30
+wait-idle
+expect-widget-property startAddCardTitle text 'Publish “Bench” to MitCad Cloud'
+expect-widget-property startAddCardSubtitle text 'A copy of this design becomes a project of its own; the design here stays as it is.'
+# How it differs from Submit to Community Library (mitcad#2777).
+expect-widget-property startAddReviewNote visible true
+expect-widget-property startAddReviewNote text 'The project is made at once, with no review; Submit to Community Library sends a library to review first.'
+expect-widget-property startAddName text 'Bench'
+expect-widget-property startAddCreate text 'Publish'
+expect-widget-property startAddLicense currentData 'CC-BY-4.0'
+expect-widget-property startAddCategory currentData 'Mechanical'
+screenshot ${MITCAD_CLOUD_SHOTS}/publish-design.png
+
+# 3. Its tags; Enter in them keeps the card open and publishes nothing
+#    (owner 26.11.2026); then Publish.
+focus-widget startAddTags
+type 'outdoor, slatted seat'
+wait-idle
+sleep 500
+mark
+key Return
+wait-log '^Start page add card: Enter in Tags kept the card open$' 10
+wait-idle
+expect-no-log '^Start page add card: publishing '
+expect-widget-property startAddCreate text 'Publish'
+# The publication's description.
+focus-widget startAddDescription
+type 'A slatted garden bench.'
+wait-idle
+mark
+# The button by its name: the grown card's lower part may be below the
+# page's view at the test window's size (the page scrolls for a person).
+button '^Publish$' startAddCreate
+wait-log '^Start page add card: publishing Bench[.]mitcad as Bench$' 10
+wait-log '^Cloud spaces: published a copy of Bench[.]mitcad as Bench in My public projects$' 120
+wait-log '^Cloud spaces: tags of Bench: outdoor [|] slatted-seat$' 60
+# Published in one go (mitcad#2487): the design's preview as its picture,
+# a 3D view made from the copy.
+wait-log '^Cloud publish design: the preview copied with it$' 30
+wait-log '^Start page add card: 1 pictures and a 3D view of 1 designs$' 120
+wait-log '^Cloud spaces: publishing Bench with 1 pictures and a 3D view of 1 designs$' 30
+wait-log '^Cloud spaces: published Bench as p[0-9]+$' 120
+wait-log '^Start page add card: Bench in the gallery as p[0-9]+$' 30
+wait-log '^Start page add card: published Bench$' 30
+# Its working copy listed: the Start page's Publish… finds the design for
+# the pictures and the 3D view (owner 26.11.2026).
+wait-log '^Cloud publish design: the copy.s working copy listed$' 30
+wait-log '^Cloud: published Bench as Bench, licence CC-BY-4.0$' 30
+wait-log '^Cloud: Bench in the gallery as p[0-9]+$' 30
+wait-log '^Cloud band: A copy of .Bench. is published in the Community gallery as a project of its own, kept in My public projects[.] \[View on the Web, Dismiss\]$' 60
+wait-log '^Cloud band Dismiss at ' 30
+screenshot ${MITCAD_CLOUD_SHOTS}/published-design.png
+mark
+click-logged '^Cloud band Dismiss at '
+wait-log '^Cloud band: clicked Dismiss$'
+wait-log '^Cloud band: cleared$' 30
+# Nothing was moved, no project made empty and no working copy opened over
+# the design.
+expect-no-log '^Cloud: moved '
+expect-no-log '^Cloud spaces: made project '
+expect-no-log '^Start page add card: Bench not in the gallery: '
+expect-never 'TestDriver: FAIL'

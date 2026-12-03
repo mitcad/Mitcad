@@ -357,7 +357,7 @@ CommandDef pulleyCommand(const CommandContext& context) {
       valueInput(QStringLiteral("flange_thickness"), QObject::tr("Flange Thickness"), ValueKind::Length, QStringLiteral("1 mm")).withStepMinimum(0.0, true)
           .withVisible(flangesShown),
       choiceInput(QStringLiteral("bore"), QObject::tr("Bore"), kBores, QStringLiteral("plain"))
-          .withHeading(QObject::tr("Bore and Hub")),
+          .withHeading(QObject::tr("Bore and hub")),
       valueInput(QStringLiteral("bore_diameter"), QObject::tr("Bore Diameter"), ValueKind::Length, QStringLiteral("5 mm")).withStepMinimum(0.0, true)
           .withExactDefault()
           .withVisible(ownPlainBore),

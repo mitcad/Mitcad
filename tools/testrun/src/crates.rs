@@ -141,6 +141,81 @@ pub fn expected(metadata: &str) -> Result<HashMap<String, BTreeSet<String>>, Str
     Ok(out)
 }
 
+/// The workspace's packages that link the C++ bridge (mitcad#2964,
+/// `gate`): those named `mitcad-ffi…` (the bridges and the static library
+/// the C++ build links), those that link native code of their own (a
+/// `links` key or a build script), and every package that depends on one
+/// of them, directly or through other packages of the workspace (normal,
+/// dev and build dependencies alike). Their tests need what the C++ build
+/// makes and wait for it.
+pub fn bridged(metadata: &str) -> Result<BTreeSet<String>, String> {
+    let root: Value = serde_json::from_str(metadata)
+        .map_err(|e| format!("cargo metadata does not parse: {e}"))?;
+    let packages = root["packages"]
+        .as_array()
+        .ok_or("cargo metadata names no packages")?;
+    let mut depends: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut bridged = BTreeSet::new();
+    for package in packages {
+        let Some(name) = package["name"].as_str() else {
+            continue;
+        };
+        let native = package["links"].as_str().is_some()
+            || package["targets"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|target| {
+                    target["kind"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .any(|kind| kind.as_str() == Some("custom-build"))
+                });
+        if native || name.starts_with("mitcad-ffi") {
+            bridged.insert(name.to_owned());
+        }
+        let names = package["dependencies"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|d| d["name"].as_str().map(str::to_owned))
+            .collect();
+        depends.insert(name.to_owned(), names);
+    }
+    // Through the workspace's own packages, until nothing more is added.
+    loop {
+        let more: Vec<String> = depends
+            .iter()
+            .filter(|(name, _)| !bridged.contains(*name))
+            .filter(|(_, deps)| deps.iter().any(|d| bridged.contains(d)))
+            .map(|(name, _)| name.clone())
+            .collect();
+        if more.is_empty() {
+            break;
+        }
+        bridged.extend(more);
+    }
+    Ok(bridged)
+}
+
+/// What the runner reads of the workspace (`cargo metadata --no-deps`):
+/// each package's test targets (`expected`) and the packages that link the
+/// C++ bridge (`bridged`).
+#[derive(Clone, Debug, Default)]
+pub struct Workspace {
+    pub targets: HashMap<String, BTreeSet<String>>,
+    pub bridged: BTreeSet<String>,
+}
+
+/// The workspace from `cargo metadata --no-deps`'s output.
+pub fn workspace(metadata: &str) -> Result<Workspace, String> {
+    Ok(Workspace {
+        targets: expected(metadata)?,
+        bridged: bridged(metadata)?,
+    })
+}
+
 /// A test binary cargo has linked: its package, its target (`kind name`)
 /// and its line of the build's list.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -220,6 +295,26 @@ impl Watch {
                 partial: String::new(),
             });
         }
+    }
+
+    /// Reads a messages file the run's own build test writes, emptied
+    /// first (mitcad#3021): what an earlier run left in it names the
+    /// binaries that run's build linked, which may since be gone or about
+    /// to be linked again by this run's build. Read as this run's, they
+    /// made each crate's tests start at once with the earlier check's
+    /// binaries (five checks in a row in one check slot ran the previous
+    /// check's test counts). A file that cannot be emptied is not read:
+    /// the tests of its build then wait for the build's end. Whether it is
+    /// read.
+    pub fn follow_fresh(&mut self, path: PathBuf) -> bool {
+        let emptied = path
+            .parent()
+            .is_some_and(|dir| fs::create_dir_all(dir).is_ok())
+            && fs::write(&path, "").is_ok();
+        if emptied {
+            self.follow(path);
+        }
+        emptied
     }
 
     /// Whether the package is expected (it has test targets).
@@ -317,12 +412,65 @@ impl Watch {
     }
 }
 
-/// The test targets of the workspace's packages (`cargo metadata
-/// --no-deps` of the build's manifest, with its cargo).
-pub fn metadata(
-    cargo: Option<&str>,
-    manifest: Option<&str>,
-) -> Result<HashMap<String, BTreeSet<String>>, String> {
+/// The binaries of `package` in a table in the build's list form (package,
+/// folder, `kind target`, binary, separated by tabs).
+pub fn binaries(table: &str, package: &str) -> Vec<PathBuf> {
+    table
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split('\t');
+            if fields.next()? != package {
+                return None;
+            }
+            fields
+                .nth(2)
+                .map(str::trim_end)
+                .filter(|b| !b.is_empty())
+                .map(PathBuf::from)
+        })
+        .collect()
+}
+
+/// The first of the package's binaries in a table (the build's list form)
+/// that this machine does not see (mitcad#3021): its tests wait for it
+/// rather than start and fail with "no such file or directory".
+pub fn unlinked(table: &str, package: &str) -> Option<PathBuf> {
+    binaries(table, package).into_iter().find(|b| !b.exists())
+}
+
+/// The files a crate's test (`cargo-tests.cmake run|parts <package>`) reads
+/// as it starts, those this machine sees: the table of test binaries it
+/// reads (`BINARIES` of its variables, else the build's list) and the
+/// package's binaries in it. A test on a node waits until the node sees
+/// them too (`remote::wait_visible`): they may have been written here a
+/// moment ago. Empty for any other test, and without the files this
+/// machine does not see (a really missing file fails the test as before).
+pub fn reads(command: &[String], env: &[(String, String)]) -> Vec<PathBuf> {
+    let Some(Script::Run { list, package }) = script(command) else {
+        return Vec::new();
+    };
+    let table = env
+        .iter()
+        .rev()
+        .find(|(name, value)| name == BINARIES && !value.is_empty())
+        .map_or(list, |(_, value)| value.clone());
+    let table = PathBuf::from(table);
+    let Ok(text) = fs::read_to_string(&table) else {
+        return Vec::new();
+    };
+    let mut files = vec![table];
+    files.extend(
+        binaries(&text, &package)
+            .into_iter()
+            .filter(|binary| binary.exists()),
+    );
+    files
+}
+
+/// The test targets of the workspace's packages and those that link the
+/// C++ bridge (`cargo metadata --no-deps` of the build's manifest, with its
+/// cargo).
+pub fn metadata(cargo: Option<&str>, manifest: Option<&str>) -> Result<Workspace, String> {
     let cargo = cargo.unwrap_or("cargo");
     let manifest = manifest.ok_or("the build names no manifest")?;
     let output = Command::new(cargo)
@@ -341,7 +489,7 @@ pub fn metadata(
         let errors = String::from_utf8_lossy(&output.stderr);
         return Err(format!("{cargo} metadata failed: {}", errors.trim()));
     }
-    expected(&String::from_utf8_lossy(&output.stdout))
+    workspace(&String::from_utf8_lossy(&output.stdout))
 }
 
 #[cfg(test)]
@@ -438,6 +586,52 @@ mod tests {
     }
 
     #[test]
+    fn the_packages_that_link_the_bridge_are_found() {
+        // mitcad-ffi links the C++ side; mitcad-app-glue depends on it,
+        // mitcad-app-tests on that (as a dev-dependency); mitcad-native
+        // builds native code of its own; mitcad-model and mitcad-vcs (an
+        // external crate with a `links` key among their dependencies is
+        // not the bridge) do neither.
+        const BRIDGES: &str = r#"{"packages": [
+            {"name": "mitcad-ffi", "links": null, "targets": [{"kind": ["staticlib"], "name": "mitcad_ffi"}],
+             "dependencies": [{"name": "mitcad-model", "kind": null}, {"name": "cxx", "kind": null}]},
+            {"name": "mitcad-app-glue", "targets": [{"kind": ["lib"], "name": "glue", "test": true}],
+             "dependencies": [{"name": "mitcad-ffi", "kind": null}]},
+            {"name": "mitcad-app-tests", "targets": [{"kind": ["test"], "name": "app", "test": true}],
+             "dependencies": [{"name": "mitcad-app-glue", "kind": "dev"}]},
+            {"name": "mitcad-native", "links": "native", "targets": [
+                {"kind": ["lib"], "name": "native", "test": true},
+                {"kind": ["custom-build"], "name": "build-script-build", "test": false}],
+             "dependencies": []},
+            {"name": "mitcad-model", "targets": [{"kind": ["lib"], "name": "mitcad_model", "test": true}],
+             "dependencies": [{"name": "serde", "kind": null}, {"name": "libz-sys", "kind": null}]},
+            {"name": "mitcad-vcs", "targets": [{"kind": ["lib"], "name": "mitcad_vcs", "test": true}],
+             "dependencies": [{"name": "mitcad-model", "kind": null}]}
+        ]}"#;
+        let found = bridged(BRIDGES).unwrap();
+        assert_eq!(
+            found.iter().map(String::as_str).collect::<Vec<_>>(),
+            vec![
+                "mitcad-app-glue",
+                "mitcad-app-tests",
+                "mitcad-ffi",
+                "mitcad-native"
+            ]
+        );
+        // A build script alone counts too.
+        let script = r#"{"packages": [{"name": "mitcad-gen", "targets": [
+            {"kind": ["custom-build"], "name": "build-script-build"}]}]}"#;
+        assert!(bridged(script).unwrap().contains("mitcad-gen"));
+        // The workspace reads both.
+        let w = workspace(METADATA).unwrap();
+        assert!(w.targets["mitcad-model"].contains("test model"));
+        // mitcad-model has a build script in METADATA.
+        assert!(w.bridged.contains("mitcad-model"));
+        assert!(!w.bridged.contains("mitcad-vcs"));
+        assert!(bridged("not json").is_err());
+    }
+
+    #[test]
     fn a_package_is_complete_once_each_test_binary_is_linked() {
         let mut watch = Watch::new("debug", expected(METADATA).unwrap());
         assert!(watch.knows("mitcad-model"));
@@ -472,6 +666,58 @@ mod tests {
     }
 
     #[test]
+    fn a_crates_test_names_the_files_it_reads() {
+        let dir = std::env::temp_dir().join(format!(
+            "mitcad-testrun-crates-reads-{}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let path = |name: &str| dir.join(name).to_string_lossy().replace('\\', "/");
+        let linked = path("model-0123");
+        let gone = path("model-tests-4567");
+        fs::write(&linked, "").unwrap();
+        let line = |package: &str, target: &str, binary: &str| {
+            format!("{package}\t/s/core/x\t{target}\t{binary}\n")
+        };
+        let list = path("tests-debug.tsv");
+        let mut text = line("mitcad-model", "lib mitcad_model", &linked);
+        text.push_str(&line("mitcad-model", "test model", &gone));
+        text.push_str(&line("mitcad-vcs", "lib mitcad_vcs", &path("vcs-89ab")));
+        fs::write(&list, &text).unwrap();
+        assert_eq!(
+            binaries(&text, "mitcad-model"),
+            vec![PathBuf::from(&linked), PathBuf::from(&gone)]
+        );
+        assert!(binaries(&text, "mitcad-other").is_empty());
+        // A word each (the folder may hold a space).
+        let command = |list: &str| -> Vec<String> {
+            let mut command = vec!["cmake".to_owned(), format!("-DLIST={list}")];
+            command.extend(words(
+                "-DTEST_NAME=core.model -P /src/core/cargo-tests.cmake -- run mitcad-model",
+            ));
+            command
+        };
+        let run = command(&list);
+        // The build's list and the binaries of the package this machine
+        // sees (a really missing one is not waited for).
+        assert_eq!(
+            reads(&run, &[]),
+            vec![PathBuf::from(&list), PathBuf::from(&linked)]
+        );
+        // The crate's own table when the test gets one.
+        let table = path("mitcad-model.tsv");
+        fs::write(&table, line("mitcad-model", "lib mitcad_model", &linked)).unwrap();
+        let env = [(BINARIES.to_owned(), table.clone())];
+        assert_eq!(
+            reads(&run, &env),
+            vec![PathBuf::from(&table), PathBuf::from(&linked)]
+        );
+        // No table here, or not a crate's test: nothing.
+        assert!(reads(&command(&path("absent.tsv")), &[]).is_empty());
+        assert!(reads(&words("/b/test_geometry_base geometry_io"), &[]).is_empty());
+    }
+
+    #[test]
     fn the_messages_are_read_as_the_file_grows() {
         let dir =
             std::env::temp_dir().join(format!("mitcad-testrun-crates-{}", std::process::id()));
@@ -494,5 +740,63 @@ mod tests {
         fs::write(&file, message("mitcad-model", "lib", "mitcad_model", true)).unwrap();
         assert!(watch.poll().is_empty());
         assert!(watch.table("mitcad-model").contains("lib mitcad_model"));
+    }
+
+    #[test]
+    fn an_earlier_runs_messages_do_not_count() {
+        // mitcad#3021: the run's own build test's messages file still holds
+        // the whole of the previous check's build (the check slot's last
+        // run), its package complete.
+        let dir = std::env::temp_dir().join(format!(
+            "mitcad-testrun-crates-earlier-{}",
+            std::process::id()
+        ));
+        let file = dir.join("core.cargo_build").join("debug.json");
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, message("mitcad-vcs", "lib", "mitcad_vcs", true)).unwrap();
+        let mut watch = Watch::new("debug", expected(METADATA).unwrap());
+        assert!(watch.follow_fresh(file.clone()));
+        // Nothing of it counts: the package is not linked by this run.
+        assert_eq!(fs::read_to_string(&file).unwrap(), "");
+        assert!(watch.poll().is_empty());
+        assert!(!watch.complete("mitcad-vcs"));
+        // This run's build links it.
+        fs::write(&file, message("mitcad-vcs", "lib", "mitcad_vcs", true)).unwrap();
+        assert_eq!(watch.poll(), vec!["mitcad-vcs".to_owned()]);
+        // A folder that cannot be made (a file in its place): not read.
+        let blocked = dir.join("blocker");
+        fs::write(&blocked, "").unwrap();
+        let mut other = Watch::new("debug", expected(METADATA).unwrap());
+        assert!(!other.follow_fresh(blocked.join("debug.json")));
+        assert!(other.poll().is_empty());
+    }
+
+    #[test]
+    fn a_binary_not_yet_there_holds_its_crate() {
+        // mitcad#3021: a table naming a binary that is not there yet (a
+        // check slot after `cargo clean`); its tests wait for it.
+        let dir = std::env::temp_dir().join(format!(
+            "mitcad-testrun-crates-unlinked-{}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let path = |name: &str| dir.join(name).to_string_lossy().replace('\\', "/");
+        let lib = path("mitcad_model-0123");
+        let tests = path("model-4567");
+        fs::write(&lib, "").unwrap();
+        let table = format!(
+            "mitcad-model\t/s/core/x\tlib mitcad_model\t{lib}\n\
+             mitcad-model\t/s/core/x\ttest model\t{tests}\n\
+             mitcad-vcs\t/s/core/x\tlib mitcad_vcs\t{}\n",
+            path("never-89ab")
+        );
+        assert_eq!(
+            unlinked(&table, "mitcad-model"),
+            Some(PathBuf::from(&tests))
+        );
+        fs::write(&tests, "").unwrap();
+        assert_eq!(unlinked(&table, "mitcad-model"), None);
+        // Another package's binaries do not count.
+        assert_eq!(unlinked(&table, "mitcad-other"), None);
     }
 }

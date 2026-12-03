@@ -35,11 +35,20 @@ it*), or shown together with the patch where they build on its lines
 (*together with*). A suite part is linked without the parts of
 its executable that do not build at that state.
 
-Verdicts: Test: none: 41; fails with several later patches reverted too: 21; fails without the patch: 134; fails without the patch (the test does not build): 5; not shown: 56; passes without the patch: 1.
+A row whose test is `lab: <case>` was written by hand from the OCCT lab
+(mitcad#2833): the patch's DRAW case of the lab's shared set, OCCT alone,
+with the whole chain and with the patch taken out at the tip (the
+patches after it kept), or at its own place in the chain where it does
+not come out alone at the tip (before / with it); no MitCad test ran
+there, so the patch's ctest is still to be run with and without it. A
+run of this tool on the patch replaces such a row's columns (at the tip
+the tip's, in the chain the chain's).
 
-In-chain verdicts: fails without the patch at its place: 69; fails without the patch at its place (the test does not build without it): 2; fails without the patch at its place (the test needs the API it adds): 1; not shown: 7.
+Verdicts: Test: none: 41; fails with several later patches reverted too: 21; fails without the patch: 134; fails without the patch (the test does not build): 5; fails without the patch in the OCCT lab (its ctest not run): 11; not shown: 56; not shown at the tip: 4; passes without the patch: 1; passes without the patch in the OCCT lab: 1.
 
-Shown to fail without the patch at the tip or at its place in the chain: 211 of the 217 patches with a test (the others: 0058, 0071, 0072, 0170, 0171, 0180).
+In-chain verdicts: fails without the patch at its place: 69; fails without the patch at its place (OCCT lab): 5; fails without the patch at its place (the test does not build without it): 2; fails without the patch at its place (the test needs the API it adds): 1; not shown: 7.
+
+Shown to fail without the patch at the tip or at its place in the chain: 227 of the 233 patches with a test (the others: 0058, 0071, 0072, 0170, 0171, 0180).
 
 | Patch | Reverted | Test | With | Without | Verdict | In chain | Before / with it | In-chain verdict |
 |---|---|---|---|---|---|---|---|---|
@@ -328,7 +337,29 @@ Shown to fail without the patch at the tip or at its place in the chain: 211 of 
 | 2142 | alone | `geometry.y_tube_crotch` | passed | failed in test_crotch_rounded_50, test_crotch_rounded_6 (fillet 50: fillet failed; the fillet is wider than the face beside its edge and would take that face away, but cannot meet the face beyond it (and 1 more such f) | fails without the patch | - | - | - |
 | 2143 | alone | `geometry.y_tube_crotch` | passed | failed in test_shell_after_rounding_50, test_shell_after_rounding_6 (shell after the fillet of 6: shell failed; the geometry kernel cannot join the offsets of the faces into the inside of the wall at this thickness) | fails without the patch | - | - | - |
 |  |  | `cli.y_tube_crotch_reported` | passed | failed (alone: test_shell_after_rounding_50, test_shell_after_rounding_6 fails) (y_tube_crotch_reported failed (no such file or directory):) |  |  | - |  |
+| 2415 | alone (OCCT lab) | `lab: 2415-seam-on-tangent-edge-and-slot-loft` | valid solids: the seam on the tangent line 36384.7 (plain) and 43304.5 mm3 (boss) at 2 mm, as with the seam at +x; GitHub #645's split loft 79844.0 and 68937.2 | the plain body a valid solid of 147950.0 at 2 mm, the boss body none, the loft none | fails without the patch in the OCCT lab (its ctest not run) | - | - | - |
+| 2418 | - | `lab: 2418-pipe-shell` | - | - | not shown at the tip: later patches change its lines (OCCT lab) | after 2365 (OCCT lab) | no thick solid for the three bodies at 5 and 2 mm / valid: 2512228.5 and 1015748.9 (reported), 2521317.4 and 1018496.3 (unrounded), 2513104.8 and 1015349.7 mm3 (the kernel's fillet) | fails without the patch at its place (OCCT lab) |
+|  |  | `lab: 2418-offset-group-samples` | - | - |  |  | the same before and with it (OCCT's 19 offset cases) |  |
 | 2433 | with 2462, 2463 | `geometry.port.2433` | passed | failed in test_rounded_top_open_wall_thicker_than_rounding (geometry/tests/port/p2433-face-vanishing-beside-a-removed-face.cpp:80: check failed: maker.IsDone()) | fails without the patch | - | - | - |
+| 2457 | alone (OCCT lab) | `lab: 2457-shell-roundings-offset` | 23808.40 mm3, one edge invalid (the four faces, the torus, the top) | the same: patch 2631 closes the body without it | passes without the patch in the OCCT lab: patch 2631 closes the body without it (its ctest not run) | after 2462 (OCCT lab) | no result for the four faces, the torus and the top / 23808.40 mm3, one edge invalid | fails without the patch at its place (OCCT lab) |
+|  |  | `lab: 2457-spindle-torus-quarter` | the same with and without | the same |  |  | the same before and with it |  |
 | 2462 | alone | `geometry.port.2462` | passed | failed in test_top_open_wall_no_thicker_than_rounding (geometry/tests/port/p2462-wall-strip-at-a-removed-face-met-tangentially.cpp:96: check failed: maker.IsDone()) | fails without the patch | - | - | - |
 | 2463 | with 2462 | `geometry.port.2463` | passed | failed in test_rounded_top_open_arc_join (geometry/tests/port/p2463-arc-join-face-vanishing-beside-a-removed-face.cpp:79: check failed: maker.IsDone()) | fails without the patch | - | - | - |
+| 2488 | alone (OCCT lab) | `lab: 2488-own-offsets-rounded` | the box open 21864.0 and whole 75309.1, the cylinder 19957.5 and 61026.4 mm3, valid, the wedge's left side at 2 mm | every face at the bottom's 5 mm: 37759.6, 101948.0, 23327.3 and 67766.2, the wedge's left side at 5 mm | fails without the patch in the OCCT lab (its ctest not run) | - | - | - |
 | 2494 | alone | `geometry.port.2494` | passed | failed in test_box_rounding_of_five_edges, test_slot_walls_met_tangentially (geometry/tests/port/p2494-rounding-of-chained-sides-vanishing-beside-a-removed-face.cpp:130: check failed: maker.IsDone()) | fails without the patch | - | - | - |
+| 2535 | alone (OCCT lab) | `lab: 2535-wall-chain-across-vanishing-rounding` | Rounded 3 mm: both boxes 10010.9, GitHub #645's loft 26653.3 mm3, valid | the first box a valid solid of absurd volume (3e101), the second box and the loft no result | fails without the patch in the OCCT lab (its ctest not run) | - | - | - |
+| 2539 | alone (OCCT lab) | `lab: 2539-sliver-along-edge` | no part of the edge hidden | 130.8 mm hidden | fails without the patch in the OCCT lab (its ctest not run) | - | - | - |
+|  |  | `lab: 2539-shaft-collar-pair` | none hidden at 1:1, 1:2, 1:5 and 1:10 | 130.8 mm hidden at 1:2 and 1:5 |  |  | - |  |
+|  |  | `lab: 2539-shaft-ends` | none hidden at the four scales | 109.6 mm hidden at 1:2 and 1:5 |  |  | - |  |
+|  |  | `lab: 2539-shaft-collar` | none hidden at the four scales | the same |  |  | - |  |
+| 2542 | alone (OCCT lab) | `lab: 2542-channel-meets-groove` | the flat end 73605.4, the ball end 73565.1, GitHub #720's body 74599.8 mm3, valid | the flat end 70446.7 (valid, the grooves' walls missing), the ball end and the report's body invalid (458863.0, 451976.0) | fails without the patch in the OCCT lab (its ctest not run) | - | - | - |
+| 2582 | alone (OCCT lab) | `lab: 2582-whole-rims-at-their-radius` | each exact and valid: the cylinder 654.498469, the ball 523.598776, the boss on a plate 2254.498469, the annuli 7402.203301 and 4934.802201, the three rims 7776.947272, the capped boss 759.721871, the cube 523.630190 | the cylinder invalid (773.498012), the ball, the annuli, the capped boss and the cube not built, the boss invalid (2507.321699), the three rims invalid (3206.591696), the rim in two arcs 654.498569 | fails without the patch in the OCCT lab (its ctest not run) | - | - | - |
+| 2623 | alone (OCCT lab) | `lab: 2623-closed-surface-merged-across-its-closure` | the ring merged into 4 valid faces, 500.7 mm3, one on a periodic B-spline; the tube's input sides not periodic | the ring's merge throws (V parameters out of range); both of the tube's input sides made periodic | fails without the patch in the OCCT lab (its ctest not run) | - | - | - |
+| 2631 | alone (OCCT lab) | `lab: 2631-drafted-boss-ribs-wall-out` | out: 3582.43 mm3 at every rib angle, upright sides 3584.96, the cone of 10 degrees 3460.89, the box 13501.40, valid; in: the same either way | out: no shape at 0 and 261 degrees, upright and with the cone of 10 degrees, the boss and rib alone (267.20) at 10 and 90, invalid at 21 and 141, the box 43814.00 without its cavity | fails without the patch in the OCCT lab (its ctest not run) | - | - | - |
+| 2713 | - | `lab: 2713-pocket-corner-rounding` | - | - | not shown at the tip: later patches change its lines (OCCT lab) | after 2631 (OCCT lab) | the synthetic corner 5725.079 and the four 5644.877 invalid, the design's corner invalid (two shells, 811 faces), the eight not built / 5747.468 and 5768.971, the design's corner 139652.954 and the eight 139703.127 mm3, valid, 809 faces | fails without the patch at its place (OCCT lab) |
+| 2714 | alone (OCCT lab) | `lab: 2714-hole-rim-under-a-notch` | the three placings 3101.039831 mm3, valid, 13 faces; the design base's six rims at once and the first alone built, valid | none of these built | fails without the patch in the OCCT lab (its ctest not run) | - | - | - |
+| 2715 | - | `lab: 2715-overhang-slot` | - | - | not shown at the tip: later patches change its lines (OCCT lab) | after 2714 (OCCT lab) | the ceiling not removed / removed, valid, 13214.601837 mm3, 10 faces | fails without the patch at its place (OCCT lab) |
+|  |  | `lab: 2715-delete-two-face-gap` | - | - |  |  | not removed / removed, valid, 53335.658244 mm3, 194 faces |  |
+| 2751 | alone (OCCT lab) | `lab: 2751-located-lobes` | every body placed by a location as the same body built in place (the lobe 4339.59, the hemisphere 1022.06 mm3), valid | the turned lobe, the turned pair and the moved and the turned hemisphere refused (degenerated normal on input data) | fails without the patch in the OCCT lab (its ctest not run) | - | - | - |
+| 2768 | - | `lab: 2768-fin-root-rounding` | - | - | not shown at the tip: later patches change its lines (OCCT lab) | after 2751 (OCCT lab) | the fin's root not rounded at 1.5875, 0.3 and 3 (OCCT's own blend, the contour stopped at turns coming with the patch) / 482980.1160, 482943.9355 and 483072.6085 mm3, valid, 14 faces | fails without the patch at its place (OCCT lab) |
+| 2800 | alone (OCCT lab) | `lab: 2800-boss-wall-in-rib-past-the-seam` | in: 3375.83 mm3 at 9, 10 and 350 degrees, valid; 8 and 352 degrees the same either way | invalid: 3387.53, 3386.47 and 3419.81 | fails without the patch in the OCCT lab (its ctest not run) | - | - | - |

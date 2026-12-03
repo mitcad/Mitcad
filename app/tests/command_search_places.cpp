@@ -200,6 +200,18 @@ void placeTests() {
   CHECK(search::placeLine(base, QStringLiteral("tools.publish_library"), captions) ==
         QStringLiteral("MANAGE › LIBRARIES, Menu bar › Tools"));
   CHECK(search::placeLine(base, QStringLiteral("tools.libraries"), captions) == QStringLiteral("Menu bar › Tools"));
+  // The Library Manager on Manage too, Submit to Community Library in Tools
+  // only (mitcad#2776).
+  CHECK(search::placeLine(base, QStringLiteral("tools.library_manager"), captions) ==
+        QStringLiteral("MANAGE › LIBRARIES, Menu bar › Tools"));
+  CHECK(search::placeLine(base, QStringLiteral("tools.submit_community_library"), captions) ==
+        QStringLiteral("Menu bar › Tools"));
+  // Publishing the open design (mitcad#2777): Manage › Share first, still
+  // in File › Share.
+  for (const char* id : {"cloud.publish_design", "file.web_viewer", "file.update_web_viewer"}) {
+    CHECK(search::placeLine(base, QString::fromLatin1(id), captions) ==
+          QStringLiteral("MANAGE › SHARE, Menu bar › File"));
+  }
   // Create Sketch: Solid first, then its repeats on the new tabs.
   CHECK(base.placesOf(QStringLiteral("sketch.create")).front() == QStringLiteral("SOLID/CREATE"));
   CHECK(base.placesOf(QStringLiteral("sketch.create")).contains(QStringLiteral("SURFACE/CREATE")));

@@ -1,0 +1,106 @@
+# SPDX-License-Identifier: MIT
+# The form of a configurable library design in Insert from Library and in
+# Edit Options (mitcad#2691, docs/parameter-forms.md places 2 and 3), on
+# library-form.json (an empty design) with the cable box of
+# library-form-cable-box.json in the test's library: Length (80 mm ...
+# 200 mm) and Lid (Flat lid, Hinged lid) published in the group Size, the
+# rows Standard (120 mm, flat) and Large (200 mm, hinged).
+#   1. Insert from Library: the cable box's form in place of the size, its
+#      row Standard.
+#   2. Length 150 typed: tried in the form, no row.
+#   3. Insert: one component with Length = 150 mm, 150 x 60 x 40 =
+#      360000 mm3, in one undo step.
+#   4. Insert from Library again with the same values: the component is
+#      reused (another occurrence of it), as the log says.
+#   5. Edit Options… of its first occurrence: the form with the scope All 2
+#      occurrences / Only this occurrence; Lid Hinged lid for this
+#      occurrence only; OK sends one set_component_parameters with that
+#      occurrence, one undo step.
+# Run by tools/ui-library-form-test.sh (Linux) and
+# tools/ui-macos-library-form-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+key F6
+wait-idle
+capture-undo-depth start
+
+# 1. Insert from Library: the form in place of the size.
+mark
+command insert.library_component
+focus-dialog '^Browse Components$'
+focus-widget librarySearch
+type 'Cable box'
+wait-log '^Library browser selected test-forms/cable-box: version '
+wait-log '^Library form of test-forms/cable-box$'
+wait-log '^Parameter form: row Standard; \[Size\] Length = 120 mm \(field\), Lid = Flat lid \(dropdown\)$'
+expect-no-log '^Library browser options of test-forms/cable-box'
+wait-idle
+
+# 2. Length typed: tried in the form, nothing changes in the design.
+mark
+focus-widget parameterFormField_Length
+key ctrl+a
+type 150
+key Return
+wait-log '^Parameter form sent: [{]"cmd":"configure","values":[{]"Length":"150 mm"[}][}]$'
+wait-log '^Library form tried: Length = 150 mm \(no row\)$'
+wait-log '^Parameter form: row none; \[Size\] Length = 150 mm \(field\), Lid = Flat lid \(dropdown\)$'
+expect-no-log '^Library form refused'
+expect-undo-depth ${start} 0
+
+# 3. Insert: the component with the form's values.
+mark
+# The button itself: Qt has no Alt mnemonics on macOS.
+button '^Insert$' libraryPrimary
+wait-log '^Part picker chose test-forms/cable-box$'
+focus-main
+wait-log "^Inserted component .* with options Length = 150 mm \(no row\)$"
+capture box '^Inserted component (.*) \(linked\) from test-forms '
+wait-idle
+expect-model-bodies 1 360000
+expect-undo-depth ${start} 1
+
+# 4. The same values again: the component is reused.
+mark
+command insert.library_component
+focus-dialog '^Browse Components$'
+focus-widget librarySearch
+key ctrl+a
+type 'Cable box'
+wait-log '^Library form of test-forms/cable-box$'
+wait-idle
+focus-widget parameterFormField_Length
+key ctrl+a
+type 150
+key Return
+wait-log '^Library form tried: Length = 150 mm \(no row\)$'
+button '^Insert$' libraryPrimary
+focus-main
+wait-log '^Inserted component ${box}: reused$'
+wait-idle
+expect-undo-depth ${start} 2
+
+# 5. Edit Options of the first occurrence (a tool card, mitcad#2778): Lid
+#    for this occurrence only, shown in the view while the card is open.
+mark
+context-menu-logged '^Browser Root/${box}:1 at ' 'Edit Options…'
+wait-log '^Command Edit Options started$'
+wait-log '^Edit Options form of '
+wait-log '^Edit Options scope: all 2 occurrences$'
+wait-log '^Parameter form Lid at '
+wait-idle
+focus-widget parameterFormField_Lid
+key Down
+wait-log '^Parameter form sent: [{]"cmd":"configure","values":[{]"Lid":"hinged"[}][}]$'
+wait-log "^Edit Options tried: Lid = 'hinged'$"
+wait-log '^Preview Edit Options: ok'
+focus-widget editOptionsScopeOnly
+key space
+wait-log '^Edit Options scope: only '
+wait-idle
+mark
+click-logged '^Panel Edit Options OK at '
+wait-log "^Edit Options accepted: Lid = 'hinged' \(only O[0-9]+\)$"
+wait-log "^Edit Options of .*: Lid = 'hinged' \(only O[0-9]+\)$"
+wait-idle
+expect-undo-depth ${start} 3

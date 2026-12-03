@@ -10,6 +10,10 @@
 #   4. Inspect moved after Modify (its caption's right-click, Move Group
 #      Left twice: past Construct, then past Assemble, on Solid again since
 #      mitcad#2859).
+#   5.–9. A pin per group (mitcad#2996, GitHub #1004): Draft pinned in
+#      Modify, also shown in Create (a group before Modify) and Construct
+#      (one after it), pinned in each; moved from Construct to Inspect with
+#      its pin; unpinned in Create alone.
 # The wrapper then starts the application again on the same settings with
 # command-layout-restart.mitcad-ui: the changes kept, Show on Toolbar and
 # Restore Default Layout.
@@ -114,5 +118,108 @@ wait-log '^Layout: moved the group SOLID/INSPECT: CREATE, MODIFY, INSPECT, ASSEM
 wait-log '^Ribbon groups made again from the layout$'
 wait-log '^Ribbon groups of SOLID: CREATE, MODIFY, INSPECT, ASSEMBLE, CONSTRUCT, '
 wait-log '^Ribbon SOLID/INSPECT at '
+wait-idle
+sleep 300
+
+# 5. Draft pinned in Modify (its row's Pin to Toolbar).
+mark
+click-logged '^Ribbon SOLID/MODIFY at '
+wait-log '^Ribbon menu SOLID/MODIFY: .*\bDraft\b'
+row-menu solid.draft
+wait-log '^Toolbar menu SOLID/MODIFY solid.draft: Pin to Toolbar'
+popup 'Pin to Toolbar'
+wait-log '^Pinned to toolbar: Draft '
+wait-log '^Ribbon group SOLID/MODIFY pinned: .*solid\.draft'
+wait-idle
+sleep 300
+
+# 6. Also Show in Group… Create from Modify's row, a group before Modify
+# (mitcad#2996): pinned in both groups.
+mark
+click-logged '^Ribbon SOLID/MODIFY at '
+wait-log '^Ribbon menu SOLID/MODIFY: .*\bDraft\b'
+row-menu solid.draft
+wait-log '^Toolbar menu SOLID/MODIFY solid.draft: Unpin from Toolbar'
+popup 'Also Show in Group'
+focus-dialog '^Also Show in Group$'
+qt-choice layoutGroupChoice 'Create'
+key Return
+focus-main
+wait-log '^Layout: added solid.draft to SOLID/CREATE$'
+wait-log '^Toolbar pins: solid.draft pinned in SOLID/CREATE as in SOLID/MODIFY$'
+wait-log '^Ribbon groups made again from the layout$'
+wait-idle
+sleep 300
+mark
+click-logged '^Ribbon SOLID/CREATE at '
+wait-log '^Ribbon menu SOLID/CREATE: .*\bDraft\b'
+row-menu solid.draft
+wait-log '^Toolbar menu SOLID/CREATE solid.draft: Unpin from Toolbar'
+key Escape
+wait-idle
+key Escape
+wait-idle
+mark
+click-logged '^Ribbon SOLID/MODIFY at '
+wait-log '^Ribbon menu SOLID/MODIFY: .*\bDraft\b'
+row-menu solid.draft
+wait-log '^Toolbar menu SOLID/MODIFY solid.draft: Unpin from Toolbar'
+key Escape
+wait-idle
+key Escape
+wait-idle
+
+# 7. Also Show in Group… Construct from Modify's row, a group after
+# Modify: pinned there too.
+mark
+click-logged '^Ribbon SOLID/MODIFY at '
+wait-log '^Ribbon menu SOLID/MODIFY: .*\bDraft\b'
+row-menu solid.draft
+wait-log '^Toolbar menu SOLID/MODIFY solid.draft: Unpin from Toolbar'
+popup 'Also Show in Group'
+focus-dialog '^Also Show in Group$'
+qt-choice layoutGroupChoice 'Construct'
+key Return
+focus-main
+wait-log '^Layout: added solid.draft to SOLID/CONSTRUCT$'
+wait-log '^Toolbar pins: solid.draft pinned in SOLID/CONSTRUCT as in SOLID/MODIFY$'
+wait-log '^Ribbon groups made again from the layout$'
+wait-idle
+sleep 300
+
+# 8. Move to Group… Inspect from Construct's row: the pin goes with it.
+mark
+click-logged '^Ribbon SOLID/CONSTRUCT at '
+wait-log '^Ribbon menu SOLID/CONSTRUCT: .*\bDraft\b'
+row-menu solid.draft
+wait-log '^Toolbar menu SOLID/CONSTRUCT solid.draft: Unpin from Toolbar'
+popup 'Move to Group'
+focus-dialog '^Move to Group$'
+qt-choice layoutGroupChoice 'Inspect'
+key Return
+focus-main
+wait-log '^Layout: moved solid.draft from SOLID/CONSTRUCT to SOLID/INSPECT$'
+wait-log '^Toolbar pins: moved solid.draft from SOLID/CONSTRUCT to SOLID/INSPECT$'
+wait-log '^Ribbon groups made again from the layout$'
+wait-idle
+sleep 300
+mark
+click-logged '^Ribbon SOLID/CONSTRUCT at '
+wait-log '^Ribbon menu SOLID/CONSTRUCT: '
+expect-no-log '^Ribbon menu SOLID/CONSTRUCT: .*\bDraft\b'
+key Escape
+wait-idle
+
+# 9. Unpinned from Create's row: Create's pin only (Modify's and Inspect's
+# are checked after the restart).
+mark
+click-logged '^Ribbon SOLID/CREATE at '
+wait-log '^Ribbon menu SOLID/CREATE: .*\bDraft\b'
+row-menu solid.draft
+wait-log '^Toolbar menu SOLID/CREATE solid.draft: Unpin from Toolbar'
+popup 'Unpin from Toolbar'
+wait-log '^Unpinned: Draft '
+wait-log '^Ribbon group SOLID/CREATE pinned: '
+expect-no-log '^Ribbon group SOLID/CREATE pinned: .*solid\.draft'
 wait-idle
 sleep 300

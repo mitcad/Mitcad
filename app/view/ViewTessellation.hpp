@@ -111,9 +111,25 @@ inline io::MeshOptions defaultPlaneMeshOptions() { return viewMeshOptionsWith(fa
 // plates. The view's final tier (mitcad-cli mesh-compare's "checked").
 inline io::MeshOptions checkedPlaneMeshOptions() { return viewMeshOptionsWith(true, true); }
 
+// The longest a face of the view's meshes may take (io::MeshOptions::
+// face_seconds, mitcad#3031): a face whose triangulation has not ended by
+// then is left out as one OCCT's mesher fails on, the body drawn without
+// it, instead of holding the job until a Cancel. A preview's (the
+// interactive tier's) answers soon: GitHub #1066's fillet preview of a
+// capital A had a face that did not end in 78 s, where a preview's faces
+// take milliseconds and the slowest seen (a plane of 84 wires by the
+// default insertion) half a second. The final tier, which also meshes
+// designs being opened, waits longer.
+constexpr double kPreviewFaceSeconds = 5.0;
+constexpr double kViewFaceSeconds = 60.0;
+
 // The view's final tier: commit, refinement, opening a design, section
 // clips.
-inline io::MeshOptions viewMeshOptions() { return checkedPlaneMeshOptions(); }
+inline io::MeshOptions viewMeshOptions() {
+  io::MeshOptions options = checkedPlaneMeshOptions();
+  options.face_seconds = kViewFaceSeconds;
+  return options;
+}
 
 // The interactive preview tier's meshes (mitcad#635, framework/
 // DisplayMeshes): the view's deviations, angles and face bound, with planes
@@ -125,8 +141,13 @@ inline io::MeshOptions viewMeshOptions() { return checkedPlaneMeshOptions(); }
 // 30 ms), where a coarser deviation and angle took as long for a quarter
 // of the triangles (mitcad#635, at 0.01 mm). Its faces record the drawers'
 // deviation (io::MeshOptions::size_deviation), so a drawer finds the
-// triangulations fine enough and never meshes them again.
-inline io::MeshOptions previewMeshOptions() { return viewMeshOptionsWith(true, false); }
+// triangulations fine enough and never meshes them again. A face given up
+// after kPreviewFaceSeconds (mitcad#3031): framework/DisplayMeshes.
+inline io::MeshOptions previewMeshOptions() {
+  io::MeshOptions options = viewMeshOptionsWith(true, false);
+  options.face_seconds = kPreviewFaceSeconds;
+  return options;
+}
 
 // The deviation a shape the view draws meshes with (io::shape_deviation of
 // the view's options).

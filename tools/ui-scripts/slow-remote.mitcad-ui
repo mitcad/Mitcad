@@ -7,11 +7,12 @@
 # its server a local bare repository behind an ssh that waits a few seconds
 # per connection (tools/ui-scripts/slow-ssh.sh), edit locks on, and opened
 # the loose design gear.mitcad; the UI thread's stalls are logged
-# (MITCAD_TEST_UI_STALL_MS), which the runner reads. All designs are
-# synthetic.
+# (MITCAD_TEST_UI_STALL_MS), which the runner reads. The Projects panel
+# lists the open projects only (mitcad#2469): none until gear is saved in
+# Shop. All designs are synthetic.
 wait-idle
 expect-ever '^UI stall watch: gaps over ' 30
-expect-ever '^Projects tree: Shop \(cloud' 60
+expect-ever '^Projects panel: no project open: ' 60
 
 # 1. Save to Project's New Folder: the folder is a version at once, and it
 # is sent in the background while the steps go on.

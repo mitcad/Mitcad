@@ -97,7 +97,9 @@ fn groups_nest_and_are_made_before_they_are_filled() {
     let listed = query(&doc, json!({"query": "parameter_groups"}));
     assert_eq!(
         listed["groups"][1],
-        json!({"path": "Cabinet/Doors", "name": "Doors", "parent": "Cabinet", "parameters": []})
+        json!({"path": "Cabinet/Doors", "name": "Doors", "parent": "Cabinet", "parameters": [],
+               "label": "", "help": "", "icon": "", "collapsed": false, "visible_when": "",
+               "published": null, "order": []})
     );
     // An existing group, an empty name and an empty name in a path.
     assert!(

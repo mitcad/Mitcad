@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/render
+# check-all sources: app/framework/ViewHintPlace.hpp
 # The rendered view's environment (mitcad#47, docs/rendering.md), through
 # View > Render Environment on a white box and a clear glass sphere:
 #   - The Dark Studio lights the box less than the Studio (its mean
@@ -12,6 +13,11 @@
 #     so over the view, and the studio lights the scene instead.
 #   - Exposure brightens the image without a new render, and undo takes it
 #     back; the settings are saved in the file.
+#   - The message over the view (mitcad#3054) keeps in the view's free area:
+#     16 px below the view's top in the Docked layout; in the Floating
+#     layout below the rows floating over the view's top and between the
+#     side insets ("View message at x,y WxH" against "Floating cards: ...
+#     floating rows bottom N"), also after the window is resized.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-render-environment-test.sh [directory for screenshots]
@@ -122,6 +128,37 @@ sys.exit(0 if eval(sys.argv[1]) else 1)' "$2" "$3" || ui_fail "$1: $3"
   echo "ok   $1"
 }
 
+# message_clear description: the view's message as RenderMode placed it last
+# ("View message at x,y WxH", window coordinates; mitcad#3054) is whole in
+# the view's free area: between the side insets ("View overlay insets l t r
+# b", none in the Docked layout) and inside the view ("View area x y w h");
+# in the Docked layout 16 px below the view's top, in the Floating layout
+# below the rows floating over the view's top ("floating rows bottom N").
+message_clear() {
+  local mx="" my="" mw="" mh="" vx="" vy="" vw="" vh="" il="" it="" ir="" rows=""
+  read -r mx my mw mh < <(grep -o '^View message at [0-9]*,[0-9]* [0-9]*x[0-9]*' "$UI_LOG" | tail -1 |
+    sed 's/^View message at \([0-9]*\),\([0-9]*\) \([0-9]*\)x\([0-9]*\)$/\1 \2 \3 \4/')
+  [ -n "$mh" ] || ui_fail "$1: no place of the view's message logged"
+  read -r _ _ vx vy vw vh < <(grep -o 'View area [0-9]* [0-9]* [0-9]* [0-9]*' "$UI_LOG" | tail -1)
+  [ -n "$vh" ] || ui_fail "$1: the app did not log its view area"
+  read -r _ _ _ il it ir _ < <(grep -o '^View overlay insets [0-9]* [0-9]* [0-9]* [0-9]*' "$UI_LOG" | tail -1)
+  il=${il:-0} it=${it:-0} ir=${ir:-0}
+  [ "$mw" -gt 0 ] && [ "$mh" -gt 0 ] || ui_fail "$1: the message has no size (${mw}x$mh)"
+  [ "$mx" -ge $((vx + il)) ] && [ $((mx + mw)) -le $((vx + vw - ir)) ] ||
+    ui_fail "$1: the message at x $mx, $mw wide, is not between the side insets ($il, $ir) of the view at x $vx, $vw wide"
+  [ $((my + mh)) -le $((vy + vh)) ] || ui_fail "$1: the message (y $my, $mh high) goes below the view's bottom"
+  if [ "$2" = floating ]; then
+    rows=$(grep '^Floating cards: ' "$UI_LOG" | tail -1 | sed -n 's/.*floating rows bottom \([0-9]*\);.*/\1/p')
+    [ -n "$rows" ] || ui_fail "$1: no floating rows' bottom logged"
+    [ "$my" -ge "$rows" ] && [ "$my" -ge $((vy + it)) ] ||
+      ui_fail "$1: the message at y $my is under the floating rows (bottom $rows, view's free top $((vy + it)))"
+    echo "ok   $1: the message whole below the rows over the view (y $my, rows end at $rows)"
+  else
+    [ "$my" -eq $((vy + 16)) ] || ui_fail "$1: the message at y $my, not 16 px below the view's top ($vy)"
+    echo "ok   $1: the message 16 px below the view's top (y $my)"
+  fi
+}
+
 # set_field field value: types a value into a field of Render Environment.
 set_field() {
   ui_focus_dialog '^Render Environment$'
@@ -193,6 +230,8 @@ ui_step "Light: HDR Image" ui_choose "Render settings field environment.preset" 
 ui_expect_new "Render environment image, background environment" "the image preset goes to the worker"
 ui_expect_new "View message: Rendering: no environment image is chosen; the studio lights the scene instead." \
   "without an image the view says so"
+ui_expect_new "View message at " "the message placed"
+message_clear "Docked, no image" docked
 expect_done "the studio rendered instead"
 ui_mark
 ui_step "image path orange.hdr" set_field environment.image "$WORK/orange.hdr"
@@ -240,6 +279,8 @@ ui_mark
 ui_step "image path missing.hdr" set_field environment.image "$WORK/missing.hdr"
 ui_expect_new "View message: Rendering: cannot read the environment image $WORK/missing.hdr" \
   "a missing image is reported over the view"
+ui_expect_new "View message at " "the message placed"
+message_clear "Docked, an unreadable image" docked
 expect_done "the studio rendered instead"
 
 echo "--- Saved in the file"
@@ -255,5 +296,26 @@ assert render["background"]["mode"] == "environment", render
 assert [round(c * 255) for c in render["background"]["color"]] == [32, 64, 128], render
 ' "$WORK/bodies.mitcad" || ui_fail "the render settings are not in the saved file"
 echo "ok   the render settings are in the file"
+
+echo "--- Floating: the message below the cards over the view (mitcad#3054)"
+ui_stop_app
+ui_start_app --open "$WORK/bodies.mitcad" --no-native-dialogs --chrome=floating
+ui_expect_log "Opened $WORK/bodies.mitcad" "the bodies opened in the Floating layout"
+ui_expect_log "Floating cards: " "the floating cards laid out"
+ui_mark
+ui_step "View > Rendered" ui_command "Rendered"
+ui_expect_new "Render worker ready: Cycles" "the worker runs Cycles" 30
+ui_expect_new "View message: Rendering: cannot read the environment image $WORK/missing.hdr" \
+  "Floating: the unreadable image saved in the file is reported over the view" 30
+ui_expect_new "View message at " "the message placed"
+message_clear "Floating, an unreadable image" floating
+# A narrower window while the message shows: the rows over the view change,
+# the message follows.
+ui_mark
+ui_step "a narrower window" xdotool windowsize "$UI_WINDOW" $((1100 * UI_SCALE)) $((760 * UI_SCALE))
+ui_sync
+ui_expect_new "View message at " "the message placed anew"
+ui_sync
+message_clear "Floating, after a resize" floating
 
 ui_finish "the rendered view's environment"

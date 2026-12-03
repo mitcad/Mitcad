@@ -1666,6 +1666,108 @@ fn a_copy_placed_otherwise_than_its_paths_say_keeps_the_stored_test() {
     assert!(inside.is_empty(), "{inside:?}\n{}", report.text());
 }
 
+/// mitcad#2848: the file can keep the occurrence's own stored transform
+/// (its insert's) as the last placement of a path through it, which is
+/// then no placement of the path's level (a wheel assembly's second side
+/// assembly, put at the design's origin, 136.6 mm from the joint on it,
+/// where the STEP export has it where the wheel assembly's document does).
+/// Here the assembly stores the part's occurrence at the identity, its
+/// path to the first pin puts the occurrence 5 cm up, and its path to the
+/// second pin ends at the identity: the second pin stays 6 cm up in the
+/// part's copy (11 cm in the design), no position puts it at the origin,
+/// and the occurrence's placement is the first path's.
+#[test]
+fn a_path_ending_at_the_occurrences_stored_transform_does_not_place_its_level() {
+    let (part, part_report) = two_pin_part(false);
+    let identity = json!([
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+        [0.0, 0.0, 0.0, 1.0]
+    ]);
+    let up = json!([
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 8.0],
+        [0.0, 0.0, 0.0, 1.0]
+    ]);
+    let mut a = serde_json::to_value(placed_inside_dump()).unwrap();
+    a["occurrences"][0]["_f3d"]["inside_placements"] = json!([
+        {"inner": [80], "placements": [{"index": 0, "object_id": 50, "transform": up}]},
+        {"inner": [81], "placements": [{"index": 0, "object_id": 50, "transform": identity}]}
+    ]);
+    let assembly = dump(a);
+    let stored = HashMap::new();
+    let sources = part_sources(&part, &part_report, &stored);
+    let mut doc = Document::new(MockKernel::default());
+    let report = crate::import_design_with(
+        &mut doc,
+        &assembly,
+        &mut NoGeometry,
+        &Options::default(),
+        Some(&sources),
+    );
+    let text = report.text();
+    let inside: Vec<_> = report
+        .components
+        .positions_inside
+        .iter()
+        .filter(|p| p.index == crate::references::INSIDE_PLACEMENTS_INDEX)
+        .collect();
+    assert!(inside.is_empty(), "{inside:?}\n{text}");
+    let _stats = doc.recompute();
+    let outer = report.components.occurrence_objects[&10];
+    let at = doc.placement(outer).expect("the part's occurrence");
+    assert!((at.translation[2] - 50.0).abs() < 1e-6, "{at:?}\n{text}");
+    let (_, t) = copied_level(&doc, &report, "c0ffee00-0000-4000-8000-0000000000b2");
+    assert!((t.translation[2] - 60.0).abs() < 1e-6, "{t:?}\n{text}");
+}
+
+/// mitcad#2848: where the paths through an occurrence part ways, the group
+/// that leaves it where its own last stored placement does wins over a
+/// larger one. The paths into a wheel go on with the wheel's spin on its
+/// axle; taken off as the wheel's stored placement, five of them turned the
+/// whole wheel assembly about the axle, and the two paths that end where
+/// the occurrence's own placements do were outvoted. Here the occurrence
+/// stores itself 5 cm up; two paths (one to each pin) end turned a quarter
+/// about z, and a third, to the first pin, ends unturned, 8 cm up: the
+/// occurrence comes in 5 cm up, unturned. Before, the two turned it.
+#[test]
+fn the_paths_that_end_where_the_occurrence_stores_itself_place_it() {
+    let (part, part_report) = two_pin_part(false);
+    let at = |z: f64, turned: bool| {
+        let (c, s) = if turned { (0.0, 1.0) } else { (1.0, 0.0) };
+        json!([{"index": 0, "object_id": 50, "transform": [
+            [c, -s, 0.0, 0.0], [s, c, 0.0, 0.0], [0.0, 0.0, 1.0, z], [0.0, 0.0, 0.0, 1.0]]}])
+    };
+    let mut a = serde_json::to_value(placed_inside_dump()).unwrap();
+    a["occurrences"][0]["_f3d"]["placements"] = at(5.0, false);
+    a["occurrences"][0]["_f3d"]["inside_placements"] = json!([
+        {"inner": [80], "placements": at(8.0, true)},
+        {"inner": [81], "placements": at(11.0, true)},
+        {"inner": [80], "placements": at(8.0, false)}
+    ]);
+    let assembly = dump(a);
+    let stored = HashMap::new();
+    let sources = part_sources(&part, &part_report, &stored);
+    let mut doc = Document::new(MockKernel::default());
+    let report = crate::import_design_with(
+        &mut doc,
+        &assembly,
+        &mut NoGeometry,
+        &Options::default(),
+        Some(&sources),
+    );
+    let text = report.text();
+    let o = report.components.occurrence_objects[&10];
+    let t = doc.assembly().occurrence(o).unwrap().transform;
+    assert!((t.translation[2] - 50.0).abs() < 1e-6, "{t:?}\n{text}");
+    assert!(
+        (t.linear[0][0] - 1.0).abs() < 1e-9 && (t.linear[1][1] - 1.0).abs() < 1e-9,
+        "{t:?}\n{text}"
+    );
+}
+
 /// The sub-assembly with an as-built joint of its own: the pin inside the
 /// part's second occurrence joined to the part's first occurrence, as the
 /// file names the pin (by the GUID the part's occurrence carries).
@@ -1842,4 +1944,227 @@ fn a_path_to_a_level_the_design_captured_elsewhere_places_it_at_the_end() {
     assert!((t.translation[2] - 60.0).abs() < 1e-6, "{t:?}\n{text}");
     let (_, t) = copied_level(&doc, &report, "c0ffee00-0000-4000-8000-0000000000b1");
     assert!((t.translation[2] - 30.0).abs() < 1e-6, "{t:?}\n{text}");
+}
+
+/// mitcad#3003: two captured positions of the design place one level
+/// inside a copy, the second one again. The occurrence ends where the
+/// second puts it (the first is honoured for the items between); the
+/// first, with nothing left of its own to place, was skipped with no note
+/// at all (the reported assembly package's top design: an early captured
+/// position, once decoded, had every position replaced by later ones). It
+/// now says so, as an item the file leaves without geometry.
+#[test]
+fn a_captured_position_inside_a_copy_that_a_later_one_replaces_says_so() {
+    let mut part = Document::new(MockKernel::default());
+    let part_report = import(&mut part, &part_dump());
+    let mut a = serde_json::to_value(assembly_dump()).unwrap();
+    // Position2: the pin inside the first occurrence at (1, 4, 0) cm.
+    let mut second = a["timeline"]["items"][0].clone();
+    second["index"] = json!(1);
+    second["name"] = json!("Position2");
+    second["detail"]["positions"][0]["transform"][1][3] = json!(4.0);
+    a["timeline"]["items"].as_array_mut().unwrap().push(second);
+    let mut doc = Document::new(MockKernel::default());
+    let mut report = import(&mut doc, &dump(a));
+    assert_eq!(report.components.positions_inside.len(), 2);
+    let stored = HashMap::new();
+    let sources = HashMap::from([(
+        PART_URN.to_owned(),
+        Referenced {
+            document: &part,
+            occurrence_guids: &part_report.components.occurrence_guids,
+            occurrence_objects: &part_report.components.occurrence_objects,
+            name: "Part".to_owned(),
+            stored_bodies: &stored,
+            entity_bodies: &NO_ENTITIES,
+            object_guids: None,
+        },
+    )]);
+    let outcome = link_references(&mut doc, &mut report, &sources);
+    assert!(outcome.failed.is_empty(), "{outcome:?}");
+    let text = report.text();
+    // The first: nothing of its own placed, told why.
+    let first = &report.items[0];
+    assert_eq!(first.name, "Position1");
+    assert_eq!(first.outcome, Outcome::Skipped, "{text}");
+    assert!(first.features.is_empty(), "{text}");
+    assert_eq!(
+        first.note.as_deref(),
+        Some(
+            "no geometry: a position of an occurrence placed again later (it ends where the \
+             last one puts it)"
+        ),
+        "{text}"
+    );
+    // The second places the pin, fully.
+    let last = &report.items[1];
+    assert_eq!(last.outcome, Outcome::Parametric, "{text}");
+    assert_eq!(last.note, None, "{text}");
+    assert_eq!(last.features.len(), 1, "{text}");
+    // The pin where the second puts it: (10, 40, 0) mm in the assembly,
+    // (0, 40, 0) mm in the part.
+    doc.recompute();
+    let pin = report.components.occurrence_guids["c0ffee00-0000-4000-8000-0000000000b1"][0];
+    let t = doc.placement(pin).unwrap().translation;
+    assert!(
+        t[0].abs() < 1e-9 && (t[1] - 40.0).abs() < 1e-9 && t[2].abs() < 1e-9,
+        "{t:?}\n{text}"
+    );
+}
+
+/// [`two_pin_assembly`] (the paths put the second pin `second` cm up) with
+/// a captured position at timeline index 1: the part's occurrence at
+/// `outer` cm along x, where given, and the second pin at (`x`, 0, `z`) cm
+/// in the assembly.
+fn grounded_pin_position(second: f64, outer: Option<f64>, x: f64, z: f64) -> Dump {
+    let at = |x: f64, z: f64| {
+        json!([
+            [1.0, 0.0, 0.0, x],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, z],
+            [0.0, 0.0, 0.0, 1.0]
+        ])
+    };
+    let mut positions = Vec::new();
+    if let Some(outer) = outer {
+        positions.push(json!({
+            "occurrence": {"kind": "occurrence", "_f3d": {
+                "path": [10], "path_guids": ["c0ffee00-0000-4000-8000-0000000000a1"],
+                "context_component": 1}},
+            "transform": at(outer, 0.0)
+        }));
+    }
+    positions.push(json!({
+        "occurrence": {"kind": "occurrence", "_f3d": {
+            "path": [10, null],
+            "path_guids": ["c0ffee00-0000-4000-8000-0000000000a1",
+                           "C0FFEE00-0000-4000-8000-0000000000B2"],
+            "context_component": 1}},
+        "transform": at(x, z)
+    }));
+    let mut a = serde_json::to_value(two_pin_assembly(second)).unwrap();
+    a["timeline"]["items"].as_array_mut().unwrap().push(json!({
+        "index": 1, "name": "Position1", "objectType": "Snapshot",
+        "detail": {"positions": positions},
+        "_f3d": {"component": 1}
+    }));
+    dump(a)
+}
+
+/// The import of `assembly` with the part of [`two_pin_part`], its second
+/// pin grounded: the design, its report and its captured position's entry.
+fn import_grounded_pin(assembly: &Dump) -> (Document<MockKernel>, DesignReport, ItemReport) {
+    let (part, part_report) = two_pin_part(true);
+    let stored = HashMap::new();
+    let sources = part_sources(&part, &part_report, &stored);
+    let mut doc = Document::new(MockKernel::default());
+    let report = crate::import_design_with(
+        &mut doc,
+        assembly,
+        &mut NoGeometry,
+        &Options::default(),
+        Some(&sources),
+    );
+    let item = report
+        .items
+        .iter()
+        .find(|i| i.name == "Position1")
+        .cloned()
+        .unwrap_or_else(|| panic!("the captured position\n{}", report.text()));
+    (doc, report, item)
+}
+
+/// mitcad#3057: a captured position of the timeline does not move a level
+/// grounded in its own document. One that puts it where the design's
+/// paths through the copy place it at the end (where it is moved after
+/// the timeline, mitcad#2731) or where it is places nothing more than
+/// MitCad does, and is told, not left out: the reported assembly package's
+/// top design has 10 captured positions whose only positions left put a
+/// wheel's hub where the paths place it, 19.57 mm from where the wheel has
+/// it, and they were skipped as failures. One that puts it elsewhere is
+/// still left out.
+#[test]
+fn a_captured_position_of_a_grounded_level_where_it_ends_is_told() {
+    let pin = "c0ffee00-0000-4000-8000-0000000000b2";
+    // Where the paths place it at the end: 9 cm up.
+    let (mut doc, report, item) = import_grounded_pin(&grounded_pin_position(9.0, None, 0.0, 9.0));
+    let text = report.text();
+    assert_eq!(item.outcome, Outcome::Skipped, "{text}");
+    assert_eq!(
+        item.note.as_deref(),
+        Some(
+            "no geometry: a position of a grounded occurrence where the design's paths place \
+             it (it is moved there after the timeline)"
+        ),
+        "{text}"
+    );
+    assert!(
+        !report
+            .components
+            .link
+            .positions_left_out
+            .contains_key("a position of a grounded occurrence"),
+        "{text}"
+    );
+    let _stats = doc.recompute();
+    let (grounded, t) = copied_level(&doc, &report, pin);
+    assert!(
+        grounded && (t.translation[2] - 90.0).abs() < 1e-6,
+        "{t:?}\n{text}"
+    );
+    // Where it is: 6 cm up, where the paths leave it too.
+    let (_, report, item) = import_grounded_pin(&grounded_pin_position(6.0, None, 0.0, 6.0));
+    let text = report.text();
+    assert_eq!(item.outcome, Outcome::Skipped, "{text}");
+    assert_eq!(
+        item.note.as_deref(),
+        Some("no geometry: a position of a grounded occurrence where it is (it moves nothing)"),
+        "{text}"
+    );
+    // Elsewhere (7.5 cm up): left out.
+    let (_, report, item) = import_grounded_pin(&grounded_pin_position(6.0, None, 0.0, 7.5));
+    let text = report.text();
+    assert_eq!(
+        item.note.as_deref(),
+        Some("a position of a grounded occurrence"),
+        "{text}"
+    );
+    assert_eq!(
+        report
+            .components
+            .link
+            .positions_left_out
+            .get("a position of a grounded occurrence"),
+        Some(&1),
+        "{text}"
+    );
+}
+
+/// mitcad#3057: a captured position lists the part's occurrence 10 cm
+/// along x, away from where the part ends (its own placements keep it at
+/// the origin), and the grounded pin inside it where the part has it
+/// relative to the occurrence. The pin is placed relative to the
+/// occurrence as the same captured position has it: where it is, told.
+/// Before, it was measured against the occurrence's placement at the end
+/// of the timeline, read as 10 cm off and left out (the reported assembly
+/// package's wheel assembly, listed 90 mm from where it ends, its side
+/// parts read as 94 to 109 mm off).
+#[test]
+fn a_level_inside_is_placed_relative_to_its_occurrence_as_the_captured_position_has_it() {
+    let (_, report, item) = import_grounded_pin(&grounded_pin_position(6.0, Some(10.0), 10.0, 6.0));
+    let text = report.text();
+    assert_eq!(
+        item.note.as_deref(),
+        Some("a position of a grounded occurrence where it is (it moves nothing)"),
+        "{text}"
+    );
+    assert_eq!(item.outcome, Outcome::Parametric, "{text}");
+    assert!(
+        !report
+            .components
+            .link
+            .positions_left_out
+            .contains_key("a position of a grounded occurrence"),
+        "{text}"
+    );
 }

@@ -176,24 +176,66 @@ impl Skipped {
         }
     }
 
-    /// Each kind with its count in words (`2 point clouds`), in a fixed
-    /// order; empty when nothing is left out.
-    pub fn parts(&self) -> Vec<String> {
-        let kinds = [
-            (self.point_clouds, "point cloud", "point clouds"),
-            (self.scan_paths, "scan path", "scan paths"),
-            (self.pictures, "picture", "pictures"),
-            (self.hatches, "hatch", "hatches"),
-            (self.texts, "text", "texts"),
-            (self.dimensions, "dimension", "dimensions"),
-            (self.layouts, "layout", "layouts"),
-            (self.history_records, "history record", "history records"),
-        ];
-        kinds
-            .iter()
-            .filter(|(n, _, _)| *n > 0)
-            .map(|(n, one, many)| format!("{n} {}", if *n == 1 { one } else { many }))
-            .collect()
+    /// A warning for each kind left out (`not imported: 2 point clouds`),
+    /// in a fixed order; empty when nothing is left out. Each is a whole
+    /// message for one and for several, the count a plural template's
+    /// (mitcad#3005, mitcad#3077): no English plural ending as a value.
+    pub fn warnings(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut said = |n: usize, one: &str, many: String| match n {
+            0 => {}
+            1 => out.push(one.to_owned()),
+            _ => out.push(many),
+        };
+        let plural_count = self.point_clouds;
+        said(
+            plural_count,
+            "not imported: 1 point cloud",
+            format!("not imported: {plural_count} point clouds"),
+        );
+        let plural_count = self.scan_paths;
+        said(
+            plural_count,
+            "not imported: 1 scan path",
+            format!("not imported: {plural_count} scan paths"),
+        );
+        let plural_count = self.pictures;
+        said(
+            plural_count,
+            "not imported: 1 picture",
+            format!("not imported: {plural_count} pictures"),
+        );
+        let plural_count = self.hatches;
+        said(
+            plural_count,
+            "not imported: 1 hatch",
+            format!("not imported: {plural_count} hatches"),
+        );
+        let plural_count = self.texts;
+        said(
+            plural_count,
+            "not imported: 1 text",
+            format!("not imported: {plural_count} texts"),
+        );
+        let plural_count = self.dimensions;
+        said(
+            plural_count,
+            "not imported: 1 dimension",
+            format!("not imported: {plural_count} dimensions"),
+        );
+        let plural_count = self.layouts;
+        said(
+            plural_count,
+            "not imported: 1 layout",
+            format!("not imported: {plural_count} layouts"),
+        );
+        let plural_count = self.history_records;
+        said(
+            plural_count,
+            "not imported: 1 history record",
+            format!("not imported: {plural_count} history records"),
+        );
+        out
     }
 }
 

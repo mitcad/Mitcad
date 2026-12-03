@@ -138,6 +138,18 @@ struct MeshOptions {
   // 3 500, and a flat cable's faces to 200 000 each, 34 s. The edges keep
   // the shape's deviation. 0: none.
   double section = 0.0;
+  // The longest one face's triangulation may take (seconds, mitcad#3031),
+  // with a range that can be stopped (mesh_in_place): a face whose
+  // triangulation has not ended by then is given up as one OCCT's mesher
+  // fails on, left without a triangulation (MeshReport::overdue). The
+  // other faces go on on other threads, and once they are done the
+  // meshing ends without waiting for it; the face's thread goes on in the
+  // background as an abandoned one (abandoned_faces) and its result is
+  // discarded. The view's tiers (app/view/ViewTessellation.hpp): a
+  // preview whose result had a face the mesher did not finish waited 78 s
+  // for a Cancel. 0: no limit (the exports, and every meshing without such
+  // a range).
+  double face_seconds = 0.0;
 
   MeshOptions() = default;
   // The first six, as an aggregate of them before mitcad#1275; the others
@@ -256,6 +268,9 @@ struct MeshReport {
   // Faces whose triangulation had not ended kMeshAbandonSeconds after the
   // meshing was stopped, and was abandoned (mesh_in_place, mitcad#846).
   std::size_t abandoned = 0;
+  // Faces given up after MeshOptions::face_seconds (mitcad#3031), left
+  // without a triangulation; not counted in `abandoned`.
+  std::size_t overdue = 0;
   double build = 0.0;
   double edges = 0.0;
   double heal = 0.0;
@@ -280,8 +295,8 @@ struct MeshReport {
   std::vector<FaceTime> every_face_time;
   // One line: "faces=94 kept=0 meshed=94 failed=0 build=... ms; meshed
   // plane 3, cylinder 91; slowest plane wires=84 points=6060 412.3 ms, ...",
-  // with "; planes redone 2" when any were and "; abandoned 1" when a face
-  // was abandoned.
+  // with "; planes redone 2" when any were, "; abandoned 1" when a face
+  // was abandoned and "; overdue 1" when a face was given up for its time.
   std::string line() const;
 };
 
@@ -319,8 +334,14 @@ std::size_t presentation_faces_meshed();
 // the meshing waits that long for the faces under way; a face still not
 // done is abandoned: its thread goes on in the background with what it
 // needs, and its result is discarded when it ends, never written into the
-// shape (MeshReport::abandoned, abandoned_faces). Without such a range,
-// OCCT's thread pool as before.
+// shape (MeshReport::abandoned, abandoned_faces). With such a range and
+// MeshOptions::face_seconds, a face still under way after that long is
+// given up the same way once the other faces are done, without a stop:
+// the meshing returns as not stopped, the face without a triangulation
+// (MeshReport::overdue, mitcad#3031), counted as failed in the meshing's
+// status without its own flags being read, which its thread may still
+// write (mitcad#3066). Without such a range, OCCT's thread
+// pool as before.
 //
 // A face whose triangulation throws, whatever the exception (OCCT's, a
 // standard one, any other), is left failed (MeshReport::failed) and the

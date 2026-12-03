@@ -33,7 +33,7 @@
             "-",
             {
               "submenu": "Pattern",
-              "entries": ["solid.rectangular_pattern", "solid.circular_pattern", "solid.path_pattern", "solid.pattern_at_points"]
+              "entries": ["solid.rectangular_pattern", "solid.circular_pattern", "solid.path_pattern", "solid.pattern_at_points", "solid.table_pattern"]
             },
             "solid.mirror",
             {"command": "surface.thicken", "repeat": true},
@@ -85,6 +85,7 @@
             "solid.move",
             "solid.align",
             "-",
+            "solid.kerf_cuts",
             {
               "submenu": "Joinery",
               "entries": ["solid.dogbone", "solid.mortise_tenon"]
@@ -443,6 +444,7 @@
           "entries": [
             {"command": "build.profile", "button": true},
             {"command": "build.panel", "button": true},
+            {"command": "build.casework", "button": true},
             {"command": "build.linear", "button": true},
             {"command": "build.gear_drive", "button": true}
           ]
@@ -508,7 +510,8 @@
         {
           "group": "PREPARE",
           "entries": [
-            {"command": "inspect.print_analysis", "button": true}
+            {"command": "inspect.print_analysis", "button": true},
+            {"command": "make.split_for_bed", "button": true}
           ]
         },
         {
@@ -703,7 +706,16 @@
           "group": "LIBRARIES",
           "entries": [
             {"command": "tools.library_parts", "button": true},
-            {"command": "tools.publish_library", "button": true}
+            {"command": "tools.publish_library", "button": true},
+            {"command": "tools.library_manager", "button": true}
+          ]
+        },
+        {
+          "group": "SHARE",
+          "entries": [
+            {"command": "cloud.publish_design", "button": true},
+            "file.web_viewer",
+            "file.update_web_viewer"
           ]
         },
         {
@@ -892,6 +904,7 @@
         {
           "group": "SHEET",
           "entries": [
+            "file.create_drawing",
             {"command": "drawing.edit_sheet", "button": true},
             "drawing.add_revision"
           ]
@@ -1033,15 +1046,13 @@
       "menu": "FILE",
       "entries": [
         "file.new_with_preset",
+        "file.new_project",
         "file.open",
-        "file.open_from_project",
         {"extra": "recent"},
-        "file.open_read_only",
         "file.close",
         "-",
         "file.save",
         "file.save_as",
-        "file.save_to_project",
         "file.save_version",
         "file.version_history",
         "file.design_properties",
@@ -1049,16 +1060,16 @@
         {
           "submenu": "PROJECT",
           "entries": [
-            "file.new_project",
-            "file.open_project",
-            "file.open_remote",
-            "-",
             "file.sync",
-            "file.check_remote",
             "file.remote_browser",
-            "-",
             "file.project_settings",
-            "-",
+            "file.close_project"
+          ]
+        },
+        {
+          "submenu": "SHARE",
+          "entries": [
+            "cloud.publish_design",
             "file.web_viewer",
             "file.update_web_viewer"
           ]
@@ -1066,16 +1077,8 @@
         "-",
         "file.import",
         "file.export",
-        "file.export_script",
-        "view.export_snapshot",
-        "view.export_turntable",
-        "file.create_drawing",
-        "file.export_drawing",
-        "-",
         "file.print",
         "file.drawing_book",
-        "-",
-        "file.recover",
         "-",
         "file.exit"
       ]
@@ -1162,6 +1165,7 @@
         "view.comment_pins",
         "-",
         "view.toolbar_panel",
+        "view.full_screen",
         {
           "submenu": "PANELS",
           "entries": [{"extra": "panels"}, "-", "view.comments"]
@@ -1181,6 +1185,8 @@
             "-",
             "tools.library_parts",
             "tools.publish_library",
+            "tools.library_manager",
+            "tools.submit_community_library",
             "-",
             "tools.material_library",
             "tools.printer_library",
@@ -1222,6 +1228,7 @@
         "help.open_log_folder",
         "help.check_updates",
         "help.send_feedback",
+        "help.my_reports",
         "help.send_feedback_region",
         "help.discord",
         "-",
@@ -1231,6 +1238,26 @@
     }
   ],
   "unplaced": [
+    "file.open_from_project",
+    "file.open_read_only",
+    "file.open_project",
+    "file.open_remote",
+    "file.save_to_project",
+    "file.check_remote",
+    "file.export_script",
+    "view.export_snapshot",
+    "view.export_turntable",
+    "file.export_drawing",
+    "file.recover",
+    "cloud.sign_in",
+    "cloud.sign_out",
+    "cloud.turn_on",
+    "cloud.open",
+    "cloud.new_project",
+    "cloud.move_project",
+    "cloud.retry",
+    "cloud.pull",
+    "cloud.rights",
     "sketch.create_3d",
     "sketch.next_plane",
     "sketch.previous_plane",
@@ -1281,12 +1308,15 @@
     "tools.preferences.sketch",
     "tools.preferences.suppliers",
     "tools.preferences.assembly",
+    "tools.preferences.mitcad_cloud",
     "test.component_web_file",
     "test.leave_wait_cursor",
     "test.nested_wait",
     "edit.repeat",
     "sketch.explode_text",
     "sketch.edit_equation_curve",
+    "cloud.insert_community",
+    "tools.preferences.links",
     "assemble.explode_step",
     "assemble.finish_edit_in_place",
     "view.isolate",
@@ -1294,6 +1324,7 @@
     "insert.align_point_cloud",
     "insert.filter_point_cloud",
     "insert.reconstruct_point_cloud",
+    "assemble.edit_options",
     "file.new_design"
   ],
   "optional": [
@@ -1302,6 +1333,8 @@
     "view.render_environment",
     "test.component_web_file",
     "test.leave_wait_cursor",
-    "test.nested_wait"
+    "test.nested_wait",
+    "tools.preferences.mitcad_cloud",
+    "tools.preferences.links"
   ]
 }

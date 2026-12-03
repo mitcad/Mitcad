@@ -437,6 +437,14 @@ const std::vector<RoleEntry>& roleTable() {
       // see-through faces (HiddenEdge's one grey-blue read 1.2:1 to 2:1 on
       // the light ones).
       MITCAD_ROLE(CamStockEdge, hex(0x5c5650), hex(0xc8c2b9), View, CamStockEdge),
+      // A preview's pieces and the parts that join them (mitcad#2691): the
+      // pieces alternate the preview's light blue with a dark blue, far
+      // apart in lightness (a violet of the same lightness read as the same
+      // blue once see-through), so that two pieces side by side differ at a
+      // glance; a joining part is a deep magenta, apart from both, from the
+      // handles' orange and from the status hues.
+      MITCAD_SAME(PreviewPiece, hex(0x2f4fa8), View),
+      MITCAD_SAME(PreviewPart, hex(0xc04fd0), View),
       // Thickness Analysis (mitcad#2639): a sequential scale darkening from
       // a light teal through blue to indigo, and an orange for the walls
       // over the maximum; none of the status hues, and away from PrintThin's
@@ -612,6 +620,10 @@ void setWarningStyleSheet(QWidget* widget, const QString& format, ColorRole fill
 
 void setRoleStyleSheet(QWidget* widget, ColorRole role, const QString& format) {
   setThemedStyleSheet(widget, format, role);
+}
+
+void setRoleStyleSheet(QWidget* widget, ColorRole role, const QString& format, ColorRole second) {
+  setThemedStyleSheet(widget, format, role, second);
 }
 
 } // namespace mitcad

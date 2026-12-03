@@ -30,7 +30,7 @@ mod rules;
 pub use rules::{
     CLOSED_TABLE, Cascade, ConfigurationMove, ConfigureOutcome, ConfigureReport, Domain,
     DomainValue, EmptyIntersection, OptionReport, OptionValue, RuleProblem, RuleViolation,
-    RulesReport, cascade,
+    RuleWarning, RulesReport, cascade,
 };
 
 // Tables in configurations: option values from a column, `in_table`, rows
@@ -159,7 +159,8 @@ fn is_true(value: &bool) -> bool {
 /// An action of a rule. An option's restriction names the `option` and
 /// gives any of `values`, `exclude`, `min`, `max` and `step`; a check of
 /// the combination is `require` (a condition, with a `message`) or
-/// `forbid` (the message).
+/// `forbid` (the message); `warn` (the message) allows the combination
+/// with a warning (mitcad#2691).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RuleAction {
@@ -186,6 +187,11 @@ pub struct RuleAction {
     /// The message of a `require`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    /// The combination is allowed but worth a warning (mitcad#2691); the
+    /// text is the message. It never narrows and never refuses, and the
+    /// cascade ignores it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warn: Option<String>,
     /// The combination must be a row of this table (mitcad#806): the
     /// options of `columns` take the values of one of its rows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -382,6 +388,35 @@ impl Configurations {
             .filter(|o| !self.is_open(o))
             .cloned()
             .collect()
+    }
+
+    /// Whether the options' values choose the row (mitcad#2691): a closed
+    /// table (Only these rows) with options its rows choose, every row
+    /// giving each of them a value and no two rows the same combination.
+    /// Choosing the options then chooses the row, which needs no chooser
+    /// of its own; otherwise (an open table, whose rows are presets, a
+    /// closed table without such options, rows that leave an option out or
+    /// share a combination) a row is chosen by its name.
+    pub fn rows_by_options(&self) -> bool {
+        let options = self.row_options();
+        if !self.closed || options.is_empty() || self.rows.is_empty() {
+            return false;
+        }
+        let mut seen: Vec<Vec<String>> = Vec::with_capacity(self.rows.len());
+        for row in &self.rows {
+            let mut combination = Vec::with_capacity(options.len());
+            for option in &options {
+                let Some(expression) = row.values.get(option) else {
+                    return false;
+                };
+                combination.push(squeeze(expression));
+            }
+            if seen.contains(&combination) {
+                return false;
+            }
+            seen.push(combination);
+        }
+        true
     }
 
     /// The names of the rules that use a parameter: in a condition, an
@@ -921,5 +956,54 @@ mod tests {
         let mut lengths = vec!["100", "16", "8", "20"];
         lengths.sort_by(|a, b| natural_cmp(a, b));
         assert_eq!(lengths, ["8", "16", "20", "100"]);
+    }
+
+    /// A drawer front's table: a length option, rows that set it and a
+    /// parameter column.
+    fn drawer_front(closed: bool) -> Configurations {
+        let row = |name: &str, length: &str, depth: &str| ConfigurationRow {
+            name: name.to_owned(),
+            values: BTreeMap::from([
+                ("Length".to_owned(), length.to_owned()),
+                ("Depth".to_owned(), depth.to_owned()),
+            ]),
+            ..ConfigurationRow::default()
+        };
+        Configurations {
+            options: vec!["Length".to_owned()],
+            closed,
+            parameters: vec!["Depth".to_owned()],
+            rows: vec![
+                row("300 mm", "300 mm", "12 mm"),
+                row("400 mm", "400 mm", "14 mm"),
+                row("500 mm", "500 mm", "16 mm"),
+            ],
+            ..Configurations::default()
+        }
+    }
+
+    #[test]
+    fn closed_rows_are_chosen_by_their_options() {
+        assert!(drawer_front(true).rows_by_options());
+        // An open table's rows are presets: chosen by name.
+        assert!(!drawer_front(false).rows_by_options());
+        // Two rows of one combination: the options cannot tell them apart.
+        let mut twice = drawer_front(true);
+        twice.rows[1]
+            .values
+            .insert("Length".to_owned(), "300mm".to_owned());
+        assert!(!twice.rows_by_options());
+        // A row that leaves the option out.
+        let mut left_out = drawer_front(true);
+        left_out.rows[2].values.remove("Length");
+        assert!(!left_out.rows_by_options());
+        // No option the rows choose: only an open one.
+        let mut open = drawer_front(true);
+        open.open = vec!["Length".to_owned()];
+        assert!(!open.rows_by_options());
+        // No rows.
+        let mut empty = drawer_front(true);
+        empty.rows.clear();
+        assert!(!empty.rows_by_options());
     }
 }

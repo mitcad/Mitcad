@@ -172,8 +172,8 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"focus-widget", 1, 1, TestDriver::kInputOfTarget},
     {"expect-clear-of-cube", 1, 1, TestDriver::kIdle},
     // The cube nested beside the toolbar panel's groups or below the rows
-    // (mitcad#2872).
-    {"expect-cube-corner", 1, 1, TestDriver::kIdle},
+    // (mitcad#2872), optionally at the view's right edge.
+    {"expect-cube-corner", 1, 2, TestDriver::kIdle},
     {"expect-widget-property", 3, 3, TestDriver::kIdle},
     {"expect-no-qt-popup", 0, 0, TestDriver::kIdle},
     {"expect-projects-layout", 1, 1, TestDriver::kIdle},
@@ -479,18 +479,25 @@ void TestDriver::runWidgetStep(const QString& name, const QStringList& a, int li
         6, QStringLiteral("%1 is not clear of the orientation cube").arg(widgetName),
         [this] { qDebug().noquote() << QStringLiteral("TestDriver: clear of the cube: %1").arg(m_waitDetail); });
   } else if (name == QLatin1String("expect-cube-corner")) {
-    // expect-cube-corner nested|below (mitcad#2872): wait until the
-    // orientation cube's corner is nested beside the toolbar panel's
-    // groups (above the view's free area, in the panel's cut-out) or below
-    // the rows (at the free area's top); either way no part of it is where
-    // the toolbar panel ("ribbon") takes the mouse.
+    // expect-cube-corner nested|below (mitcad#2872, mitcad#3093): wait
+    // until the orientation cube's corner is nested in the toolbar panel's
+    // upper right corner (Compact view: above the view's free area, in the
+    // panel's cut-out, the command search left of it in the tab row) or
+    // below the rows (at the free area's top, the panel not cut); either
+    // way no part of it is where
+    // the toolbar panel ("ribbon") takes the mouse. With `at-right` also
+    // at the view's right edge: no upper right card pushed it toward the
+    // view's middle (mitcad#2872, GitHub mitcad/Mitcad#916's second
+    // picture; for a window without a panel on the right edge).
     const QString wanted = a.at(0);
-    if (wanted != QLatin1String("nested") && wanted != QLatin1String("below")) {
-      fail(line, QStringLiteral("expect-cube-corner nested|below"));
+    const bool atRight = a.size() > 1;
+    if ((wanted != QLatin1String("nested") && wanted != QLatin1String("below")) ||
+        (atRight && a.at(1) != QLatin1String("at-right"))) {
+      fail(line, QStringLiteral("expect-cube-corner nested|below [at-right]"));
       return;
     }
     whenReady(
-        [this, wanted] {
+        [this, wanted, atRight] {
           auto* window = qobject_cast<MainWindow*>(m_main.data());
           if (window == nullptr) {
             m_waitDetail = QStringLiteral("no main window");
@@ -507,7 +514,21 @@ void TestDriver::runWidgetStep(const QString& name, const QStringList& a, int li
             const QRegion taken = ribbon->mask().isEmpty() ? QRegion(ribbon->rect()) : ribbon->mask();
             clear = (taken & inRibbon).isEmpty();
           }
-          m_waitDetail = QStringLiteral("cube %1,%2 %3x%4, free area top %5, %6, %7")
+          const bool right = cube.right() == view.width() - 1;
+          // Compact view (mitcad#3093): nested, the command search stands
+          // left of the cube in the tab row, the cube beside it (its top
+          // no lower than the search's); below, the panel is not cut.
+          bool beside = true;
+          QString searchAt = QStringLiteral("no search field");
+          QWidget* search = namedWidget(m_main.data(), QStringLiteral("ribbonSearch"));
+          if (search != nullptr && search->isVisible()) {
+            const QRect inView(view.mapFromGlobal(search->mapToGlobal(QPoint(0, 0))), search->size());
+            beside = inView.right() < cube.left() && cube.top() <= inView.top();
+            searchAt = QStringLiteral("search %1,%2 %3x%4").arg(inView.x()).arg(inView.y()).arg(inView.width()).arg(
+                inView.height());
+          }
+          const bool cut = ribbon != nullptr && ribbon->isVisible() && !ribbon->mask().isEmpty();
+          m_waitDetail = QStringLiteral("cube %1,%2 %3x%4, free area top %5, %6, %7, %8 (view %9 wide)")
                              .arg(cube.x())
                              .arg(cube.y())
                              .arg(cube.width())
@@ -515,8 +536,15 @@ void TestDriver::runWidgetStep(const QString& name, const QStringList& a, int li
                              .arg(freeTop)
                              .arg(nested ? QStringLiteral("nested") : QStringLiteral("below"))
                              .arg(clear ? QStringLiteral("clear of the toolbar panel")
-                                        : QStringLiteral("under the toolbar panel"));
-          return clear && nested == (wanted == QLatin1String("nested"));
+                                        : QStringLiteral("under the toolbar panel"))
+                             .arg(right ? QStringLiteral("at the right edge") : QStringLiteral("left of the right edge"))
+                             .arg(view.width()) +
+                         QStringLiteral(", %1, %2, panel %3")
+                             .arg(searchAt)
+                             .arg(beside ? QStringLiteral("left of the cube") : QStringLiteral("not left of the cube"))
+                             .arg(cut ? QStringLiteral("cut") : QStringLiteral("whole"));
+          const bool placed = wanted == QLatin1String("nested") ? nested && beside && cut : !nested && !cut;
+          return clear && placed && (!atRight || right);
         },
         6, QStringLiteral("the orientation cube's corner is not %1").arg(wanted),
         [this] { qDebug().noquote() << QStringLiteral("TestDriver: cube corner: %1").arg(m_waitDetail); });

@@ -26,12 +26,6 @@
 #include "PickList.hpp"
 
 namespace mitcad {
-namespace {
-
-// How long a press is held still before the list opens.
-constexpr int kPickListHoldMs = 500;
-
-} // namespace
 
 void OcctViewer::setPickListNames(std::function<QString(const SelectionItem&)> names) {
   m_pickListNames = std::move(names);
@@ -221,6 +215,10 @@ void OcctViewer::choosePickListRow(int row, Qt::KeyboardModifiers modifiers) {
   const QPointF position = m_pickListPosition;
   qDebug().noquote() << QStringLiteral("Pick list chose %1 [%2]").arg(item.logDescription(), pickListWords(item));
   closePickList(QStringLiteral("chosen"));
+  clickItem(item, position, modifiers);
+}
+
+void OcctViewer::clickItem(const SelectionItem& item, const QPointF& position, Qt::KeyboardModifiers modifiers) {
   // As a click on it would (OnSelectionChanged): where it was, with the
   // keys held as the row was clicked (Ctrl or Shift adds), then the item.
   m_clickPosition = position;

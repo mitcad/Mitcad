@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/parameter-form.mitcad-ui (mitcad#2691): a shelf bracket's published parameters. Size: Width, a whole number of shelf modules from 1 to 8 with its help, and Finish, a choice of 'Matte' and 'Gloss' with a label for each. Holes: Holes, a boolean labelled Drill mounting holes (not the section's title again), on, and Hole_D, 5 mm, shown only while Holes is on, overriding its formula if(Width > 4; 6 mm; 5 mm). No feature."},
+  {"cmd": "add_parameter", "name": "Width", "unit": "", "expression": "2", "min": "1", "max": "8", "step": "1", "group": "Size"},
+  {"cmd": "set_parameter", "name": "Width", "type": "integer", "published": true, "help": "The width in shelf modules"},
+  {"cmd": "add_parameter", "name": "Finish", "unit": "Text", "expression": "'Matte'", "values": ["'Matte'", "'Gloss'"], "group": "Size"},
+  {"cmd": "set_parameter", "name": "Finish", "published": true, "value_labels": {"'Matte'": "Matte finish", "'Gloss'": "Gloss finish"}},
+  {"cmd": "add_parameter", "name": "Holes", "unit": "", "expression": "1", "group": "Holes"},
+  {"cmd": "set_parameter", "name": "Holes", "type": "boolean", "published": true, "label": "Drill mounting holes"},
+  {"cmd": "add_parameter", "name": "Hole_D", "unit": "mm", "expression": "5 mm", "formula": "if(Width > 4; 6 mm; 5 mm)", "group": "Holes"},
+  {"cmd": "set_parameter", "name": "Hole_D", "published": true, "visible_when": "Holes"}
+]

@@ -140,9 +140,14 @@ struct Manipulator {
   // Press Pull along a turn, mitcad#1850), a drag then stepping by the
   // zoom's step instead of whole degrees.
   double factor = 1.0;
-  // Arrow: the smallest value a drag gives; the handle stops there
-  // (mitcad#693; Two Sides distances cross their start since mitcad#765).
+  // Arrow and Ring: the smallest and the largest value a drag gives; the
+  // handle stops there (mitcad#693; Two Sides distances cross their start
+  // since mitcad#765). A ring turned past one stays at it, and turning back
+  // moves it back at once (Drive Joint's limits, mitcad#3098). A value the
+  // drag writes into its field reads as the bound itself, not rounded past
+  // it.
   double minimum = -std::numeric_limits<double>::infinity();
+  double maximum = std::numeric_limits<double>::infinity();
   // Arrow: the size of the geometry it works on, in the value's unit (a
   // fillet's shortest edge or face, an extrusion's profile, a hole's
   // diameter; mitcad#1431): a drag steps by the zoom's step or, finer, by
@@ -158,6 +163,9 @@ struct Manipulator {
   bool on = true;
   // Marker: a short arrow from origin along direction instead of a labelled
   // point (a construction plane's normal in its preview, mitcad#2048).
+  // Toggle: an arrow from origin along direction instead of a dot, the
+  // whole arrow taking the click (a Contour's outline, which a click flips
+  // to its other side, mitcad#3018).
   bool pointing = false;
   // Arrow and Ring: the value in a box at the handle (mitcad#656): an
   // arrow is drawn as a dimension line from its origin (the reference it
@@ -545,9 +553,20 @@ struct InputDef {
   // other length defaults are shown in the design's unit, as a sensible
   // value of it (mitcad#1165, framework/LengthUnits.hpp).
   bool exactDefault = false;
+  // Value: a length default shown in the design's unit at the same length
+  // rather than as a sensible value of the unit (mitcad#3032: a plain
+  // Hole's 6 mm Diameter is 0.2362204724 in, framework/LengthUnits.hpp
+  // sameLengthText); not with exactDefault.
+  bool sameLengthDefault = false;
   // A handle in the view that drags the value; none when it returns none.
   std::function<std::optional<Manipulator>(const CommandState&, const CommandContext&)>
       manipulator;
+  // Value: as `manipulator`, given also the shown preview's report (empty
+  // while none is shown), for a handle placed where the model says
+  // (mitcad#3144: a pattern's Direction arrows and Total Angle ring from
+  // the original's place in `element_points`). Not with `manipulator`.
+  std::function<std::optional<Manipulator>(const CommandState&, const CommandContext&, const QJsonObject&)>
+      previewManipulator;
   // Value: several handles that drag the value (mitcad#1747: an image's
   // four corners drag its Width), each named by its Manipulator::element
   // (0, 1, ...); asked also while the value is none (Manipulator::autoValue).
@@ -601,6 +620,8 @@ struct InputDef {
   // take shows this text in the status bar (logged "<command> <label>:
   // <item> not taken: <text>"); none, or an empty text: nothing
   // (mitcad#857: "Not one of the print bed faces: click a green face.").
+  // The state is the input's scope, as the pick rule's (withPickRule): a
+  // list row's state for a row's input (mitcad#3067).
   std::function<QString(const SelectionItem&, const CommandState&)> refusedHint;
   // Choice: a picture for each option (by its value) beside its label;
   // a null image for none (BUILD's connectors: the library's previews).
@@ -642,6 +663,10 @@ struct InputDef {
   // that Enter after a click still confirms the command. A frontend without
   // tiles shows the drop-down and its button.
   std::function<ChoiceTile(const CommandState&)> choiceTile;
+  // The tile's picture size in px (mitcad#3104, GitHub mitcad/Mitcad#1093):
+  // 40 for a component's picture (BUILD), a line high (24) for a material's
+  // or an appearance's swatch, whose name must stay readable beside it.
+  int choiceTileImageSize = 40;
   // Choice: shown as a list of rows under these column headings instead of
   // a drop-down (Gear Pair's candidates, mitcad#656), the chosen row
   // selected; each option's label holds its columns separated by tabs. A
@@ -749,9 +774,38 @@ struct InputDef {
   // when unset. A frontend that builds its labels once shows `label`.
   std::function<QString(const CommandState&)> labelFor;
 
-  // A bold heading above the row, shown and hidden with it: the first
-  // input of a group of inputs (a thread's Extra clearance).
+  // The heading of a section above the row, shown and hidden with it: the
+  // first input of a group of inputs (a thread's Extra clearance). In
+  // sentence case; the Qt panel draws it as a flat folding heading
+  // (docs/ui-conventions.md, Typography) whose section runs to the next
+  // heading, or to a list that shows its own title. On a list it stands in
+  // place of the list's own title.
   QString heading;
+  // With `heading`: the section is folded when the panel opens while this
+  // holds for the state it opens with (mitcad#2691: Split for Print Bed's
+  // Print bed while the printer's bed is used); open when unset. Then it
+  // stays as the user leaves it; an error under one of its inputs opens it.
+  std::function<bool(const CommandState&)> headingFolded;
+  // With `heading`: a line after the heading while the section is folded,
+  // what its inputs give (the bed in use), read when the command starts,
+  // when its inputs change and with the row notes; none when unset or
+  // empty.
+  std::function<QString(const CommandState&, const CommandContext&)> headingSummary;
+  // With `headingSummary`: a line of the panel's message (as the model
+  // gives it, before it is translated) that the folded section's line
+  // already says, left out of the message while the section is folded
+  // (mitcad#2691: Split for Print Bed's "No printer chosen: …" under its
+  // Print bed line "… (no printer chosen)"); the timeline and the agents
+  // keep it.
+  std::function<bool(const QString& line)> headingSays;
+  // List: each row's inputs on one line, without the row's name, the
+  // inputs' labels as their fields' tooltips and accessible names, and
+  // `rowJoiner` (a "→") between two fields (mitcad#2691: Table Pattern's
+  // Column → Parameter); on lines of their own in a panel too narrow, as a
+  // list of values is (ListLineLayout). Rows of values only are always so,
+  // with their names and labels.
+  bool rowsOnOneLine = false;
+  QString rowJoiner;
   // Shown on the line of the input before it, after its field and without
   // a label of its own (mitcad#656: a reference's distance beside the
   // edge it is measured from, Flip beside Offset), hidden and shown on
@@ -797,6 +851,10 @@ struct InputDef {
   // its placeholder, read after each preview that succeeded ("Auto (24.5
   // mm)", the worked-out value; "Auto" when it returns nothing).
   std::function<QString(const CommandState&, const CommandContext&)> autoText;
+  // Value or Text without autoText: what the empty field shows, in the
+  // placeholder's color (mitcad#2691: Table Pattern's Suppressed, "None —
+  // click a dot to leave a row out"); none when empty.
+  QString placeholder;
   // Value: `autoText` is the model's worked-out value also in an application
   // panel (CommandDef::accept), read after each preview while the model is
   // idle (mitcad#2792: a CAM operation's Bottom, the depth the model
@@ -868,8 +926,30 @@ struct InputDef {
     exactDefault = true;
     return *this;
   }
+  InputDef& withSameLengthDefault() {
+    sameLengthDefault = true;
+    return *this;
+  }
   InputDef& withHeading(const QString& text) {
     heading = text;
+    return *this;
+  }
+  // A heading whose section may start folded, with its line while folded
+  // (headingFolded, headingSummary).
+  InputDef& withHeading(const QString& text, std::function<bool(const CommandState&)> folded,
+                        std::function<QString(const CommandState&, const CommandContext&)> summary) {
+    heading = text;
+    headingFolded = std::move(folded);
+    headingSummary = std::move(summary);
+    return *this;
+  }
+  InputDef& withHeadingSays(std::function<bool(const QString& line)> says) {
+    headingSays = std::move(says);
+    return *this;
+  }
+  InputDef& withRowsOnOneLine(const QString& joiner) {
+    rowsOnOneLine = true;
+    rowJoiner = joiner;
     return *this;
   }
   InputDef& withAccepts(std::function<bool(const SelectionItem&)> extra) {
@@ -956,6 +1036,12 @@ struct InputDef {
   InputDef& withManipulator(
       std::function<std::optional<Manipulator>(const CommandState&, const CommandContext&)> handle) {
     manipulator = std::move(handle);
+    return *this;
+  }
+  InputDef& withPreviewManipulator(
+      std::function<std::optional<Manipulator>(const CommandState&, const CommandContext&, const QJsonObject&)>
+          handle) {
+    previewManipulator = std::move(handle);
     return *this;
   }
   InputDef& withManipulators(
@@ -1069,8 +1155,9 @@ struct InputDef {
     onButton = std::move(call);
     return *this;
   }
-  InputDef& withChoiceTile(std::function<ChoiceTile(const CommandState&)> tile) {
+  InputDef& withChoiceTile(std::function<ChoiceTile(const CommandState&)> tile, int imageSize = 40) {
     choiceTile = std::move(tile);
+    choiceTileImageSize = imageSize;
     return *this;
   }
   InputDef& withChoiceColumns(const QStringList& headings) {
@@ -1108,6 +1195,10 @@ struct InputDef {
   }
   InputDef& withMissingText(std::function<QString(const CommandState&, const CommandContext&)> text) {
     missingText = std::move(text);
+    return *this;
+  }
+  InputDef& withPlaceholder(const QString& text) {
+    placeholder = text;
     return *this;
   }
   InputDef& withAuto(std::function<QString(const CommandState&, const CommandContext&)> text) {
@@ -1523,6 +1614,14 @@ struct CommandDef {
   // mode's. A 3D sketch drawing tool's placement keys (mitcad#1661) are
   // Sketch3dToolShortcutContext's.
   unsigned shortcutContexts = 0;
+  // The default key gives way to a key the user gave another command
+  // (mitcad#3100: View › Full Screen's F11 for a user who had bound F11
+  // already): while another command has the same key, or one that starts
+  // it or that it starts, saved as its own in a context both share, this
+  // command has no key there, and nothing clashes or is disabled
+  // (CommandRegistry::defaultKeyTaken). Once that key is changed, the
+  // default comes back.
+  bool defaultKeyYields = false;
   // Where it sits (its toolbar tab and group, the group menu's section and
   // submenu, a button of its own, the menu bar's menus) is not here: it is
   // the command layout's (mitcad#1951, framework/CommandLayout.hpp,
@@ -1530,6 +1629,11 @@ struct CommandDef {
   QStringList keywords; // other words the command search finds it by
   Kind kind = Kind::Feature;
   Mode mode = Mode::Model;
+  // A Model action that also runs in an open 2D sketch, which stays open
+  // (Edit Parameters from the Manage tab and Quick Access, mitcad#2951);
+  // not in a 3D sketch. Its keys keep its mode's contexts: in a sketch its
+  // action has none (CommandRegistry::applyShortcut).
+  bool inSketch = false;
 
   // Feature commands.
   QString featureType; // the type of definition it adds and edits
@@ -1559,6 +1663,11 @@ struct CommandDef {
   // {"commands": [...]}) instead of a feature definition; the preview runs
   // it and takes it back, OK keeps it as one undo step.
   bool sketchCommand = false;
+  // Sketch commands: the name of the one undo step OK keeps when the
+  // preview made more than one ("Change Options of Shelf board",
+  // mitcad#2778: Edit Options' card, whose commands are model commands of
+  // no sketch); unset or empty: "<command> in <sketch>".
+  std::function<QString(const CommandState&, const CommandContext&)> undoLabel;
   // Sketch commands that make parts (mitcad#656: Gear Pair, Belt Drive):
   // the preview applies the commands, keeps the bodies they make and takes
   // them back at once, then draws those bodies as a preview draws a new
@@ -1679,17 +1788,9 @@ struct CommandDef {
   // stays where it is, the feature is not rolled back, and `apply` runs the
   // edit's commands on the design as it is (one undo step of their own).
   bool editInPlace = false;
-  // Apply beside OK for a new feature (mitcad#2293: Constraint): Apply adds
-  // the feature as OK does, its own undo step, and keeps the panel open
-  // for the next one: the inputs start again from their defaults, then
-  // `applyNext` keeps in `next` what the next one shares with the one
-  // `applied` (Constraint's type). Cancel then adds nothing more and keeps
-  // what was applied (`Closed <command> after <n>`). Set: the panel shows
-  // Apply beside OK and Cancel, not while editing (an edit's OK closes
-  // it) nor in the asynchronous frontend.
-  std::function<void(const CommandState& applied, CommandState& next, const CommandContext&)> applyNext;
   // Shift + click on OK starts the next one (mitcad#2670, GitHub
-  // mitcad/Mitcad#726: the construction commands of several picks): OK
+  // mitcad/Mitcad#726: the construction commands of several picks;
+  // Constraint, mitcad#3027, which has no Apply): OK
   // as a plain click does, and once the feature is added the same command
   // opens again as Repeat opens it, from the settings the OK left, its
   // picks empty. A new feature's only, not an edit's; Enter and a plain
@@ -1697,7 +1798,7 @@ struct CommandDef {
   // the first added.
   bool okAgain = false;
   // The check input that suppresses the feature (mitcad#2293: Constraint's
-  // Suppress): OK and Apply add the feature and set its suppression
+  // Suppress): OK adds the feature and sets its suppression
   // (`suppress_feature`) in the same undo step; an edit starts from the
   // feature's suppression and OK sets it as checked. The preview shows the
   // feature as it holds when it is not suppressed.
@@ -1754,6 +1855,9 @@ struct CommandDef {
   // (mitcad#1686) sets them as the last OK left them after the inputs and
   // their reactions, which take every restored value as set by hand: a
   // field that followed its driver follows it again, one typed stays typed.
+  // A hidden text input's key is kept too (mitcad#3027: Constraint's
+  // "holder", the component chosen to hold the picks, which Shift + click
+  // on OK keeps for the next one).
   QStringList repeatState;
   // Items drawn in a colour of their own while the panel is open, besides
   // the inputs' picks (3D Print's print bed faces to choose from,
@@ -1930,6 +2034,19 @@ struct CommandDef {
   // `operation` says (Hole, mitcad#1743: a hole cuts): drawn see-through
   // red over the result as a cut's tool is, not blue.
   bool cutPreview = false;
+  // The bodies the preview makes told apart (mitcad#2691: Split for Print
+  // Bed's pieces and pins), by a made body's uid: a piece is drawn in one
+  // of two alternating tones, so that pieces side by side differ (the
+  // tones as on a chessboard, by the places of the pieces' boxes along
+  // each axis), and a part that joins them in a contrasting tone. Unset:
+  // every made body in the preview's one blue.
+  enum class PreviewTone { Plain, Piece, Part };
+  std::function<PreviewTone(const QString& uid)> previewTone;
+  // The panel's title row has Edit Parameters… (CommandPanel::
+  // addHeaderAction, mitcad#564) also without a value field, for a command
+  // that reads what that window edits (mitcad#2691: Table Pattern's
+  // tables).
+  bool parametersButton = false;
   // Where the handles (the value inputs' manipulators) and `viewLines`,
   // worked out in the part's own coordinates (its feature's component's),
   // are seen in the design: the occurrence its placement was picked in

@@ -128,6 +128,10 @@ private:
 // it to the keyboard, and its keys go to the opener instead: Alt+<a menu's
 // mnemonic> gives that menu (the key goes no further), Alt alone gives
 // none. Logged by the opener.
+//
+// Alt held with the mouse is no way to the menus: a press, a scroll or the
+// 3D view's Pointer move gesture with Alt among its keys
+// (altUsedByGesture) leaves its release without a menu.
 class MenuBarReveal : public QObject {
   Q_OBJECT
 
@@ -151,6 +155,14 @@ public:
   // them: their keys work while the bar is hidden. Again after the menus
   // were filled again (the command layout changed).
   static void keepShortcuts(QMenuBar* bar);
+  // The Alt held now is part of a pointer gesture (the 3D view's Pointer
+  // move navigation with Alt among its keys, mitcad#2985, GitHub
+  // mitcad/Mitcad#991): its release opens no menu, as after a click or a
+  // scroll with Alt held. The next Alt pressed alone opens the menus again.
+  void altUsedByGesture();
+  // Alt is down and nothing else came since: its release opens the menus
+  // (the UI tests read it).
+  bool altPressedAlone() const { return m_altAlone; }
 
 protected:
   bool eventFilter(QObject* watched, QEvent* event) override;

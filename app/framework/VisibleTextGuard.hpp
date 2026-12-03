@@ -35,7 +35,9 @@ namespace visible_text {
 // `F<n>:` and side, top, bottom, end or start), region keys (`r{`) and bare
 // ids as whole words (`F57`, `F2.b0`'s F2, `O3`, `k12`, `p15`, `c4`). A
 // function key's name (F1 to F35 after a modifier, `Ctrl+F6`, in
-// parentheses, `(F6)`, or a text that is only keys, `F2`) is no id.
+// parentheses, `(F6)`, a text that is only keys, `F2`, a key as the other
+// way to do a mouse or key action, `double-click or F2`, or followed by
+// what it does, `F2 renames it`) is no id.
 QStringList identifiersIn(const QString& text);
 
 // Rich text as a person reads it: the tags out, the entities decoded. Plain

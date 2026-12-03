@@ -354,7 +354,7 @@ pub fn room(host: &Host) -> f64 {
 /// Whether the node `host` (with what a test there may predict at most,
 /// `cap`) takes the candidate now: it may leave the machine of the run for
 /// that node (`may_leave`) and the node admits it (`schedule::admit_node`).
-fn takes(c: &Candidate, m: &Movable, host: &Host, cap: u64) -> bool {
+pub fn takes(c: &Candidate, m: &Movable, host: &Host, cap: u64) -> bool {
     may_leave(m, cap) && schedule::admit_node(c, &host.running, &host.now, &host.limits).is_ok()
 }
 

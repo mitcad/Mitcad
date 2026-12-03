@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: MIT
+# Hide All and Show All in the Browser's root menu (mitcad#3090, GitHub
+# mitcad/Mitcad#1063) on root-show-hide-all.json: the root body F1.b0;
+# Left:1 (O1) with F2.b0 and F3.b0, F3.b0 hidden, and Inner:1 (O1/O2,
+# F4.b0) hidden; Middle:1 (O3, F5.b0); Right:1 (O4, F6.b0) shown by its
+# Show When condition; a sketch (F7) and a construction plane in the root.
+#   1. Hide All hides the root body, Left:1 and Middle:1, one undo step;
+#      Right:1 follows its Show When and stays shown; the sketch, the
+#      construction plane and the origin keep their visibility.
+#   2. Undo takes the one step back: the earlier bodies are shown again.
+#   3. Hide All again, then Show All: the top level is back, F3.b0 and
+#      Inner:1 still hidden (nested light bulbs unchanged by both); Undo of
+#      Show All takes the one step back to all hidden.
+# Run by tools/ui-root-show-hide-all-test.sh (Linux) and
+# tools/ui-macos-root-show-hide-all-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+# The design as made: the nested F3.b0 and F4.b0 hidden.
+wait-log '^Bodies shown: (?=(.*, )?F1\.b0(,|$))(?=.*F2\.b0 in O1(,|$))(?=.*F5\.b0 in O3(,|$))(?=.*F6\.b0 in O4(,|$))(?!.*F3\.b0)(?!.*F4\.b0)'
+wait-log '^Sketches shown: F7$'
+expect-ever '^Construction shown: (?!none)'
+wait-idle
+
+# 1. Hide All: the root body and the occurrences without a condition.
+mark
+context-menu-logged '^Browser Root at ' 'Hide All'
+wait-log '^Hide All Root: kept 1 following Show When: Right:1$'
+wait-log '^All Root: hidden \(3\): '
+wait-log '^Bodies shown: F6\.b0 in O4$'
+wait-idle
+expect-no-log '^(Sketches|Construction) shown: '
+expect-no-log '^Design origin '
+expect-no-log '^All sketches '
+
+# 2. Undo: one step back.
+mark
+command edit.undo
+wait-log '^Undo: Hide All$'
+wait-log '^Bodies shown: (?=(.*, )?F1\.b0(,|$))(?=.*F2\.b0 in O1(,|$))(?=.*F5\.b0 in O3(,|$))(?=.*F6\.b0 in O4(,|$))(?!.*F3\.b0)(?!.*F4\.b0)'
+wait-idle
+
+# 3. Hide All again, then Show All: nested light bulbs unchanged.
+mark
+context-menu-logged '^Browser Root at ' 'Hide All'
+wait-log '^All Root: hidden \(3\): '
+wait-log '^Bodies shown: F6\.b0 in O4$'
+wait-idle
+mark
+context-menu-logged '^Browser Root at ' 'Show All'
+wait-log '^Show All Root: kept 1 following Show When: Right:1$'
+wait-log '^All Root: shown \(3\): '
+wait-log '^Bodies shown: (?=(.*, )?F1\.b0(,|$))(?=.*F2\.b0 in O1(,|$))(?=.*F5\.b0 in O3(,|$))(?=.*F6\.b0 in O4(,|$))(?!.*F3\.b0)(?!.*F4\.b0)'
+wait-idle
+expect-no-log '^(Sketches|Construction) shown: '
+expect-no-log '^Design origin '
+mark
+command edit.undo
+wait-log '^Undo: Show All$'
+wait-log '^Bodies shown: F6\.b0 in O4$'
+wait-idle
+expect-never 'OCCT view event failed|Recompute failed|TestDriver: FAIL'

@@ -367,6 +367,8 @@ pub use table::{TableSource, replace_table_references};
 // Parameter limits: minimum, maximum, step and strictness (mitcad#665).
 mod limits;
 pub use limits::{Bounds, LimitError, Limited, ParamLimits};
+// Typed parameters (mitcad#2691).
+pub use limits::{ParamType, TypeMismatch, check_type};
 
 // Table lookups: `Table.Column`, xlookup, match and index (mitcad#667).
 mod lookups;

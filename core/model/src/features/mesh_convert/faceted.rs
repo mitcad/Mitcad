@@ -6,22 +6,36 @@
 //! 1. Vertices within the tolerance of each other are welded into one (the
 //!    first of them stays where it is).
 //! 2. Triangles that welding made degenerate (two corners the same) are
-//!    left out; every other edge must be on exactly two triangles: edges of
-//!    one triangle (open) and of more (non-manifold) are counted and refused.
+//!    left out. Of triangles on the same three vertices one stays, either
+//!    way round (a triangle written twice, mitcad#3085); where such a
+//!    triangle that was written both ways round makes an edge of more than
+//!    two triangles, it is a wall of no thickness (two parts of the surface
+//!    pressed together, or a thin fin welded flat) and leaves, with every
+//!    such triangle joined to it across an edge it left open. Every edge
+//!    left must be on exactly two triangles: edges of one triangle (an open
+//!    mesh, with holes) and of more (non-manifold) are counted and refused.
 //! 3. The triangles are turned to agree with their neighbours across every
 //!    edge, each connected shell outwards (a positive volume); a mesh that
-//!    cannot be oriented, a shell that encloses nothing and a shell inside
-//!    another (a hollow part) are refused.
-//! 4. Neighbouring triangles merge into one planar face while their normals
+//!    cannot be oriented and a shell that encloses nothing are refused. A
+//!    shell inside another is a cavity of it, turned to face into the
+//!    cavity, and a shell inside a cavity a solid again (mitcad#3085);
+//!    shells that cross each other are refused.
+//! 4. Slivers out: a triangle whose corner lies within the tolerance of
+//!    its longest edge (degenerate within the tolerance, as a coarse weld
+//!    leaves them) is left out and its neighbour across that edge split at
+//!    the corner, where that keeps every edge on two triangles and turns no
+//!    triangle over (mitcad#3085).
+//! 5. Neighbouring triangles merge into one planar face while their normals
 //!    lie within the angle of the first one's (the largest triangle first)
 //!    and their corners within the tolerance of its plane.
-//! 5. Each face's boundary loops follow its triangles' edges (the outer
+//! 6. Each face's boundary loops follow its triangles' edges (the outer
 //!    loop first, counter-clockwise seen from outside); a run of edges
 //!    between the same two faces whose inner corners lie within the
 //!    tolerance of a straight line between its ends is one edge.
 //!
 //! The result is a neutral boundary ([`BoundaryBody`]) of planes and lines
-//! that the kernel builds as a solid of each shell.
+//! that the kernel builds as a solid of each shell that is no cavity,
+//! bounded by its cavities too.
 
 use std::collections::{HashMap, HashSet};
 
@@ -44,16 +58,25 @@ const MAX_RUN: usize = 256;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Faceted {
     pub boundary: BoundaryBody,
-    /// The enclosed volume of the welded, oriented triangles (mm³).
+    /// The enclosed volume of the welded, oriented triangles (mm³), less
+    /// that of the cavities.
     pub volume: f64,
     /// Their area (mm²).
     pub area: f64,
-    /// Connected closed shells: each becomes a solid.
+    /// Connected closed shells: each becomes a solid or a cavity of one.
     pub shells: usize,
+    /// Of them cavities (shells inside another).
+    pub cavities: usize,
     /// Vertices welded away (the mesh's vertices less those left).
     pub welded: usize,
     /// Triangles left out as degenerate after welding.
     pub degenerate: usize,
+    /// Copies of triangles on the same three vertices left out.
+    pub duplicates: usize,
+    /// Triangles of walls of no thickness left out.
+    pub walls: usize,
+    /// Slivers left out, their neighbours split.
+    pub slivers: usize,
 }
 
 type Point = [f64; 3];
@@ -203,6 +226,174 @@ fn shell_box(points: &[Point], triangles: &[[u32; 3]], of: &[u32]) -> [Point; 2]
     b
 }
 
+/// A triangle's three edges' keys.
+fn edges_of(tri: [u32; 3]) -> [u64; 3] {
+    [
+        edge_key(tri[0], tri[1]),
+        edge_key(tri[1], tri[2]),
+        edge_key(tri[2], tri[0]),
+    ]
+}
+
+/// Duplicates out (step 2 of the module docs): of triangles on the same
+/// three vertices the first stays, either way round; one written both
+/// ways round that makes an edge of more than two triangles is a wall of
+/// no thickness and leaves, with every such triangle joined to it across
+/// an edge it left open. The triangles left, the copies left out and the
+/// wall triangles left out.
+fn remove_duplicates(triangles: &[[u32; 3]]) -> (Vec<[u32; 3]>, usize, usize) {
+    let mut index: HashMap<[u32; 3], usize> = HashMap::with_capacity(triangles.len());
+    let mut unique: Vec<[u32; 3]> = Vec::with_capacity(triangles.len());
+    // Whether each was seen one way round and the other.
+    let mut ways: Vec<[bool; 2]> = Vec::with_capacity(triangles.len());
+    for tri in triangles {
+        let mut key = *tri;
+        key.sort_unstable();
+        // The way round: the corners from the smallest on rising or not.
+        let first = (0..3).min_by_key(|&k| tri[k]).unwrap_or(0);
+        let way = usize::from(tri[(first + 1) % 3] > tri[(first + 2) % 3]);
+        match index.entry(key) {
+            std::collections::hash_map::Entry::Occupied(e) => ways[*e.get()][way] = true,
+            std::collections::hash_map::Entry::Vacant(e) => {
+                e.insert(unique.len());
+                unique.push(*tri);
+                let mut seen = [false; 2];
+                seen[way] = true;
+                ways.push(seen);
+            }
+        }
+    }
+    let duplicates = triangles.len() - unique.len();
+    let both: Vec<bool> = ways.iter().map(|w| w[0] && w[1]).collect();
+    if !both.contains(&true) {
+        return (unique, duplicates, 0);
+    }
+    let uses = edge_uses(&unique);
+    let mut live: HashMap<u64, usize> = uses.iter().map(|(k, u)| (*k, u.len())).collect();
+    let mut gone = vec![false; unique.len()];
+    let mut stack: Vec<usize> = (0..unique.len())
+        .filter(|&t| both[t] && edges_of(unique[t]).iter().any(|e| uses[e].len() > 2))
+        .collect();
+    let mut walls = 0;
+    while let Some(t) = stack.pop() {
+        if gone[t] {
+            continue;
+        }
+        let edges = edges_of(unique[t]);
+        if !edges.iter().any(|e| live[e] > 2 || live[e] == 1) {
+            continue;
+        }
+        gone[t] = true;
+        walls += 1;
+        for e in &edges {
+            if let Some(n) = live.get_mut(e) {
+                *n -= 1;
+            }
+        }
+        for e in &edges {
+            for &u in &uses[e] {
+                let u = u as usize;
+                if !gone[u] && both[u] {
+                    stack.push(u);
+                }
+            }
+        }
+    }
+    let kept = unique
+        .into_iter()
+        .zip(gone)
+        .filter_map(|(tri, gone)| (!gone).then_some(tri))
+        .collect();
+    (kept, duplicates, walls)
+}
+
+/// Slivers out (step 4 of the module docs) of oriented triangles, each
+/// edge on two of them: a triangle whose corner lies within `tolerance` of
+/// its longest edge is left out and its neighbour across that edge split
+/// at the corner (the two triangles become two others on the corner and
+/// the neighbour's far corner), unless the two new ones would share an
+/// edge with another triangle or either would face against the
+/// neighbour. Every triangle keeps its index (and so its shell); the
+/// surface moves by at most the sliver's width. How many were left out.
+fn remove_slivers(points: &[Point], triangles: &mut [[u32; 3]], tolerance: f64) -> usize {
+    let mut half: HashMap<u64, u32> = HashMap::with_capacity(triangles.len() * 3);
+    for (t, tri) in triangles.iter().enumerate() {
+        for k in 0..3 {
+            half.insert(half_key(tri[k], tri[(k + 1) % 3]), t as u32);
+        }
+    }
+    let at = |v: u32| points[v as usize];
+    let mut stack: Vec<usize> = (0..triangles.len()).rev().collect();
+    // A split can make another sliver; this bounds the work.
+    let mut budget = 3 * triangles.len();
+    let mut removed = 0;
+    while let Some(t) = stack.pop() {
+        if budget == 0 {
+            break;
+        }
+        let tri = triangles[t];
+        let lengths: [f64; 3] =
+            std::array::from_fn(|k| length(sub(at(tri[(k + 1) % 3]), at(tri[k]))));
+        let k = (0..3)
+            .max_by(|&i, &j| lengths[i].total_cmp(&lengths[j]))
+            .unwrap_or(0);
+        let (a, b, c) = (tri[k], tri[(k + 1) % 3], tri[(k + 2) % 3]);
+        if lengths[k] <= 0.0 {
+            continue;
+        }
+        // The corner's distance from the longest edge, inside it (the
+        // angles at a longest edge's ends are acute).
+        let width = length(cross(sub(at(b), at(a)), sub(at(c), at(a)))) / lengths[k];
+        if width > tolerance {
+            continue;
+        }
+        let Some(&u) = half.get(&half_key(b, a)) else {
+            continue;
+        };
+        let u = u as usize;
+        let other = triangles[u];
+        let Some(j) = (0..3).find(|&j| other[j] == b && other[(j + 1) % 3] == a) else {
+            continue;
+        };
+        let x = other[(j + 2) % 3];
+        if u == t
+            || x == c
+            || half.contains_key(&half_key(c, x))
+            || half.contains_key(&half_key(x, c))
+        {
+            continue;
+        }
+        let facing = cross(sub(at(a), at(b)), sub(at(x), at(b)));
+        let first = [c, a, x];
+        let second = [b, c, x];
+        let normal =
+            |tri: [u32; 3]| cross(sub(at(tri[1]), at(tri[0])), sub(at(tri[2]), at(tri[0])));
+        if dot(normal(first), facing) <= 0.0 || dot(normal(second), facing) <= 0.0 {
+            continue;
+        }
+        for (old, index) in [(tri, t), (other, u)] {
+            for k in 0..3 {
+                let key = half_key(old[k], old[(k + 1) % 3]);
+                if half.get(&key) == Some(&(index as u32)) {
+                    half.remove(&key);
+                }
+            }
+        }
+        triangles[t] = first;
+        triangles[u] = second;
+        for (new, index) in [(first, t), (second, u)] {
+            for k in 0..3 {
+                half.insert(half_key(new[k], new[(k + 1) % 3]), index as u32);
+            }
+        }
+        removed += 1;
+        budget -= 1;
+        stack.push(u);
+        stack.push(t);
+    }
+    removed
+}
+
 /// The mesh as a boundary of planar faces (see the module docs), welded
 /// within `tolerance` (mm) and merged within `angle` (radians).
 pub fn faceted_solid(mesh: &TriangleMesh, tolerance: f64, angle: f64) -> Result<Faceted, String> {
@@ -233,32 +424,48 @@ pub fn faceted_solid(mesh: &TriangleMesh, tolerance: f64, angle: f64) -> Result<
     let (points, map) = weld(&mesh.vertices, tolerance);
     let welded = mesh.vertices.len() - points.len();
 
-    // 2. Degenerate triangles out; every edge on two triangles.
-    let mut triangles: Vec<[u32; 3]> = Vec::with_capacity(count);
+    // 2. Degenerate triangles and duplicates out; every edge on two
+    // triangles.
+    let mut welded_triangles: Vec<[u32; 3]> = Vec::with_capacity(count);
     for tri in &mesh.triangles {
         let t = tri.map(|v| map[v as usize]);
         if t[0] != t[1] && t[1] != t[2] && t[2] != t[0] {
-            triangles.push(t);
+            welded_triangles.push(t);
         }
     }
-    let degenerate = count - triangles.len();
+    let degenerate = count - welded_triangles.len();
+    let (mut triangles, duplicates, walls) = remove_duplicates(&welded_triangles);
+    if triangles.len() < 4 {
+        return Err(
+            "the mesh encloses no volume: after welding fewer than 4 of its triangles are \
+             neither degenerate nor copies of others"
+                .to_owned(),
+        );
+    }
     let uses = edge_uses(&triangles);
     let open = uses.values().filter(|u| u.len() == 1).count();
     let non_manifold = uses.values().filter(|u| u.len() > 2).count();
-    if open > 0 || non_manifold > 0 {
-        let mut what = Vec::new();
-        if open > 0 {
-            what.push(format!("{open} open edges (edges of one triangle only)"));
-        }
-        if non_manifold > 0 {
-            what.push(format!(
-                "{non_manifold} non-manifold edges (edges of more than two triangles)"
-            ));
-        }
+    if open > 0 && non_manifold > 0 {
         return Err(format!(
-            "the mesh has {} after welding within {tolerance} mm; Faceted solid needs a closed \
-             mesh in which every edge is on two triangles",
-            what.join(" and ")
+            "the mesh is open (it has holes) and not manifold after welding within {tolerance} \
+             mm: edges of one triangle only: {open}, edges of more than two triangles: \
+             {non_manifold}; Faceted solid needs a closed mesh in which every edge is on two \
+             triangles"
+        ));
+    }
+    if open > 0 {
+        return Err(format!(
+            "the mesh is open (it has holes) after welding within {tolerance} mm: edges of one \
+             triangle only: {open}; Faceted solid needs a closed mesh in which every edge is on \
+             two triangles"
+        ));
+    }
+    if non_manifold > 0 {
+        return Err(format!(
+            "the mesh is not manifold after welding within {tolerance} mm: edges of more than \
+             two triangles: {non_manifold} (parts of the surface meet at an edge, or lie closer \
+             than the weld distance; a smaller weld distance keeps such parts apart); Faceted \
+             solid needs a closed mesh in which every edge is on two triangles"
         ));
     }
     let n = triangles.len();
@@ -317,7 +524,6 @@ pub fn faceted_solid(mesh: &TriangleMesh, tolerance: f64, angle: f64) -> Result<
         let b = shell_box(&points, &triangles, &(0..n as u32).collect::<Vec<_>>());
         length(sub(b[1], b[0])).max(f64::MIN_POSITIVE)
     };
-    let mut volume = 0.0;
     for members in &shells {
         let v = signed_volume(&points, &triangles, members);
         if v.abs() <= 1e-12 * diagonal.powi(3) {
@@ -328,9 +534,10 @@ pub fn faceted_solid(mesh: &TriangleMesh, tolerance: f64, angle: f64) -> Result<
                 triangles[t as usize].swap(1, 2);
             }
         }
-        volume += v.abs();
     }
-    // Shells inside others (hollow parts) are refused.
+    // Shells inside others: a shell inside an odd number of others is a
+    // cavity of the innermost of them, turned to face into the cavity.
+    let mut cavities: Vec<[usize; 2]> = Vec::new();
     if shells.len() > 1 {
         let boxes: Vec<[Point; 2]> = shells
             .iter()
@@ -338,34 +545,68 @@ pub fn faceted_solid(mesh: &TriangleMesh, tolerance: f64, angle: f64) -> Result<
             .collect();
         // A direction no mesh is likely to be aligned with.
         let dir = [0.573_462_7, 0.577_140_3, 0.581_588_9];
-        let mut inside = 0;
+        let mut around: Vec<Vec<usize>> = vec![Vec::new(); shells.len()];
         for (s, members) in shells.iter().enumerate() {
             let p = points[triangles[members[0] as usize][0] as usize];
             let within = |o: usize| {
                 let b = boxes[o];
                 (0..3).all(|i| b[0][i] <= p[i] && p[i] <= b[1][i])
             };
-            let nested = (0..shells.len()).filter(|&o| o != s && within(o)).any(|o| {
+            for o in (0..shells.len()).filter(|&o| o != s && within(o)) {
                 let crossings = shells[o]
                     .iter()
                     .filter(|&&t| {
                         ray_crosses(p, dir, triangles[t as usize].map(|v| points[v as usize]))
                     })
                     .count();
-                crossings % 2 == 1
-            });
-            if nested {
-                inside += 1;
+                if crossings.is_multiple_of(2) {
+                    continue;
+                }
+                // A corner inside: all of it inside, as far as the boxes
+                // tell; otherwise the shells cross.
+                let (inner, outer) = (boxes[s], boxes[o]);
+                if (0..3).any(|i| {
+                    inner[0][i] < outer[0][i] - tolerance || inner[1][i] > outer[1][i] + tolerance
+                }) {
+                    return Err(
+                        "shells of the mesh cross each other (parts of the surface pass \
+                         through one another); Faceted solid needs shells that lie apart or \
+                         wholly inside one another"
+                            .to_owned(),
+                    );
+                }
+                around[s].push(o);
             }
         }
-        if inside > 0 {
-            return Err(format!(
-                "{inside} of the mesh's {} shells lie inside other shells (a hollow part); \
-                 Faceted solid makes a solid of each shell that lies apart",
-                shells.len()
-            ));
+        for (s, members) in shells.iter().enumerate() {
+            let depth = around[s].len();
+            if depth.is_multiple_of(2) {
+                continue;
+            }
+            // The innermost shell around it is inside all the others.
+            let outer = around[s]
+                .iter()
+                .copied()
+                .max_by_key(|&o| around[o].len())
+                .unwrap_or(s);
+            if around[outer].len() + 1 != depth {
+                return Err(
+                    "the mesh's shells do not nest inside one another consistently; Faceted \
+                     solid needs shells that lie apart or wholly inside one another"
+                        .to_owned(),
+                );
+            }
+            for &t in members {
+                triangles[t as usize].swap(1, 2);
+            }
+            cavities.push([s, outer]);
         }
     }
+
+    // 4. Slivers out.
+    let slivers = remove_slivers(&points, &mut triangles, tolerance);
+    // Solids less their cavities.
+    let volume = signed_volume(&points, &triangles, &(0..n as u32).collect::<Vec<_>>());
 
     // The oriented half-edges: (triangle, edge) by their vertices.
     let mut half: HashMap<u64, u32> = HashMap::with_capacity(n * 3);
@@ -380,7 +621,7 @@ pub fn faceted_solid(mesh: &TriangleMesh, tolerance: f64, angle: f64) -> Result<
         half[&half_key(tri[(k + 1) % 3], tri[k])] as usize
     };
 
-    // 4. Planar faces.
+    // 5. Planar faces.
     let normals: Vec<Point> = triangles
         .iter()
         .map(|tri| {
@@ -434,7 +675,7 @@ pub fn faceted_solid(mesh: &TriangleMesh, tolerance: f64, angle: f64) -> Result<
     }
     let boundary_he = |h: usize| face_of[h / 3] != face_of[across(h) / 3];
 
-    // 5. Each face's loops of half-edges.
+    // 6. Each face's loops of half-edges.
     let start_of = |h: usize| triangles[h / 3][h % 3];
     let end_of = |h: usize| triangles[h / 3][(h % 3 + 1) % 3];
     // The boundary half-edge after `h` in its face's loop: around h's end,
@@ -599,9 +840,7 @@ pub fn faceted_solid(mesh: &TriangleMesh, tolerance: f64, angle: f64) -> Result<
             .fold([0.0; 3], |s, &t| plus(s, normals[t as usize]));
         let m = length(sum);
         if m <= flat {
-            return Err(format!(
-                "face {f} of the mesh has no area (its triangles are degenerate)"
-            ));
+            return Err("a face of the mesh has no area (its triangles are degenerate)".to_owned());
         }
         let normal = scaled(sum, 1.0 / m);
         let origin = points[triangles[members[0] as usize][0] as usize];
@@ -655,12 +894,18 @@ pub fn faceted_solid(mesh: &TriangleMesh, tolerance: f64, angle: f64) -> Result<
     for (f, s) in face_shell.into_iter().enumerate() {
         boundary.shells[s].push(f);
     }
+    let cavity_count = cavities.len();
+    boundary.cavities = cavities;
     Ok(Faceted {
         boundary,
         volume,
         area,
         shells: shells.len(),
+        cavities: cavity_count,
         welded,
         degenerate,
+        duplicates,
+        walls,
+        slivers,
     })
 }

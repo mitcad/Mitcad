@@ -20,6 +20,9 @@ namespace mitcad {
 // the left and the right insets and at most as wide as the room there
 // (12 px from each side, as the banner; at least 120 px). `pill` is the
 // size the pill wants: its text with the padding.
+// The rendered view's message (RenderMode::placeMessage, mitcad#3054) goes
+// the same way, at most 520 px wide, with `banner` the banner and a shown
+// view hint together, so that it keeps below both.
 constexpr double kViewHintTop = 16.0;
 constexpr double kViewHintGap = 6.0;
 constexpr double kViewHintSide = 12.0;

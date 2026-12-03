@@ -21,7 +21,14 @@
 //! motion of its joints at its rest value, else at 0 within its limits
 //! (the lower limit when 0 is below it), so that a drive or a drag saved
 //! in the file moves neither the placements read nor the joints made
-//! here. A flexible occurrence's own values still place it.
+//! here. A flexible occurrence's own values still place it. A mechanism
+//! of the design (relationships joined through the occurrences they join
+//! and through motion links) with a relationship that does not hold at
+//! rest, which holds with the drives and drags the file has, keeps those
+//! instead (mitcad#2902, [`rest_pose`]), with a line saying so: rest
+//! values that cannot hold together (a closed loop that cannot close with
+//! every free motion at rest) would otherwise leave its relationships out,
+//! and the parts they place would come in loose.
 //!
 //! A design linked with options (mitcad#2695, `link_tree_options.rs`) is
 //! read in its row and values instead of as the file has it. An occurrence
@@ -109,6 +116,10 @@ pub(super) struct TreeRead {
     /// Read as its one component (mitcad#2429): "the root" above is that
     /// component, its components those placed in it.
     pub top: Option<LinkTop>,
+    /// The purchased items the linked component lists per placement
+    /// (mitcad#2941): the design's root's (and its one component's), none
+    /// for chosen parts.
+    pub root_purchased: Vec<super::PurchasedRow>,
 }
 
 /// A component of the design placed in it, with its own visible bodies in
@@ -125,6 +136,9 @@ pub(super) struct ReadComponent {
     /// mitcad#2648), which the component made for it follows; none for a
     /// design file's.
     pub properties: Vec<crate::properties::PropertyGroup>,
+    /// The purchased items it lists per placement in the design
+    /// (mitcad#2941), which the component made for it keeps.
+    pub purchased: Vec<super::PurchasedRow>,
 }
 
 /// An occurrence of the design: where the design places it at its marker.
@@ -178,6 +192,18 @@ pub(super) fn has_components(source: &DocState) -> bool {
         .any(|o| o.pattern.is_none())
 }
 
+/// Whether a library part linked now keeps its components (mitcad#2911):
+/// its design has components placed in its root and a joint (or an
+/// as-built joint) that holds them, which then comes along so that the
+/// part moves as the design's joints let it (a hinge that opens). A
+/// library design without joints comes in flat, as before.
+pub(super) fn library_keeps_components(source: &DocState) -> bool {
+    has_components(source)
+        && source.features[..source.marker].iter().any(|f| {
+            !f.suppressed && matches!(f.def, FeatureDef::Joint(_) | FeatureDef::AsBuiltJoint(_))
+        })
+}
+
 /// The design `source` at rest (mitcad#2695), as a design linked with its
 /// components reads it: its joints' drives (`position`) and drags
 /// (`start`) left out, each free motion of a joint starting at its rest
@@ -185,11 +211,20 @@ pub(super) fn has_components(source: &DocState) -> bool {
 /// it, the upper when 0 is above it); an as-built joint, which stands at
 /// 0 without a position, is held at its rest value or at that limit. A
 /// flexible occurrence of the design keeps its own values.
-pub(super) fn at_rest(source: &DocState) -> DocState {
+fn at_rest(source: &DocState) -> DocState {
+    at_rest_but(source, &BTreeSet::new())
+}
+
+/// [`at_rest`] but for the joints `kept`, which keep their drives and
+/// drags as the file has them (mitcad#2902, [`rest_pose`]).
+fn at_rest_but(source: &DocState, kept: &BTreeSet<FeatureUid>) -> DocState {
     let mut posed = source.clone();
     let params = &source.parameters;
     let value = |id: Option<ParamId>| id.and_then(|id| params.value(id));
     for f in &mut posed.features {
+        if kept.contains(&f.uid) {
+            continue;
+        }
         let mut def = f.def.clone();
         let changed = match &mut def {
             FeatureDef::Joint(j) => {
@@ -241,6 +276,196 @@ pub(super) fn at_rest(source: &DocState) -> DocState {
         }
     }
     posed
+}
+
+/// Whether a feature is a relationship a linked tree reads: a joint, an
+/// as-built joint, a constraint set or a motion link.
+fn is_relation(def: &FeatureDef) -> bool {
+    matches!(
+        def,
+        FeatureDef::Joint(_)
+            | FeatureDef::AsBuiltJoint(_)
+            | FeatureDef::ConstraintSet(_)
+            | FeatureDef::MotionLink(_)
+    )
+}
+
+/// The relationships of an evaluated design that hold.
+fn holding_relations<S>(
+    state: &DocState,
+    result: &crate::recompute::Recomputed<S>,
+) -> BTreeSet<FeatureUid> {
+    result
+        .results
+        .iter()
+        .filter(|r| r.status.is_ok())
+        .filter(|r| state.entry(r.uid).is_some_and(|e| is_relation(&e.def)))
+        .map(|r| r.uid)
+        .collect()
+}
+
+/// The joints and as-built joints of the mechanisms of `source` that the
+/// relationships `failing` belong to (mitcad#2902): the relationships
+/// before the marker joined to them through the occurrences they join
+/// (the top-level occurrences of their paths in their component, a rigid
+/// group's members joining its occurrences) and through motion links.
+fn mechanism_joints(source: &DocState, failing: &BTreeSet<FeatureUid>) -> BTreeSet<FeatureUid> {
+    type Part = (ComponentUid, OccurrenceUid);
+    let mut parts_of = BTreeMap::<FeatureUid, Vec<Part>>::new();
+    let mut linked = Vec::<(FeatureUid, FeatureUid)>::new();
+    let end = source.marker.min(source.features.len());
+    let active = || source.features[..end].iter().filter(|f| !f.suppressed);
+    // Fixed occurrences join nothing: grounded ones, and those a rigid
+    // group joins to one.
+    let a = &source.assembly;
+    let mut fixed: BTreeSet<OccurrenceUid> = a
+        .occurrences
+        .iter()
+        .filter(|o| o.grounded)
+        .map(|o| o.uid)
+        .collect();
+    for f in active() {
+        if let FeatureDef::RigidGroup(g) = &f.def
+            && g.occurrences.iter().any(|o| fixed.contains(o))
+        {
+            fixed.extend(g.occurrences.iter().copied());
+        }
+    }
+    for f in active() {
+        let c = f.component;
+        let top = |path: &[OccurrenceUid]| {
+            path.first()
+                .filter(|o| !fixed.contains(*o))
+                .map(|o| (c, *o))
+        };
+        let parts: Vec<Part> = match &f.def {
+            FeatureDef::Joint(j) => [top(&j.a.occurrence.0), top(&j.b.occurrence.0)]
+                .into_iter()
+                .flatten()
+                .collect(),
+            FeatureDef::AsBuiltJoint(j) => {
+                [top(&j.a.0), top(&j.b.0)].into_iter().flatten().collect()
+            }
+            FeatureDef::RigidGroup(g) => g
+                .occurrences
+                .iter()
+                .filter_map(|o| top(std::slice::from_ref(o)))
+                .collect(),
+            FeatureDef::ConstraintSet(set) => set
+                .rows
+                .iter()
+                .flat_map(|row| {
+                    [&row.a, &row.b]
+                        .into_iter()
+                        .chain(row.a2.iter())
+                        .chain(row.b2.iter())
+                })
+                .filter_map(|o| top(&o.occurrence.0))
+                .collect(),
+            FeatureDef::MotionLink(l) => {
+                linked.push((f.uid, l.a.joint));
+                linked.push((f.uid, l.b.joint));
+                Vec::new()
+            }
+            _ => continue,
+        };
+        parts_of.insert(f.uid, parts);
+    }
+    let mut reached = failing.clone();
+    loop {
+        let parts: BTreeSet<Part> = reached
+            .iter()
+            .filter_map(|uid| parts_of.get(uid))
+            .flatten()
+            .copied()
+            .collect();
+        let mut next = reached.clone();
+        next.extend(
+            parts_of
+                .iter()
+                .filter(|(_, p)| p.iter().any(|x| parts.contains(x)))
+                .map(|(uid, _)| *uid),
+        );
+        for (a, b) in &linked {
+            if next.contains(a) || next.contains(b) {
+                next.insert(*a);
+                next.insert(*b);
+            }
+        }
+        if next.len() == reached.len() {
+            break;
+        }
+        reached = next;
+    }
+    reached
+        .into_iter()
+        .filter(|uid| {
+            source.entry(*uid).is_some_and(|e| {
+                matches!(e.def, FeatureDef::Joint(_) | FeatureDef::AsBuiltJoint(_))
+            })
+        })
+        .collect()
+}
+
+/// A design posed as a linked tree reads it: the state, its evaluation and
+/// the line saying that a mechanism keeps the file's values ([`rest_pose`]).
+pub(super) type RestPose<S> = (DocState, crate::recompute::Recomputed<S>, Option<String>);
+
+/// The design `source` as a linked tree reads it, evaluated (mitcad#2695,
+/// mitcad#2902): [`at_rest`], but a mechanism of it with a relationship
+/// that does not hold at rest keeps the drives and drags the file has
+/// ([`mechanism_joints`]) when more of its relationships hold so, with a
+/// line saying so (`file` names the design in it). A mechanism whose rest
+/// values do not hold together (a closed loop that cannot close with every
+/// free motion at rest) would else lose those relationships: the parts
+/// they place would come in loose and could not move together. `cache`
+/// serves all the evaluations.
+pub(super) fn rest_pose<K: Kernel>(
+    kernel: &K,
+    source: &DocState,
+    cache: &mut Cache<K::Shape>,
+    monitor: Option<&Arc<crate::monitor::RecomputeMonitor>>,
+    file: &str,
+) -> Result<RestPose<K::Shape>, ModelError> {
+    let posed = at_rest(source);
+    let result = recompute(kernel, &posed, cache, monitor)?;
+    let held = holding_relations(&posed, &result);
+    let failing: BTreeSet<FeatureUid> = source.features[..source.marker.min(source.features.len())]
+        .iter()
+        .filter(|f| !f.suppressed && is_relation(&f.def) && !held.contains(&f.uid))
+        .map(|f| f.uid)
+        .collect();
+    if failing.is_empty() {
+        return Ok((posed, result, None));
+    }
+    let kept = mechanism_joints(source, &failing);
+    if kept.is_empty() {
+        return Ok((posed, result, None));
+    }
+    let mut saved = at_rest_but(source, &kept);
+    let mut again = recompute(kernel, &saved, cache, monitor)?;
+    // Only the mechanisms that hold so: one that fails as the file has it
+    // too stays at rest.
+    let now = holding_relations(&saved, &again);
+    let recovered: BTreeSet<FeatureUid> = failing.intersection(&now).copied().collect();
+    if recovered.is_empty() {
+        return Ok((posed, result, None));
+    }
+    let only = mechanism_joints(source, &recovered);
+    if only != kept {
+        saved = at_rest_but(source, &only);
+        again = recompute(kernel, &saved, cache, monitor)?;
+    }
+    if holding_relations(&saved, &again).len() <= held.len() {
+        return Ok((posed, result, None));
+    }
+    let line = format!(
+        "Some joints of {} do not hold together at their rest values, so they keep the \
+         positions the file was saved with; give them rest values at which they hold together \
+         to bring them in at rest",
+        super::components::file_label(file)
+    );
+    Ok((saved, again, Some(line)))
 }
 
 /// Resolved part names for the picker and a message for each missing part.
@@ -817,15 +1042,17 @@ impl<K: Kernel> Document<K> {
         existing: Option<(ComponentUid, &LinkTree)>,
         top: Option<&LinkTop>,
     ) -> Result<TreeRead, ModelError> {
-        // Its joints at rest (mitcad#2695): what the file was left driven
-        // or dragged to moves nothing here.
-        let posed = at_rest(source);
-        let source = &posed;
         let kernel = &self.kernel;
         // A cancel (P7) stops this too.
         let monitor = self.monitor.as_ref();
-        let result = recompute(kernel, source, &mut Cache::default(), monitor)?;
+        // Its joints at rest (mitcad#2695): what the file was left driven
+        // or dragged to moves nothing here; a mechanism that does not hold
+        // at rest keeps its saved values (mitcad#2902).
+        let (posed, result, rest_line) =
+            rest_pose(kernel, source, &mut Cache::default(), monitor, path)?;
+        let source = &posed;
         let mut mounts = super::mounts::evaluated_mounts(source, &result);
+        super::mounts::measure_feet(kernel, source, &result, &mut mounts);
         if let Some(top) = top {
             mounts = mounts_in_top(top, mounts);
         }
@@ -837,7 +1064,8 @@ impl<K: Kernel> Document<K> {
             .filter(|(_, c)| c.is_root())
             .map(|(body, _)| *body)
             .collect();
-        let (parts, messages) = tree_parts(&a, &root_bodies, &names, path, chosen);
+        let (parts, mut messages) = tree_parts(&a, &root_bodies, &names, path, chosen);
+        messages.extend(rest_line);
         let envelope_body = |component, body| {
             a.component(component)
                 .and_then(|c| c.link.as_ref())
@@ -944,6 +1172,7 @@ impl<K: Kernel> Document<K> {
                     bodies,
                     looks,
                     properties: board_properties(source, c.uid),
+                    purchased: source.purchased_rows_of(c.uid),
                 });
             }
         }
@@ -1072,6 +1301,14 @@ impl<K: Kernel> Document<K> {
                 }
             }
         }
+        // The design's own purchased items, with its one component's when
+        // it stands for that (mitcad#2941); chosen parts list those of the
+        // components chosen only.
+        let root_purchased = if parts.is_some() {
+            Vec::new()
+        } else {
+            source.inserted_purchased_rows(top.map_or(ComponentUid::ROOT, |t| t.component))
+        };
         Ok(TreeRead {
             root,
             root_looks,
@@ -1082,6 +1319,7 @@ impl<K: Kernel> Document<K> {
             parts,
             messages,
             top: top.copied(),
+            root_purchased,
         })
     }
 }
@@ -1166,6 +1404,10 @@ impl DocState {
             top: read.top,
             ..LinkTree::default()
         };
+        // The design's own purchased items (mitcad#2941).
+        if let Some(c) = self.assembly.component_mut(made) {
+            c.purchased = read.root_purchased.clone();
+        }
         let mut placed = PlacedTree::new(made);
         for c in &read.components {
             let record = self.new_tree_component(c, file)?;
@@ -1214,6 +1456,10 @@ impl DocState {
         let added = self.add_feature_in(&tree_base(c.bodies.clone(), file), None, component)?;
         self.give_new_link_looks(added.uid, &c.looks)?;
         self.follow_board_properties(component, &c.properties);
+        // Its purchased items in the design (mitcad#2941).
+        if let Some(def) = self.assembly.component_mut(component) {
+            def.purchased = c.purchased.clone();
+        }
         Ok(LinkedComponent {
             source: c.source,
             name: c.name.clone(),
@@ -1250,6 +1496,58 @@ impl DocState {
         let name = (!f.name.trim().is_empty() && self.check_feature_name(&f.name).is_ok())
             .then(|| f.name.clone());
         Ok(self.add_feature_in(def, name.as_deref(), component)?.uid)
+    }
+
+    /// The relationships made for a linked design read again, in the
+    /// order the design's timeline has them (mitcad#2902): `kept` is in
+    /// that order. One that stands after the next one here (new in the
+    /// design, so added at the end, or moved earlier in the design's
+    /// timeline) goes just before that one, unless it would pass a feature
+    /// it uses; one made new now (`fresh`) goes just after the one before
+    /// it, as reading the design the first time places it, before the
+    /// features this design added after the link. A rigid group joins its
+    /// members for the joints after it only: added at the end, one the
+    /// design has before its joints, or a new one before this design's
+    /// joints on the linked parts, would hold nothing together for them.
+    fn order_tree_features(&mut self, kept: &[LinkedFeature], fresh: &BTreeSet<FeatureUid>) {
+        let moved = |state: &mut DocState, at: usize, to: usize| {
+            let uses = state.features[at].def.references().features;
+            if state.features[to..at].iter().any(|f| uses.contains(&f.uid)) {
+                return;
+            }
+            let entry = state.features.remove(at);
+            state.features.insert(to, entry);
+            // Brought before the marker from after it: the marker's
+            // feature stays the last evaluated.
+            if at >= state.marker && to < state.marker {
+                state.marker += 1;
+            }
+        };
+        for i in 1..kept.len() {
+            if !fresh.contains(&kept[i].feature) {
+                continue;
+            }
+            let (Some(before), Some(at)) = (
+                self.position(kept[i - 1].feature),
+                self.position(kept[i].feature),
+            ) else {
+                continue;
+            };
+            if at > before + 1 {
+                moved(self, at, before + 1);
+            }
+        }
+        for i in (0..kept.len().saturating_sub(1)).rev() {
+            let (Some(at), Some(next)) = (
+                self.position(kept[i].feature),
+                self.position(kept[i + 1].feature),
+            ) else {
+                continue;
+            };
+            if at > next {
+                moved(self, at, next);
+            }
+        }
     }
 
     /// The occurrences inside the linked component flexible as the design
@@ -1297,7 +1595,12 @@ impl DocState {
     }
 
     /// A joint's limits now: per motion its least and greatest value.
-    fn joint_limits(&self, joint: FeatureUid) -> BTreeMap<Motion, (Option<f64>, Option<f64>)> {
+    /// Also what a drive in a flexible occurrence is held to
+    /// (mitcad#2911, `Document::drive_flexible_joint`).
+    pub(super) fn joint_limits(
+        &self,
+        joint: FeatureUid,
+    ) -> BTreeMap<Motion, (Option<f64>, Option<f64>)> {
         let limits = match self.entry(joint).map(|e| &e.def) {
             Some(FeatureDef::Joint(j)) => &j.limits,
             Some(FeatureDef::AsBuiltJoint(j)) => &j.limits,
@@ -1717,6 +2020,15 @@ impl DocState {
         // The root's own bodies and mount frames.
         super::mounts::update_linked_mounts(self, made, &read.mounts)?;
         self.set_tree_bodies(link.feature, read.root.clone(), &read.root_looks)?;
+        // A board's bodies keep the names its design gives them
+        // (mitcad#3006).
+        if link.board.is_some() {
+            self.name_board_bodies(link.feature);
+        }
+        // The design's own purchased items now (mitcad#2941).
+        if let Some(c) = self.assembly.component_mut(made) {
+            c.purchased = read.root_purchased.clone();
+        }
         for (feature, bodies) in envelopes {
             self.set_tree_bodies(feature, bodies, &[])?;
         }
@@ -1746,6 +2058,10 @@ impl DocState {
                         if let Some(def) = self.assembly.component_mut(component) {
                             def.name = name;
                         }
+                    }
+                    // Its purchased items in the design now (mitcad#2941).
+                    if let Some(def) = self.assembly.component_mut(component) {
+                        def.purchased = c.purchased.clone();
                     }
                     self.assembly.set_policy(component, c.policy);
                     tree.components[i].name = c.name.clone();
@@ -1938,6 +2254,12 @@ impl DocState {
             removed.extend(self.dependents(&gone));
             self.remove_features(&removed);
         }
+        let fresh: BTreeSet<FeatureUid> = kept
+            .iter()
+            .map(|k| k.feature)
+            .filter(|uid| !prior_tree.features.iter().any(|row| row.feature == *uid))
+            .collect();
+        self.order_tree_features(&kept, &fresh);
         tree.features = kept;
         let remap = LinkPathRemap {
             root: made,
@@ -2026,6 +2348,13 @@ impl DocState {
         // The parts the design no longer has: those a feature of this
         // design uses stay where they are, with their saved bodies and a
         // line; the others go, with the components no longer placed.
+        // A part the design no longer has lists none of its purchased
+        // items (mitcad#2941).
+        for record in tree.components.iter().filter(|t| t.gone) {
+            if let Some(def) = self.assembly.component_mut(record.component) {
+                def.purchased.clear();
+            }
+        }
         let used = self.used_outside(&tree, made);
         let mut dropped = BTreeSet::new();
         for record in tree.occurrences.iter().filter(|t| t.gone) {

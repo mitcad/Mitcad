@@ -4399,7 +4399,9 @@ fn a_part_extrusion_of_a_helix_is_freecads_prism_of_it() {
     );
     let (doc, report) = import_with(file, Vec::new(), MockKernel::default(), false);
     let ribbon = feature(&report, "Ribbon");
-    assert_eq!(ribbon.outcome, ObjectOutcome::Partial, "{ribbon:?}");
+    // (mitcad#2896) The Helix Curve has the Part helix's sizes: nothing of
+    // FreeCAD's definition is left out.
+    assert_eq!(ribbon.outcome, ObjectOutcome::Parametric, "{ribbon:?}");
     assert_eq!(ribbon.mitcad, "extrude", "{ribbon:?}");
     assert!(
         ribbon.notes.iter().any(|n| n
@@ -4453,6 +4455,102 @@ fn a_part_extrusion_of_a_helix_is_freecads_prism_of_it() {
         number(&doc, &extrude["extent"]["distance"]),
         2.0,
         "{extrude}"
+    );
+    for uid in &ribbon.features {
+        let status = doc.status(feature_uid(uid));
+        assert!(
+            status.and_then(|s| s.error()).is_none(),
+            "{uid}: {status:?}"
+        );
+    }
+}
+
+#[test]
+fn a_part_helix_extrusion_s_helix_curve_follows_the_helix_s_expressions() {
+    // (mitcad#2896) A Part helix whose Pitch and Height VarSet values
+    // drive (5 and 20), at radius 10, extruded 2 up: its Helix Curve's
+    // pitch is the pitch parameter, its turns Height / Pitch, its radius
+    // FreeCAD's number; a change of the pitch parameter changes the
+    // helix the extrusion is made of.
+    let xml = document(&[
+        (
+            "App::VarSet",
+            "VarSet",
+            format!(
+                "{}{}",
+                variable("P", "Length", "<Float value=\"5\"/>"),
+                variable("H", "Length", "<Float value=\"20\"/>")
+            ),
+        ),
+        (
+            "Part::Helix",
+            "Coil",
+            format!(
+                "{}{}{}{}{}{}",
+                float("Pitch", 5.0),
+                float("Height", 20.0),
+                float("Radius", 10.0),
+                placement([0.0; 3], [0.0, 0.0, 1.0], 0.0),
+                expressions(&[(".Pitch", "VarSet.P"), (".Height", "VarSet.H")]),
+                shape("Coil.brp")
+            ),
+        ),
+        (
+            "Part::Extrusion",
+            "Ribbon",
+            part_extrusion("Coil", false, 0, [0.0, 0.0, 1.0], &float("LengthFwd", 2.0)),
+        ),
+    ]);
+    let file = fcstd(
+        &xml,
+        None,
+        &[
+            ("Coil.brp", b"0 coil"),
+            ("CoilExtrusion.brp", b"1 ribbon,sheet"),
+        ],
+    );
+    let (mut doc, report) = import_with(file, Vec::new(), MockKernel::default(), false);
+    let ribbon = feature(&report, "Ribbon");
+    assert_eq!(ribbon.outcome, ObjectOutcome::Parametric, "{ribbon:?}");
+    for (path, name) in [(".Pitch", "P"), (".Height", "H")] {
+        let row = expression_row(&report, "Coil", path);
+        assert_eq!(row.outcome, ExpressionOutcome::Expression, "{row:?}");
+        assert_eq!(row.mitcad.as_deref(), Some(name), "{row:?}");
+    }
+    let defs = defs_of(&doc, &report, "Ribbon");
+    let helix = &defs[0];
+    assert_eq!(helix["type"], "helix_curve", "{helix}");
+    // The parameter itself, or a value whose expression is it.
+    let follows = |v: &serde_json::Value, want: &str| {
+        v.as_str() == Some(want) || expression_of(&doc, v) == want
+    };
+    assert!(follows(&helix["pitch"], "P"), "{helix}");
+    assert!(follows(&helix["revolutions"], "H / P"), "{helix}");
+    assert_eq!(number(&doc, &helix["pitch"]), 5.0, "{helix}");
+    assert_eq!(number(&doc, &helix["revolutions"]), 4.0, "{helix}");
+    assert_eq!(number(&doc, &helix["radius"]), 10.0, "{helix}");
+    // The pitch parameter changed: 5 turns of 4 at radius 10.
+    doc.set_parameter_expression("P", "4 mm", None).unwrap();
+    let helix_uid = feature_uid(&ribbon.features[0]);
+    let made = doc.feature_curve(helix_uid).expect("a curve");
+    let [piece] = made.as_slice() else {
+        panic!("one piece: {made:?}");
+    };
+    let mitcad_model::Curve3::Helix {
+        radius,
+        pitch,
+        start,
+        end,
+        ..
+    } = &piece.curve
+    else {
+        panic!("an exact helix: {:?}", piece.curve);
+    };
+    assert!((radius - 10.0).abs() < 1e-12, "{piece:?}");
+    assert!((pitch.abs() - 4.0).abs() < 1e-12, "{piece:?}");
+    assert!(
+        ((end - start).abs() - 5.0 * std::f64::consts::TAU).abs() < 1e-9,
+        "{piece:?}"
     );
     for uid in &ribbon.features {
         let status = doc.status(feature_uid(uid));
@@ -9474,5 +9572,121 @@ fn a_coordinate_system_nothing_uses_is_skipped_its_planes_are_not() {
     for name in ["XZ_Plane001", "Origin", "XY_Plane"] {
         let it = item(&report, name);
         assert_eq!(it.outcome, ObjectOutcome::Included, "{it:?}");
+    }
+}
+
+#[test]
+fn freecad_0_21_growing_helices_take_its_construction() {
+    // mitcad#2818: FreeCAD 0.21 builds a growing helix along another path
+    // and frame than 1.0 and 1.1, so a file it saved gets its construction:
+    // a reversed helix narrowing at 8 degrees and a left-handed one growing
+    // 0.5 a turn (Mode height-turns-growth), as in the files that fell back.
+    let body = |name: &str, profile: &str, helix: &str| {
+        (
+            "PartDesign::Body",
+            name.to_owned(),
+            format!(
+                "{}{}{}",
+                shape(&format!("{name}.brp")),
+                links("Group", "App::PropertyLinkList", &[profile, helix]),
+                link("Tip", helix)
+            ),
+        )
+    };
+    let objects = [
+        body("Narrowing", "NarrowingProfile", "NarrowingHelix"),
+        (
+            "Sketcher::SketchObject",
+            "NarrowingProfile".to_owned(),
+            geometry(&[round([10.0, 80.0], 1.0)]),
+        ),
+        (
+            "PartDesign::AdditiveHelix",
+            "NarrowingHelix".to_owned(),
+            format!(
+                "{}{}{}{}{}{}{}{}",
+                link_sub("Profile", "NarrowingProfile", &[]),
+                link_sub("ReferenceAxis", "NarrowingProfile", &["V_Axis"]),
+                float("Pitch", 4.0),
+                float("Height", 12.0),
+                float("Angle", -8.0),
+                flag("Reversed", true),
+                enumeration("Mode", 0),
+                shape("NarrowingHelix.brp")
+            ),
+        ),
+        body("GrowingLeft", "GrowingLeftProfile", "GrowingLeftHelix"),
+        (
+            "Sketcher::SketchObject",
+            "GrowingLeftProfile".to_owned(),
+            geometry(&[round([8.0, 120.0], 1.0)]),
+        ),
+        (
+            "PartDesign::AdditiveHelix",
+            "GrowingLeftHelix".to_owned(),
+            format!(
+                "{}{}{}{}{}{}{}{}",
+                link_sub("Profile", "GrowingLeftProfile", &[]),
+                link_sub("ReferenceAxis", "GrowingLeftProfile", &["V_Axis"]),
+                float("Height", 15.0),
+                float("Turns", 3.0),
+                float("Growth", 0.5),
+                flag("LeftHanded", true),
+                enumeration("Mode", 3),
+                shape("GrowingLeftHelix.brp")
+            ),
+        ),
+    ];
+    let objects: Vec<(&str, &str, String)> = objects
+        .iter()
+        .map(|(t, n, p)| (*t, n.as_str(), p.clone()))
+        .collect();
+    let files: &[(&str, &[u8])] = &[
+        ("Narrowing.brp", b"5 narrowing"),
+        ("NarrowingHelix.brp", b"5 narrowing helix"),
+        ("GrowingLeft.brp", b"5 growing"),
+        ("GrowingLeftHelix.brp", b"5 growing helix"),
+    ];
+    let saved_by = |version: &str| {
+        let xml = document(&objects).replace("1.0R39319 (Git)", version);
+        let (doc, report) = import_with(
+            fcstd(&xml, None, files),
+            Vec::new(),
+            MockKernel::default(),
+            false,
+        );
+        let def = |name: &str| {
+            let it = feature(&report, name);
+            assert_eq!(it.outcome, ObjectOutcome::Parametric, "{it:?}");
+            defs_of(&doc, &report, name).pop().unwrap()
+        };
+        (def("NarrowingHelix"), def("GrowingLeftHelix"))
+    };
+    let (narrowing, left) = saved_by("0.21R33771 (Git)");
+    // Reversed: down the axis; narrowing: the pitch times the tangent of
+    // the angle; left-handed, growing by the file's growth.
+    assert_eq!(narrowing["type"], "helix", "{narrowing}");
+    assert_eq!(narrowing["flip"], true, "{narrowing}");
+    assert_eq!(narrowing["construction"], "freecad_0_21", "{narrowing}");
+    assert_eq!(left["left_handed"], true, "{left}");
+    assert_eq!(left["construction"], "freecad_0_21", "{left}");
+    // The same helices saved by 1.0 (and 1.1) take 1.0's construction.
+    let (narrowing, left) = saved_by("1.0R39319 (Git)");
+    assert_eq!(narrowing["construction"], "freecad", "{narrowing}");
+    assert_eq!(left["construction"], "freecad", "{left}");
+    // The rule: before 1.0 (a known version) 0.21's.
+    use mitcad_freecad::version::Version;
+    for (text, construction) in [
+        ("0.21R33771 (Git)", "freecad_0_21"),
+        ("0.20.2R29603 (Git)", "freecad_0_21"),
+        ("1.0.2R39319 (Git)", "freecad"),
+        ("1.1.4R44000 (Git)", "freecad"),
+        ("", "freecad"),
+    ] {
+        assert_eq!(
+            features::helix_construction(&Version::parse(text)),
+            construction,
+            "{text}"
+        );
     }
 }

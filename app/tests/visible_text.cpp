@@ -60,6 +60,19 @@ int visibleTextTests() {
   CHECK(ids("F4 + Left drag").isEmpty());
   CHECK(ids("F3 is used by both Fit Point Spline and Command Search in a sketch. Change one of them.").isEmpty());
   CHECK(ids("the F1 key opens the user guide").isEmpty());
+  // A key as the other way to do an action, or followed by what it does
+  // (mitcad#3139: the Parameters dialog's group row tooltip).
+  CHECK(ids("Group Size: double-click or F2 renames it").isEmpty());
+  CHECK(ids("Enter or F2").isEmpty());
+  CHECK(ids("Ctrl+R or F5").isEmpty());
+  CHECK(ids("F2 renames the row").isEmpty());
+  // Real ids next to the same words are still found.
+  CHECK(ids("Sketch1 or F2 failed") == QStringList{QStringLiteral("F2")});
+  CHECK(ids("F2 failed: the profile is open") == QStringList{QStringLiteral("F2")});
+  CHECK(ids("double-click or F2:side0") == QStringList{QStringLiteral("F2")});
+  CHECK(ids("double-click or F2:side(c1)").contains(QStringLiteral("F2:side")));
+  CHECK(ids("Enter or F2.b0") == QStringList{QStringLiteral("F2")});
+  CHECK(ids("Group of F2: double-click renames it") == QStringList{QStringLiteral("F2")});
   CHECK(ids("M8 screw, H7/g6, A4 paper, #c4c4c4, 0.60.0").isEmpty());
   CHECK(ids("Area: 1200 mm², Perimeter: 140 mm").isEmpty());
 
@@ -149,6 +162,20 @@ int visibleTextTests() {
   CHECK(shown.title == QStringLiteral("Dimension d1 in Sketch3"));
   CHECK(shown.measurements.contains(QStringLiteral("Value: <b>50 mm")));
   CHECK(clean(shown));
+  // In a design in cm (mitcad#2787): the same items in the design's unit.
+  const auto cardIn = [&](SelectKind kind, const QString& item, const QString& unit) {
+    return sketchItemCard(SelectionItem{kind, QStringLiteral("F3"), item, QString()}, sketch,
+                          QStringLiteral("Sketch3"), name, unit);
+  };
+  shown = cardIn(SelectKind::Profile, key, QStringLiteral("cm"));
+  CHECK(shown.measurements.contains(QStringLiteral("Area: <b>12 cm²")));
+  CHECK(shown.measurements.contains(QStringLiteral("Perimeter: <b>14 cm")));
+  shown = cardIn(SelectKind::SketchCurve, QStringLiteral("c5"), QStringLiteral("cm"));
+  CHECK(shown.measurements.contains(QStringLiteral("Radius: <b>0.5 cm")));
+  CHECK(shown.measurements.contains(QStringLiteral("Diameter: <b>1 cm")));
+  shown = cardIn(SelectKind::SketchDimension, QStringLiteral("k7"), QStringLiteral("cm"));
+  CHECK(shown.measurements.contains(QStringLiteral("Value: <b>5 cm")));
+  CHECK(!shown.measurements.contains(QStringLiteral("mm")));
   // A region the answer does not have (a key from before an edit) and no
   // answer at all: named, not measured, and never by its key.
   shown = sketchItemCard(SelectionItem{SelectKind::Profile, QStringLiteral("F3"), QStringLiteral("r{c9}"), QString()},

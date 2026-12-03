@@ -664,3 +664,127 @@ fn the_bug_reporting_guide_covers_the_seven_kinds_of_evidence_with_valid_calls()
         "{calls} calls, {queries} queries"
     );
 }
+
+// The feature-request topic (mitcad#2626): the guide Send Feedback's Refine
+// with AI points the chat's agent at, so that it can be improved without
+// code changes.
+
+#[test]
+fn the_feature_request_guide_asks_what_why_and_how_and_fills_the_form_with_a_valid_call() {
+    let id = "feature-request";
+    let text = topic_text(id);
+    let mut session = ready();
+    let (index, _) = lookup(&mut session, json!({"guide": "index"}));
+    assert!(index["text"].as_str().unwrap().contains(
+        "- [feature-request](references/feature-request.md): when the user pressed Refine with AI"
+    ));
+    let (answer, is_error) = lookup(&mut session, json!({"guide": id}));
+    assert!(!is_error);
+    assert_eq!(answer["text"], text);
+    // The live server answers it without the application: the chat's agent
+    // reads it there.
+    let mut live = LiveSession::new();
+    let respond = |live: &mut LiveSession, message: Value| match live.prepare(message).unwrap() {
+        PreparedMessage::Response(response) => response,
+        PreparedMessage::Tool { .. } => panic!("the protocol answers it"),
+    };
+    let initialize = request(
+        1,
+        "initialize",
+        json!({
+            "protocolVersion": PROTOCOL_VERSION,
+            "capabilities": {},
+            "clientInfo": {"name": "test", "version": "1"}
+        }),
+    );
+    respond(&mut live, initialize).unwrap();
+    assert!(
+        respond(
+            &mut live,
+            json!({"jsonrpc": "2.0", "method": "notifications/initialized"})
+        )
+        .is_none()
+    );
+    let response = respond(
+        &mut live,
+        request(
+            5,
+            "tools/call",
+            json!({"name": "model_reference", "arguments": {"guide": id}}),
+        ),
+    )
+    .unwrap();
+    assert_eq!(response["result"]["isError"], false);
+    assert_eq!(response["result"]["structuredContent"]["text"], text);
+    // The ticket's rules.
+    for point in [
+        "**What:**",
+        "**Why:**",
+        "**How it would be used:**",
+        "Ask only what is missing: one or two short questions",
+        "A few rounds at most",
+        "No leading questions",
+        "No promises",
+        "`ui_command` with\n   search words",
+        "`model_reference`\n   with search",
+        "whether the user has tried\n   it and whether it is enough",
+        "leave sending\n   to the user",
+        "Me Too",
+        "You never send it",
+        "Existing features: Hole (Design › Solid) — tried: yes; enough: no, because",
+        "the form writes \"none found\"",
+    ] {
+        assert!(text.contains(point), "feature-request: {point}");
+    }
+    // Its example call is valid for the live tool.
+    let refine = catalog::live_tools()
+        .into_iter()
+        .find(|tool| tool["name"] == "feedback_refine")
+        .unwrap();
+    let example = text
+        .split_once("```json\n")
+        .unwrap()
+        .1
+        .split_once("\n```")
+        .unwrap()
+        .0;
+    let call: Value = serde_json::from_str(example).unwrap();
+    assert_eq!(call["name"], "feedback_refine");
+    catalog::validate(&call["arguments"], &refine["inputSchema"], "arguments").unwrap();
+}
+
+#[test]
+fn the_configurable_designs_guide_inserts_an_installed_library_component() {
+    // mitcad#2691: a configurable library component is inserted and
+    // configured with model_command alone, from a library installed in
+    // MitCad; both servers permit what the topic names.
+    let vocabulary = permitted();
+    let text = topic_text("configurable-designs");
+    for name in ["insert_component", "set_component_parameters"] {
+        assert!(
+            vocabulary.commands.iter().any(|known| known == name),
+            "{name}"
+        );
+        assert!(text.contains(&format!("`{name}`")), "{name}");
+    }
+    for name in ["installed_libraries", "configure", "mount_preview", "form"] {
+        assert!(
+            vocabulary.queries.iter().any(|known| known == name),
+            "{name}"
+        );
+        assert!(text.contains(&format!("`{name}`")), "{name}");
+    }
+    assert!(text.contains("install it in MitCad"));
+    // The schema says which form runs, in both servers.
+    for live in [true, false] {
+        let schema = command_schema("insert_component", &vocabulary, live).unwrap();
+        let restrictions = schema["x-mitcad-restrictions"].to_string();
+        assert!(
+            restrictions.contains("install it in MitCad first"),
+            "{restrictions}"
+        );
+        assert!(restrictions.contains("copy_into_project"));
+        let library = &schema["properties"]["library"];
+        assert!(library["properties"]["component"].is_object());
+    }
+}

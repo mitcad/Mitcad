@@ -73,7 +73,7 @@ A library holds data only:
 | `authors`, `homepage`, `sources` | For the attribution and the data's origin |
 | `units` | `mm` |
 | `categories` | `id` and `name` of the groups that components belong to. Optional: `parent` ([Groups](#groups)) |
-| `components` | Required: `id`, `path` (a `.mitcad` file) and `name`. Optional: `category` (one id or a list, [Groups](#groups)), `categories`, `standard`, `description`, `keywords` (or `tags`), `preview` (a PNG), `row_previews`, `license` (instead of the library's), `non_printable` (instead of the library's), `designation`, `supplier`, `part_number`, `supplier_url`, `rows` (the rows' standards and suppliers' articles, [Standards and suppliers of rows](#standards-and-suppliers-of-rows)), `build` and `mounts` ([Mount frames](#mount-frames)) |
+| `components` | Required: `id`, `path` (a `.mitcad` file) and `name`. Optional: `category` (one id or a list, [Groups](#groups)), `categories`, `standard`, `description`, `keywords` (or `tags`), `preview` (a PNG), `row_previews`, `license` (instead of the library's), `non_printable` (instead of the library's), `designation`, `supplier`, `part_number`, `supplier_url`, `rows` (the rows' standards and suppliers' articles, [Standards and suppliers of rows](#standards-and-suppliers-of-rows)), `build` and `mounts` ([Mount frames](#mount-frames)), `parts` ([Parts](#parts)) |
 | `suppliers` | Optional: the suppliers the rows' articles name, each `id`, `name` and `url` ([Standards and suppliers of rows](#standards-and-suppliers-of-rows)) |
 | `replaces` | Optional: the ids the library had before (`["mitcad-fasteners"]`). An index's library of such an id is not listed beside this one ([A community index](#a-community-index)) |
 | `materials`, `printers`, `processes` | Optional: the library's materials and print profiles, each `id` and `path` ([Materials and print profiles](#materials-and-print-profiles)) |
@@ -413,9 +413,25 @@ the inserted component, worked out with the component's options, as many
 times as the component is placed: a case with four magnets per cell
 lists twelve for three cells, and twenty-four when it is placed twice. A
 pin cut to a length is listed with the length in its designation
-(`Hinge pin, 148 mm`). Items of a design inserted without options are not
-listed; give such a design options when what it needs to buy depends on
-them.
+(`Hinge pin, 148 mm`).
+
+A design inserted without options, linked or copied, lists its items
+too (mitcad#2941), worked out with its own parameters when it is
+inserted and again whenever its file or library part is read again. The
+items of designs inside an inserted design come along at every level and
+count every placement: a design with two pins placed twice in a design
+that is placed twice lists eight. A parts list on a drawing view lists
+the purchased items of what the view shows the same way, each as a row
+of its own. A design inserted without options always lists the items
+its own parameters give; give it options when what it needs to buy
+depends on them.
+
+A library part inserted with options lists the items of the designs
+inside it too, as its options give them (mitcad#2950). Converted to
+features, a part keeps its items as they were when it was converted. A
+component saved as a design of its own takes its items into the new
+design, and a design placed before its items were listed takes them
+when the design that holds it is opened.
 
 ### Mount frames
 
@@ -423,7 +439,7 @@ Any component can say where it mounts. Examples: a light fitting on a
 ceiling or a wall, a screw in a hole, a bin on the cells of a
 baseplate. Its design marks a Joint Origin as a **mount frame**. In
 the application, this is Joint Origin's Mount Frame check
-([app/COMMANDS.md](../app/COMMANDS.md#joints)). In the commands, it is
+([app/COMMANDS.md](../app/COMMANDS-2.md#joints)). In the commands, it is
 the `mount` of a `joint_origin`
 ([commands.md](../core/model-api/src/commands-2.md#mount-frames)). The
 mark gives the frame's name, what it mounts on and how the component can
@@ -436,8 +452,22 @@ that name. It is fixed.
 | `face` | On the face that the component lies with. Its z points out of the component | A flat face or a plane, where you click, face to face | `rigid` (fixed), `planar` (free on the face: it slides and turns), `revolute` (it turns) |
 | `shaft` | On a screw's or a pin's axis, at the face that bears on the hole's rim (under a head). Its z goes along the shank towards the tip | A hole: its round face or its rim, at the end towards the viewer, coaxial | `rigid`, `revolute`, `cylindrical` (it turns and slides), `slider` (it slides along the axis) |
 | `hole` | On the axis of the component's hole. Its z points out of the face that goes on | A shaft: its round face or its end rim | As `shaft` |
-| `grid` | At a corner of a grid of cells on the component's face. Its x and y go along the cells. Its z points out of the component. It has `pitch` (two lengths) and `cells` (two counts) | Other components stand on it | `rigid` |
-| `foot` | In the middle of the face with which a component stands on a grid. Its z points out of the component. It has `footprint` (the cells that it covers along its x and y) and optionally `pitch` (the grid that it fits) | A grid's cells: those under the click, with its footprint turned in quarter turns | `rigid` |
+| `grid` | At a corner of a grid of cells on the component's face. Its x and y go along the cells. Its z points out of the component. It has `pitch` (two lengths) and `cells` (two counts), and optionally `height` (a length: the free height above the cells, up to a lid or the drawer above) | Other components stand on it. With `height`, one that reaches higher is refused | `rigid` |
+| `foot` | In the middle of the face with which a component stands on a grid. Its z points out of the component. It has `footprint` (the cells that it covers along its x and y), optionally `pitch` (the grid that it fits) and optionally `height` (the component's height above the foot, only where its own bounds do not give the right one) | A grid's cells: those under the click, with its footprint turned in quarter turns; elsewhere a flat face or a plane, by the part's face frame when it has one, else as a face frame itself, at the click and turned by any angle | `rigid` |
+
+**Values that follow the parameters.** A grid's `pitch` and `cells`
+and a foot's `footprint` can be expressions of the design's parameters
+instead of numbers (mitcad#2691): a cable tray whose number of slots is
+an option gives its grid `"cells": ["Cols", "Rows"]` and
+`"pitch": ["Pitch", "Pitch"]`. In the Mount Frame fields you type the
+expression as in any other value field, or open the Formula Editor. The
+values are read again with the parameters, so a configured component's
+grid has the cells of its row or options. Cells and a footprint must
+come out as whole numbers of 1 or more (`round(…)` or `floor(…)` make
+one), a pitch as lengths above 0. Joint Origin does not take another
+value, and a parameter change that brings one in makes the Joint Origin
+fail with the value that is wrong. A design whose frames have plain
+numbers is read and saved as before.
 
 **Publishing writes them.** `library_add` (Publish to Library,
 `mitcad-cli library add`) writes the design's mount frames into the
@@ -457,19 +487,22 @@ application before it reads the design:
 ```
 
 A length is a number in mm or a text with a unit, as in Build's
-blocks. `library check` checks the block:
+blocks. A frame whose values follow the design's parameters is listed
+with the numbers that they give with the parameters as saved (the
+design's default). `library check` checks the block:
 
 - Each name (letters, digits, `_`, `-`, `+`, `.`) occurs once.
 - The kind is known.
 - The joint is one that the kind takes.
 - A grid has `pitch` and `cells`. A foot has `footprint`. The counts
   are 1 or more.
-- No other kind has `cells` or `footprint`.
+- No other kind has `cells` or `footprint`. Only a grid or a foot has
+  `height`, a length above 0.
 
 It also checks the design:
 
 - Every listed frame is a mount frame of the design that says the
-  same: kind, joint, cells, footprint and pitch.
+  same: kind, joint, cells, footprint, pitch and height.
 - Every mount of the design is a sound one.
 - A mount frame of the design that the block leaves out is a warning.
 
@@ -485,7 +518,7 @@ or round face, or an axis, for a `shaft` or `hole` frame, a flat face or
 a plane for a `face` or `grid` frame. The component shows there at once,
 and Place (Enter) places it. Enter without a click still drops the
 component in at the origin
-([app/COMMANDS.md](../app/COMMANDS.md#component-libraries)). A
+([app/COMMANDS.md](../app/COMMANDS-2.md#component-libraries)). A
 component's mount frames are then its joint origins, ready for Joint.
 
 **The fasteners of mitcad-parts** have a mount frame (mitcad#1197), at
@@ -504,15 +537,132 @@ The slot nuts and slot screws of the Build tab have none: Build places
 them in a profile's slot.
 On a grid, the foot goes on the cells under the click. Rotate turns
 its footprint in quarter turns. MitCad refuses a cell that another
-component stands on, and names that component.
+component stands on, and names that component. Away from a grid (on a
+part's flat face or a plane) a part with a face frame stands by it (a
+Gridfinity bin by its `base` under its bottom, since its foot is at the
+height it seats in a socket); a part with only a foot stands by the foot
+like a face frame. Either way at the click, turned by any angle.
+
+A grid inside a case or a drawer has a ceiling: the lid, or the drawer
+above. Its frame's `height` gives the free height above the cells
+(mitcad#2912). A component that reaches higher is refused, in the
+preview too: `Bin 2x1x9 is 63 mm tall; Case:1's grid has room for 42
+mm`. An Offset (a gap under the component) counts too. How high a
+component reaches above its foot comes from its own bounds, in the
+size or options that you insert it in, so a library needs no new field
+for it. Only where the bounds are not right (a handle that folds down,
+say) the foot frame gives its own `height`. Nothing of this is tied to
+one grid system.
 
 **Gridfinity** is an open system of bins on baseplates, with 42 mm
-cells and 7 mm height units. It is made this way: a baseplate's top
-has a `grid` frame at the corner of its first cell, with `pitch`
-[42, 42] and `cells` its size. Each bin's bottom has a `foot` frame in
-its middle, with `footprint` its size in cells and `pitch` [42, 42].
-The tests use synthetic parts of those sizes. Ready-made Gridfinity
-models are third-party files. They stay out of MitCad's repositories.
+cells and 7 mm height units. MitCad's library has it as configurable
+designs ([The Gridfinity designs](#the-gridfinity-designs)): the
+baseplate's top has a `grid` frame at the corner of its first cell, with
+`pitch` [42, 42] and `cells` its size, both expressions of its options.
+Each bin has a `foot` frame in its middle, at the height of a baseplate's
+top when it stands in the sockets, with `footprint` its size in cells and
+`pitch` [42, 42]. The carry case has a `grid` frame like the baseplate's
+on the grid inside it. Ready-made Gridfinity models are third-party files.
+They stay out of MitCad's repositories.
+
+### Parts
+
+One design can make several components that share their options. A
+box and its lid are one example. Others are the two halves of an
+enclosure and the jaws of a clamp. The component's `parts` names them
+(mitcad#2909):
+
+```json
+{"id": "case", "path": "cases/case.mitcad", "name": "Carry case",
+ "parts": [{"id": "shell", "name": "Shell", "bodies": ["Shell"]},
+           {"id": "lid", "name": "Lid", "bodies": ["Lid"], "mounts": ["hinge"]}]}
+```
+
+| Field | Meaning |
+|---|---|
+| `id` | 2 to 64 characters of `a-z`, `0-9` and `-`, once in the component |
+| `name` | For people. The part's component is named after the whole and the part: `Carry case Lid` |
+| `bodies` | The design's bodies that make the part, by the names the design gives them |
+| `mounts` | Optional: mount frames that are the part's own, wherever they lie |
+
+**Inserting.** Insert from Library makes one component of each part.
+Each has the same row and the same options. Its **Part** list inserts
+one part alone instead, and the `insert_component` command does the same
+with `library.part`. A part inserted alone is placed by its own mount
+frames. The bill of materials has a row of each part, and a 3MF file has
+an object of each.
+
+**The options stay shared.** Edit Options on one part changes the
+options of every part inserted with it. A new version or row reaches
+them all too. So one configured design stays underneath. A case
+inserted twice is two cases: each keeps its own options.
+
+**Mount frames.** Each part has its own frames:
+
+- the frames its `mounts` names;
+- then the frames on its bodies;
+- a frame on no part's body (a fixed plane, a datum) goes with the
+  first part.
+
+**Copies.** A copy takes the whole design in one component, as for a
+design without parts.
+
+**Publishing.** `library add` takes `parts`: the command's field, or
+`--part <id>[:<name>]=<body>[,<body>...]` of `mitcad-cli library add`.
+A new design of the component keeps the parts it had. `library check`
+checks them:
+
+- Each part has an id once, a name and bodies.
+- A body or a frame is in one part only.
+- A Build component has no parts.
+- Every body a part names is a body the design names.
+- Every frame a part names is a mount frame of the design.
+- A shown body in no part is a warning: the parts are inserted without
+  it. One part only is a warning too.
+
+### Components that move
+
+A library design can be made of components joined by joints: a box
+whose lid turns on a hinge, a folding stand, a clamp. Its parts keep
+their components and joints when they are inserted, so that they open
+and close in the design:
+
+- **Linked** (the default), the part brings its components and joints,
+  read only. Make its occurrence Flexible (the Browser row's Flexible).
+  Then Drive Joint, a drag and Animate Joint move it for that occurrence
+  alone. The joint's limits hold: a value past them is refused.
+- **As a copy**, the design comes with its history, components and
+  joints included. Its joints are the copy's own and drive as any
+  assembled component's do.
+- A new version (Components in This Design › Update) and a design read
+  again when it opens update the part in place. The joints stay the
+  same joints, and a flexible occurrence keeps its values within the new
+  limits.
+- Only a design with at least one joint keeps its components. A design
+  without joints comes in as one component with its bodies, as before.
+- **With options** (Insert Component's options, or values bound to this
+  design's parameters), the part keeps its components and joints too. It
+  is read in those options: a limit an option sets (a lid that opens as
+  far as the option Open) is the limit there. Edit Options, a change of
+  a parameter the options use and a new version read it again in place.
+  The joints stay the same joints.
+- **A design of several parts** (see *Parts*) is inserted as a component
+  per part. A joint of the design between two of its parts (the lid's
+  hinge on the shell) joins the two parts in your design. It is a joint
+  of your design, named as the design names it, with its limits, so
+  Drive Joint moves the parts within them. Its origins follow the parts'
+  options. A part inserted alone has nothing to join.
+
+To make such a design, give each part a component of its own. Join the
+parts with Joint and give the joint its limits (a hinge from 0° to
+90°). Ground the part that stays. A generator makes the same design with
+commands in a script (`mitcad-cli run`): `create_component` for each
+part, its features while it is active, `ground_occurrence` and
+`add_joint` with its `limits`
+([commands](../core/model-api/src/commands.md#joints-inside-a-library-design-mitcad2911),
+[with options and parts](../core/model-api/src/commands.md#joints-of-library-parts-with-options-and-between-parts-mitcad2948)).
+To let an option set a limit, give the limit as the parameter's name
+(`"max": "Open"`).
 
 ### Build components
 
@@ -1117,16 +1267,27 @@ List shows them.
 
 ## Making and publishing a library
 
-In the application, Tools › Libraries › Publish to Library does these
-steps:
+In the application, Tools › Libraries › Publish to Library publishes to
+the Community library of MitCad Cloud first (mitcad#2907):
 
-1. It adds the open design to a library folder of your own. When the
-   folder is new, it makes the folder's manifest, a licence note and a
-   git repository.
-2. It makes an image of the view as the design's preview.
-3. It records the design as a version.
-4. It pushes the library to a remote that you give.
-5. It writes the entry for a community index.
+1. It adds the open design to a library of your own, as a component with
+   an image of the view as its preview. A new library gets only a name
+   and a licence: its id is made from the name (lower case letters,
+   digits and `-`, unique), and MitCad makes its folder in the Mitcad
+   documents folder, `Libraries/<id>`, with the manifest, a licence note
+   and a git repository. The component's id is made from its name in the
+   same way, unique in the library.
+2. It records the design as a version of the library's project.
+3. It sends the library to MitCad Cloud as a new version, in review
+   (`library_submit`, as Submit to Community Library does). When the
+   library's version was sent before, the version is raised by a patch
+   step first (0.1.0 to 0.1.1), so that publishing a second component
+   just works.
+
+Save to Library Only does steps 1 and 2 without an account. The git
+route is behind the dialog's Git library (advanced) section: a library
+folder that you select, pushed to a remote that you give, and the entry
+for a community index.
 
 From the command line:
 
@@ -1140,6 +1301,51 @@ git -C my-parts tag v1.0.0
 mitcad-cli remote add my-parts https://example.org/you/my-parts.git
 mitcad-cli library index-entry my-parts --url https://example.org/you/my-parts.git
 ```
+
+Publish to Library's group is a place in the tree of groups: a path of
+names (`Fasteners/Screws`) typed or chosen with the group picker. The
+category that has that path is used, else a new one is made for it
+(mitcad#2776).
+
+### The Library Manager and the Community library
+
+(mitcad#2776.) Manage › Libraries › Library Manager… (also Tools ›
+Libraries) puts a library of your own together: its components with
+their previews, each component's places in the tree of groups (the first
+its home) and its details, and the library's own details (name, license,
+homepage, version, authors, sources). Every edit is written to
+`mitcad-library.json` at once, and `library check` runs again; what the
+Community library still needs is listed in words.
+
+Submit to Community Library… sends the **whole library** as a new
+version to the Community library of MitCad Cloud. A design is not the
+unit sent: add designs with Publish to Library first, one at a time, or
+one design with a configuration table for a family of sizes (Publish to
+Library also sends the library's new version at once).
+
+- The version goes to **review** before it is public. A curator checks
+  its components, their groups and licenses. Until a curator approves
+  it, only you (and the managers of the library's project) see it. A
+  rejection gives the curator's reason, also for single components. The
+  answer comes as a notice.
+- Placement stays in the manifest: `categories` and each component's
+  `category` are your proposal. A category that matches no group of the
+  curated Community tree is proposed as a new group; the curators
+  approve it, rename it or merge it into a group, and record where each
+  category went (the placement). At the next version, the Submit dialog
+  offers that placement as an update of your manifest, so a corrected
+  group is not proposed again.
+- Publish Design to MitCad Cloud is different: it makes one design a
+  project of its own, public at once.
+
+Browse Components shows the Community library's components in the same
+tree of groups as the installed ones, with the library's name and the
+badges Community and Verified, and has a Source filter (all, installed,
+my own, Community). A Community library is fetched only when one of its
+components is inserted: its version becomes a commit of a clone in the
+library cache at the library's address (`<MitCad Cloud>/libraries/<id>`,
+made the same on every computer), and the design pins it as it pins
+every library component.
 
 ## MitCad's component library
 
@@ -1261,6 +1467,11 @@ that MitCad offers. It is kept in a repository of its own
   rules allow; its rows are presets. ASTM A513 mechanical tubing is not
   in the library: no published size table with the corner radii for
   calculation could be checked.
+- The Gridfinity designs (mitcad#2691, [The Gridfinity
+  designs](#the-gridfinity-designs)): Gridfinity Bin, Gridfinity Baseplate,
+  Gridfinity Drawer Baseplate and Gridfinity Carry Case, configurable
+  designs of MitCad's own
+  (category `gridfinity`, `Workshop/Gridfinity`), kept as command scripts.
 - The base library of materials and print profiles (mitcad#640,
   [Materials and print profiles](#materials-and-print-profiles)): the
   generic filaments PLA, PETG, ABS, ASA, TPU and PA, the common Bambu Lab
@@ -1283,7 +1494,7 @@ Its categories are those of both kinds of component, in seven main groups
   `nuts`, `washers`)
 - **Hardware**: handles and knobs, feet and base plates, castors and
   wheels
-- **Workshop**
+- **Workshop**: the Gridfinity designs (`gridfinity`, `Workshop/Gridfinity`)
 
 `make-profile-library.py` names each category under its main group
 (`MAIN_GROUPS`: `Wood/Dimensioned timber`) and lists them in that
@@ -1308,8 +1519,8 @@ Three generators make the library with `mitcad-cli`:
 
 ```
 tools/libraries/make-parts-library.py --cli <mitcad-cli> --source <folder of the supplier's files>
-    --out <clone of the parts repository> [--groups <folder>] [--version 2.12.0] [--work <folder>]
-    [--render-worker <mitcad-render>] [--no-render] [--rerender] [--commit]
+    --out <clone of the parts repository> [--groups <folder>] [--version 2.13.0] [--work <folder>]
+    [--render-worker <mitcad-render>] [--no-render] [--rerender] [--designs <folder>]... [--commit]
 tools/libraries/make-fastener-library.py --cli <mitcad-cli> --out <folder> [--sizes M3,M5]
     [--standards iso4762,iso4032] [--version 1.0.0] [--render-worker <mitcad-render>] [--no-render]
     [--rerender] [--merge] [--commit]
@@ -1319,14 +1530,20 @@ tools/libraries/make-profile-library.py --cli <mitcad-cli> --source <folder of t
 tools/libraries/profiles/*.json       the BUILD parts, one file per group
 tools/libraries/library_previews.py   the fasteners' studio and finishes (both generators use it)
 tools/libraries/library_tags.py       the version tags: a tag the --out repository has is refused
+tools/libraries/script_designs.py --cli <mitcad-cli> --out <library folder> [--designs <folder>]...
+    [--work <folder>] [--render-worker <mitcad-render>] [--no-render] [--no-rows]
+tools/libraries/<folder>/designs.json the designs kept as command scripts, and their manifest entries
 ```
 
 - `make-parts-library.py` makes the library: first the fasteners, then
-  the Build components into the same manifest (`--merge`), then one
-  `LICENSE`, `README.md` and `SOURCES.md`. Then it checks the folder.
+  the Build components into the same manifest (`--merge`), then the
+  designs kept as command scripts ([Designs kept as command
+  scripts](#designs-kept-as-command-scripts)), then one `LICENSE`,
+  `README.md` and `SOURCES.md`. Then it checks the folder.
   `--out` is a clone of the components repository, so that its versions
   stay. `--commit` records the result on top of them and tags it. The
-  default tag is `v2.12.0`, the next version to publish. 2.12.0 gives every
+  default tag is `v2.13.0`, the next version to publish. 2.13.0 adds the
+  Gridfinity designs (mitcad#2691). 2.12.0 gave every
   part cut to length a length option with its stock lengths (mitcad#1950).
   2.11.0 added the
   square and rectangular steel tubes to ASTM A500 (HSS) in inch sizes and
@@ -1347,6 +1564,194 @@ tools/libraries/library_tags.py       the version tags: a tag the --out reposito
 - Each of these two makes a library `mitcad-parts` of its own components on
   its own. Their tests do this. With `--merge`, each keeps the other's
   components in the manifest at `--out`.
+
+### Designs kept as command scripts
+
+A configurable design whose geometry is all MitCad's own (no supplier's
+file) is kept in the repository as data: a **command script**, the JSON
+list of model commands that `mitcad-cli run` takes
+([commands.md](../core/model-api/src/commands.md#scripts)), which makes
+the design on a new document: its tables, parameters with their form
+fields, features, bindings, mount frames and configurations. A folder of
+`tools/libraries` with a `designs.json` holds such designs (mitcad#2691):
+
+```json
+{"categories": [{"id": "storage", "name": "Workshop/Storage"}],
+ "sources": "SOURCES.md",
+ "components": [{"id": "cable-box", "script": "cable-box.json", "name": "Cable box",
+                 "category": "storage", "designation": "Cable box {Width}x{Depth}",
+                 "description": "A cable box of any size.", "keywords": ["box"], "license": "MIT"}]}
+```
+
+`tools/libraries/script_designs.py` builds them. For each component it
+runs the script (`run --save`) and refuses the design when a feature
+fails, also in any of its configuration rows (each row applied in turn;
+`--no-rows` leaves that out). It makes the manifest entry with `library
+add` in a library of its work folder, so that the mount frames are listed
+as the application lists them (with the numbers their expressions give in
+the design's default row), renders a preview when a render worker is
+there, and copies the entry, the design and the preview into the library
+at `--out`. The entry takes `description` and the other fields of
+`designs.json`; the folder's categories join the library's, and its
+`SOURCES.md` becomes a section of the library's. Nothing in the step
+knows what the designs are. `make-parts-library.py` runs it for every
+folder with a `designs.json` (or the `--designs` folders given); on its
+own it adds them to a library of one's own (`mitcad-cli library init`
+first). Test: `cli.gridfinity_library` ([The Gridfinity
+designs](#the-gridfinity-designs) lists what it checks).
+
+### The Gridfinity designs
+
+Gridfinity is an open modular storage system: bins of 42 mm cells and 7 mm
+height units stand in the sockets of a baseplate. MitCad's library has it
+as four configurable designs of its own, made only of what any design
+can use: typed and published parameters with labels and help, parameter
+groups as the form's sections, defaults by formula, a design table read
+with `XLOOKUP`, options, rules and rows, `suppressed_when` bindings,
+ruled lofts, extrusions, rectangular patterns, a table pattern, a move
+and Remove Body by option, and mount frames whose values are expressions.
+The scripts are in `tools/libraries/gridfinity` (`gridfinity-bin.json`,
+`gridfinity-baseplate.json`, `gridfinity-drawer.json`,
+`gridfinity-case.json`).
+
+**Credit.** The dimensions and the logic of how bins and baseplates fit
+are taken from gridfinity-rebuilt-openscad (MIT licence, Kenneth Hodson,
+Arthur Moore and contributors; `src/core/standard.scad` and
+`src/core/gridfinity-baseplate.scad`). No code of it is copied; the
+values, their sources and MitCad's own choices are listed in
+`tools/libraries/gridfinity/SOURCES.md`, which becomes a section of the
+library's `SOURCES.md`. No third-party Gridfinity models are in the
+repositories.
+
+**The system as data.** Each design has the table `Grid_Systems`, one
+row per grid system (`Gridfinity` for now): the pitch, the height unit,
+the gap, the foot's, the socket's and the stacking lip's profile
+stations, the corner radii, the magnet and screw holes, the thinnest wall
+and the divider. Its parameter `System` names the row, and every
+dimension is an `XLOOKUP` of it (`Pitch = XLOOKUP(System;
+Grid_Systems.System; Grid_Systems.Pitch)`), so that another system is a
+row, not another design.
+
+**Gridfinity Bin** (`gridfinity-bin`, designation `Gridfinity Bin
+{Width}x{Depth}x{Height}`). Centred on the origin, the feet's bottom at
+z = 0.
+
+| Group | Options |
+|---|---|
+| Size | Width, Depth (cells), Height (7 mm units); Inside height and Outside height shown beside them (`Inner_H`, `Outer_H`, by formula) |
+| Base | Base (feet or flat), Holes (none, magnets, screws, both), Half grid, Holes in the corners only; Baseplate (a note, shown for a flat base, that it does not fit a baseplate) |
+| Walls | Stacking lip (standard, flat top, none), Lip notches, Wall, Floor and Divider thickness |
+| Interior | Custom compartments, Compartments across and deep (Dividers X and Y), Scoop, Label shelf |
+
+- The body is the outline (42 n − 0.5 mm, corner radius 3.75 mm)
+  extruded from the top of the feet. One foot is a ruled loft through
+  the four stations of the foot's profile, patterned over the cells (21 mm
+  ones with Half grid). The stacking lip is a ruled loft cut through its
+  stations; Lip notches add a tongue in the lip at each inner grid line,
+  the shape two neighbouring baseplate sockets leave between them, so
+  that a smaller bin stacked on top keeps to its cells.
+- Wall thickness is by formula, `if(Height < 8; Wall_Min; if(Height < 16;
+  1.2 mm; 1.6 mm))` (0.8 to 3 mm); Floor thickness is thick enough for
+  the deepest hole; Divider thickness is the table's divider. A value
+  typed in its place overrides the formula, and a reset brings it back.
+- Compartments are one pocket from the floor up, patterned Compartments
+  across by deep, or (Custom compartments) one per row of the design's
+  table `Compartments` (`X`, `Y`, `W`, `H` in cells) by a table pattern
+  whose first row is the pocket itself. The scoop runs along the front
+  wall, the label shelf along the back wall.
+- Rules: half grid takes holes in the corners only; a flat base has no
+  half grid; lip notches need a lip and more than one cell (each adjusts
+  the option it restricts); the holes need a thick enough base and a label
+  shelf needs room (each refuses with its message).
+- Rows: `1x1x3`, `1x1 Small Parts`, `2x1x6 Dividers`, `1x2x3 Half Grid
+  Magnets`, `2x3x6 Magnets`, `3x2x6 Notched`.
+- Its `foot` mount frame is in the middle of the bin, 4.65 mm (a socket's
+  profile) above the feet's bottom, z down; its `footprint` is `[Width,
+  Depth]` and its `pitch` `[Pitch, Pitch]`. Placed on a baseplate's grid,
+  the bin seats in the sockets with the clearance between the foot's and
+  the socket's profiles, nothing overlapping.
+
+**Gridfinity Baseplate** (`gridfinity-baseplate`, designation
+`Gridfinity Baseplate {Width}x{Depth}`): Width and Depth in cells, Holes
+(none: open sockets 5 mm high; magnets, screws or both: a floor of 3.6 mm
+under the sockets with the holes in each cell's corners). Its corner is at
+the origin, its cells along +X and +Y. A socket is a ruled loft cut
+through the socket profile's stations, 0.1 mm inside its cell so that a
+flat of 0.2 mm stays on the ridges, patterned over the cells. Its `grid`
+mount frame is on the plate's top at the corner, `cells` `[Width, Depth]`
+and `pitch` `[Pitch, Pitch]`. Rows: `3x2`, `3x2 Magnets`, `4x3`, `5x4
+Magnets`, `4x4 Screws`.
+
+**Gridfinity Drawer Baseplate** (`gridfinity-drawer`, designation
+`Gridfinity Drawer Baseplate {Drawer_W}x{Drawer_D}`): the drawer's inside
+Drawer_W, Drawer_D and Drawer_H, Padding (both sides, cells at the start,
+cells at the end) and Holes. Its cells are `floor(Drawer_W / Pitch)` by
+`floor(Drawer_D / Pitch)`; the plate fills the drawer and the leftover
+(shown as Leftover across and deep) is its padding; Highest bin is the
+tallest bin with a lip the drawer's height takes. The grid frame starts
+after the padding. Bins go on it with Place Component.
+
+**Gridfinity Carry Case** (`gridfinity-case`, designation `Gridfinity
+Carry Case {Width}x{Depth}x{Height}`). MitCad's own design: no case
+generator with a licence MitCad can follow was found, so only the grid's
+values come from the table `Grid_Systems` (the sources and MitCad's own
+choices are in `SOURCES.md`). Centred on the origin, its bottom at z = 0.
+
+| Group | Options |
+|---|---|
+| Size | Width, Depth (cells), Height (the tallest bin it holds, 7 mm units, its lip included); Inside height, Outside width, depth and height shown beside them |
+| Shell | Wall thickness, Magnet holes, Floor thickness (by formula, thicker for the magnets), Corner radius (by formula, the wall and 4 mm) |
+| Lid | Show (closed, open, shell only, lid only), Lid depth, Lid thickness, Hinge, Pin hole, Latches, Handle |
+
+- The shell is the outline extruded to the rim, with a tongue of half the
+  wall round the rim and the inside cut from the grid's top up. Its floor
+  has a baseplate's sockets (a ruled loft cut, patterned over the cells)
+  and optionally magnet holes. The lid is the outline from the rim up,
+  its inside the shell's, with a recess round its rim over the tongue.
+- The hinge is knuckles along the back wall's straight part, the shell's
+  under the rim and the lid's over it, alternating, with a pin hole
+  through them all. Latches are a catch on the shell's wall and a tab
+  with a window on the lid, one in the middle of the front or two from
+  four cells across, on the back too without a hinge. The handle is a
+  bridge on the lid's top.
+- Show turns the lid half a turn about the hinge's axis (Open: a Move,
+  suppressed otherwise) or removes one body (Remove Body), so that the
+  shell and the lid can be placed or printed alone.
+- Rules: a handle needs three cells across and Open needs a hinge (each
+  adjusts the option); the lid takes the tongue, the shell keeps a wall
+  over the grid, the corner radius fits the wall and the grid, magnets
+  need a thick enough floor and the hinge fits the lid (each refuses with
+  its message).
+- Rows: `4x3x6`, `6x4x6`, `8x5x9`, `3x2x6 Magnets`, `2x2x3 Plain`.
+- Its `base` mount frame (face, planar) is in the middle of its underside;
+  its `grid` frame is at the first cell's corner on the grid's top inside
+  the case, `cells` `[Width, Depth]` and `pitch` `[Pitch, Pitch]`, so bins
+  go in with Place Component as on a baseplate (no grid frame with the lid
+  alone).
+
+**Test.** `cli.gridfinity_library` (`tools/cli/gridfinity-library-test.cmake`,
+the scripts in `tools/cli/tests/gridfinity`) builds the four designs into
+a library, checks it, and opens and configures each design (`bins.json`,
+`baseplate.json`, `drawer.json`, `case.json`: the case closed, open,
+without a hinge and on a narrower grid with nothing overlapping, and its
+rows). In the library's folder it seats bins
+linked with their options in a baseplate's sockets and stacks bins on lip
+notches (`seated.json`), and places them on the grid by their foot frames
+(`place.json`), and seats bins in a closed 3 x 2 x 6 carry case under its
+lid without overlapping (`case-seated.json`). It puts a 3 x 2 baseplate and bins 1x1x3, 2x1x6 and 1x2x3
+placed on its cells on a print plate each, and exports them as one 3MF.
+The cmake script reads the four plates in that file (`export.json`). Last
+it edits the bin. A pocket cut into the floor of the first compartment
+stays when Width goes from 2 to 3. Wall Thickness typed as 2 mm keeps the
+outside and thickens the walls, and clearing it brings the formula back
+(`edits.json`).
+
+Not in these designs yet: half cells of a drawer's leftover, wall and
+floor patterns, labels as separate pieces, a frame of its own for each
+compartment, a split for the print bed, a warning (rather than a note)
+for a flat base, and for the carry case a print orientation for the lid, a
+hinge that moves (a joint between the shell and the lid) and the pins and
+magnets in a bill of materials. The ticket mitcad#2691 tracks them.
 
 ### Previews
 

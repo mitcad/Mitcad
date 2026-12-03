@@ -15,10 +15,14 @@
 //! "mounts": [{"name": "foot", "kind": "foot", "joint": "rigid", "footprint": [1, 1],
 //!             "pitch": [42, 42]}]
 //! ```
+//!
+//! A design's frame whose pitch, cells or footprint follow its parameters
+//! (mitcad#2691; the file names a parameter there) is read with the
+//! design's parameters as saved: the block lists those numbers.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use mitcad_model::{MountKind, MountSpec};
+use mitcad_model::{DocState, MountKind, MountSpec, MountValue};
 use serde_json::{Value, json};
 
 use super::build::{Kind, MOUNT_PREFIX, quantity, valid_frame_name};
@@ -40,6 +44,16 @@ fn list(items: &[&str]) -> String {
 /// the timeline's order; suppressed ones left out. A `mount` that cannot be
 /// read is given as it is, for the check to name.
 pub fn design_mounts(design: &Value) -> Vec<(String, Value)> {
+    design_mount_features(design)
+        .into_iter()
+        .map(|(name, entry, _)| (name, entry))
+        .collect()
+}
+
+/// [`design_mounts`] with each frame's joint origin (its feature's JSON),
+/// for where it lies (mitcad#2947: which part of a design of several parts
+/// it is).
+pub fn design_mount_features(design: &Value) -> Vec<(String, Value, &Value)> {
     let mut seen = BTreeSet::new();
     let mut out = Vec::new();
     for feature in design
@@ -68,36 +82,87 @@ pub fn design_mounts(design: &Value) -> Vec<(String, Value)> {
             continue;
         };
         if seen.insert(name.clone()) {
-            out.push((name, entry));
+            out.push((name, entry, feature));
         }
     }
     out
 }
 
+/// The design's parameters, read once when a frame's value is one of
+/// them (mitcad#2691).
+struct DesignParams<'a> {
+    design: &'a Value,
+    state: Option<Result<DocState, String>>,
+}
+
+impl<'a> DesignParams<'a> {
+    fn new(design: &'a Value) -> Self {
+        Self {
+            design,
+            state: None,
+        }
+    }
+
+    /// The value of the design's parameter `name` (mm, radians or a count).
+    fn value(&mut self, name: &str) -> Result<f64, String> {
+        let design = self.design;
+        let state = self.state.get_or_insert_with(|| {
+            mitcad_model::file::load_state(&design.to_string())
+                .map(|(state, _)| state)
+                .map_err(|e| format!("the design's parameters cannot be read ({e})"))
+        });
+        let state = state.as_ref().map_err(Clone::clone)?;
+        let params = &state.parameters;
+        let id = params
+            .find(name)
+            .ok_or_else(|| format!("the design has no parameter {name}"))?;
+        mitcad_model::features::joint::param_number(params, id)
+    }
+}
+
+/// A design's mount as its file has it, with its values as numbers: a
+/// parameter's (its name in the file) read with the design's parameters.
+/// The outer error: it cannot be read; the inner: a value cannot be
+/// worked out.
+fn design_spec(
+    mount: Value,
+    params: &mut DesignParams<'_>,
+) -> Result<Result<MountSpec, String>, String> {
+    let spec: MountSpec<String> = serde_json::from_value(mount).map_err(|e| e.to_string())?;
+    Ok(spec.values(&mut |name| params.value(name)))
+}
+
+/// A mount as the manifest lists it: `joint` written also when rigid, the
+/// values as numbers.
+fn spec_value(spec: &MountSpec) -> Value {
+    let mut value = json!({"name": spec.name, "kind": spec.kind.as_str(),
+                           "joint": spec.joint.as_str()});
+    if let Some(pitch) = spec.pitch_mm() {
+        value["pitch"] = json!(pitch);
+    }
+    if let Some(cells) = spec.cell_counts() {
+        value["cells"] = json!(cells);
+    }
+    if let Some(footprint) = spec.footprint_counts() {
+        value["footprint"] = json!(footprint);
+    }
+    if let Some(height) = spec.height {
+        value["height"] = json!(height);
+    }
+    value
+}
+
 /// The manifest's `mounts` of a design: its frames with their kinds and
-/// joints (`joint` written also when rigid). None when it has none.
+/// joints (`joint` written also when rigid), a value of the design's
+/// parameters as the number it gives (mitcad#2691). None when it has none.
 pub fn manifest_mounts(design: &Value) -> Option<Value> {
+    let mut params = DesignParams::new(design);
     let entries: Vec<Value> = design_mounts(design)
         .into_iter()
-        .map(
-            |(_, mount)| match serde_json::from_value::<MountSpec>(mount.clone()) {
-                Ok(spec) => {
-                    let mut value = json!({"name": spec.name, "kind": spec.kind.as_str(),
-                                       "joint": spec.joint.as_str()});
-                    if let Some(pitch) = spec.pitch {
-                        value["pitch"] = json!(pitch);
-                    }
-                    if let Some(cells) = spec.cells {
-                        value["cells"] = json!(cells);
-                    }
-                    if let Some(footprint) = spec.footprint {
-                        value["footprint"] = json!(footprint);
-                    }
-                    value
-                }
-                Err(_) => mount,
-            },
-        )
+        .map(|(_, mount)| match design_spec(mount.clone(), &mut params) {
+            Ok(Ok(spec)) => spec_value(&spec),
+            Ok(Err(_)) | Err(_) => mount,
+        })
         .collect();
     (!entries.is_empty()).then_some(Value::Array(entries))
 }
@@ -179,9 +244,25 @@ fn entry_of(
     let mut ok = true;
     if let Some(pitch) = entry.get("pitch").filter(|v| !v.is_null()) {
         match pitch_of(pitch) {
-            Ok(p) => spec.pitch = Some(p),
+            Ok(p) => spec.pitch = Some(MountValue::pair(p)),
             Err(e) => {
                 out.error(format!("{label}: mount frame {name}: pitch {e}"));
+                ok = false;
+            }
+        }
+    }
+    // A grid's free height, a foot's part's height (mitcad#2912).
+    if let Some(height) = entry.get("height").filter(|v| !v.is_null()) {
+        match quantity(height, Kind::Length) {
+            Ok(h) if h > 0.0 && h.is_finite() => spec.height = Some(h),
+            Ok(h) => {
+                out.error(format!(
+                    "{label}: mount frame {name}: height is {h} mm; it must be above 0"
+                ));
+                ok = false;
+            }
+            Err(e) => {
+                out.error(format!("{label}: mount frame {name}: height {e}"));
                 ok = false;
             }
         }
@@ -192,7 +273,7 @@ fn entry_of(
     ] {
         if let Some(value) = entry.get(key).filter(|v| !v.is_null()) {
             match counts_of(value) {
-                Ok(c) => *slot = Some(c),
+                Ok(c) => *slot = Some(MountValue::pair(c.map(f64::from))),
                 Err(e) => {
                     out.error(format!("{label}: mount frame {name}: {key} {e}"));
                     ok = false;
@@ -232,37 +313,47 @@ pub fn check_component(component: &ManifestComponent, label: &str, out: &mut Pro
 
 /// Whether two mounts say the same (the manifest's and the design's).
 fn same(a: &MountSpec, b: &MountSpec) -> bool {
-    let pitch = match (a.pitch, b.pitch) {
+    let pitch = match (a.pitch_mm(), b.pitch_mm()) {
         (Some(x), Some(y)) => (x[0] - y[0]).abs() < 1e-6 && (x[1] - y[1]).abs() < 1e-6,
+        (None, None) => true,
+        _ => false,
+    };
+    let height = match (a.height, b.height) {
+        (Some(x), Some(y)) => (x - y).abs() < 1e-6,
         (None, None) => true,
         _ => false,
     };
     a.kind == b.kind
         && a.joint == b.joint
-        && a.cells == b.cells
-        && a.footprint == b.footprint
+        && a.cell_counts() == b.cell_counts()
+        && a.footprint_counts() == b.footprint_counts()
         && pitch
+        && height
 }
 
 fn describe(spec: &MountSpec) -> String {
     let mut text = format!("{} ({})", spec.kind.as_str(), spec.joint.as_str());
-    if let Some(cells) = spec.cells {
+    if let Some(cells) = spec.cell_counts() {
         text.push_str(&format!(", {} × {} cells", cells[0], cells[1]));
     }
-    if let Some(footprint) = spec.footprint {
+    if let Some(footprint) = spec.footprint_counts() {
         text.push_str(&format!(", {} × {} footprint", footprint[0], footprint[1]));
     }
-    if let Some(pitch) = spec.pitch {
+    if let Some(pitch) = spec.pitch_mm() {
         text.push_str(&format!(", pitch {} × {} mm", pitch[0], pitch[1]));
+    }
+    if let Some(height) = spec.height {
+        text.push_str(&format!(", height {height} mm"));
     }
     text
 }
 
 /// What is wrong with the design a component's `mounts` names (its file's
 /// JSON): every listed frame is a mount frame of the design and says what
-/// the design's says, and every mount of the design is a sound one; a
-/// frame of the design the block does not list is a warning (for a part
-/// without `build`, whose frames are `build.frames`).
+/// the design's says (a value of its parameters as the number it gives
+/// with them as saved, mitcad#2691), and every mount of the design is a
+/// sound one; a frame of the design the block does not list is a warning
+/// (for a part without `build`, whose frames are `build.frames`).
 pub fn check_design(
     component: &ManifestComponent,
     label: &str,
@@ -271,13 +362,18 @@ pub fn check_design(
 ) {
     let path = &component.path;
     let mut designed: BTreeMap<String, Option<MountSpec>> = BTreeMap::new();
+    let mut params = DesignParams::new(design);
     for (name, mount) in design_mounts(design) {
-        match serde_json::from_value::<MountSpec>(mount) {
-            Ok(spec) => {
+        match design_spec(mount, &mut params) {
+            Ok(Ok(spec)) => {
                 if let Err(e) = spec.check() {
                     out.error(format!("{label}: {path}: the mount frame {name}: {e}"));
                 }
                 designed.insert(name, Some(spec));
+            }
+            Ok(Err(e)) => {
+                out.error(format!("{label}: {path}: the mount frame {name}: {e}"));
+                designed.insert(name, None);
             }
             Err(e) => {
                 out.error(format!(
@@ -324,5 +420,81 @@ pub fn check_design(
                 ));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! A design whose grid follows its parameters (mitcad#2691): the
+    //! manifest lists the numbers they give, and `library check` holds the
+    //! block against them.
+
+    use super::*;
+    use mitcad_model::Document;
+    use mitcad_model::testing::MockKernel;
+    use mitcad_model_api::DocumentApi;
+
+    /// A cable tray's design: a grid of `Cols` x `Rows` slots of `Pitch`.
+    fn tray(cols: &str) -> Value {
+        let mut doc = Document::new(MockKernel::default());
+        for command in [
+            json!({"cmd": "add_parameter", "name": "Cols", "expression": "4", "unit": ""}),
+            json!({"cmd": "add_parameter", "name": "Rows", "expression": "Cols - 2", "unit": ""}),
+            json!({"cmd": "add_parameter", "name": "Pitch", "expression": "25 mm"}),
+            json!({"cmd": "add_feature", "def": {"type": "joint_origin", "geometry": "xy",
+                "mount": {"name": "slots", "kind": "grid", "pitch": ["Pitch", 25],
+                          "cells": ["Cols", "Rows"]}}}),
+            json!({"cmd": "set_parameter", "name": "Cols", "expression": cols}),
+        ] {
+            doc.command(&command.to_string())
+                .unwrap_or_else(|e| panic!("{command}: {e}"));
+        }
+        serde_json::from_str(&doc.to_json()).unwrap()
+    }
+
+    fn component(mounts: Value) -> ManifestComponent {
+        ManifestComponent {
+            id: "tray".to_owned(),
+            path: "trays/tray.mitcad".to_owned(),
+            name: "Cable tray".to_owned(),
+            mounts: Some(mounts),
+            ..ManifestComponent::default()
+        }
+    }
+
+    #[test]
+    fn a_grid_that_follows_the_parameters_is_listed_with_their_numbers() {
+        let design = tray("4");
+        // The file keeps the parameters' names, a number as a number.
+        let (_, mount) = design_mounts(&design).remove(0);
+        assert_eq!(mount["cells"], json!(["Cols", "Rows"]));
+        assert_eq!(mount["pitch"], json!(["Pitch", 25.0]));
+        let listed = manifest_mounts(&design).unwrap();
+        assert_eq!(
+            listed,
+            json!([{"name": "slots", "kind": "grid", "joint": "rigid",
+                    "pitch": [25.0, 25.0], "cells": [4, 2]}])
+        );
+        let mut out = Problems::default();
+        check_component(&component(listed.clone()), "tray", &mut out);
+        check_design(&component(listed), "tray", &design, &mut out);
+        assert!(out.errors.is_empty() && out.warnings.is_empty(), "{out:?}");
+
+        // A block with other cells than the parameters give is told.
+        let mut out = Problems::default();
+        let other = json!([{"name": "slots", "kind": "grid", "pitch": [25, 25], "cells": [3, 2]}]);
+        check_design(&component(other), "tray", &design, &mut out);
+        let wanted = "grid (rigid), 4 × 2 cells, pitch 25 × 25 mm in the design";
+        assert!(out.errors.iter().any(|e| e.contains(wanted)), "{out:?}");
+    }
+
+    #[test]
+    fn a_grid_whose_parameters_give_no_whole_cells_is_an_error() {
+        let design = tray("4.5");
+        let mut out = Problems::default();
+        let listed = json!([{"name": "slots", "kind": "grid", "pitch": [25, 25], "cells": [4, 2]}]);
+        check_design(&component(listed), "tray", &design, &mut out);
+        let wanted = "frame slots: a grid's cells along x must be a whole number, got 4.5";
+        assert!(out.errors.iter().any(|e| e.contains(wanted)), "{out:?}");
     }
 }

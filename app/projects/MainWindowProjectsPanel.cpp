@@ -7,8 +7,10 @@
 // are), other files opened with the system's app, added and their changes
 // recorded (add_files, record; mitcad#2204), Version
 // History, Project Settings and Sync Now of a project, Add Existing Project
-// Folder and Remove from List; a design dragged onto the 3D view is
-// inserted there as a component (mitcad#2428, dropProjectDesign in
+// Folder. The panel lists the open projects only (mitcad#2469): every
+// window tells its current project (updateOpenProjects) to OpenProjects,
+// whose change every window's panel follows. A design dragged onto the 3D
+// view is inserted there as a component (mitcad#2428, dropProjectDesign in
 // files/MainWindowFiles.cpp). The panel itself is projects/ProjectsPanel.
 #include "../MainWindow.hpp"
 #include "../WindowManager.hpp"
@@ -39,6 +41,9 @@
 
 #include "../browser/BrowserController.hpp"
 #include "../browser/BrowserPanel.hpp"
+#include "../cloud/CloudController.hpp"
+#include "../cloud/CloudDialogs.hpp"
+#include "../cloud/CloudSpaces.hpp"
 #include "../files/Autosave.hpp"
 #include "../files/CloudAddress.hpp"
 #include "../files/LiveController.hpp"
@@ -48,6 +53,7 @@
 #include "../files/Projects.hpp"
 #include "../files/RemoteController.hpp"
 #include "../files/RemoteTask.hpp"
+#include "../files/StartGroups.hpp"
 #include "../framework/AppSettings.hpp"
 #include "../framework/ChromeStyle.hpp"
 #include "../framework/CommandRegistry.hpp"
@@ -58,6 +64,7 @@
 #include "../framework/PlaceWatcher.hpp"
 #include "../framework/TestSync.hpp"
 #include "../report/ReportCenter.hpp"
+#include "OpenProjects.hpp"
 #include "ProjectsPanel.hpp"
 #include "ProjectsTree.hpp"
 
@@ -148,6 +155,7 @@ void MainWindow::createProjectsPanel() {
   host.openDesign = [this] { return m_filePath; };
   host.currentRoot = [this] { return m_project.isProject() ? m_project.root : QString(); };
   host.currentRemote = [this] { return m_remote != nullptr ? m_remote->indicatorState() : ProjectIndicator::Remote(); };
+  host.openProjects = [] { return OpenProjects::instance().roots(); };
   host.showForNaming = [this](bool on) { showProjectsForNaming(on); };
   // A design dragged onto the 3D view (mitcad#2428, files/MainWindowFiles.cpp).
   host.viewTakesDesign = [this](const QPoint& global) { return viewTakesProjectDesign(global); };
@@ -173,6 +181,9 @@ void MainWindow::createProjectsPanel() {
           queued);
   connect(panel, &ProjectsPanel::versionHistoryRequested, this,
           [this](const QString& root, const QString& path) { panelVersionHistory(root, path); }, queued);
+  // A copy of a design as a MitCad Cloud project of its own (mitcad#2470).
+  connect(panel, &ProjectsPanel::publishDesignRequested, this,
+          [this](const QString& path) { publishDesignToCloud(path); }, queued);
   connect(panel, &ProjectsPanel::showInFolderRequested, this, [](const QString& folder) {
     qInfo().noquote() << QStringLiteral("Projects panel: show in folder %1").arg(folder);
     openExternalUrl(QUrl::fromLocalFile(folder));
@@ -185,16 +196,33 @@ void MainWindow::createProjectsPanel() {
           [this](const QString& root) { openProjectFolder(root, true); }, queued);
   connect(panel, &ProjectsPanel::commandRequested, this, [this](const QString& id) { trigger(id); }, queued);
   connect(panel, &ProjectsPanel::addFolderRequested, this, [this] { addExistingProjectFolder(); }, queued);
-  connect(panel, &ProjectsPanel::removeFromListRequested, this, [this](const QString& root) {
-    ProjectsSettings::forget(root);
-    qInfo().noquote() << QStringLiteral("Projects panel: removed %1 from the list").arg(root);
-    showHint(tr("%1 is no longer in the Projects panel; its folder stays as it is. Open Project or Add Existing "
-                "Project Folder brings it back.")
-                 .arg(QFileInfo(root).fileName()));
-    refreshProjectsPanel();
-  });
   connect(panel, &ProjectsPanel::removeProjectRequested, this,
           [this](const QString& root) { removeProject(root); }, queued);
+  // A MitCad Cloud project deleted there (mitcad#2468), with the Start
+  // page's question; its working copy stays a folder here.
+  connect(
+      panel, &ProjectsPanel::deleteFromCloudRequested, this,
+      [this](const QString& root, const QString& id, const QString& name) {
+        CloudSpaces* cloud = m_cloud != nullptr ? m_cloud->spaces() : nullptr;
+        if (cloud == nullptr || !StartGroups::confirmProjectDelete(this, name, root)) {
+          return;
+        }
+        qInfo().noquote() << QStringLiteral("Projects panel: deleting %1 from MitCad Cloud").arg(name);
+        QPointer<MainWindow> self(this);
+        cloud->remove(id, [self, name](const QString& error, bool) {
+          if (self == nullptr) {
+            return;
+          }
+          if (!error.isEmpty()) {
+            self->showError(error);
+            return;
+          }
+          qInfo().noquote() << QStringLiteral("Projects panel: deleted %1 from MitCad Cloud").arg(name);
+          self->showHint(tr("%1 is deleted from MitCad Cloud; its folder stays on this computer.").arg(name));
+          self->refreshProjectsPanel();
+        });
+      },
+      queued);
   // Other files of a project (mitcad#2204).
   connect(panel, &ProjectsPanel::openFileRequested, this, [this](const QString& path) { openProjectFile(path); },
           queued);
@@ -220,6 +248,17 @@ void MainWindow::createProjectsPanel() {
       refreshProjectsPanel();
     }
   });
+  // The open projects (mitcad#2469): every window's panel follows a
+  // project opened or closed in any window or tab; a tab opened, closed
+  // or moved changes what the windows have.
+  connect(&OpenProjects::instance(), &OpenProjects::changed, this, [this] { refreshProjectsPanel(); });
+  // One connection for the process, not one per window: a window that goes
+  // is no receiver of the windows' change.
+  static QPointer<WindowManager> watched;
+  if (WindowManager* manager = WindowManager::instance(); manager != nullptr && watched != manager) {
+    watched = manager;
+    connect(manager, &WindowManager::windowsChanged, &OpenProjects::instance(), [] { updateOpenProjects(nullptr); });
+  }
   connect(m_remote, &RemoteController::stateChanged, panel, &ProjectsPanel::updateMarks);
   connect(m_remote, &RemoteController::versionsSent, this, [this] { refreshProjectsPanel(); });
   if (QAction* action = m_registry->action(QStringLiteral("view.projects"))) {
@@ -468,6 +507,24 @@ void MainWindow::showProjectInPanel(const QString& root) {
   m_projectsPanel->reveal(root);
 }
 
+void MainWindow::updateOpenProjects(MainWindow* self) {
+  // Each window's project while it has a design open (its file in the
+  // project, or an empty project's untitled design); a loose design's
+  // window has none, nor a window closed to the Start page.
+  QList<MainWindow*> windows;
+  if (WindowManager* manager = WindowManager::instance()) {
+    windows = manager->windows();
+  }
+  if (windows.isEmpty() && self != nullptr) {
+    windows << self; // a window of its own (no window manager)
+  }
+  QStringList open;
+  for (MainWindow* window : std::as_const(windows)) {
+    open << (window->hasDesign() && window->m_project.isProject() ? window->m_project.root : QString());
+  }
+  OpenProjects::instance().setOpen(open);
+}
+
 void MainWindow::refreshProjectsPanel() {
   if (m_projectsPanel != nullptr) {
     m_projectsPanel->updateMarks();
@@ -614,11 +671,16 @@ std::optional<QJsonObject> MainWindow::projectWrite(const QString& root, QJsonOb
 }
 
 void MainWindow::sendPanelProjectVersions(const QString& root) {
-  if (m_projectsPanel == nullptr) {
-    return;
+  const ProjectRow* row = m_projectsPanel != nullptr ? m_projectsPanel->project(root) : nullptr;
+  bool cloud = row != nullptr && row->kind == ProjectRow::Kind::Cloud;
+  if (row == nullptr) {
+    // Not in the panel (mitcad#2469: it lists the open projects only, and
+    // the project picker's New Folder writes in any project): what the
+    // folder is, read here (no network).
+    const ProjectState state = projectOfInspection(inspectFolder(root));
+    cloud = state.kind == ProjectState::Kind::Cloud && sameFolderPath(state.root, root);
   }
-  const ProjectRow* row = m_projectsPanel->project(root);
-  if (row == nullptr || row->kind != ProjectRow::Kind::Cloud || !RemoteSettings::load().autoPush) {
+  if (!cloud || !RemoteSettings::load().autoPush) {
     return;
   }
   // Another Cloud project's version: sent in the background, in the
@@ -991,7 +1053,7 @@ std::optional<QJsonObject> MainWindow::projectWriteLarge(const QString& root, QJ
   // The core names the files first ("scan.zip is larger than 100 MiB: ...").
   const QString names = errorMessageOf(refused).section(QLatin1Char(':'), 0, 0);
   QMessageBox box(QMessageBox::Warning, title, names + QLatin1Char('.'), QMessageBox::Cancel, this);
-  box.setInformativeText(tr("Hosting services such as GitHub refuse files over 100 MiB, so a Cloud project may not "
+  box.setInformativeText(tr("Hosting services such as GitHub refuse files over 100 MiB, so a Git project may not "
                             "be able to send this version, and the project's history keeps every copy of a file "
                             "for good. Record it anyway?"));
   QPushButton* anyway = box.addButton(tr("Record Anyway"), QMessageBox::AcceptRole);
@@ -1094,14 +1156,27 @@ void MainWindow::panelProjectAction(const QString& root, const QString& id) {
 }
 
 void MainWindow::panelProjectSettings(const QString& root) {
-  if (m_project.hasHistory() && sameFolderPath(m_project.root, root)) {
+  if ((m_project.hasHistory() || m_project.kind == ProjectState::Kind::MitCadCloud) &&
+      sameFolderPath(m_project.root, root)) {
     // The current project: as File > Project Settings, with its remote
-    // work, edit locks and live updates.
+    // work, edit locks and live updates (a MitCad Cloud project's with its
+    // Rights…, mitcad#2628).
     qInfo().noquote() << QStringLiteral("Projects panel: Project Settings of the current project %1").arg(root);
     trigger(QStringLiteral("file.project_settings"));
     return;
   }
   const ProjectRow* row = m_projectsPanel != nullptr ? m_projectsPanel->project(root) : nullptr;
+  if (row != nullptr && row->kind == ProjectRow::Kind::MitCadCloud) {
+    // Another MitCad Cloud project (mitcad#2628): its Storage and Rights….
+    qInfo().noquote() << QStringLiteral("Projects panel: Project Settings of %1 (not the current project)").arg(root);
+    ProjectSettingsHost cloudHost;
+    cloudHost.rights = [root](QWidget* parent) { showCloudRights(parent, root, QString()); };
+    // Copies: the panel may refresh its rows while the dialog is open.
+    const QString name = row->name;
+    const QString space = row->cloudSpace;
+    showMitCadCloudProjectSettings(this, root, name, space, cloudHost);
+    return;
+  }
   if (row == nullptr || (row->kind != ProjectRow::Kind::Local && row->kind != ProjectRow::Kind::Cloud)) {
     qInfo().noquote() << QStringLiteral("Projects panel: no Project Settings for %1").arg(root);
     return;
@@ -1128,6 +1203,10 @@ void MainWindow::panelProjectSettings(const QString& root) {
     m_live->testBroker(parent, broker, prefix);
   };
   host.removeProject = [this, root] { removeProject(root); };
+  // The Storage's MitCad Cloud choice while it is on (mitcad#2628).
+  if (mitcadCloudOn()) {
+    host.moveToMitCadCloud = [this, root] { moveProjectToMitCadCloud(root); };
+  }
   mitcad::showProjectSettings(this, root, host);
   refreshProjectsPanel();
 }
@@ -1140,8 +1219,12 @@ void MainWindow::addExistingProjectFolder() {
   }
   const ProjectState state = projectOfInspection(inspectFolder(folder));
   if (state.isProject()) {
+    // Remembered, and opened (mitcad#2469): the panel lists the open
+    // projects; the design open here stays unless designs open in the
+    // current window (Open Project's rule).
     ProjectsSettings::remember(state.root);
     qInfo().noquote() << QStringLiteral("Projects panel: added %1").arg(state.root);
+    openProjectFolder(state.root, true);
     showProjectInPanel(state.root);
     return;
   }

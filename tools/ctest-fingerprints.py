@@ -366,7 +366,7 @@ def cargo_packages(command):
         rest = command[command.index("--") + 1:]
         if rest and rest[0] in ("run", "parts") and len(rest) > 1:
             return [rest[1]]
-        if rest and rest[0] == "build":
+        if rest and rest[0] in ("build", "doc"):
             return [w for w in rest[1:] if not w.startswith("-")]
     if command and re.match(r"^cargo(\.exe)?$", names[0]) and "--doc" in command:
         return [command[i + 1] for i, w in enumerate(command[:-1]) if w in ("-p", "--package")]

@@ -9,14 +9,24 @@
 # tools/dev-env/sync-to-mac.sh has copied the working tree.
 # Use --compiler-caches-only to install just ccache and sccache, without
 # bootstrapping the remaining toolchain or changing shell files and presets.
+# Use --toolchain-only to install the toolchain (through vcpkg and Qt) without
+# the web browser component's CEF, the render worker's libraries, the shell
+# profile's MITCAD_CEF_ROOT and CMakeUserPresets.json: the separate jobs of
+# the Intel Mac build (.github/workflows/macos-intel.yml) install those
+# themselves.
+#
+# Intel Macs (x86_64, mitcad#2994) are a separate build: the same steps
+# with the x86_64 archives of the same releases (versions.sh), and the user
+# preset inherits macos-x64-debug instead of macos-debug.
 #
 # CMake, Ninja and the compiler caches come from upstream release archives
 # into ~/.local, not from Homebrew. The archives are checked against the SHA-256 pins in
 # versions.sh; while a pin is empty the script stops, unless MITCAD_SKIP_HASH=1
 # accepts the unverified download.
 #
-# Needs Xcode Command Line Tools (xcode-select --install) plus Apple's Metal
-# compiler/linker (standalone Metal toolchain or Xcode) for OIDN denoising.
+# Needs Xcode Command Line Tools (xcode-select --install); on Apple Silicon
+# also Apple's Metal compiler/linker (standalone Metal toolchain or Xcode)
+# for OIDN denoising.
 set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
@@ -28,12 +38,20 @@ REPO=$(cd "$SCRIPT_DIR/../.." && pwd)
 # Install only the pinned cache tools without touching other dependencies,
 # presets, the shell configuration or the render-worker libraries.
 COMPILER_CACHES_ONLY=0
+TOOLCHAIN_ONLY=0
 if [ "$#" -gt 0 ]; then
-  if [ "$#" -ne 1 ] || [ "$1" != --compiler-caches-only ]; then
-    echo "Usage: $0 [--compiler-caches-only]" >&2
+  if [ "$#" -ne 1 ]; then
+    echo "Usage: $0 [--compiler-caches-only | --toolchain-only]" >&2
     exit 2
   fi
-  COMPILER_CACHES_ONLY=1
+  case "$1" in
+    --compiler-caches-only) COMPILER_CACHES_ONLY=1 ;;
+    --toolchain-only) TOOLCHAIN_ONLY=1 ;;
+    *)
+      echo "Usage: $0 [--compiler-caches-only | --toolchain-only]" >&2
+      exit 2
+      ;;
+  esac
 fi
 
 if [ "$(id -u)" = 0 ]; then
@@ -44,10 +62,26 @@ if [ "$(uname -s)" != Darwin ]; then
   echo "This script is for macOS; use setup-user.sh on Linux." >&2
   exit 1
 fi
-if [ "$(uname -m)" != arm64 ]; then
-  echo "This script is for Apple Silicon (arm64) guests; found $(uname -m)." >&2
-  exit 1
-fi
+# The architecture's downloads: Apple Silicon (arm64) or an Intel Mac
+# (x86_64, the separate build of mitcad#2994).
+case "$(uname -m)" in
+  arm64)
+    RUST_HOST=aarch64-apple-darwin
+    SCCACHE_MACOS_SHA256=$SCCACHE_MACOS_ARM64_SHA256
+    PYTHON_MAC_ARCH_SHA256=$PYTHON_MAC_SHA256
+    USER_PRESET_BASE=macos-debug
+    ;;
+  x86_64)
+    RUST_HOST=x86_64-apple-darwin
+    SCCACHE_MACOS_SHA256=$SCCACHE_MACOS_X86_64_SHA256
+    PYTHON_MAC_ARCH_SHA256=$PYTHON_MAC_X86_64_SHA256
+    USER_PRESET_BASE=macos-x64-debug
+    ;;
+  *)
+    echo "This script is for Apple Silicon (arm64) or Intel (x86_64) Macs; found $(uname -m)." >&2
+    exit 1
+    ;;
+esac
 
 # Downloads and intermediates stay under $HOME (not /tmp).
 WORK="$HOME/.cache/mitcad-setup"
@@ -102,12 +136,12 @@ install_compiler_caches() {
   echo "== sccache $SCCACHE_MACOS_VERSION"
   if [ "$("$HOME/.local/bin/sccache" --version 2> /dev/null || true)" != "sccache $SCCACHE_MACOS_VERSION" ]; then
     archive=$(download \
-      "https://github.com/mozilla/sccache/releases/download/v$SCCACHE_MACOS_VERSION/sccache-v$SCCACHE_MACOS_VERSION-aarch64-apple-darwin.tar.gz" \
-      "$SCCACHE_MACOS_ARM64_SHA256")
+      "https://github.com/mozilla/sccache/releases/download/v$SCCACHE_MACOS_VERSION/sccache-v$SCCACHE_MACOS_VERSION-$RUST_HOST.tar.gz" \
+      "$SCCACHE_MACOS_SHA256")
     rm -rf "$WORK/sccache-extract"
     mkdir -p "$WORK/sccache-extract"
     tar -xzf "$archive" -C "$WORK/sccache-extract"
-    install -m 755 "$WORK/sccache-extract/sccache-v$SCCACHE_MACOS_VERSION-aarch64-apple-darwin/sccache" "$HOME/.local/bin/sccache"
+    install -m 755 "$WORK/sccache-extract/sccache-v$SCCACHE_MACOS_VERSION-$RUST_HOST/sccache" "$HOME/.local/bin/sccache"
     rm -rf "$WORK/sccache-extract" "$archive"
   fi
   sccache --version
@@ -184,8 +218,8 @@ PYTHON_HOME="$HOME/.local/python-$PYTHON_VERSION"
 echo "== Python $PYTHON_VERSION"
 if [ ! -x "$PYTHON_HOME/bin/python3" ]; then
   archive=$(download \
-    "https://github.com/astral-sh/python-build-standalone/releases/download/$PYTHON_BUILD/cpython-$PYTHON_VERSION%2B$PYTHON_BUILD-aarch64-apple-darwin-install_only.tar.gz" \
-    "$PYTHON_MAC_SHA256")
+    "https://github.com/astral-sh/python-build-standalone/releases/download/$PYTHON_BUILD/cpython-$PYTHON_VERSION%2B$PYTHON_BUILD-$RUST_HOST-install_only.tar.gz" \
+    "$PYTHON_MAC_ARCH_SHA256")
   rm -rf "$PYTHON_HOME" "$WORK/python-extract"
   mkdir -p "$WORK/python-extract"
   tar -xzf "$archive" -C "$WORK/python-extract"
@@ -221,9 +255,13 @@ rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --component "$RUST_
   --no-self-update
 rustc "+$RUST_TOOLCHAIN" --version
 
-echo "== cargo-deny $CARGO_DENY_VERSION"
-if ! cargo deny --version 2> /dev/null | grep -q "$CARGO_DENY_VERSION"; then
-  cargo "+$RUST_TOOLCHAIN" install cargo-deny --version "$CARGO_DENY_VERSION" --locked
+# The licence check's tool (tools/check-dependencies.sh); the build jobs of
+# --toolchain-only run no licence check and leave it out.
+if [ "$TOOLCHAIN_ONLY" = 0 ]; then
+  echo "== cargo-deny $CARGO_DENY_VERSION"
+  if ! cargo deny --version 2> /dev/null | grep -q "$CARGO_DENY_VERSION"; then
+    cargo "+$RUST_TOOLCHAIN" install cargo-deny --version "$CARGO_DENY_VERSION" --locked
+  fi
 fi
 
 echo "== vcpkg at $VCPKG_COMMIT"
@@ -246,9 +284,20 @@ fi
 # The interface languages (mitcad#1460) need Qt's Linguist tools (lrelease,
 # lupdate) and Qt's translations (qtbase_<code>.qm), which aqt's base
 # install has (qttools, qttranslations).
-for file in bin/lrelease bin/lupdate translations/qtbase_fi.qm translations/qtbase_it.qm translations/qtbase_ja.qm translations/qtbase_zh_CN.qm translations/qtbase_uk.qm translations/qtbase_pt_BR.qm translations/qtbase_es.qm translations/qtbase_de.qm translations/qtbase_fr.qm; do
+for file in bin/lrelease bin/lupdate translations/qtbase_fi.qm translations/qtbase_it.qm translations/qtbase_ja.qm translations/qtbase_zh_CN.qm translations/qtbase_uk.qm translations/qtbase_pt_BR.qm translations/qtbase_es.qm translations/qtbase_de.qm translations/qtbase_fr.qm translations/qtbase_pl.qm; do
   [ -e "$HOME/Qt/$QT_VERSION/macos/$file" ] || { echo "Qt $QT_VERSION has no $file" >&2; exit 1; }
 done
+# Qt's macOS binaries are universal: the same Qt serves both builds, and an
+# Intel Mac's build needs its x86_64 slice (mitcad#2994).
+qt_archs=$(lipo -archs "$HOME/Qt/$QT_VERSION/macos/lib/QtCore.framework/QtCore")
+case " $qt_archs " in
+  *" $(uname -m) "*) echo "Qt $QT_VERSION architectures: $qt_archs" ;;
+  *) echo "Qt $QT_VERSION's QtCore has no $(uname -m) slice (architectures: $qt_archs)" >&2; exit 1 ;;
+esac
+if [ "$TOOLCHAIN_ONLY" = 1 ]; then
+  echo "Done (--toolchain-only): no CEF, render worker libraries, shell profile entry or user presets."
+  exit 0
+fi
 # The Chromium Embedded Framework of the web browser component (Insert >
 # Component from Web, mitcad#1579): the pinned distribution, named in the
 # login profile as MITCAD_CEF_ROOT, which the build reads.
@@ -285,7 +334,7 @@ if [ ! -f "$REPO/CMakeUserPresets.json" ]; then
     {
       "name": "dev",
       "displayName": "macOS Debug (local toolchain)",
-      "inherits": "macos-debug",
+      "inherits": "$USER_PRESET_BASE",
       "environment": {
         "VCPKG_ROOT": "\$penv{HOME}/vcpkg",
         "QT_ROOT_DIR": "\$penv{HOME}/Qt/$QT_VERSION/macos"

@@ -46,15 +46,25 @@ QString mask(const QString& text, const MaskContext& context);
 
 // The automatically bundled design ZIP log can mention opened and saved
 // designs without their paths. Keep their names out of its diagnostics too.
+// The projects' names (the ones MitCad knows and the ones the run's log
+// names, mitcad#3072) become `<project>` after the line's label, wherever
+// they stand: Open Recent, the Open dialog's projects, the Project menu
+// and the File menu list them.
 class DesignZipLogMasker {
 public:
-  explicit DesignZipLogMasker(const QStringList& files);
+  explicit DesignZipLogMasker(const QStringList& files, const QStringList& projects = {});
   QString maskMessage(const QString& message) const;
 
 private:
   QRegularExpression m_files;
   QRegularExpression m_tabNames;
+  QRegularExpression m_projects;
 };
+
+// The project's name in a line `Project: <kind> <name> at <folder>` the
+// application logs as a project opens ("local", "cloud", "no versions",
+// "MitCad Cloud"); empty for other lines.
+QString loggedProjectName(const QString& message);
 
 // ---------------------------------------------------------------------------
 // Crash reports (written by CrashHandler.cpp)
@@ -134,6 +144,10 @@ struct Report {
   QList<Section> sections;
   QString key;       // the duplicate key, empty for feedback
   QString designZip; // the design's zip's file name (mitcad#1795), empty for none
+  // "bug", "tweak", "feature" (mitcad#2563), "question" (mitcad#2725),
+  // "wish" and "other" (MitCad Cloud's kinds, mitcad#1961); "" by the key:
+  // a bug with one
+  QString kind;
 };
 
 // The report as Markdown: each included section with text under its
@@ -192,11 +206,61 @@ struct IssueLink {
 IssueLink issueLink(const QString& tracker, const QString& title, const QString& body,
                     int maxLength = kMaxUrlLength);
 
+// ---------------------------------------------------------------------------
+// MitCad Cloud (mitcad#1961): a signed-in user's reports go to the service,
+// each part with its own visibility (public, or private: the reporter,
+// MitCad's developers and an organisation's admins and support contacts).
+
+// The visibility group of a report's section: "text" (the description,
+// what happened, the stack, the recent actions: the report's own
+// visibility), "diagnostics", "logs" (the recent log) or "contact" (only
+// MitCad's team sees it: no choice).
+QString visibilityGroup(const QString& sectionId);
+
+// The report's kind as MitCad Cloud takes it: its own (cloudKind: a tweak
+// or a feature a wish), else a bug when it has a duplicate key (a crash, an
+// internal error), else "other".
+QString reportKind(const Report& report);
+
+// A report's parts as MitCad Cloud takes them, from its included sections:
+// the text sections as Markdown (headings and fences as reportBody, no
+// footer: the duplicate key and the version are fields of their own), the
+// diagnostics, the recent log and the contact.
+struct CloudParts {
+  QString text;
+  QString diagnostics;
+  QString log;
+  QString contact;
+};
+CloudParts cloudParts(const Report& report);
+
+// This system as the service names platforms: "linux", "windows", "macos"
+// (else the system's own product type).
+QString cloudPlatform();
+
+// An issue's status in words for My Reports: "New", "Needs info", "Fixed in
+// 0.64", "Won't do", "Answered" (a question, mitcad#2725), ...; an unknown
+// status as the service wrote it.
+QString cloudStatusText(const QString& status, const QString& fixedIn);
+
+// Who sees a report: "Public", "Private", "Private to <organisation>".
+QString cloudVisibilityText(const QString& visibility, const QString& organisation);
+
+// A notice of the account's reports (mitcad-cloud#36, the service's
+// /notifications) in words: "MitCad's team replied to “<title>”: <the
+// reply's start>", "“<title>” is now Needs info.", "“<title>” was joined to
+// another issue."; another kind: its title.
+QString cloudNoticeText(const QString& kind, const QString& title, const QString& detail);
+
 // The issue title of Help › Send Feedback (mitcad#2563): the report kind's
 // prefix, in English as the issue tracker sorts by it ("Bug: ", "Tweak: ",
-// "Feature: "), then the summary; the summary alone for another kind.
+// "Feature: ", and MitCad Cloud's "Question: ", mitcad#2725), then the
+// summary; the summary alone for another kind.
 QString feedbackTitle(const QString& kind, const QString& summary);
 
+// A form kind as MitCad Cloud takes it: Tweak and Feature (mitcad#2563)
+// are the service's "wish"; another kind as it is.
+QString cloudKind(const QString& kind);
 // The diagnostics' Window line (mitcad#2923): the layout ("floating",
 // "docked"), the window's size in logical pixels and the device pixel
 // ratio the window itself draws at, fractional as it is ("1.35" at a

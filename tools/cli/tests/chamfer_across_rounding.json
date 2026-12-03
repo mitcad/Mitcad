@@ -1,0 +1,20 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#3038 (OCCT port patch 3038): a chamfer across the tangent edge between a rounding and the face it runs into. A cylinder of 3 by 4, its top rim rounded with 0.15, then the edge between the top and the rounding chamfered 0.3 across the top and 0.15 down the rounding (a chord over 60 degrees of its arc). Before, the geometry kernel took no such edge and the chamfer failed: it could not build the bevel."},
+  {"cmd": "add_feature", "uid": "F1", "def": {"type": "cylinder", "plane": {"origin": [0, 0, 0], "normal": [0, 0, 1], "x_axis": [1, 0, 0]}, "center": [0, 0], "diameter": 3, "height": 4, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F2", "def": {"type": "fillet", "body": "F1.b0", "edges": ["E{F1:side0|F1:top}"], "radius": 0.15}},
+  {"comment": "The cylinder less the rounding's section (the corner's square less its quarter circle) swept round its axis."},
+  {"expect": {"feature": "F2", "status": "ok", "bodies": 1, "body": "F1.b0", "volume": 28.229842, "tolerance": 1e-5}},
+  {"cmd": "add_feature", "uid": "F3", "def": {"type": "chamfer", "body": "F1.b0", "sets": [{"edges": ["E{F1:top|F2:fillet(E{F1:side0|F1:top})}"], "size": {"type": "two_distances", "distance1": 0.3, "distance2": 0.15}, "reference_face": "F1:top"}]}},
+  {"comment": "Less the section between the bevel's chord, the top and the rounding's arc, swept round the axis (0.109590)."},
+  {"expect": {"feature": "F3", "status": "ok", "bodies": 1, "body": "F1.b0", "volume": 28.120252, "tolerance": 1e-5}},
+  {"comment": "A sphere of 2400 with its top above z = 720 cut away (a flat of 1920), the flat's rim rounded with 96 (89.5 of chord over the rounding), then chamfered 192 across the flat and 96 down: past the rounding, onto the sphere. Before, the chamfer failed: the face beside its edge was taken for one it could not continue past its far edge."},
+  {"cmd": "add_feature", "uid": "F4", "def": {"type": "sphere", "plane": {"origin": [0, 0, 0], "normal": [0, 0, 1], "x_axis": [1, 0, 0]}, "center": [0, 0], "diameter": 2400, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F5", "def": {"type": "box", "plane": {"origin": [0, 0, 720], "normal": [0, 0, 1], "x_axis": [1, 0, 0]}, "corner": [-1201, -1201], "length": 2402, "width": 2402, "height": 1200, "operation": "cut", "participants": ["F4.b0"]}},
+  {"cmd": "add_feature", "uid": "F6", "def": {"type": "fillet", "body": "F4.b0", "edges": ["E{F4:side0|F5:bottom}"], "radius": 96}},
+  {"comment": "The sphere less its cap less the rounding's section between the flat, the sphere and the ball, swept round z."},
+  {"expect": {"feature": "F6", "status": "ok", "bodies": 2, "body": "F4.b0", "volume": 6483238842.5, "tolerance": 1e-6}},
+  {"cmd": "add_feature", "uid": "F7", "def": {"type": "chamfer", "body": "F4.b0", "sets": [{"edges": ["E{F5:bottom|F6:fillet(E{F4:side0|F5:bottom})}"], "size": {"type": "two_distances", "distance1": 192, "distance2": 96}, "reference_face": "F5:bottom"}]}},
+  {"comment": "Less the section between the bevel's chord, the flat, the whole rounding and the sphere down to the chamfer's edge 96 from the rim, swept round z (30113447.0)."},
+  {"expect": {"feature": "F7", "status": "ok", "bodies": 2, "body": "F4.b0", "volume": 6453125395.5, "tolerance": 1e-6}}
+]

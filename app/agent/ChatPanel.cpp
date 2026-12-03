@@ -9,6 +9,7 @@
 #include <QClipboard>
 #include <QComboBox>
 #include <QCoreApplication>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QEvent>
 #include <QFontDatabase>
@@ -40,6 +41,7 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "../framework/EndFollower.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/NoticeLevel.hpp"
 #include "../framework/Theme.hpp"
@@ -279,6 +281,8 @@ ChatPanel::ChatPanel(ChatController& chat, QWidget* parent) : QWidget(parent), m
   m_scroll->setWidgetResizable(true);
   m_scroll->setFrameShape(QFrame::NoFrame);
   m_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  // The end in view as the answers arrive and grow (mitcad#2961).
+  m_follower = new EndFollower(m_scroll->verticalScrollBar());
   m_list = new QWidget;
   m_list->setObjectName(QStringLiteral("chatList"));
   m_listLayout = new QVBoxLayout(m_list);
@@ -322,16 +326,16 @@ ChatPanel::ChatPanel(ChatController& chat, QWidget* parent) : QWidget(parent), m
   auto* noticeColumn = new QVBoxLayout(m_notice);
   m_noticeText = wrapped(QStringLiteral("chatPrivacyText"));
   noticeColumn->addWidget(m_noticeText);
-  auto* noticeButtons = new QHBoxLayout;
-  noticeButtons->addStretch(1);
+  // Accept and cancel in the platform's order (mitcad#3027).
+  auto* noticeButtons = new QDialogButtonBox;
   auto* cancel = new QPushButton(tr("Cancel"));
   cancel->setObjectName(QStringLiteral("chatCancel"));
   auto* proceed = new QPushButton(tr("Continue"));
   proceed->setObjectName(QStringLiteral("chatContinue"));
   proceed->setDefault(true);
-  noticeButtons->addWidget(cancel);
-  noticeButtons->addWidget(proceed);
-  noticeColumn->addLayout(noticeButtons);
+  noticeButtons->addButton(proceed, QDialogButtonBox::AcceptRole);
+  noticeButtons->addButton(cancel, QDialogButtonBox::RejectRole);
+  noticeColumn->addWidget(noticeButtons);
   m_notice->hide();
   column->addWidget(m_notice);
   connect(cancel, &QPushButton::clicked, this, [this] {
@@ -397,16 +401,16 @@ ChatPanel::ChatPanel(ChatController& chat, QWidget* parent) : QWidget(parent), m
   m_signInConfirmScroll = new TextScroll(m_signInConfirmText, 5);
   m_signInConfirmScroll->setObjectName(QStringLiteral("chatSignInAgainTextScroll"));
   confirmColumn->addWidget(m_signInConfirmScroll, 1);
-  auto* confirmButtons = new QHBoxLayout;
-  confirmButtons->addStretch(1);
+  // Accept and cancel in the platform's order (mitcad#3027).
+  auto* confirmButtons = new QDialogButtonBox;
   auto* confirmCancel = new QPushButton(tr("Cancel"));
   confirmCancel->setObjectName(QStringLiteral("chatSignInAgainCancel"));
   auto* confirmStart = new QPushButton(tr("Sign in Again"));
   confirmStart->setObjectName(QStringLiteral("chatSignInAgainStart"));
   confirmStart->setDefault(true);
-  confirmButtons->addWidget(confirmCancel);
-  confirmButtons->addWidget(confirmStart);
-  confirmColumn->addLayout(confirmButtons);
+  confirmButtons->addButton(confirmStart, QDialogButtonBox::AcceptRole);
+  confirmButtons->addButton(confirmCancel, QDialogButtonBox::RejectRole);
+  confirmColumn->addWidget(confirmButtons);
   m_signInConfirm->hide();
   column->addWidget(m_signInConfirm);
   m_accountHelp = new QFrame;
@@ -709,7 +713,7 @@ void ChatPanel::rebuild() {
     addRow(index, groupOf.value(index));
   }
   updateState();
-  keepAtEnd(true);
+  followEnd();
 }
 
 QWidget* ChatPanel::makeRow(const QJsonObject& entry) {
@@ -921,7 +925,12 @@ void ChatPanel::addRow(int index, const QJsonObject& group) {
   if (role(entry) == QStringLiteral("card")) {
     qInfo().noquote() << QStringLiteral("Chat panel: approval card '%1'").arg(cardText(entry));
   }
-  keepAtEnd(role(entry) == QStringLiteral("user") || role(entry) == QStringLiteral("card"));
+  // A message of the user's own and an approval card go to the end; the
+  // agent's rows are kept in view by the follower while the user follows
+  // the end (mitcad#2961).
+  if (role(entry) == QStringLiteral("user") || role(entry) == QStringLiteral("card")) {
+    followEnd();
+  }
   emit contentChanged();
 }
 
@@ -934,7 +943,8 @@ void ChatPanel::updateRow(int index) {
     // Its group's head follows its latest call.
     applyGroup(toolGroupOf(m_chat.entries(), index));
   }
-  keepAtEnd(false);
+  // The row's new height reaches the scroll bar once laid out; the follower
+  // keeps the end in view then (mitcad#2961).
   emit contentChanged();
 }
 
@@ -1014,16 +1024,10 @@ void ChatPanel::applyGroup(const QJsonObject& group) {
   }
 }
 
-void ChatPanel::keepAtEnd(bool force) {
-  QScrollBar* bar = m_scroll->verticalScrollBar();
-  const bool atEnd = bar->value() >= bar->maximum() - 8;
-  if (force || atEnd) {
-    // Once the new row is laid out.
-    QTimer::singleShot(0, this, [this] {
-      QScrollBar* scroll = m_scroll->verticalScrollBar();
-      scroll->setValue(scroll->maximum());
-    });
-  }
+void ChatPanel::followEnd() {
+  // At the end now; the new row's height, once laid out, changes the range
+  // and the follower goes to the new end.
+  m_follower->follow();
 }
 
 void ChatPanel::updateChoices() {

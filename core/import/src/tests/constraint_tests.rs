@@ -101,6 +101,95 @@ fn construction_datums_follow_their_definitions() {
     }
 }
 
+/// mitcad#2878: an `.ipt` work plane's offset runs along its own normal,
+/// MitCad's along its base's. A plane offset from the XY plane by a
+/// parameter that the file stores on the other side of it, its normal down
+/// (a work plane 40 mm under the XY plane with an offset of +40), is that
+/// offset negated, the parameter still driving it, and so is a plane
+/// offset from that one with its normal down too; one on the side of the
+/// XY plane's normal keeps the offset as it is. Each is the file's
+/// definition, read.
+#[test]
+fn offset_plane_on_the_far_side_of_its_base_negates_the_offset() {
+    let xy = json!({"kind": "construction_plane", "origin": "XY", "timeline_index": null});
+    let offset_plane = |index: i64, name: &str, base: &Value, z: f64, nz: f64| {
+        json!({"index": index, "name": name, "objectType": "ConstructionPlane",
+               "detail": {"definition": {"_type": "ConstructionPlaneOffsetDefinition",
+                                         "offset": {"kind": "parameter", "name": "d2",
+                                                    "value": 1.0, "unit": "mm"},
+                                         "planarEntity": base},
+                          "geometry": {"type": "Plane", "origin": [0.0, 0.0, z],
+                                       "normal": [0.0, 0.0, nz],
+                                       "uDirection": [1.0, 0.0, 0.0]}}})
+    };
+    let under = json!({"kind": "construction_plane", "origin": null, "timeline_index": 0});
+    let items = vec![
+        offset_plane(0, "Under", &xy, -1.0, -1.0),
+        offset_plane(1, "Over", &xy, 1.0, 1.0),
+        // 10 mm along Under's normal (down) from it.
+        offset_plane(2, "Below", &under, -2.0, -1.0),
+    ];
+    let mut doc = Document::new(MockKernel::default());
+    let report = import(&mut doc, &timeline_dump(items));
+    for i in 0..3 {
+        assert_eq!(
+            report.items[i].outcome,
+            Outcome::Parametric,
+            "{}",
+            report.text()
+        );
+        assert_eq!(
+            report.items[i].input_provenance,
+            Some(InputProvenance::Read),
+            "{}",
+            report.text()
+        );
+    }
+    let feature = |name: &str| doc.features().find(|f| f.name == name).unwrap().uid;
+    let def = |name: &str| {
+        let v: Value = serde_json::from_str(
+            &doc.query(&format!(
+                r#"{{"query": "feature", "uid": "{}"}}"#,
+                feature(name)
+            ))
+            .unwrap(),
+        )
+        .unwrap();
+        v["def"]["definition"].clone()
+    };
+    // The negated offset comes in as a model parameter of its own (the
+    // import names a feature input that is an expression), driven by d2.
+    let negated = |name: &str| {
+        let slot = def(name)["distance"].clone();
+        let params = doc.parameters();
+        let id = params
+            .find(slot.as_str().expect("a parameter's name"))
+            .expect("the distance's parameter");
+        let expression = params.get(id).unwrap().expression().replace(' ', "");
+        assert!(
+            expression.starts_with('-') && expression.contains("d2"),
+            "{name}: {expression}"
+        );
+        assert!(
+            (params.value(id).unwrap() + 10.0).abs() < 1e-9,
+            "{name}: {expression}"
+        );
+    };
+    assert_eq!(def("Under")["type"], "offset");
+    negated("Under");
+    assert_eq!(def("Over")["distance"], "d2");
+    assert_eq!(def("Below")["plane"], feature("Under").to_string());
+    negated("Below");
+    for (name, z) in [("Under", -10.0), ("Over", 10.0), ("Below", -20.0)] {
+        match doc.datum(feature(name)) {
+            Some(mitcad_model::datum::Datum::Plane(p)) => {
+                assert!((p.origin[2] - z).abs() < 1e-9, "{name}: {p:?}");
+            }
+            other => panic!("{name}: {other:?}"),
+        }
+    }
+}
+
 /// mitcad#186: what ties a text box's lines to their text, or a control
 /// point spline's polygon to its spline, constrains no geometry and
 /// leaves the sketch whole; a horizontal line on construction lines is a

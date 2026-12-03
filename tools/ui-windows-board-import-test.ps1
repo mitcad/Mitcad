@@ -6,7 +6,8 @@
 # tools/ui-scripts/board-import.mitcad-ui on the reader's sample board
 # (written for the tests): File > Import of it into a new design asks
 # Insert Board, whose defaults link the board with its three parts, boxes
-# standing for their models; one undo step takes it back.
+# standing for their models; Board Options... on its Browser row reads it
+# again with its silkscreen (mitcad#2847); undo takes both back.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-board-import-test.ps1 -App build\dev\mitcad.exe [-Out dir] [-QtBin dir]
 param(

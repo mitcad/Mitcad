@@ -228,9 +228,20 @@ impl<S> Cache<S> {
                         state.design_layer_height().map(f64::to_bits) == *bits
                     }
                     Read::Gravity(bits) => super::gravity_bits(state) == *bits,
+                    Read::PrintVolume(bits) => super::print_volume_bits(state) == *bits,
                     // Later Corner Relief definitions (mitcad#2342).
                     Read::CornerReliefs(flange, key) => {
                         crate::sheet::folded::corner_reliefs_key(&state.features, *flange) == *key
+                    }
+                    // A table's cells (a table pattern's rows, mitcad#2691).
+                    Read::Table(name, key) => {
+                        crate::tables::fingerprint(state.tables.get(name)) == *key
+                    }
+                    // A feature's suppression condition (mitcad#2691).
+                    Read::Condition(uid, key) => {
+                        super::condition_key(
+                            state.bindings.suppressed_when.get(uid).map(String::as_str),
+                        ) == *key
                     }
                     // A later flange's definition (mitcad#1776).
                     Read::WallFlange(plane, key) => {

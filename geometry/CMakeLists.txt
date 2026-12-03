@@ -747,3 +747,18 @@ target_sources(mitcad_geometry PRIVATE
 target_sources(mitcad_geometry PRIVATE
   src/edge_corner_split.cpp
   src/edge_corner_split.hpp)
+
+# Drafts that change the body's topology or tilt free-form faces: cut-outs
+# the drafted faces run into filled for the draft and cut out again
+# (mitcad#2971).
+target_sources(mitcad_geometry PRIVATE
+  src/draft_cutouts.cpp
+  src/draft_cutouts.hpp
+  src/draft_rounds.cpp
+  src/draft_rounds.hpp)
+
+# Fillets whose ball rolls off the narrow face beside a closed convex edge,
+# over the faces tangent beyond it, onto a face further on (mitcad#3106).
+target_sources(mitcad_geometry PRIVATE
+  src/rolled_past.cpp
+  src/rolled_past.hpp)

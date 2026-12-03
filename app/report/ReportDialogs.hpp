@@ -7,22 +7,32 @@
 
 #include <functional>
 
+#include <QAbstractButton>
+#include <QByteArray>
 #include <QDialog>
 #include <QImage>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QList>
+#include <QMap>
+#include <QPair>
 #include <QRect>
 #include <QString>
 #include <QStringList>
 #include <QWidget>
 
+#include "report/FeedbackRefine.hpp"
 #include "report/ReportText.hpp"
 
-class QCheckBox;
+class QButtonGroup;
+class QPushButton;
 class QComboBox;
 class QGroupBox;
 class QLabel;
 class QLineEdit;
 class QPlainTextEdit;
+class QTimer;
+class QVBoxLayout;
 
 namespace mitcad::report {
 
@@ -67,7 +77,7 @@ private:
 
 // What Help > Send Feedback's form gathered.
 struct Feedback {
-  QString kind; // "bug", "tweak", "feature" (mitcad#2563)
+  QString kind; // "bug", "tweak", "feature" (mitcad#2563), "question" (mitcad#2725)
   QString summary;
   QString description;
   QString contact;
@@ -79,6 +89,11 @@ struct Feedback {
   // Include the logs (mitcad#1896): this session's and the previous
   // session's log files.
   bool includeLogs = false;
+  // Files the user added (MitCad Cloud only, mitcad#1961).
+  QStringList files;
+  // Refine with AI filled the form (mitcad#2626): the diagnostics say the
+  // report was pre-triaged by an AI agent.
+  bool aiRefined = false;
   // The screenshot is for the developers only (Send Feedback on a Region,
   // mitcad#2616): a delivery that can keep a part private keeps it so,
   // unless the organization's setting says otherwise.
@@ -91,11 +106,120 @@ struct Feedback {
 // crop's reset back to the region, the description with the keyboard).
 enum class FeedbackStart { Window, Region };
 
-// Help > Send Feedback: the kind, a summary, a description, an optional
-// contact address, diagnostics (on), a screenshot of the window (off;
-// croppable; with FeedbackStart::Region the region's, on) and Include the
-// design (off; offered while a design is open, mitcad#1795). Preview builds the report and shows ReportPreviewDialog;
-// the form closes when that sends.
+// Refine with AI for a tweak or a feature (mitcad#2626, FeedbackRefine.hpp): the chat's
+// agent, which the form asks; none: no button.
+struct FeedbackAi {
+  // The chat's agent takes a message now (ChatController::ready).
+  std::function<bool()> ready;
+  // The agent looked for, once, when the kind is first Tweak or Feature (as
+  // the chat panel does when it first opens); its answer comes as
+  // aiStateChanged.
+  std::function<void()> lookFor;
+  // Pressed: the chat shown with the message (its line, the agent's
+  // context) and the form's screenshot as a PNG ("" none).
+  std::function<void(const QString& text, const QString& context, const QByteArray& screenshot)> ask;
+  // The open design's name, for the agent ("" none).
+  QString design;
+};
+
+// Help › Send Feedback with MitCad Cloud (mitcad#1961): signed in, the form
+// sends to the service (Add Files…, similar reports with Me Too); signed
+// out, it offers Sign In… and Send Without an Account (mitcad-cloud#36)
+// beside the public tracker path. While MitCad Cloud is off (mitcad#2322)
+// Sign In… and Send Without an Account are the one-time connection that
+// turns it on and accepts its terms; nothing reaches the service before
+// one of them is pressed (no similar reports, no Me Too).
+struct FeedbackCloud {
+  // MitCad Cloud is available here (mitcad#2988, cloudAvailable()): false,
+  // the strip names the public issue list only and offers nothing of it.
+  bool available = true;
+  // MitCad Cloud is off: Sign In… and Send Without an Account turn it on;
+  // the strip says so, with the terms.
+  bool turnsOn = false;
+  // The service's Terms of Service, linked in that line ("" none).
+  QString termsUrl;
+  // Help › My Reports (none: no link in the strip).
+  std::function<void()> myReports;
+  // The signed-in account's name; "" not signed in (the tracker's path).
+  QString account;
+  // Not signed in: File › MitCad Cloud › Sign In… (none: no offer).
+  std::function<void()> signIn;
+  // Not signed in: Send Without an Account (none: no offer). Chosen, the
+  // form goes to MitCad Cloud as with an account; nothing reaches the
+  // service before Send.
+  std::function<void()> withoutAccount;
+  // Signed in: the issues like a title (public ones and the user's
+  // organisation's), `done` with the service's cards (id, title, votes,
+  // can_vote, vote_blocked, votes_needed) on the UI thread.
+  std::function<void(const QString& query, std::function<void(const QJsonArray& items)> done)> similar;
+  // Me Too on an issue; `done(true)` when it was taken.
+  std::function<void(const QString& issueId, std::function<void(bool ok)> done)> meToo;
+  // Signed in: the report kinds open to the user now (mitcad#2725, the
+  // reporting limits of mitcad-cloud#84), `done` on the UI thread with
+  // each of the service's kinds and whether it is open ({"bug": true,
+  // "wish": false, ...}: a wish is the form's Tweak and Feature, cloudKind;
+  // empty when not known: every kind open). None: not asked.
+  std::function<void(std::function<void(const QJsonObject& open)> done)> reportKinds;
+};
+
+// A choice shown as a tile (docs/ui-conventions.md, "Icon tiles"): an
+// icon, a name and a dim line under it; checked, the accent's outline (a
+// kind also the faint hover fill), never a filled accent. A kind's tile
+// (Send Feedback's Bug, Tweak, Feature, Question) stands in an exclusive
+// QButtonGroup, whose arrow keys move the choice; a toggle's tile
+// (Attach's Diagnostics…) shows a check mark while it is on. The name may
+// carry a mnemonic (&Tweak).
+class ChoiceTile : public QAbstractButton {
+  Q_OBJECT
+
+public:
+  enum class Kind { Choice, Toggle };
+
+  ChoiceTile(Kind kind, const QString& iconName, const QString& name, const QString& line, QWidget* parent = nullptr);
+
+  void setLine(const QString& line);
+  QString line() const { return m_line; }
+  // A kind's tile in one row: the icon beside the name, no line (the form
+  // to MitCad Cloud, which has more to show).
+  void setCompact(bool compact);
+
+  QSize sizeHint() const override;
+  QSize minimumSizeHint() const override;
+  bool hasHeightForWidth() const override { return true; }
+  int heightForWidth(int width) const override;
+
+protected:
+  void paintEvent(QPaintEvent* event) override;
+  bool event(QEvent* event) override;
+
+private:
+  int iconSize() const;
+  // The room of the texts beside or under the icon in a tile `width` wide.
+  int textWidth(int width) const;
+  QFont nameFont() const;
+  QFont lineFont() const;
+  // The line as shown: none in a compact tile.
+  QString shownLine() const { return m_compact ? QString() : m_line; }
+
+  Kind m_kind;
+  QString m_icon;
+  QString m_line;
+  bool m_compact = false;
+};
+
+// Help > Send Feedback (mitcad#2322's look): a header, the kind as four
+// tiles (Bug, Tweak and Feature, mitcad#2563, and MitCad Cloud's Question,
+// mitcad#2725), a summary, a description whose label follows the kind, an
+// optional contact address, Attach's toggles (diagnostics on; a screenshot
+// of the window, croppable, or with FeedbackStart::Region the region's, on;
+// the design, offered while a design is open, mitcad#1795; the logs,
+// mitcad#1896) and one strip that says where the report goes (the public
+// issue list, or MitCad Cloud). Preview builds the report and shows
+// ReportPreviewDialog; the form closes when that sends. With the kind Tweak
+// or Feature and the chat's agent ready, Refine with AI beside the
+// description (mitcad#2626) asks the chat, whose agent fills the form
+// through refine(); the form is shown without blocking the window, so that
+// the chat takes input beside it (ReportCenter::sendFeedback).
 class FeedbackDialog : public QDialog {
   Q_OBJECT
 
@@ -104,25 +228,102 @@ public:
   // returns whether it was sent; `designOpen` offers Include the design.
   // `start`: Region for Send Feedback on a Region (see FeedbackStart).
   FeedbackDialog(const QImage& screenshot, bool designOpen, std::function<bool(const Feedback&)> preview,
-                 QWidget* parent, FeedbackStart start = FeedbackStart::Window);
+                 QWidget* parent, FeedbackCloud cloud = FeedbackCloud(),
+                 FeedbackStart start = FeedbackStart::Window);
 
   Feedback feedback() const;
 
+  // Refine with AI (mitcad#2626): the chat's agent, and its state changed
+  // (the button follows it).
+  void setAi(FeedbackAi ai);
+  void aiStateChanged();
+  // feedback_refine's fill of the summary and the description; `error`
+  // in words when it is refused, which fills nothing.
+  QJsonObject refine(const QJsonObject& arguments, QString* error);
+
 private:
   void preview();
+  // The kind chosen: the description's label and placeholder follow it.
+  void kindChosen(const QString& kind);
+  QString kind() const;
+  // Refine with AI shown while the kind is Tweak or Feature and the agent
+  // is ready.
+  void updateRefine();
+  void refineWithAi();
+  // A field edited: the note after a fill goes with the user's first edit.
+  void fieldChanged();
+  // MitCad Cloud: the form's texts, Add Files… and the similar reports;
+  // `account` "" without an account.
+  void setUpCloud(const QString& account);
+  // The strip above the buttons, for where the report goes now.
+  void showRoute();
+  // MitCad Cloud: Add Files…, and the similar reports of the summary.
+  void addFiles();
+  void showFiles();
+  void findSimilar();
+  void showSimilar(const QJsonArray& items);
+  // MitCad Cloud's report kinds (mitcad#2725): a kind not open to the user
+  // disabled with its reason, the choice moved off it.
+  void showKinds(const QJsonObject& open);
 
   std::function<bool(const Feedback&)> m_preview;
   FeedbackStart m_start = FeedbackStart::Window;
-  QComboBox* m_kind = nullptr;
+  QLabel* m_subtitle = nullptr;
+  bool m_designOpen = false;
+  QButtonGroup* m_kinds = nullptr;
+  QList<ChoiceTile*> m_kindTiles;
   QLineEdit* m_summary = nullptr;
+  QLabel* m_descriptionLabel = nullptr;
   QPlainTextEdit* m_description = nullptr;
   QLineEdit* m_contact = nullptr;
-  QCheckBox* m_diagnostics = nullptr;
-  QCheckBox* m_screenshot = nullptr;
-  QCheckBox* m_design = nullptr;
-  QCheckBox* m_logs = nullptr;
+  ChoiceTile* m_diagnostics = nullptr;
+  ChoiceTile* m_screenshot = nullptr;
+  ChoiceTile* m_design = nullptr;
+  ChoiceTile* m_logs = nullptr;
   ScreenshotView* m_view = nullptr;
   QWidget* m_viewRow = nullptr;
+  FeedbackCloud m_cloud;
+  // To MitCad Cloud (signed in, or Send Without an Account chosen).
+  bool m_toCloud = false;
+  QString m_whom; // the account; "" without one
+  QWidget* m_route = nullptr;
+  QStringList m_files;
+  QWidget* m_filesRow = nullptr;
+  QWidget* m_filesBox = nullptr;
+  QWidget* m_similar = nullptr;
+  QVBoxLayout* m_similarLayout = nullptr;
+  QTimer* m_similarTimer = nullptr;
+  QString m_similarAsked;
+  // The similar reports shown, for Refine with AI: title and votes.
+  QList<QPair<QString, int>> m_similarShown;
+  // Refine with AI (mitcad#2626).
+  FeedbackAi m_ai;
+  QPushButton* m_refine = nullptr;
+  QLabel* m_refineNote = nullptr;
+  feedback_refine::Note m_note;
+  bool m_aiRefined = false;
+  bool m_aiLookedFor = false;
+  // MitCad Cloud's report kinds asked (mitcad#2725).
+  bool m_kindsAsked = false;
+};
+
+// The preview's MitCad Cloud part (mitcad#1961): who sees each part. With
+// an account the preview offers Who Sees It for every section, by its
+// group: "text", "diagnostics", "screenshot", "logs", "design", "files"
+// (the section's text groups by report::visibilityGroup).
+struct CloudPreview {
+  QString account;      // "" : the public tracker's path, no choices
+  // Send without an account (mitcad-cloud#36): to MitCad Cloud with the
+  // choices, `account` "" until the first send registers this computer.
+  bool withoutAccount = false;
+  // "MitCad Cloud: <address>" when it is not the default ("" else).
+  QString serviceNote;
+  QString organisation; // the organisation whose policy holds ("" none)
+  bool forcedPrivate = false;
+  // The preselection by group: true public.
+  QMap<QString, bool> publicByDefault;
+  qint64 maxBytes = 200LL * 1000 * 1000; // a report's limit
+  QStringList files;                     // the files the user added
 };
 
 // The preview of a report: everything it contains, masked, as editable
@@ -138,9 +339,11 @@ public:
   // not ask for it; offered checked, with its size.
   // `sessionLogs`: the session logs the form asked for (mitcad#1896),
   // offered checked; in the design's zip when there is one.
+  // `cloud`: with an account, Send uploads to MitCad Cloud and every part
+  // has its Who Sees It (mitcad#1961).
   ReportPreviewDialog(const Report& report, const QImage& screenshot, const QString& destination, QWidget* parent,
                       const QString& logFile = QString(), const DesignZip& design = DesignZip(),
-                      const QStringList& sessionLogs = QStringList());
+                      const QStringList& sessionLogs = QStringList(), const CloudPreview& cloud = CloudPreview());
 
   // The report as edited, with the sections left out unchecked.
   Report report() const;
@@ -152,12 +355,19 @@ public:
   bool designIncluded() const;
   // The session logs when they are still included, else none.
   QStringList sessionLogs() const;
+  // MitCad Cloud: whether a group's parts are public (always false under
+  // a forced policy), and the added files still included.
+  bool groupPublic(const QString& group) const;
+  QStringList addedFiles() const;
 
 protected:
   void showEvent(QShowEvent* event) override;
 
 private:
   void logContent() const;
+  // MitCad Cloud: the Who Sees It menu of a group in a section's box.
+  void addVisibility(QGroupBox* box, const QString& group);
+  void setGroupPublic(const QString& group, bool on);
 
   Report m_report;
   QImage m_screenshot;
@@ -171,6 +381,10 @@ private:
   QGroupBox* m_designBox = nullptr;
   QStringList m_sessionLogs;
   QGroupBox* m_sessionLogsBox = nullptr;
+  CloudPreview m_cloud;
+  QGroupBox* m_filesBox = nullptr;
+  QMap<QString, bool> m_public; // group → public
+  QList<QPair<QString, QComboBox*>> m_visibility;
 };
 
 // Logs "<what> at x,y" for UI tests, in the main window's coordinates (the

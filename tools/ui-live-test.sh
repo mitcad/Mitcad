@@ -15,7 +15,7 @@
 #      sees who has the design open; a version the first one saves arrives
 #      at once (the indicator's newer version and the notice, long before
 #      the remote's 10-minute timer); a clean quit is seen as a leave.
-#   4. Preferences > Cloud: Allow live updates off and on; Forget a broker
+#   4. Preferences > Git: Allow live updates off and on; Forget a broker
 #      (asked again at the next start).
 #   5. A broker that wants a password (TLS with a test certificate
 #      authority, MITCAD_TEST_LIVE_CA): the sign-in notice, Sign In; without
@@ -338,7 +338,7 @@ ui_expect_new "Live event: team: session $B_SESSION left" "A sees B leave" 10
 
 echo "--- Preferences: live updates off and on, Forget"
 ui_mark
-ui_step "preferences, cloud (search)"    ui_command "Preferences: Cloud"
+ui_step "preferences, cloud (search)"    ui_command "Preferences: Git"
 ui_expect_new "Preferences: known brokers: mqtt://127.0.0.1:$P1 (not now), mqtt://127.0.0.1:$P2 (trusted)" \
   "the known brokers"
 ui_focus_dialog '^Preferences$'
@@ -350,7 +350,7 @@ ui_expect_new "Live: team: off (not allowed in Preferences)" "off"
 ui_expect_new "Live: team unsubscribed from c" "unsubscribed"
 expect_re "Project indicator: team, cloud, [a-z0-9 ,]*synced$" "the indicator without Live"
 ui_mark
-ui_step "preferences, cloud (search)"    ui_command "Preferences: Cloud"
+ui_step "preferences, cloud (search)"    ui_command "Preferences: Git"
 ui_focus_dialog '^Preferences$'
 ui_step "allow live updates on (Alt+L)"  ui_key alt+l
 ui_step "OK (Enter)"                     ui_key Return
@@ -358,7 +358,7 @@ ui_focus_main
 ui_expect_new "Live: team subscribes through mqtt://127.0.0.1:$P2" "on again" 10
 expect_re "Project indicator: team, cloud, [a-z0-9 ,]*synced, live$" "Live" 10
 ui_mark
-ui_step "preferences, cloud (search)"    ui_command "Preferences: Cloud"
+ui_step "preferences, cloud (search)"    ui_command "Preferences: Git"
 ui_focus_dialog '^Preferences$'
 ui_step "the known brokers (Alt+K)"      ui_key alt+k
 ui_step "the second one (Down)"          ui_key Down
@@ -527,7 +527,7 @@ ui_expect_new "Live: team subscribes through $TLS, prefix mitcad, as ada" "signe
 ui_expect_new "Live: team subscribed" "no notice: subscribed" 10
 expect_none "Live notice:" "no sign-in notice"
 ui_mark
-ui_step "preferences, cloud (search)"    ui_command "Preferences: Cloud"
+ui_step "preferences, cloud (search)"    ui_command "Preferences: Git"
 ui_expect_new "$TLS (trusted, user ada)" "Known brokers: the user"
 ui_focus_dialog '^Preferences$'
 ui_step "the known brokers (Alt+K)"      ui_key alt+k

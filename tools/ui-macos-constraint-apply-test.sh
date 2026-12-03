@@ -6,9 +6,10 @@
 # Constraint, one assembly constraint at a time (mitcad#2293), on macOS,
 # through the test driver (tools/ui-scripts/constraint-apply.mitcad-ui, the
 # same script as the Linux and Windows tests'): an align with an offset,
-# Apply (the panel open again with its type), an insert, OK: two
-# constraint features, each its own undo step; one edited in the
-# Constraint panel; Undo takes them back one at a time.
+# Shift + click on OK (no Apply, mitcad#3027: Constraint opened again with
+# its type), an insert, OK: two constraint features, each its own undo
+# step; one edited in the Constraint panel; Undo takes them back one at a
+# time.
 # Usage: tools/ui-macos-constraint-apply-test.sh <app> <mitcad-cli> [output directory]
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -27,9 +28,9 @@ mkdir -p "$UI_OUT/files"
 }
 MITCAD_TEST_STEP_MS=70 MITCAD_TEST_INPUT=$here/ui-scripts/constraint-apply.mitcad-ui \
   ui_run_app constraint-apply --ui=qt --no-recovery --no-mcp --open "$UI_OUT/files/constraint-apply.mitcad"
-ui_expect_log 'Applied Constraint [(]1[)]' 'Apply kept the panel open for the next one'
+ui_expect_log 'Constraint again [(]Shift[+]click on OK[)]' 'Shift + click on OK opened Constraint again for the next one'
 ui_expect_log 'Added constraint Constraint2: insert placed, moved O3' 'OK added the insert'
 ui_expect_log 'Editing F5 with Constraint' 'a constraint of one row edited in the Constraint panel'
-ui_expect_log 'TestDriver: done' 'Apply, OK, the edit and the undo steps'
+ui_expect_log 'TestDriver: done' 'Shift + click on OK, OK, the edit and the undo steps'
 ui_expect_no_log '^TestDriver: FAIL' 'no failed driver assertion'
 [ "$UI_FAILURES" = 0 ] || exit 1

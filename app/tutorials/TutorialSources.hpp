@@ -87,12 +87,20 @@ bool tutorialProgressFromCall(const QJsonObject& args, TutorialProgress* progres
 
 // A tutorial as the Start page lists it (tutorials/TutorialChoice.hpp): its
 // source's URL and name, the source's version (tutorial_list's rev) and its
-// manifest.
+// manifest; or a lesson of a course from MitCad Cloud.
 struct ListedTutorial {
   QString url;
   QString source;
   QString rev;
   QJsonObject tutorial;
+  // A lesson of a course from MitCad Cloud (mitcad#2401,
+  // cloud/CloudCourses.hpp): its installed folder and first page, its
+  // course's id and who it is by in words ("By Ada, from MitCad Cloud at
+  // host"); all empty for a source's tutorial.
+  QString folder;
+  QString page;
+  QString course;
+  QString from;
   QString id() const;
   QString language() const;
 };
@@ -129,5 +137,9 @@ bool tutorialFromPublicSource(const QString& url);
 // cloud, feedback, account, settings and preferences, orders, sync and
 // remote designs, scripts and macros, quitting).
 bool guideCommandOutward(const QString& id);
+// Whether `folder` is inside the store's courses from MitCad Cloud
+// (`<root>/_cloud/`, mitcad#2401): such a lesson is never taken for a
+// source's tutorial, whatever files its course's package brought.
+bool tutorialInCloudStore(const QString& root, const QString& folder);
 
 } // namespace mitcad

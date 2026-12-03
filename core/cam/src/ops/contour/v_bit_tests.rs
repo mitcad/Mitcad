@@ -47,7 +47,14 @@ fn op(contours: Vec<Contour>, side: Side, bottom: f64, step_down: f64) -> Contou
         },
         entry: Entry::Plunge,
         tabs: None,
+        ramp: None,
         lead: None,
+        extension: 0.0,
+        finishing: None,
+        finish_feed: None,
+        repeat_finishing: false,
+        finishing_overlap: 0.0,
+        sides: Vec::new(),
     }
 }
 

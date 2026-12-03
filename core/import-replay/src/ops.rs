@@ -504,14 +504,35 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
     /// against the state before, over the change of their volume.
     fn change_centre(&mut self, index: i64) -> Option<Vec3> {
         let state = self.oracle.state_of_item(index)?;
+        self.change_between(state.checked_sub(1)?, state)
+    }
+
+    /// [`Importer::change_centre`] over all the item's own operations
+    /// (mitcad#2846): from the history state before the first of them
+    /// (each copy of a pattern is an operation of its own, mitcad#156;
+    /// `history::Oracle::item_start`) to the item's state.
+    fn item_change_centre(&mut self, index: i64) -> Option<Vec3> {
+        let state = self.oracle.state_of_item(index)?;
+        let start = self
+            .oracle
+            .item_start(index)
+            .filter(|&s| s < state)
+            .or(state.checked_sub(1))?;
+        self.change_between(start, state)
+    }
+
+    /// The centre of the material the history's states from `before` to
+    /// `after` added or removed: the change of the moments of their solids
+    /// over the change of their volume (none where it did not change).
+    fn change_between(&mut self, before: usize, after: usize) -> Option<Vec3> {
         let kernel = self.doc.kernel();
         let moment = |sigs: Vec<Sig>| {
             sigs.iter().fold(([0.0; 3], 0.0), |(m, v), s| {
                 (geom::add(m, geom::scale(s.center, s.volume)), v + s.volume)
             })
         };
-        let (after, v1) = moment(self.oracle.try_sigs(kernel, state)?);
-        let (before, v0) = moment(self.oracle.try_sigs(kernel, state.checked_sub(1)?)?);
+        let (after, v1) = moment(self.oracle.try_sigs(kernel, after)?);
+        let (before, v0) = moment(self.oracle.try_sigs(kernel, before)?);
         let change = v1 - v0;
         (change.abs() > 1e-6).then(|| geom::scale(geom::sub(after, before), 1.0 / change))
     }
@@ -1089,18 +1110,24 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
     /// once at each copy (mitcad#2710): 0,
     /// the inner pattern's originals ([`Importer::seed_variants`]), and
     /// every other element an inner pattern holds and does not suppress,
-    /// at most [`INNER_ELEMENTS`]. With `at`, the objects' centre the file
-    /// keeps (where the original it copies sits on the path), the element
-    /// nearest it first: the centre of the material the inner pattern's
-    /// first original added or removed in the file's history, moved by
-    /// each element. A design saved by an older build copies the features
-    /// of the inner pattern's element at the path's start, which need not
-    /// be its originals.
+    /// at most [`INNER_ELEMENTS`]. With `at` ([`CopiesAt`]), the element
+    /// whose place lies nearest it first: the place of the inner pattern's
+    /// originals in the file's history, moved by each element. A design
+    /// saved by an older build copies the features of the inner pattern's
+    /// element at the path's start, or at each copy of a rectangular
+    /// pattern, which need not be its originals.
+    ///
+    /// With the history's change of a rectangular pattern
+    /// ([`CopiesAt::Change`], mitcad#2846), also the element the history
+    /// shows the file copies alone, if one: its place clearly nearer the
+    /// copies ([`CLEARLY_NEARER`]) than every other element's and than the
+    /// middle of all of them, where the copies of every element would
+    /// lie. Never 0: the read objects copy the originals with the rest.
     fn inner_element_order(
         &mut self,
         variants: &[(Value, bool, InputProvenance)],
-        at: Option<Vec3>,
-    ) -> Vec<u32> {
+        at: Option<CopiesAt>,
+    ) -> (Vec<u32>, Option<u32>) {
         let mut patterns: Vec<(FeatureUid, Vec<FeatureUid>, Vec<u32>)> = Vec::new();
         for (objects, _, _) in variants {
             for p in self.inner_patterns(objects) {
@@ -1131,33 +1158,88 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                         })
             })
             .collect();
-        // Nearest the objects' centre first, where one inner pattern's
-        // originals have a place in the history.
-        if let (Some(at), [(_, seeds, _)], [all]) = (at, patterns.as_slice(), elements.as_slice())
-            && let Some(centre) = seeds.first().and_then(|s| self.originals_centre(*s))
+        // Nearest the objects' centre (or the copies) first, where one
+        // inner pattern's originals have a place in the history.
+        let mut alone = None;
+        if let (Some(at), [(uid, seeds, suppressed)], [all]) =
+            (at, patterns.as_slice(), elements.as_slice())
         {
-            let off = |k: &u32| {
-                all.get(*k as usize)
-                    .map_or(f64::INFINITY, |t| geom::distance(t.apply_point(centre), at))
-            };
-            order.sort_by(|a, b| off(a).total_cmp(&off(b)));
+            // A path pattern's original: where the inner pattern's first
+            // original changed the bodies. A rectangular pattern's copies
+            // mix the copies of all the originals: the centre of all of
+            // them, where the history gives it (mitcad#2846).
+            let centre = match &at {
+                CopiesAt::Original(_) => None,
+                CopiesAt::Change(..) => self.inner_originals_centre(*uid, all, suppressed),
+            }
+            .or_else(|| seeds.first().and_then(|s| self.originals_centre(*s)));
+            if let Some(centre) = centre {
+                let places: Vec<(u32, Option<Vec3>)> = order
+                    .iter()
+                    .map(|k| (*k, all.get(*k as usize).map(|t| t.apply_point(centre))))
+                    .collect();
+                (order, alone) = nearest_first(&at, &places);
+            }
         }
         order.truncate(INNER_ELEMENTS);
         if !order.contains(&0) {
             order.push(0);
         }
-        order
+        (order, alone)
+    }
+
+    /// The centre of the material all the originals of the inner pattern
+    /// `uid` added or removed (mitcad#2846), from the inner pattern's own
+    /// change in the file's history ([`Importer::item_change_centre`]):
+    /// the centre of its copies less the mean offset of the elements that
+    /// placed them (`all` but 0, not `suppressed`). None unless every such
+    /// element only moves its copy (a translation): a turned copy's centre
+    /// is not its original's moved by the mean.
+    fn inner_originals_centre(
+        &mut self,
+        uid: FeatureUid,
+        all: &[mitcad_model::Transform],
+        suppressed: &[u32],
+    ) -> Option<Vec3> {
+        let identity = mitcad_model::Transform::IDENTITY.linear;
+        let copies: Vec<&mitcad_model::Transform> = all
+            .iter()
+            .enumerate()
+            .skip(1)
+            .filter(|(k, _)| !suppressed.contains(&(*k as u32)))
+            .map(|(_, t)| t)
+            .collect();
+        let moves = |t: &mitcad_model::Transform| {
+            (0..3).all(|i| (0..3).all(|j| (t.linear[i][j] - identity[i][j]).abs() < 1e-9))
+        };
+        if copies.is_empty() || !copies.iter().all(|t| moves(t)) {
+            return None;
+        }
+        let index = self.item_of(uid)?;
+        let centre = self.item_change_centre(index)?;
+        let offset = copies
+            .iter()
+            .fold([0.0; 3], |s, t| geom::add(s, t.translation));
+        Some(geom::sub(
+            centre,
+            geom::scale(offset, 1.0 / copies.len() as f64),
+        ))
+    }
+
+    /// The timeline item that made `feature` (the first, where several
+    /// items gave it).
+    fn item_of(&self, feature: FeatureUid) -> Option<i64> {
+        self.features
+            .iter()
+            .filter(|(_, uid)| **uid == feature)
+            .map(|(index, _)| *index)
+            .min()
     }
 
     /// The centre of the material the item that made `feature` added or
     /// removed in the file's history ([`Importer::change_centre`]).
     fn originals_centre(&mut self, feature: FeatureUid) -> Option<Vec3> {
-        let index = self
-            .features
-            .iter()
-            .filter(|(_, uid)| **uid == feature)
-            .map(|(index, _)| *index)
-            .min()?;
+        let index = self.item_of(feature)?;
         self.change_centre(index)
     }
 
@@ -1249,6 +1331,29 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         };
         for r in inputs {
             match r {
+                // A work plane, axis or point among the objects adds nothing
+                // to a body: the copies of the features sketched on it are
+                // built at their places without a copy of it (mitcad#3069:
+                // two work planes among a mirror's bosses and extrusions). The
+                // `.ipt` decoder's references name no object type: the
+                // feature the replay made for the item tells.
+                Reference::Feature(f)
+                    if matches!(
+                        f.object_type.as_deref(),
+                        Some("ConstructionPlane" | "ConstructionAxis" | "ConstructionPoint")
+                    ) || f
+                        .timeline_index
+                        .flatten()
+                        .and_then(|i| self.features.get(&i))
+                        .and_then(|uid| self.doc.feature(*uid))
+                        .is_some_and(|entry| {
+                            matches!(
+                                entry.def,
+                                mitcad_model::FeatureDef::ConstructionPlane(_)
+                                    | mitcad_model::FeatureDef::ConstructionAxis(_)
+                                    | mitcad_model::FeatureDef::ConstructionPoint(_)
+                            )
+                        }) => {}
                 Reference::Feature(f) if with_dressups && is_dressup(r) => {
                     let uids = f
                         .timeline_index
@@ -1293,6 +1398,19 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                         && let Some(threads) = index.and_then(|i| self.dressups.get(&i))
                     {
                         features.extend(threads.iter().map(ToString::to_string));
+                    }
+                    // A draft's features on its other bodies with it: the
+                    // pattern or mirror repeats each on the copies of the
+                    // faces it drafts (mitcad#3069).
+                    if f.object_type.as_deref() == Some("DraftFeature")
+                        && let Some(drafts) = index.and_then(|i| self.dressups.get(&i))
+                    {
+                        features.extend(
+                            drafts
+                                .iter()
+                                .filter(|d| **d != *uid)
+                                .map(ToString::to_string),
+                        );
                     }
                 }
                 Reference::Body(fp) => bodies.push(
@@ -1522,15 +1640,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         // So too an edge or an axis of its own whose direction the replay
         // resolves the other way (mitcad#719, as circular patterns do:
         // `Importer::circular_angle`).
-        let along = match axis.as_str() {
-            Some("x") => Some([1.0, 0.0, 0.0]),
-            Some("y") => Some([0.0, 1.0, 0.0]),
-            Some("z") => Some([0.0, 0.0, 1.0]),
-            _ => serde_json::from_value::<mitcad_model::GeomRef>(axis.clone())
-                .ok()
-                .and_then(|r| self.doc.resolve_axis(&r).ok())
-                .map(|a| a.direction),
-        };
+        let along = self.axis_direction(&axis);
         let stored_vector: Option<[f64; 3]> = d
             .get(vector)
             .and_then(|v| serde_json::from_value(v.clone()).ok());
@@ -1548,6 +1658,40 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             "distance": distance,
             "symmetric": d.get(symmetric).and_then(Value::as_bool).unwrap_or(false)}),
         )
+    }
+
+    /// The direction of a pattern's axis (an origin axis's name or a
+    /// `GeomRef`) as the replay resolves it.
+    fn axis_direction(&self, axis: &Value) -> Option<Vec3> {
+        match axis.as_str() {
+            Some("x") => Some([1.0, 0.0, 0.0]),
+            Some("y") => Some([0.0, 1.0, 0.0]),
+            Some("z") => Some([0.0, 0.0, 1.0]),
+            _ => serde_json::from_value::<mitcad_model::GeomRef>(axis.clone())
+                .ok()
+                .and_then(|r| self.doc.resolve_axis(&r).ok())
+                .map(|a| a.direction),
+        }
+    }
+
+    /// The directions a rectangular pattern (`def`, decoded from `d`)
+    /// places its copies in (mitcad#2846, [`CopiesAt::Change`]): each
+    /// direction's stored vector, else its axis as the replay resolves it.
+    fn rectangular_spread(&self, d: &Map<String, Value>, def: &Value) -> Vec<Vec3> {
+        [
+            ("direction1", "directionOne"),
+            ("direction2", "directionTwo"),
+        ]
+        .into_iter()
+        .filter(|(key, _)| def.get(*key).is_some())
+        .filter_map(|(key, stored)| {
+            let v = d
+                .get(stored)
+                .and_then(|v| serde_json::from_value::<[f64; 3]>(v.clone()).ok())
+                .or_else(|| self.axis_direction(&def[key]["axis"]))?;
+            geom::unit(v)
+        })
+        .collect()
     }
 
     /// A plane reference (`GeomRef`): origin plane, planar face, or a fixed
@@ -1853,6 +1997,11 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 let mut def = json!({"type": "combine", "target": target.to_string(),
                     "tools": tools, "operation": operation,
                     "keep_tools": get("isKeepToolBodies").and_then(Value::as_bool).unwrap_or(false)});
+                // The file's join keeps its pieces that do not touch in the
+                // target's one body (mitcad#2986).
+                if operation == "join" {
+                    def["one_body"] = json!(true);
+                }
                 // Tools of another component than the target's (the file's
                 // assembly context) by their links (mitcad#104).
                 let links = self.tool_links(target, &tools)?;
@@ -1955,7 +2104,11 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                             .and_then(reference)
                             .and_then(|r| self.plane_ref(&r))
                             .ok_or("the mirror plane was not decoded")?;
-                        let combine = flag(item, "isCombine").unwrap_or(false);
+                        // The objects are features: their images join no
+                        // body (the file keeps the flag of a mirror of
+                        // bodies, which MitCad's mirror of features
+                        // refuses, mitcad#3002).
+                        let combine = false;
                         let mut computes = vec!["identical"];
                         if compute(item) != "identical" {
                             computes.push(compute(item));
@@ -2190,37 +2343,84 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                         })
                         .collect()
                 };
-                let mut out = candidates(&variants);
                 // Each element of the inner pattern as the path pattern's
                 // candidates take it (mitcad#2710, mitcad#2722): 0 its
                 // originals (the seeds above), another element's features
                 // as it placed them, once at each copy (a design that
                 // copies the inner pattern's second element at every copy
-                // of the rectangular pattern). There is no point along a
-                // path here to order them by: in the elements' order, the
-                // history picks the one the file made.
-                for element in self.inner_element_order(&variants, None) {
-                    if element == 0 {
-                        out.extend(candidates(&seeds).into_iter().map(seeded));
-                        continue;
-                    }
-                    for def in &defs {
-                        for (objects, dressed, _) in &variants {
-                            if self.inner_patterns(objects).is_empty() {
-                                continue;
+                // of the rectangular pattern). In the order of how near
+                // their places lie to the file's copies (mitcad#2846): the
+                // centre of what the item's operations changed in the
+                // history, across the pattern's directions; the history
+                // picks the one the file made. The element the history
+                // shows the file copies alone comes before the read
+                // objects, which copy the originals with it: each of
+                // those can use a share of the item's time, and the
+                // reported base's try from the item's own start ran out
+                // of it before its inner element's definition. (Tried
+                // from the state right before the item's last operation,
+                // the copies of the operations before it are in the
+                // bodies already and cut nothing.)
+                let inner = variants
+                    .iter()
+                    .any(|(objects, _, _)| !self.inner_patterns(objects).is_empty());
+                let centre = item
+                    .index
+                    .filter(|_| inner)
+                    .and_then(|index| self.item_change_centre(index));
+                let spread = self.rectangular_spread(&other, &defs[0]);
+                let at = centre
+                    .filter(|_| !spread.is_empty())
+                    .map(|c| CopiesAt::Change(c, spread));
+                let (order, alone) = self.inner_element_order(&variants, at);
+                let mut first = Vec::new();
+                let mut later = Vec::new();
+                for element in order {
+                    let list: Vec<Candidate> = if element == 0 {
+                        candidates(&seeds).into_iter().map(seeded).collect()
+                    } else {
+                        let mut list = Vec::new();
+                        for def in &defs {
+                            for (objects, dressed, _) in &variants {
+                                if self.inner_patterns(objects).is_empty() {
+                                    continue;
+                                }
+                                let mut one = def.clone();
+                                one["objects"] = objects.clone();
+                                one["inner_elements"] = json!([element]);
+                                let mut c = dressed_note(one, *dressed, InputProvenance::Inferred);
+                                if !*dressed {
+                                    c.note = Some(INNER_ELEMENT.to_owned());
+                                }
+                                list.push(c);
                             }
-                            let mut one = def.clone();
-                            one["objects"] = objects.clone();
-                            one["inner_elements"] = json!([element]);
-                            let mut c = dressed_note(one, *dressed, InputProvenance::Inferred);
-                            if !*dressed {
-                                c.note = Some(INNER_ELEMENT.to_owned());
-                            }
-                            out.push(c);
                         }
+                        list
+                    };
+                    if alone == Some(element) {
+                        // Before the history's guesses too (mitcad#3029):
+                        // where the file's settings are not all read, the
+                        // copies of the last extrusions are guessed with
+                        // the volume they add, and the ranking puts those
+                        // whose volume comes near the item's change before
+                        // every definition without one. From the item's
+                        // own start the copies of one inner element add
+                        // about what copies of the extrusion that made it
+                        // would, and a guess took the try the history's
+                        // element should have had. As the held object of a
+                        // mirror (mitcad#2711), the element the history
+                        // shows is tried before the ranked definitions.
+                        first.extend(list.into_iter().map(|mut c| {
+                            c.first = true;
+                            c
+                        }));
+                    } else {
+                        later.extend(list);
                     }
                 }
-                Ok(out)
+                first.extend(candidates(&variants));
+                first.extend(later);
+                Ok(first)
             }
             "PathPatternFeature" => self.path_pattern(&other),
             "ShellFeature" => {
@@ -2714,7 +2914,8 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         let at = def
             .get("start_point")
             .and_then(|p| serde_json::from_value::<[f64; 3]>(p.clone()).ok());
-        for element in self.inner_element_order(&variants, at) {
+        let (order, _) = self.inner_element_order(&variants, at.map(CopiesAt::Original));
+        for element in order {
             if element == 0 {
                 out.extend(
                     seeds.iter().map(|(objects, dressed, p)| {
@@ -3922,8 +4123,13 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 defs.push(cylinder(inner));
                 defs.push(json!({"type": "combine", "target": format!("${k}.b0"),
                     "tools": [format!("${}.b0", k + 1)], "operation": "cut", "keep_tools": false}));
-                defs.push(json!({"type": "combine", "target": body.to_string(),
-                    "tools": [format!("${k}.b0")], "operation": operation, "keep_tools": false}));
+                let mut onto_body = json!({"type": "combine", "target": body.to_string(),
+                    "tools": [format!("${k}.b0")], "operation": operation, "keep_tools": false});
+                // The body stays one body, as the file keeps it (mitcad#2986).
+                if operation == "join" {
+                    onto_body["one_body"] = json!(true);
+                }
+                defs.push(onto_body);
                 // The new face: the tube's inside where the radius shrinks.
                 sized.push(format!("${}:side0", if shrink { k + 1 } else { k }));
             }
@@ -4409,6 +4615,10 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 for operation in ["join", "cut", "intersect"] {
                     let mut def = json!({"type": "combine", "target": target.to_string(),
                         "tools": names, "operation": operation, "keep_tools": keep});
+                    // As the file keeps a join's pieces (mitcad#2986).
+                    if operation == "join" {
+                        def["one_body"] = json!(true);
+                    }
                     if !links.is_empty() {
                         def["tool_links"] = Value::Object(links.clone());
                     }
@@ -4975,6 +5185,82 @@ const INNER_ELEMENT: &str = "the features of one element of the pattern it copie
 /// by one at most (mitcad#2710): each is evaluated and checked against the
 /// history.
 const INNER_ELEMENTS: usize = 8;
+
+/// How many times nearer the copies the place of the one element of an
+/// inner pattern a rectangular pattern copies must lie than every other
+/// place, for the history to show that the file copies that element alone
+/// (mitcad#2846, [`Importer::inner_element_order`]). The copies' centre
+/// mixes the copies of all the originals, which lie apart.
+const CLEARLY_NEARER: f64 = 2.0;
+
+/// Where the file has the copies of a pattern of a pattern
+/// ([`Importer::inner_element_order`]).
+enum CopiesAt {
+    /// The point where the original a path pattern copies sits (the
+    /// objects' centre the file keeps, mitcad#2710).
+    Original(Vec3),
+    /// The centre of the material a rectangular pattern's operations
+    /// added or removed in the file's history, and the directions its
+    /// copies go in from the place of what they copy (mitcad#2846): the
+    /// copies of an element lie on the lines (or the plane) through its
+    /// place along them.
+    Change(Vec3, Vec<Vec3>),
+}
+
+impl CopiesAt {
+    /// How far `place` lies from the copies: from the point, or across the
+    /// copies' directions.
+    fn off(&self, place: Vec3) -> f64 {
+        match self {
+            CopiesAt::Original(at) => geom::distance(place, *at),
+            CopiesAt::Change(at, along) => {
+                let mut d = geom::sub(*at, place);
+                let mut basis: Vec<Vec3> = Vec::new();
+                for v in along {
+                    let rest = basis
+                        .iter()
+                        .fold(*v, |r, b| geom::sub(r, geom::scale(*b, geom::dot(r, *b))));
+                    if let Some(u) = mitcad_vec3::unit_above(rest, 1e-6) {
+                        d = geom::sub(d, geom::scale(u, geom::dot(d, u)));
+                        basis.push(u);
+                    }
+                }
+                geom::norm(d)
+            }
+        }
+    }
+}
+
+/// The elements of an inner pattern (`places`: by number, with their
+/// places where known) nearest the copies `at` first, those without a
+/// place last in their order ([`Importer::inner_element_order`]); with
+/// [`CopiesAt::Change`] also the element the file copies alone, if the
+/// copies show one (mitcad#2846): not 0, and its place [`CLEARLY_NEARER`]
+/// the copies than every other element's and than the middle of all of
+/// them (where the copies of every element would lie).
+fn nearest_first(at: &CopiesAt, places: &[(u32, Option<Vec3>)]) -> (Vec<u32>, Option<u32>) {
+    let off = |place: &Option<Vec3>| place.map_or(f64::INFINITY, |p| at.off(p));
+    let mut sorted: Vec<&(u32, Option<Vec3>)> = places.iter().collect();
+    sorted.sort_by(|a, b| off(&a.1).total_cmp(&off(&b.1)));
+    let order = sorted.iter().map(|(k, _)| *k).collect();
+    let mut alone = None;
+    if matches!(at, CopiesAt::Change(..))
+        && let [first, rest @ ..] = sorted.as_slice()
+        && first.0 != 0
+        && !rest.is_empty()
+    {
+        let known: Vec<Vec3> = sorted.iter().filter_map(|(_, p)| *p).collect();
+        let middle = geom::scale(
+            known.iter().fold([0.0; 3], |s, p| geom::add(s, *p)),
+            1.0 / known.len() as f64,
+        );
+        let near = off(&first.1) * CLEARLY_NEARER;
+        if near.is_finite() && rest.iter().all(|(_, p)| near < off(p)) && near < at.off(middle) {
+            alone = Some(first.0);
+        }
+    }
+    (order, alone)
+}
 
 /// The note of a mirror whose extrusions up to an object are moved, not
 /// rebuilt up to the same object (mitcad#2529).
@@ -6034,5 +6320,81 @@ mod split_face_tests {
         // Each stored face stands for one face only.
         let twins = vec![face("x", "plane", 1.0), face("y", "plane", 1.0)];
         assert_eq!(unmatched_faces(&twins, &twins[..1], 1e-8), ["y"]);
+    }
+}
+
+#[cfg(test)]
+mod inner_element_tests {
+    //! Which inner element a rectangular pattern of a pattern copies, as
+    //! the file's history shows it (mitcad#2846).
+    use super::*;
+
+    /// An inner pattern of two elements 54 mm apart along z, its
+    /// originals' material centred at the origin.
+    fn two() -> Vec<(u32, Option<Vec3>)> {
+        vec![(0, Some([0.0, 0.0, 0.0])), (1, Some([0.0, 0.0, 54.0]))]
+    }
+
+    #[test]
+    fn copies_of_one_inner_element_along_the_pattern_put_it_first() {
+        // The file copies the inner pattern's second element along x: the
+        // copies' centre lies on the line through its place along x, a few
+        // millimetres off it (the copies of several originals mixed).
+        let at = CopiesAt::Change([45.0, 2.0, 50.0], vec![[1.0, 0.0, 0.0]]);
+        assert_eq!(nearest_first(&at, &two()), (vec![1, 0], Some(1)));
+        // Along a direction the copies spread in, however far: the same.
+        let far = CopiesAt::Change([450.0, 2.0, 50.0], vec![[1.0, 0.0, 0.0]]);
+        assert_eq!(nearest_first(&far, &two()), (vec![1, 0], Some(1)));
+    }
+
+    #[test]
+    fn copies_of_every_inner_element_keep_the_read_objects_first() {
+        // Both elements copied: the centre lies between their places.
+        let at = CopiesAt::Change([45.0, 0.0, 27.0], vec![[1.0, 0.0, 0.0]]);
+        assert_eq!(nearest_first(&at, &two()).1, None);
+        // Three elements all copied: the middle one's place is the middle
+        // of all, so the history does not tell it from all of them.
+        let three = vec![
+            (0, Some([0.0, 0.0, 0.0])),
+            (1, Some([0.0, 0.0, 54.0])),
+            (2, Some([0.0, 0.0, 108.0])),
+        ];
+        let at = CopiesAt::Change([45.0, 0.0, 54.0], vec![[1.0, 0.0, 0.0]]);
+        assert_eq!(nearest_first(&at, &three), (vec![1, 0, 2], None));
+        // The originals' place nearest: the read objects copy them.
+        let at = CopiesAt::Change([45.0, 0.0, 1.0], vec![[1.0, 0.0, 0.0]]);
+        assert_eq!(nearest_first(&at, &two()), (vec![0, 1], None));
+        // Not clearly nearer one place than the other.
+        let at = CopiesAt::Change([45.0, 0.0, 35.0], vec![[1.0, 0.0, 0.0]]);
+        assert_eq!(nearest_first(&at, &two()), (vec![1, 0], None));
+    }
+
+    #[test]
+    fn inner_elements_along_the_pattern_tell_nothing() {
+        // The inner pattern's elements lie along the pattern's own
+        // direction: every element's copies lie on one line.
+        let at = CopiesAt::Change([0.0, 0.0, 80.0], vec![[0.0, 0.0, 1.0]]);
+        assert_eq!(nearest_first(&at, &two()).1, None);
+    }
+
+    #[test]
+    fn copies_spread_in_two_directions_lie_on_a_plane() {
+        let at = CopiesAt::Change([30.0, 30.0, 40.0], vec![[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]);
+        assert!((at.off([0.0, 0.0, 0.0]) - 30.0).abs() < 1e-12);
+        // Two directions alike count once.
+        let twice = CopiesAt::Change([30.0, 30.0, 40.0], vec![[1.0, 0.0, 0.0], [1.0, 0.0, 0.0]]);
+        assert!((twice.off([0.0, 0.0, 0.0]) - 50.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn a_path_patterns_original_orders_without_choosing_one_alone() {
+        // A path pattern's point is where its original sits (mitcad#2710):
+        // the nearest element first, the read objects before it all the
+        // same.
+        let at = CopiesAt::Original([0.0, 0.0, 53.0]);
+        assert_eq!(nearest_first(&at, &two()), (vec![1, 0], None));
+        // Elements without a place come last, in their order.
+        let places = vec![(0, None), (1, Some([0.0, 0.0, 54.0])), (2, None)];
+        assert_eq!(nearest_first(&at, &places).0, vec![1, 0, 2]);
     }
 }

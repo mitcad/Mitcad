@@ -270,8 +270,8 @@ if(NOT EXISTS "${WORK}/c/README.md")
   message(FATAL_ERROR "the remote's README is not in the project")
 endif()
 cli(ok project inspect "${WORK}/c")
-expect(": a Cloud project\nRemote origin: [^\n]*readme.git \\(branch main follows origin/main\\)\nDesigns: c.mitcad\nEdit locks: on \\(idle time 10 min, poll 10 s\\)\nLive updates: none\n"
-       "project inspect of a Cloud project")
+expect(": a Git project\nRemote origin: [^\n]*readme.git \\(branch main follows origin/main\\)\nDesigns: c.mitcad\nEdit locks: on \\(idle time 10 min, poll 10 s\\)\nLive updates: none\n"
+       "project inspect of a Git project")
 cli(fail project create "${WORK}/d" --author "${author}" --url "${remote}")
 expect("holds a MitCad project" "project create on a remote with a project")
 # A shared setting is recorded as a version and sent with sync.

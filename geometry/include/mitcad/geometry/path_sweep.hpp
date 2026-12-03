@@ -207,7 +207,12 @@ ShapePtr coil(const CoilSpec& spec);
 // instead follow the Frenet frame of a helix of the same pitch and growth
 // a hundred times as far from the axis, as FreeCAD builds its conical and
 // growing helices (staying nearly in planes through the axis), for the
-// FreeCAD import. `flip`: the travel `axis` is against the reference axis
+// FreeCAD import (FreeCAD 1.0's and 1.1's construction); with
+// `freecad_0_21` as well, as FreeCAD 0.21 builds them (mitcad#2818): along
+// that far spiral in one edge per turn, raised by 10000 times the profiles'
+// offset along the axis, the profiles' frame turned towards the same spiral
+// lowered along the axis (an auxiliary spine at the same fraction of its
+// length). `flip`: the travel `axis` is against the reference axis
 // (FreeCAD's construction depends on it). `bodies`: the bodies the result
 // is cut from, joined to or intersected with (mitcad#60, without a
 // growth): where a side of a profile lies on one of their cylinders about
@@ -243,6 +248,7 @@ struct HelixSweepSpec {
   double growth = 0.0;
   bool flip = false;
   bool freecad = false;
+  bool freecad_0_21 = false;
   std::vector<ShapePtr> bodies;
   double start_flat = 0.0;
   double start_transition = 0.0;

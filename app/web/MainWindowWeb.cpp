@@ -161,7 +161,7 @@ void MainWindow::writeWebViewer(bool turnOn) {
   const WebViewerState state = webViewerState(inspection);
   if (!turnOn && !state.on) {
     qInfo().noquote() << QStringLiteral("Web viewer: not turned on in %1").arg(root);
-    showHint(tr("The web viewer of %1 is not turned on: File › Project › Web Viewer turns it on.").arg(name));
+    showHint(tr("The web viewer of %1 is not turned on: File › Share › Web Viewer turns it on.").arg(name));
     return;
   }
   if (inspection.value(QStringLiteral("designs_truncated")).toBool()) {

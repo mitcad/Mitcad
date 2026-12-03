@@ -24,3 +24,6 @@ mod extrude_to_next_tests;
 // A surface body's free edges as paths: Surface Sweep, a loft's rails
 // (mitcad#2820).
 mod free_edge_path_tests;
+// A straight free edge of a surface body as the axis of Surface Revolve
+// and Surface Helix, and free edges along a path (mitcad#2889).
+mod free_edge_axis_tests;

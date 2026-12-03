@@ -42,3 +42,9 @@ mod sketch_dimension_text_rotate_2586_tests;
 // point in one edit, its directional constraints by the rotation rules
 // (mitcad#2811).
 mod sketch_scale_rotate_2811_tests;
+// Trim of a circle's cap cut off by a chord held on it, after a parameter
+// change, and its undo (mitcad#2788).
+mod sketch_trim_cap_2788_tests;
+// A linear diameter's placed value follows its span, from the circle's
+// centre to its mirror image across the centre line (mitcad#2999).
+mod sketch_linear_diameter_text_2999_tests;

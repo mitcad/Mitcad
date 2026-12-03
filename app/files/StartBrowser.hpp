@@ -6,8 +6,11 @@
 // search show, on top of File › Open from Project's data
 // (projects/ProjectBrowserData) and the recent list (files/RecentDesigns).
 //
-//   left:  Recent, Pinned, then the projects (Local and Cloud, those with
-//          versions, by name) and Add project;
+//   left:  Recent, Pinned, then the projects grouped by where they live
+//          (mitcad#2336, StartGroups.hpp: Projects, those with versions by
+//          name, then MitCad Cloud's groups, each with its add row),
+//          Community while MitCad Cloud is on (mitcad#2335,
+//          StartCommunity.hpp);
 //   right: for Recent and Pinned the recent list's cards as before; for a
 //          project its breadcrumb (project › folder › …), its sub-folders and
 //          its designs as cards; while the search holds text the designs whose
@@ -39,11 +42,13 @@
 
 namespace mitcad::start {
 
-// A row of the left column, with the folder shown in a project.
+// A row of the left column, with the folder shown in a project. Cloud
+// (mitcad#2336): a MitCad Cloud project that has no working copy on this
+// computer, its id in `root`.
 struct Row {
-  enum class Kind { Recent, Pinned, Project };
+  enum class Kind { Recent, Pinned, Project, Community, Cloud };
   Kind kind = Kind::Recent;
-  QString root;   // a project's folder (absolute, '/')
+  QString root;   // a project's folder (absolute, '/'); a cloud project's id
   QString folder; // the folder shown in it, relative ("" its top)
 
   bool operator==(const Row& other) const;
@@ -51,7 +56,7 @@ struct Row {
 };
 
 // The settings keys of the remembered row.
-QString rowKey();    // "start/browseRow": "recent", "pinned" or "project"
+QString rowKey();    // "start/browseRow": "recent", "pinned", "project", "community" or "cloud"
 QString rootKey();   // "start/browseRoot"
 QString folderKey(); // "start/browseFolder"
 
@@ -86,6 +91,13 @@ QString treeLine(const ProjectRow& project, const QString& projectKey, const QSt
 // the project's listed spelling, at its top when the folder is gone; Recent
 // when the project is not listed. Recent and Pinned stay as they are.
 Row shownRow(const Row& row, const QVector<ProjectRow>& projects);
+
+// The Community row (mitcad#2335): shown only while MitCad Cloud is on and
+// the window has a cloud; the row to show for `row` then: Recent for
+// Community, or a cloud project (mitcad#2336), while it is not shown (a
+// start with the cloud off, the cloud turned off), any other row as it is.
+bool communityShown(bool cloudOn, bool hasCloud);
+Row shownRow(const Row& row, bool communityShown);
 
 // Whether two absolute paths are the same file or folder (case ignored on
 // Windows).

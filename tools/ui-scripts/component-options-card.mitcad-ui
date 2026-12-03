@@ -1,0 +1,124 @@
+# SPDX-License-Identifier: MIT
+# Options on tool cards (mitcad#2778), on component-options-card.json
+# (Baseplate:1, a grid of 2 x 1 cells of 42 mm, 17640 mm3) with the bin of
+# component-options-card-bin.json in the test's library: Size One cell (a
+# bin 42 x 42 x 21, 37044 mm3) or Two cells (84 x 42 x 21, 74088 mm3),
+# published in the group Size, its foot frame's footprint the cells.
+#   1. Insert from Library: the bin's form, its row Single; Insert starts
+#      Place Component, whose card shows the same form.
+#   2. A click on the first cell: the bin's foot on cell (0, 0).
+#   3. Two cells chosen on the card: the placing is not restarted, the pick
+#      stays and the preview covers cells (0, 0) and (1, 0).
+#   4. Place: the bin placed with the card's options (row Double), 74088
+#      mm3.
+#   5. The gear after the bin's name in the Browser opens Edit Options as a
+#      tool card; One cell previewed live (37044 mm3); Cancel (Esc) puts the
+#      bin back as it was, no undo step.
+#   6. The gear again, One cell, OK: one undo step; Undo takes it back.
+# Run by tools/ui-component-options-card-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+key F6
+wait-idle
+expect-model-bodies 2 17640
+capture-undo-depth start
+
+# 1. Insert from Library: the form; Insert starts Place Component with it.
+mark
+command insert.library_component
+focus-dialog '^Browse Components$'
+focus-widget librarySearch
+type 'Bin'
+wait-log '^Library browser selected test-cards/bin: version '
+wait-log '^Library form of test-cards/bin$'
+wait-idle
+mark
+button '^Insert$' libraryPrimary
+wait-log '^Part picker chose test-cards/bin$'
+focus-main
+wait-log '^Command Place Component started$'
+wait-log '^Placing options form of test-cards/bin$'
+wait-log '^Parameter form: row Single; .*Size = One cell'
+wait-log '^Pick places:'
+wait-idle
+
+# 2. The first cell: the bin's foot on it.
+mark
+click-pick 'face F1[.]b0/F1:top'
+wait-log '^Inspect Place Component: place part Bin: frame foot [(]foot[)], rigid joint, on Baseplate:1, cell [(]0, 0[)]$' 30
+wait-idle
+
+# 3. Two cells on the card: the pick stays, the preview covers both.
+mark
+focus-widget parameterFormField_Size
+key Down
+wait-log '^Parameter form sent: [{]"cmd":"configure","values":[{]"Size":"double"[}][}]$'
+wait-log "^Placing options tried: Size = 'double' \(row Double\)$"
+wait-log "^Place Component options: Size = 'double' \(row Double\)$"
+wait-log '^Inspect Place Component: place part Bin: frame foot [(]foot[)], rigid joint, on Baseplate:1, cells [(]0, 0[)] and [(]1, 0[)]$' 30
+expect-no-log '^Placing options refused|^Command Place Component started'
+expect-undo-depth ${start} 0
+wait-idle
+
+# 4. Place: the bin with the card's options.
+mark
+click-logged '^Panel Place Component OK at '
+wait-log '^Placed part Bin [(]linked[)] from test-cards ' 30
+wait-log "^Placed component .* with options Size = 'double' \(row Double\)$"
+capture bin "^Placed component (.*) with options Size = 'double'"
+wait-idle
+expect-model-bodies 3 91728
+expect-undo-depth ${start} 1
+key Escape
+wait-idle
+capture-undo-depth placed
+
+# 5. The gear on the bin's row: Edit Options as a tool card, previewed
+#    live; Cancel puts the bin back.
+mark
+hover-logged '^Browser Root/${bin}:1 at '
+click-logged '^Browser gear Root/${bin}:1 at '
+wait-log '^Browser gear click Root/${bin}:1$'
+wait-log '^Command Edit Options started$'
+wait-log '^Edit Options form of '
+wait-log '^Parameter form Size at '
+wait-log '^Panel Edit Options OK at '
+wait-idle
+focus-widget parameterFormField_Size
+key Up
+wait-log "^Edit Options tried: Size = 'single'"
+wait-log '^Preview Edit Options: ok'
+wait-idle
+expect-model-bodies 3 54684
+mark
+focus-main
+key Escape
+wait-log '^Edit Options closed without a change$'
+wait-idle
+expect-model-bodies 3 91728
+expect-undo-depth ${placed} 0
+
+# 6. The gear again, One cell, OK: one undo step; Undo takes it back.
+mark
+hover-logged '^Browser Root/${bin}:1 at '
+click-logged '^Browser gear Root/${bin}:1 at '
+wait-log '^Edit Options form of '
+wait-log '^Parameter form Size at '
+wait-log '^Panel Edit Options OK at '
+wait-idle
+focus-widget parameterFormField_Size
+key Up
+wait-log "^Edit Options tried: Size = 'single'"
+wait-log '^Preview Edit Options: ok'
+wait-idle
+mark
+click-logged '^Panel Edit Options OK at '
+wait-log "^Edit Options accepted: Size = 'single'"
+wait-log "^Edit Options of .*: Size = 'single'"
+wait-idle
+expect-model-bodies 3 54684
+expect-undo-depth ${placed} 1
+command edit.undo
+wait-idle
+expect-model-bodies 3 91728
+expect-undo-depth ${placed} 0

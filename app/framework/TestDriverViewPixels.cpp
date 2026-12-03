@@ -221,7 +221,24 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"capture-view-point-tint", 3, 3, TestDriver::kIdle},
     {"capture-view-edge-contrast", 3, -1, TestDriver::kIdle},
     {"expect-colors-near", 3, 3, TestDriver::kPlain},
+    // A line drawn solid all along a segment between two model points
+    // (mitcad#3035).
+    {"expect-view-line-solid", 4, 4, TestDriver::kIdle},
 };
+
+// A colour written #rrggbb, or a view colour role's name: its colour on a
+// light background, or on a dark one with ":dark" after it
+// (expect-view-line-solid, mitcad#3035). Invalid when it is neither.
+QColor namedViewColor(const QString& text) {
+  const bool dark = text.endsWith(QLatin1String(":dark"));
+  const QString role = dark ? text.chopped(5) : text;
+  for (const ColorRole candidate : allColorRoles()) {
+    if (colorRoleName(candidate) == role) {
+      return viewColor(candidate, dark);
+    }
+  }
+  return dark ? QColor() : QColor(text);
+}
 
 // A model point written x,y,z (mm).
 bool modelPoint(const QString& text, gp_Pnt& point) {
@@ -859,6 +876,136 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
                      .arg(off)
                      .arg(most));
     }
+  } else if (name == QLatin1String("expect-view-line-solid")) {
+    // expect-view-line-solid <x,y,z> <x,y,z> <line colour> <other colour>
+    // (mitcad#3035): the line the view draws between two model points is
+    // solid all along: in the view's own frame, every device pixel the
+    // segment runs through on the screen, but for 8 logical pixels at each
+    // end (the points' markers, the lines that meet there), lies nearer the
+    // line's colour than the other one (or one of its neighbours one pixel
+    // across the line does, for a line's edge on that pixel), but for lone
+    // pixels: no run of others longer than one logical pixel, and no more
+    // than 2 % of them (a line and its halo at one depth may round apart
+    // at a pixel). Where a line loses the depth test
+    // to what lies at its own depth (its halo, a profile's outline), what
+    // is under it shows there instead: the halo's colour between the dashes
+    // of its faint copy through the bodies.
+    gp_Pnt from;
+    gp_Pnt to;
+    const QColor lineColor = namedViewColor(a.at(2));
+    const QColor otherColor = namedViewColor(a.at(3));
+    if (!modelPoint(a.at(0), from) || !modelPoint(a.at(1), to) || !lineColor.isValid() || !otherColor.isValid()) {
+      fail(line, QStringLiteral("expect-view-line-solid <x,y,z> <x,y,z> <line colour> <other colour>"));
+      return;
+    }
+    whenReady(
+        [this, from, to, lineColor, otherColor] {
+          auto* view = qobject_cast<OcctViewer*>(viewer());
+          if (view == nullptr || m_main.isNull()) {
+            m_waitDetail = QStringLiteral("no 3D view");
+            return false;
+          }
+          view->settleCamera();
+          const QImage frame = view->grabFramebuffer();
+          const qreal ratio = view->devicePixelRatioF();
+          const QPointF start = view->toWidgetF(from) * ratio;
+          const QPointF span = view->toWidgetF(to) * ratio - start;
+          const double length = std::hypot(span.x(), span.y());
+          const double skip = 8.0 * ratio;
+          if (frame.isNull() || length < 2.0 * skip + 4.0) {
+            m_waitDetail = QStringLiteral("the segment is %1 device pixels long on the screen").arg(length, 0, 'f', 1);
+            return false;
+          }
+          const auto off = [](const QColor& seen, const QColor& wanted) {
+            return std::abs(seen.red() - wanted.red()) + std::abs(seen.green() - wanted.green()) +
+                   std::abs(seen.blue() - wanted.blue());
+          };
+          const int steps = static_cast<int>(std::floor(length - 2.0 * skip));
+          int samples = 0;
+          int wrong = 0;
+          int run = 0;
+          int longestRun = 0;
+          QPoint firstWrong;
+          QColor firstColour;
+          double firstAlong = 0.0;
+          // One device pixel across the line, either side.
+          const QPointF across(-span.y() / length, span.x() / length);
+          for (int step = 0; step <= steps; ++step) {
+            const QPointF at = start + span * ((skip + step) / length);
+            // The pixel the point lies in and its neighbours one pixel
+            // across the line, the one nearest the line's colour: where the
+            // rasterizer puts a line's edge on the point's own pixel (a
+            // partly covered pixel, mitcad#3035) the line is still there,
+            // while a stretch the line lost shows its wider halo in all
+            // three.
+            QPoint pixel;
+            QColor seen;
+            for (const int side : {0, -1, 1}) {
+              const QPointF there = at + across * side;
+              const QPoint candidate(static_cast<int>(std::floor(there.x())), static_cast<int>(std::floor(there.y())));
+              if (!frame.rect().contains(candidate)) {
+                m_waitDetail =
+                    QStringLiteral("%1,%2 is outside the view's frame").arg(candidate.x()).arg(candidate.y());
+                return false;
+              }
+              const QColor colour = frame.pixelColor(candidate);
+              if (side == 0 || off(colour, lineColor) < off(seen, lineColor)) {
+                pixel = candidate;
+                seen = colour;
+              }
+            }
+            ++samples;
+            if (off(seen, lineColor) >= off(seen, otherColor)) {
+              if (wrong == 0) {
+                firstWrong = pixel;
+                firstColour = seen;
+                firstAlong = (skip + step) / length;
+              }
+              ++wrong;
+              longestRun = std::max(longestRun, ++run);
+            } else {
+              run = 0;
+            }
+          }
+          // The defect is a stretch: a line that loses the depth test to
+          // its halo along part of a segment. A lone pixel where the two,
+          // drawn at one depth, round apart is not; a run of at most one
+          // logical pixel, and at most 2 % of the line, is let through.
+          const int mostRun = std::max(1, static_cast<int>(std::ceil(ratio)));
+          const bool solid = longestRun <= mostRun && wrong * 50 <= samples;
+          m_waitDetail = QStringLiteral("%1 of %2 pixels nearer %3 than %4")
+                             .arg(samples - wrong)
+                             .arg(samples)
+                             .arg(lineColor.name(), otherColor.name());
+          if (wrong > 0) {
+            m_waitDetail += QStringLiteral(", the first other one %1 at %2,%3")
+                                .arg(firstColour.name())
+                                .arg(firstWrong.x())
+                                .arg(firstWrong.y());
+            m_waitDetail += QStringLiteral(", the longest run %1 pixel(s), at most %2 let through")
+                                .arg(longestRun)
+                                .arg(mostRun);
+            // Where it is and what the frame shows around it, to tell what
+            // drew there: a row of colours per frame row, 4 above to 4 below,
+            // 3 columns either side.
+            const gp_XYZ place = from.XYZ() + (to.XYZ() - from.XYZ()) * firstAlong;
+            m_waitDetail += QStringLiteral(" (the model point %1,%2,%3); around it")
+                                .arg(place.X(), 0, 'f', 3)
+                                .arg(place.Y(), 0, 'f', 3)
+                                .arg(place.Z(), 0, 'f', 3);
+            for (int dy = -4; dy <= 4; ++dy) {
+              QStringList row;
+              for (int dx = -3; dx <= 3; ++dx) {
+                const QPoint around = firstWrong + QPoint(dx, dy);
+                row << (frame.rect().contains(around) ? frame.pixelColor(around).name() : QStringLiteral("-"));
+              }
+              m_waitDetail += QStringLiteral("; row %1: %2").arg(firstWrong.y() + dy).arg(row.join(QLatin1Char(' ')));
+            }
+          }
+          return solid;
+        },
+        6, QStringLiteral("the view's line from %1 to %2 is not solid").arg(a.at(0), a.at(1)),
+        [this] { qDebug().noquote() << QStringLiteral("TestDriver: view line solid: %1").arg(m_waitDetail); });
   }
 }
 

@@ -692,10 +692,11 @@ pub(super) fn template_of(id: &str) -> Option<TurnTemplate> {
         line_numbers: None,
         numbers: TurnDigits::default(),
     };
-    // LinuxCNC with its T word remapped (mitcad#2804).
+    // LinuxCNC with its T word remapped (mitcad#2804): the T word alone is
+    // the tool change, no M6 after it (GitHub mitcad/Mitcad#949).
     fn remapped(linuxcnc: &TurnTemplate, t_word: &str) -> TurnTemplate {
         TurnTemplate {
-            tool_change: format!("{t_word} M6"),
+            tool_change: t_word.to_owned(),
             length_offset: None,
             length_offset_own: None,
             tool_words: t_word.to_owned(),

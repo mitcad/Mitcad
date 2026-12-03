@@ -177,7 +177,27 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
     addCall(last->icon, tr("Repeat %1").arg(last->name), [this, id] { repeatCommand(id); });
     menu.addSeparator();
   }
+  // Isolate and Unisolate (mitcad#3097, GitHub mitcad/Mitcad#965): the
+  // commands view.isolate and view.unisolate with their own labels and
+  // icons, run on the menu's selection (BrowserController::isolateItems,
+  // unisolate); Isolate when the selection has a body or an occurrence to
+  // isolate (the body of a face, edge or vertex, in the occurrence picked),
+  // Unisolate while something is isolated, also over empty space.
+  const auto addIsolation = [this, &addCall](const Selection& items) {
+    if (m_controller == nullptr) {
+      return;
+    }
+    if (const CommandDef* def = m_registry->find(QStringLiteral("view.isolate"));
+        def != nullptr && !items.isEmpty() && m_controller->offersIsolate(items)) {
+      addCall(def->icon, def->name, [this, items] { m_controller->isolateItems(items); });
+    }
+    if (const CommandDef* def = m_registry->find(QStringLiteral("view.unisolate"));
+        def != nullptr && !m_isolation.isEmpty()) {
+      addCall(def->icon, def->name, [this] { m_controller->unisolate(); });
+    }
+  };
   if (m_selection.isEmpty()) {
+    addIsolation(Selection());
     add(m_registry->action(QStringLiteral("edit.undo")));
     return;
   }
@@ -523,6 +543,7 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
       qDebug().noquote() << "Context menu checked: Transparent";
     }
   }
+  addIsolation(selection);
   // Create Selection Set (mitcad#2192): when every item selected is one a
   // set takes (bodies, components, sketches, construction geometry,
   // joints, features; not faces, edges or vertices).
@@ -544,6 +565,10 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
         first.kind == SelectKind::Component ? first.owner : m_snapshot.bodies.value(first.owner).component;
     for (const DocumentSnapshot::Component& c : std::as_const(m_snapshot.components)) {
       if (!component.isEmpty() && c.uid == component && c.linked && !c.library) {
+        // A MitCad Cloud file the user cannot read: as saved (mitcad#1957).
+        if (linkWithoutAccess(c.link)) {
+          break;
+        }
         addCall(QStringLiteral("open"), tr("Open Linked Design"), [this, component] { openLinkedDesign(component); });
         if (!windowReadOnly()) {
           // Its design edited inside this one (mitcad#2321).
@@ -553,12 +578,22 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
           // Linked parts of the design (mitcad#2130, mitcad#2252).
           addCall(QStringLiteral("component"), tr("Choose Linked Parts…"),
                   [this, component] { chooseLinkedParts(component); });
+          // A circuit board linked from its file (mitcad#2847): the
+          // options it is read with, as on its Browser row.
+          if (c.board) {
+            const QString boardName = c.name;
+            addCall(QStringLiteral("parameters"), tr("Board Options…"),
+                    [this, component, boardName] { editBoardOptions(component, boardName); });
+          }
           // Its options and, linked with its components, its configuration
           // row (mitcad#810, mitcad#2695), as on its Browser row.
           const QString componentName = c.name;
-          addCall(QStringLiteral("parameters"), tr("Edit Options…"), [this, component, componentName] {
+          // The occurrence picked (mitcad#2691: the scope's Only this
+          // occurrence).
+          const QString occurrence = first.occurrence;
+          addCall(QStringLiteral("parameters"), tr("Edit Options…"), [this, component, componentName, occurrence] {
             if (m_controller != nullptr) {
-              m_controller->editOptions(component, componentName);
+              m_controller->editOptions(component, componentName, occurrence);
             }
           });
         }

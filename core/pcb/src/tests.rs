@@ -162,12 +162,339 @@ fn copper_and_silkscreen_of_each_side() {
     // Bottom: the header's rings, H2's ring, the via.
     let bottom = copper(&board, false);
     assert_eq!(bottom.len(), 4, "{bottom:?}");
-    // The board's line and R1's line on the top; no drawn item below.
-    assert_eq!(silkscreen(&board, true).len(), 2);
+    // The board's line, R1's line and the board's curve in 21 straight
+    // pieces on the top; no drawn item below.
+    assert_eq!(silkscreen(&board, true).len(), 2 + 21);
     assert!(silkscreen(&board, false).is_empty());
     // R1's and R2's references and the board's text on the top, J1's
-    // reference on the bottom; hidden ones are not counted.
-    assert_eq!(board.silk_texts, [3, 1]);
+    // reference on the bottom; hidden ones and those of other layers are
+    // not read.
+    let texts: Vec<(&str, &str)> = board
+        .texts
+        .iter()
+        .map(|t| (t.text.as_str(), t.layer.as_str()))
+        .collect();
+    assert_eq!(
+        texts,
+        [
+            ("R1", "F.SilkS"),
+            ("R2", "F.SilkS"),
+            ("J1", "B.SilkS"),
+            ("SAMPLE", "F.SilkS")
+        ]
+    );
+    assert!(board.knockout_texts.is_empty() && board.text_boxes.is_empty());
+    assert!(board.texts.iter().all(|t| !t.names_variable()));
+}
+
+/// The lowest and highest corner of areas' outer loops.
+fn bounds(areas: &[Area]) -> [P2; 2] {
+    let mut lo = [f64::INFINITY; 2];
+    let mut hi = [f64::NEG_INFINITY; 2];
+    for a in areas {
+        let [l, h] = a.outer.bounds();
+        for k in 0..2 {
+            lo[k] = lo[k].min(l[k]);
+            hi[k] = hi[k].max(h[k]);
+        }
+    }
+    [lo, hi]
+}
+
+fn near_bounds(b: [P2; 2], lo: P2, hi: P2) -> bool {
+    let close = |a: P2, b: P2| (a[0] - b[0]).abs() < 1e-3 && (a[1] - b[1]).abs() < 1e-3;
+    close(b[0], lo) && close(b[1], hi)
+}
+
+#[test]
+fn a_bezier_curve_s_stroke_is_drawn_along_it() {
+    let board = sample();
+    // The curve from (2, 12) to (10, 12) in the file, sagging to y 13.5 in
+    // its middle: (2, 18) to (10, 18) and down to y 16.5 on the board, its
+    // stroke 0.15 mm wide with round ends.
+    let curve: Vec<Area> = silkscreen(&board, true)
+        .into_iter()
+        .filter(|a| {
+            let [lo, hi] = a.outer.bounds();
+            lo[1] > 16.0 && hi[1] < 18.5 && lo[0] > 1.0 && hi[0] < 11.0
+        })
+        .collect();
+    assert_eq!(curve.len(), 21);
+    // Its round ends where the curve's are; its lowest point within the
+    // stroke tolerance (the pieces' corners lie on the curve, its lowest
+    // point between two). Bounds of sampled round ends: within 1 µm.
+    let [lo, hi] = bounds(&curve);
+    let close = |a: f64, b: f64| (a - b).abs() < 1e-3;
+    assert!(
+        close(hi[0], 10.075) && close(hi[1], 18.075) && close(lo[0], 1.925),
+        "{lo:?} {hi:?}"
+    );
+    assert!(
+        lo[1] >= 16.425 - 1e-3 && lo[1] < 16.425 + STROKE_TOLERANCE,
+        "{lo:?}"
+    );
+    // Each piece within the tolerance of the curve: a stroke of the whole
+    // curve, sampled, lies in the pieces.
+    let seg = Seg::Bezier {
+        points: [[2.0, 18.0], [4.0, 16.0], [8.0, 16.0], [10.0, 18.0]],
+    };
+    let mut points = Vec::new();
+    seg.sample(&mut points);
+    for p in points {
+        assert!(
+            curve.iter().any(|a| a.outer.contains(p)),
+            "{p:?} is not in the stroke"
+        );
+    }
+    // An arc wider than twice its radius is drawn as its points' stroke
+    // too, not left out.
+    let arc = Seg::Arc {
+        center: [0.0, 0.0],
+        start: [0.2, 0.0],
+        end: [0.0, 0.2],
+        ccw: true,
+    };
+    let wide = Area::stroke(&arc, 1.0);
+    assert!(wide.len() > 1);
+    let b = bounds(&wide);
+    assert!(near_bounds(b, [-0.5, -0.5], [0.7, 0.7]), "{b:?}");
+}
+
+#[test]
+fn the_sample_board_s_texts_are_placed_as_the_file_places_them() {
+    let board = sample();
+    let text = |s: &str| board.texts.iter().find(|t| t.text == s).unwrap();
+    // R1's reference, 1.43 mm above it in its footprint turned 90 degrees:
+    // to its left on the board, turned with it.
+    let r1 = text("R1");
+    assert!(
+        near2(r1.at, [18.57, 15.0]) && near(r1.angle, 90.0),
+        "{r1:?}"
+    );
+    assert_eq!((r1.halign, r1.valign), (HAlign::Center, VAlign::Center));
+    assert!(near2(r1.size, [1.0, 1.0]) && !r1.mirrored && r1.face.is_none());
+    let r2 = text("R2");
+    assert!(near2(r2.at, [30.0, 16.43]) && near(r2.angle, 0.0));
+    // J1's on the bottom, mirrored.
+    let j1 = text("J1");
+    assert!(near2(j1.at, [12.33, 12.0]) && near(j1.angle, 90.0) && j1.mirrored);
+    let sample_text = text("SAMPLE");
+    assert!(near2(sample_text.at, [25.0, 25.0]) && near2(sample_text.size, [1.5, 1.5]));
+}
+
+/// A font of box letters for the layout: each 0.5 wide and 1 high (its
+/// capitals' height) with a 0.6 advance; `O` with a counter.
+fn box_font(text: &str) -> TextGlyphs {
+    let rect = |x0: f64, y0: f64, x1: f64, y1: f64, ccw: bool| {
+        let mut c = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+        if !ccw {
+            c.reverse();
+        }
+        (0..4)
+            .map(|i| vec![c[i], c[(i + 1) % 4]])
+            .collect::<Vec<_>>()
+    };
+    TextGlyphs {
+        cap_height: 1.0,
+        glyphs: text
+            .chars()
+            .map(|c| match c {
+                '\n' => GlyphOutline::default(),
+                'O' => GlyphOutline {
+                    advance: 0.6,
+                    contours: vec![
+                        rect(0.0, 0.0, 0.5, 1.0, true),
+                        rect(0.1, 0.1, 0.4, 0.9, false),
+                    ],
+                },
+                _ => GlyphOutline {
+                    advance: 0.6,
+                    contours: vec![rect(0.0, 0.0, 0.5, 1.0, true)],
+                },
+            })
+            .collect(),
+    }
+}
+
+fn board_text(s: &str, size: P2, halign: HAlign, valign: VAlign) -> BoardText {
+    BoardText {
+        text: s.to_owned(),
+        layer: "F.SilkS".to_owned(),
+        at: [10.0, 20.0],
+        angle: 0.0,
+        size,
+        bold: false,
+        italic: false,
+        face: None,
+        halign,
+        valign,
+        mirrored: false,
+        line_spacing: 1.0,
+    }
+}
+
+#[test]
+fn a_text_is_laid_out_by_its_justification_size_mirror_and_turn() {
+    let lay = |t: &BoardText| text_areas(t, &box_font(&t.text));
+    // Its capitals 2 mm high, two letters 2.4 mm apart pen to pen: from
+    // the anchor at its left, its baseline there.
+    let t = board_text("AB", [2.0, 2.0], HAlign::Left, VAlign::Bottom);
+    let areas = lay(&t);
+    assert_eq!(areas.len(), 2);
+    assert!(near_bounds(bounds(&areas), [10.0, 20.0], [12.2, 22.0]));
+    assert!(near_bounds(bounds(&areas[..1]), [10.0, 20.0], [11.0, 22.0]));
+    // About the anchor; its middle there.
+    let t = board_text("AB", [2.0, 2.0], HAlign::Center, VAlign::Center);
+    assert!(near_bounds(bounds(&lay(&t)), [8.8, 19.0], [11.0, 21.0]));
+    // Ending at the anchor, the capitals' top there.
+    let t = board_text("AB", [2.0, 2.0], HAlign::Right, VAlign::Top);
+    assert!(near_bounds(bounds(&lay(&t)), [7.6, 18.0], [9.8, 20.0]));
+    // Mirrored: running to the left of its anchor, its first letter
+    // nearest to it.
+    let mut t = board_text("AB", [2.0, 2.0], HAlign::Left, VAlign::Bottom);
+    t.mirrored = true;
+    let areas = lay(&t);
+    assert!(near_bounds(bounds(&areas), [7.8, 20.0], [10.0, 22.0]));
+    assert!(near_bounds(bounds(&areas[..1]), [9.0, 20.0], [10.0, 22.0]));
+    // Turned 90 degrees: reading upwards, its letters' feet to the right.
+    let mut t = board_text("AB", [2.0, 2.0], HAlign::Left, VAlign::Bottom);
+    t.angle = 90.0;
+    assert!(near_bounds(bounds(&lay(&t)), [8.0, 20.0], [10.0, 22.2]));
+    // A width half its height: the letters half as wide.
+    let t = board_text("AB", [2.0, 1.0], HAlign::Left, VAlign::Bottom);
+    assert!(near_bounds(bounds(&lay(&t)), [10.0, 20.0], [11.1, 22.0]));
+    // Two lines, 1.62 heights apart, the first one's top at the anchor.
+    let t = board_text("A\nB", [1.0, 1.0], HAlign::Left, VAlign::Top);
+    let areas = lay(&t);
+    assert_eq!(areas.len(), 2);
+    assert!(near_bounds(bounds(&areas[..1]), [10.0, 19.0], [10.5, 20.0]));
+    assert!(near_bounds(
+        bounds(&areas[1..]),
+        [10.0, 17.38],
+        [10.5, 18.38]
+    ));
+    // A letter's counter is a hole in it.
+    let t = board_text("O", [1.0, 1.0], HAlign::Left, VAlign::Bottom);
+    let areas = lay(&t);
+    assert_eq!(areas.len(), 1);
+    assert_eq!(areas[0].holes.len(), 1);
+}
+
+fn conventions() -> Board {
+    parse_board(CONVENTIONS_BOARD).expect("the conventions board reads")
+}
+
+#[test]
+fn a_pad_s_angle_is_its_angle_on_the_board() {
+    // The footprint turned 30 degrees, its pad 45 degrees more in it: the
+    // file writes the pad's 75, its angle on the board, the footprint's
+    // turn included.
+    let board = conventions();
+    let u1 = footprint(&board, "U1");
+    assert!(near(u1.angle, 30.0));
+    let pad = &u1.pads[0];
+    // The pad at (2, 0) in the footprint: 2 mm along the footprint's turn
+    // from (10, 10), y up: (11.732, -9).
+    let [lo, hi] = pad.copper[0].outer.bounds();
+    let center = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0];
+    assert!(near2(center, [10.0 + 3f64.sqrt(), -9.0]), "{center:?}");
+    // Its 2 mm side along 75 degrees: 1 mm each way along it, 0.5 mm
+    // across.
+    let along = [75f64.to_radians().cos(), 75f64.to_radians().sin()];
+    let across = [-along[1], along[0]];
+    let reach = |dir: P2| {
+        pad.copper[0]
+            .outer
+            .points()
+            .iter()
+            .map(|p| (p[0] - center[0]) * dir[0] + (p[1] - center[1]) * dir[1])
+            .fold(f64::NEG_INFINITY, f64::max)
+    };
+    assert!(near(reach(along), 1.0), "{}", reach(along));
+    assert!(near(reach(across), 0.5), "{}", reach(across));
+}
+
+#[test]
+fn a_bottom_footprint_s_pad_is_where_the_file_puts_it() {
+    // The bottom footprint at (30, 20) turned 30 degrees, written turned
+    // over: its pad at (2, 1) of the file's footprint lies at
+    // (30 + 2 cos 30 + sin 30, -(20 - 2 sin 30 + cos 30)) on the board.
+    let board = conventions();
+    let u2 = footprint(&board, "U2");
+    assert!(u2.bottom && near(u2.angle, 30.0));
+    let (s, c) = 30f64.to_radians().sin_cos();
+    let hole = u2.pads[0].drill.unwrap();
+    assert!(
+        near2(hole.center, [30.0 + 2.0 * c + s, -(20.0 - 2.0 * s + c)]),
+        "{:?}",
+        hole.center
+    );
+    assert_eq!(u2.models[0].rotate, [90.0, 0.0, 90.0]);
+    assert_eq!(u2.models[0].offset, [1.0, 2.0, 3.0]);
+}
+
+#[test]
+fn texts_keep_upright_take_their_variables_and_count_what_is_not_drawn() {
+    let board = conventions();
+    let text = |s: &str| {
+        board
+            .texts
+            .iter()
+            .find(|t| t.text == s)
+            .unwrap_or_else(|| panic!("no text {s}: {:?}", board.texts))
+    };
+    // The footprint's own text at 210 degrees reads the right way up: 30;
+    // its variables are its reference and its MPN property.
+    let own = text("U1-X-1");
+    assert!(
+        near(own.angle, 30.0) && own.halign == HAlign::Left,
+        "{own:?}"
+    );
+    // The board's text of two lines, bold, letters half as wide as high,
+    // to the left of and above its anchor.
+    let two = text("A\nB");
+    assert!(two.bold && near2(two.size, [2.0, 1.0]));
+    assert_eq!((two.halign, two.valign), (HAlign::Right, VAlign::Bottom));
+    // The title block's revision is put in; a project's variable, which
+    // the board file does not hold, stays as written and is counted.
+    text("REV C ${PROJECT_ONLY}");
+    let unknown: Vec<&str> = board
+        .texts
+        .iter()
+        .filter(|t| t.names_variable())
+        .map(|t| t.text.as_str())
+        .collect();
+    assert_eq!(unknown, ["REV C ${PROJECT_ONLY}"]);
+    // A text on the top copper is read for the copper.
+    assert_eq!(text("On copper").layer, "F.Cu");
+    // U2's reference on the bottom, mirrored, from its left.
+    let u2 = text("U2");
+    assert_eq!(u2.layer, "B.SilkS");
+    assert!(u2.mirrored && u2.halign == HAlign::Left);
+    // The knockout text and the text box are counted, not read.
+    assert_eq!(board.knockout_texts, ["F.SilkS"]);
+    assert_eq!(board.text_boxes, ["F.SilkS"]);
+    assert!(board.texts.iter().all(|t| t.text != "KNOCKOUT"));
+    assert_eq!(board.texts.len(), 6);
+}
+
+#[test]
+fn an_older_arc_s_angle_runs_clockwise_as_the_board_is_seen() {
+    // The version 5 arc: its centre (0, 0), its start (10, 0), 90 degrees:
+    // clockwise on the screen, whose y points down, so to (0, 10) in the
+    // file, (0, -10) on the board: a quarter disc below the x axis.
+    let text = r#"(kicad_pcb (version 20171130) (host pcbnew 5.1)
+  (gr_arc (start 0 0) (end 10 0) (angle 90) (layer Edge.Cuts) (width 0.1))
+  (gr_line (start 0 10) (end 0 0) (layer Edge.Cuts) (width 0.1))
+  (gr_line (start 0 0) (end 10 0) (layer Edge.Cuts) (width 0.1)))"#;
+    let board = parse_board(text).unwrap();
+    let (areas, open) = outline_areas(&board);
+    assert_eq!((areas.len(), open), (1, 0), "{areas:?}");
+    let [lo, hi] = areas[0].outer.bounds();
+    assert!(
+        near2(lo, [0.0, -10.0]) && near2(hi, [10.0, 0.0]),
+        "{lo:?} {hi:?}"
+    );
 }
 
 #[test]
@@ -195,7 +522,8 @@ fn model_paths_take_their_variables_and_a_step_file_beside_a_vrml_one() {
     ];
     let exists = |p: &Path| files.iter().any(|f| f == p);
     let env = |name: &str| (name == "KICAD8_3DMODEL_DIR").then(|| "/lib/3d".to_owned());
-    let find = |path: &str| find_model(path, dir, &env, &exists);
+    let none = |_: &Path| Vec::new();
+    let find = |path: &str| find_model(path, dir, &env, &exists, &none);
     assert_eq!(
         find("${KIPRJMOD}/3d/R_0603_1608Metric.wrl"),
         ModelFile::Found(PathBuf::from("/boards/demo/3d/R_0603_1608Metric.step"))
@@ -216,6 +544,146 @@ fn model_paths_take_their_variables_and_a_step_file_beside_a_vrml_one() {
     assert_eq!(
         find("${MY_PARTS}/x.step"),
         ModelFile::Unset("MY_PARTS".to_owned())
+    );
+}
+
+/// The model files of a computer, the installations found in the Windows
+/// programs' folder (`installs`) and its environment (`set`).
+fn find_on(
+    files: &[&str],
+    installs: &[&str],
+    set: &[(&str, &str)],
+) -> impl Fn(&str) -> ModelFile + use<> {
+    let files: Vec<PathBuf> = files.iter().map(PathBuf::from).collect();
+    let installs: Vec<String> = installs.iter().map(|s| (*s).to_owned()).collect();
+    let set: Vec<(String, String)> = set
+        .iter()
+        .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+        .collect();
+    move |path: &str| {
+        let exists = |p: &Path| files.iter().any(|f| f == p);
+        let env = |name: &str| set.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone());
+        let subfolders = |p: &Path| {
+            if p == Path::new("C:/Program Files/KiCad") {
+                installs.clone()
+            } else {
+                Vec::new()
+            }
+        };
+        find_model(path, Path::new("/boards/demo"), &env, &exists, &subfolders)
+    }
+}
+
+const WIN10: &str = "C:/Program Files/KiCad/10.0/share/kicad/3dmodels";
+
+#[test]
+fn older_library_variables_find_the_only_installed_newer_library() {
+    // Version 10 alone, its library STEP files only, no variable set
+    // (mitcad#3007): the older names and the unversioned ones find it, a
+    // VRML reference its STEP file beside it.
+    let cap = format!("{WIN10}/Capacitor_SMD.3dshapes/C_0603_1608Metric.step");
+    let res = format!("{WIN10}/Resistor_SMD.3dshapes/R_0603_1608Metric.step");
+    let find = find_on(&[&cap, &res], &["10.0", "share", "bin"], &[]);
+    for name in [
+        "KISYS3DMOD",
+        "KICAD_3DMODEL_DIR",
+        "KICAD6_3DMODEL_DIR",
+        "KICAD9_3DMODEL_DIR",
+        "KICAD10_3DMODEL_DIR",
+    ] {
+        assert_eq!(
+            find(&format!(
+                "${{{name}}}/Capacitor_SMD.3dshapes/C_0603_1608Metric.wrl"
+            )),
+            ModelFile::Found(PathBuf::from(&cap)),
+            "{name}"
+        );
+    }
+    assert_eq!(
+        find("$(KICAD6_3DMODEL_DIR)/Resistor_SMD.3dshapes/R_0603_1608Metric.step"),
+        ModelFile::Found(PathBuf::from(&res))
+    );
+    // A model the library does not have is still missing.
+    assert_eq!(
+        find("${KISYS3DMOD}/Resistor_SMD.3dshapes/R_0402.wrl"),
+        ModelFile::Missing
+    );
+}
+
+#[test]
+fn a_named_installation_present_is_taken_first_and_the_newest_otherwise() {
+    let lib =
+        |v: &str| format!("C:/Program Files/KiCad/{v}/share/kicad/3dmodels/P.3dshapes/X.step");
+    let files = [lib("8.0"), lib("9.0"), lib("10.0"), lib("11.0")];
+    let files: Vec<&str> = files.iter().map(String::as_str).collect();
+    // Listed in no order; a version this code does not know (11) too.
+    let find = find_on(&files, &["9.0", "11.0", "8.0", "10.0"], &[]);
+    assert_eq!(
+        find("${KICAD8_3DMODEL_DIR}/P.3dshapes/X.step"),
+        ModelFile::Found(PathBuf::from(lib("8.0")))
+    );
+    assert_eq!(
+        find("${KICAD9_3DMODEL_DIR}/P.3dshapes/X.wrl"),
+        ModelFile::Found(PathBuf::from(lib("9.0")))
+    );
+    assert_eq!(
+        find("${KISYS3DMOD}/P.3dshapes/X.step"),
+        ModelFile::Found(PathBuf::from(lib("11.0")))
+    );
+    // A version not installed: the newest installed.
+    assert_eq!(
+        find("${KICAD7_3DMODEL_DIR}/P.3dshapes/X.step"),
+        ModelFile::Found(PathBuf::from(lib("11.0")))
+    );
+}
+
+#[test]
+fn a_set_variable_and_the_project_folder_come_before_the_installed_libraries() {
+    let own = "/parts/3d/P.3dshapes/X.step";
+    let installed = format!("{WIN10}/P.3dshapes/X.step");
+    let project = "/boards/demo/3dmodels/X.step";
+    let find = find_on(
+        &[own, &installed, project],
+        &["10.0"],
+        &[
+            ("KICAD6_3DMODEL_DIR", "/parts/3d"),
+            ("KICAD10_3DMODEL_DIR", " "),
+        ],
+    );
+    assert_eq!(
+        find("${KICAD6_3DMODEL_DIR}/P.3dshapes/X.step"),
+        ModelFile::Found(PathBuf::from(own))
+    );
+    // A blank value counts as not set.
+    assert_eq!(
+        find("${KICAD10_3DMODEL_DIR}/P.3dshapes/X.step"),
+        ModelFile::Found(PathBuf::from(&installed))
+    );
+    assert_eq!(
+        find("${KIPRJMOD}/3dmodels/X.wrl"),
+        ModelFile::Found(PathBuf::from(project))
+    );
+}
+
+#[test]
+fn the_linux_and_macos_libraries_are_found_as_before() {
+    let linux = "/usr/share/kicad/3dmodels/P.3dshapes/X.step";
+    let find = find_on(&[linux], &[], &[]);
+    assert_eq!(
+        find("${KICAD9_3DMODEL_DIR}/P.3dshapes/X.wrl"),
+        ModelFile::Found(PathBuf::from(linux))
+    );
+    let mac = "/Applications/KiCad/KiCad.app/Contents/SharedSupport/3dmodels/P.3dshapes/X.step";
+    let find = find_on(&[mac], &[], &[]);
+    assert_eq!(
+        find("${KISYS3DMOD}/P.3dshapes/X.wrl"),
+        ModelFile::Found(PathBuf::from(mac))
+    );
+    let flatpak = "/home/u/.local/share/flatpak/app/org.kicad.KiCad/current/active/files/share/kicad/3dmodels/P.3dshapes/X.step";
+    let find = find_on(&[flatpak], &[], &[("HOME", "/home/u")]);
+    assert_eq!(
+        find("${KICAD8_3DMODEL_DIR}/P.3dshapes/X.step"),
+        ModelFile::Found(PathBuf::from(flatpak))
     );
 }
 
@@ -277,4 +745,362 @@ fn an_outline_that_does_not_close_is_counted() {
     let (areas, open) = outline_areas(&board);
     assert_eq!(areas.len(), 1);
     assert_eq!(open, 2);
+}
+
+/// The corners of an outline, each once.
+fn corners(area: &Area) -> Vec<P2> {
+    area.outer
+        .segs
+        .iter()
+        .filter_map(|s| s.ends())
+        .flat_map(|(a, b)| [a, b])
+        .fold(Vec::new(), |mut points: Vec<P2>, p| {
+            if !points.contains(&p) {
+                points.push(p);
+            }
+            points
+        })
+}
+
+/// The corners of different outlines that are one point, counted once per
+/// pair of outlines, and those less than a micrometre apart (each pair and
+/// its distance, mm).
+fn meeting_corners(areas: &[&Area]) -> (usize, Vec<(P2, P2, f64)>) {
+    let mut near_misses = Vec::new();
+    let mut shared = 0;
+    for (i, a) in areas.iter().enumerate() {
+        for b in areas.iter().skip(i + 1) {
+            for p in corners(a) {
+                for q in corners(b) {
+                    let d = ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2)).sqrt();
+                    if d == 0.0 {
+                        shared += 1;
+                    } else if d < 1e-6 {
+                        near_misses.push((p, q, d));
+                    }
+                }
+            }
+        }
+    }
+    (shared, near_misses)
+}
+
+/// A track that bends through an arc track, as a rounded corner is drawn
+/// (mitcad#3006; `testdata/arc_joint.kicad_pcb`, a synthetic board written
+/// for MitCad, MIT, mitcad#3143: a 4 mm straight track, an arc track of
+/// radius 0.8 mm bending it by 60° and a 2.5 mm straight track, 0.2 mm
+/// wide): the band of the arc track and the bands of the two straight
+/// tracks it joins meet at the same corner points. As the file gives them,
+/// they differ by about 1e-7 mm at both joints; points that near made the
+/// kernel's fuse of the copper drop a whole track, so corners that meet
+/// must be equal, not merely near. The body made of them:
+/// `core.board_layers.arc_joint`.
+#[test]
+fn an_arc_track_s_corners_meet_the_straight_tracks_it_joins_exactly() {
+    let board = parse_board(ARC_JOINT_BOARD).expect("the arc joint board reads");
+    // The bands as the file's points give them: the two corners at each
+    // end of the arc track lie near the straight track's, not on them.
+    let drawn: Vec<&Area> = board.drawn.iter().map(|d| &d.area).collect();
+    let (shared, near_misses) = meeting_corners(&drawn);
+    assert_eq!(shared, 0, "{near_misses:?}");
+    assert_eq!(near_misses.len(), 4, "{near_misses:?}");
+    let areas = copper(&board, true);
+    assert_eq!(areas.len(), 3, "two straight tracks and the arc track");
+    let (shared, near_misses) = meeting_corners(&areas.iter().collect::<Vec<_>>());
+    assert!(
+        near_misses.is_empty(),
+        "corners that meet are apart by up to {:e} mm: {near_misses:?}",
+        near_misses.iter().map(|m| m.2).fold(0.0, f64::max)
+    );
+    // Two corners at each end of the arc track.
+    assert_eq!(shared, 4);
+    // Moved along the round ends, by less than a micrometre: the straight
+    // bands are where the file puts them.
+    for (area, file) in areas.iter().zip(drawn) {
+        for (p, q) in corners(area).iter().zip(corners(file)) {
+            assert!(near2(*p, q), "{p:?} {q:?}");
+        }
+    }
+}
+
+/// Tracks that meet at an angle, and tracks a clearance apart, keep their
+/// corners where the file's points put them.
+#[test]
+fn corners_of_tracks_apart_or_at_an_angle_stay() {
+    let text = r#"(kicad_pcb (version 20240108)
+  (segment (start 10 10) (end 20 10) (width 0.2) (layer "F.Cu") (net 1))
+  (segment (start 20 10) (end 20 20) (width 0.2) (layer "F.Cu") (net 1))
+  (segment (start 10 10.4) (end 20 10.4) (width 0.2) (layer "F.Cu") (net 2))
+  (segment (start 10 10.1003) (end 20 10.1003) (width 0.0002) (layer "F.Cu") (net 3)))"#;
+    // The last track's corners lie 2e-4 mm from the first's, beyond
+    // CORNER_SNAP.
+    let board = parse_board(text).unwrap();
+    let areas = copper(&board, true);
+    let file: Vec<Area> = board.drawn.iter().map(|d| d.area.clone()).collect();
+    assert_eq!(areas, file);
+}
+
+/// The holes drilled through a side's copper: the via's, the header's and
+/// the mounting hole's lie inside their rings and become holes of them;
+/// the track that runs into the via's hole is cut by it; every outline
+/// keeps a point inside what is left of it.
+#[test]
+fn holes_are_taken_out_of_the_copper_they_lie_in_or_cross() {
+    let board = sample();
+    let drills = holes(&board, HoleChoice::All);
+    let parts = layer_parts(copper(&board, true), &drills);
+    assert_eq!(parts.len(), 9, "{parts:?}");
+    assert_eq!(
+        parts.iter().filter(|p| p.area.holes.len() == 1).count(),
+        4,
+        "{parts:?}"
+    );
+    assert!(parts.iter().all(|p| p.area.holes.len() <= 1));
+    let crossed: Vec<&LayerPart> = parts.iter().filter(|p| !p.cut_by.is_empty()).collect();
+    assert_eq!(crossed.len(), 1, "the track: {parts:?}");
+    assert_eq!(crossed[0].cut_by.len(), 1);
+    assert!(near2(
+        crossed[0].cut_by[0].outer.bounds()[0],
+        [25.0 - 0.15, 8.0 - 0.15]
+    ));
+    for part in &parts {
+        let p = part.probe.expect("a point inside each");
+        assert!(part.area.outer.contains(p), "{p:?} {part:?}");
+        let removed = part
+            .area
+            .holes
+            .iter()
+            .chain(part.cut_by.iter().map(|a| &a.outer));
+        for hole in removed {
+            assert!(!hole.contains(p), "{p:?} in a hole of {part:?}");
+        }
+    }
+    // Without holes the outlines stay as they are.
+    let plain = layer_parts(copper(&board, true), &[]);
+    assert!(
+        plain
+            .iter()
+            .all(|p| p.area.holes.is_empty() && p.cut_by.is_empty() && p.probe.is_some())
+    );
+}
+
+/// An outline wholly inside a hole is drilled away; one beside a hole
+/// stays as it is.
+#[test]
+fn an_outline_inside_a_hole_is_left_out() {
+    let hole = Drill {
+        center: [0.0, 0.0],
+        width: 0.5,
+        height: 0.5,
+        angle: 0.0,
+    };
+    let inside = Area::circle([0.05, 0.0], 0.1);
+    let beside = Area::circle([1.0, 0.0], 0.5);
+    let parts = layer_parts(vec![inside, beside.clone()], &[hole]);
+    assert_eq!(parts.len(), 1);
+    assert_eq!(parts[0].area, beside);
+    assert!(parts[0].cut_by.is_empty());
+    let p = parts[0].probe.expect("a point inside");
+    assert!(((p[0] - 1.0).powi(2) + p[1].powi(2)).sqrt() < 0.5 - 1e-3);
+}
+
+/// A board with zone fills: on the top one whose outline joins two holes
+/// to it by cuts of no width (the first hole to the outline, the second
+/// to the first, as the file writes a fill with holes) and a triangle
+/// without holes; on the bottom a square (mitcad#3009).
+const BRIDGED_FILLS: &str = r#"(kicad_pcb (version 20240108)
+  (gr_rect (start -5 -5) (end 15 15) (layer "Edge.Cuts"))
+  (zone (net 1) (net_name "GND") (layer "F.Cu")
+    (polygon (pts (xy 0 0) (xy 10 0) (xy 10 10) (xy 0 10)))
+    (filled_polygon (layer "F.Cu")
+      (pts (xy 0 0) (xy 10 0) (xy 10 10) (xy 0 10) (xy 0 5) (xy 4 5) (xy 4 6) (xy 6 6)
+           (xy 6 5) (xy 7 5) (xy 7 5.5) (xy 9 5.5) (xy 9 4.5) (xy 7 4.5) (xy 7 5) (xy 6 5)
+           (xy 6 4) (xy 4 4) (xy 4 5) (xy 0 5)))
+    (filled_polygon (layer "F.Cu") (island)
+      (pts (xy 11 11) (xy 14 11) (xy 11 14))))
+  (zone (net 1) (net_name "GND") (layer "B.Cu")
+    (filled_polygon (layer "B.Cu")
+      (pts (xy 0 0) (xy 2 0) (xy 2 2) (xy 0 2)))))"#;
+
+#[test]
+fn a_zone_fill_s_holes_joined_by_cuts_come_in_as_holes() {
+    let board = parse_board(BRIDGED_FILLS).unwrap();
+    let top: Vec<&Area> = board
+        .fills
+        .iter()
+        .filter(|(l, _)| l == "F.Cu")
+        .map(|(_, a)| a)
+        .collect();
+    assert_eq!(top.len(), 2, "{top:?}");
+    // The fill with holes: its outline without the cuts (five sides, the
+    // left one in two where the cut met it) and its two holes.
+    let pour = top.iter().find(|a| !a.holes.is_empty()).unwrap();
+    assert_eq!(pour.outer.segs.len(), 5, "{:?}", pour.outer);
+    assert!(near(pour.outer.signed_area().abs(), 100.0));
+    let mut holes: Vec<f64> = pour.holes.iter().map(|h| h.signed_area().abs()).collect();
+    holes.sort_by(f64::total_cmp);
+    assert_eq!(pour.holes.len(), 2);
+    assert!(near(holes[0], 2.0) && near(holes[1], 4.0), "{holes:?}");
+    // No curve of the outline or the holes runs along a cut (the cuts run
+    // along y -5, y up; no side of the fill does).
+    let along_cut = |s: &Seg| {
+        let (a, b) = s.ends().unwrap();
+        near(a[1], -5.0) && near(b[1], -5.0)
+    };
+    for l in std::iter::once(&pour.outer).chain(&pour.holes) {
+        assert!(!l.segs.iter().any(along_cut), "{l:?}");
+        // Each loop closes: every curve starts where the one before ends.
+        let n = l.segs.len();
+        for i in 0..n {
+            let (_, end) = l.segs[i].ends().unwrap();
+            let (start, _) = l.segs[(i + 1) % n].ends().unwrap();
+            assert!(near2(end, start), "{l:?}");
+        }
+    }
+    // The holes lie where the file has them (y up).
+    let [lo, hi] = pour.holes.iter().map(|h| h.bounds()).fold(
+        [[f64::INFINITY; 2], [f64::NEG_INFINITY; 2]],
+        |[lo, hi], [l, h]| {
+            [
+                [lo[0].min(l[0]), lo[1].min(l[1])],
+                [hi[0].max(h[0]), hi[1].max(h[1])],
+            ]
+        },
+    );
+    assert!(
+        near2(lo, [4.0, -6.0]) && near2(hi, [9.0, -4.0]),
+        "{lo:?} {hi:?}"
+    );
+    // A fill without holes is one area as written.
+    let island = top.iter().find(|a| a.holes.is_empty()).unwrap();
+    assert_eq!(island.outer.segs.len(), 3);
+    assert!(near(island.outer.signed_area().abs(), 4.5));
+    // Each side's copper has its fills.
+    assert_eq!(copper(&board, true).len(), 2);
+    let bottom = copper(&board, false);
+    assert_eq!(bottom.len(), 1);
+    assert!(bottom[0].holes.is_empty() && near(bottom[0].outer.signed_area().abs(), 4.0));
+}
+
+#[test]
+fn an_outline_without_cuts_is_one_area_as_written() {
+    let square = Loop::polygon(&[[0.0, 0.0], [3.0, 0.0], [3.0, 3.0], [0.0, 3.0]]);
+    assert_eq!(
+        unbridged_areas(&square.segs),
+        vec![Area::new(square.clone())]
+    );
+    assert!(unbridged_areas(&[]).is_empty());
+}
+
+#[test]
+fn a_hole_touching_the_outline_at_a_corner_is_a_hole() {
+    // The outline comes back to (0, 5) after a triangle inside it: that
+    // triangle is a hole of the square, not part of one loop touching
+    // itself (mitcad#3009).
+    let outline = Loop::polygon(&[
+        [0.0, 0.0],
+        [10.0, 0.0],
+        [10.0, 10.0],
+        [0.0, 10.0],
+        [0.0, 5.0],
+        [3.0, 6.0],
+        [3.0, 4.0],
+        [0.0, 5.0],
+    ]);
+    let areas = unbridged_areas(&outline.segs);
+    assert_eq!(areas.len(), 1, "{areas:?}");
+    assert_eq!(areas[0].outer.segs.len(), 5);
+    assert!(near(areas[0].outer.signed_area().abs(), 100.0));
+    assert_eq!(areas[0].holes.len(), 1);
+    assert!(near(areas[0].holes[0].signed_area().abs(), 3.0));
+}
+
+#[test]
+fn a_cut_drawn_back_through_another_cut_s_corner_is_matched_piece_by_piece() {
+    // A 10 x 10 fill with two holes (mitcad#3009): the cut out to the
+    // first (2 x 2 at x 6..8) is one line from (0, 5) to (6, 5); the way
+    // back stops at (3, 5), where the second hole's cut (to a 2 x 1 hole
+    // below it) joins it, and goes on to (0, 5). The line out has no
+    // corner at (3, 5): both its pieces are cuts all the same.
+    let outline = Loop::polygon(&[
+        [0.0, 0.0],
+        [10.0, 0.0],
+        [10.0, 10.0],
+        [0.0, 10.0],
+        [0.0, 5.0],
+        [6.0, 5.0],
+        [6.0, 6.0],
+        [8.0, 6.0],
+        [8.0, 4.0],
+        [6.0, 4.0],
+        [6.0, 5.0],
+        [3.0, 5.0],
+        [3.0, 3.0],
+        [4.0, 3.0],
+        [4.0, 2.0],
+        [2.0, 2.0],
+        [2.0, 3.0],
+        [3.0, 3.0],
+        [3.0, 5.0],
+        [0.0, 5.0],
+    ]);
+    let areas = unbridged_areas(&outline.segs);
+    assert_eq!(areas.len(), 1, "{areas:?}");
+    let fill = &areas[0];
+    // The square's sides, the left one in two where the cut met it.
+    assert_eq!(fill.outer.segs.len(), 5, "{:?}", fill.outer);
+    assert!(near(fill.outer.signed_area().abs(), 100.0));
+    let mut holes: Vec<f64> = fill.holes.iter().map(|h| h.signed_area().abs()).collect();
+    holes.sort_by(f64::total_cmp);
+    assert_eq!(holes.len(), 2, "{fill:?}");
+    assert!(near(holes[0], 2.0) && near(holes[1], 4.0), "{holes:?}");
+    // No loop runs along a cut: along y 5 inside the fill, or down x 3
+    // between the cut and the second hole.
+    let along_cut = |s: &Seg| {
+        let (a, b) = s.ends().unwrap();
+        (near(a[1], 5.0) && near(b[1], 5.0) && a[0].max(b[0]) > 1e-9)
+            || (near(a[0], 3.0) && near(b[0], 3.0) && a[1].min(b[1]) >= 3.0 - 1e-9)
+    };
+    for l in std::iter::once(&fill.outer).chain(&fill.holes) {
+        assert!(!l.segs.iter().any(along_cut), "{l:?}");
+    }
+}
+
+#[test]
+fn a_slanted_cut_whose_corner_lies_a_nanometre_off_is_matched_too() {
+    // As above, the cuts slanted: the way back's corner (on the file's
+    // grid of whole nanometres) lies some 1 nm off the line out.
+    let outline = Loop::polygon(&[
+        [0.0, 0.0],
+        [10.0, 0.0],
+        [10.0, 10.0],
+        [0.0, 10.0],
+        [0.0, 5.0],
+        [6.0, 7.0],
+        [6.0, 8.0],
+        [8.0, 8.0],
+        [8.0, 6.0],
+        [6.0, 6.0],
+        [6.0, 7.0],
+        [3.0, 6.000001],
+        [3.0, 3.0],
+        [4.0, 3.0],
+        [4.0, 2.0],
+        [2.0, 2.0],
+        [2.0, 3.0],
+        [3.0, 3.0],
+        [3.0, 6.000001],
+        [0.0, 5.0],
+    ]);
+    let areas = unbridged_areas(&outline.segs);
+    assert_eq!(areas.len(), 1, "{areas:?}");
+    assert!(near(areas[0].outer.signed_area().abs(), 100.0));
+    let mut holes: Vec<f64> = areas[0]
+        .holes
+        .iter()
+        .map(|h| h.signed_area().abs())
+        .collect();
+    holes.sort_by(f64::total_cmp);
+    assert_eq!(holes.len(), 2, "{areas:?}");
+    assert!(near(holes[0], 2.0) && near(holes[1], 4.0), "{holes:?}");
 }

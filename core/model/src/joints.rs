@@ -39,7 +39,9 @@
 //! by such joints alone (cut off by one joint from everything fixed and
 //! from the new joint's sides) are left out of the solve and follow the
 //! unit they hang on, so an earlier joint's free motions do not take up
-//! the new joint's motion. The
+//! the new joint's motion. A unit that rigid joints hold, where they
+//! hold, to something fixed stays as a grounded one does
+//! (mitcad#3001, `held_units`): the solve does not go on through it. The
 //! occurrences that moved get placement changes of the joint feature
 //! (`PlacementChange::Set`, applied as other features' are); their own
 //! transforms stay the starting placements. Joints that contradict each
@@ -1896,11 +1898,21 @@ pub(crate) fn apply<K: Kernel>(
         for o in &group.occurrences {
             path_component(assembly, component, &[*o])?;
         }
+        // The carriages after the first follow it (mitcad#2274).
+        let released = release_followers(state, entry.uid, &mut done.joints);
+        // Members the features before it moved apart go back together
+        // (mitcad#2946).
+        if let Some(relative) = &group.relative
+            && let Err(e) = hold_group(state, entry, &group.occurrences, relative, done)
+        {
+            for (i, was) in released {
+                done.joints.active[i] = was;
+            }
+            return Err(e);
+        }
         done.joints
             .groups
             .push((entry.uid, component, group.occurrences.clone()));
-        // The carriages after the first follow it (mitcad#2274).
-        release_followers(state, entry.uid, &mut done.joints);
         return Ok(Vec::new());
     }
     // What the geometry found under other names after a sketch change
@@ -2204,6 +2216,50 @@ fn release_followers(
     released
 }
 
+/// A rigid group's members held where the group records them
+/// (mitcad#2946): each member after the first to the first, as a rigid
+/// as-built joint holds its sides. When one is not there (a joint before
+/// the group moved a member, or a member's own placement changed), they
+/// are solved as such joints with the joints in effect before the group,
+/// which move what they need to as a new joint does; else nothing moves.
+fn hold_group<S>(
+    state: &DocState,
+    entry: &FeatureEntry,
+    members: &[OccurrenceUid],
+    relative: &[Transform],
+    done: &mut Recomputed<S>,
+) -> Result<(), String> {
+    let Some((first, rest)) = members.split_first() else {
+        return Ok(());
+    };
+    let rows: Vec<ActiveJoint> = rest
+        .iter()
+        .zip(relative)
+        .map(|(member, relative)| ActiveJoint {
+            uid: entry.uid,
+            component: entry.component,
+            kind: JointKind::Rigid,
+            slide: SlideAxis::Z,
+            a: vec![*member],
+            b: vec![*first],
+            local_a: inverse(relative),
+            local_b: Transform::IDENTITY,
+            alignment: Transform::IDENTITY,
+            motions: Vec::new(),
+            row: None,
+            parts: None,
+            under: Vec::new(),
+        })
+        .collect();
+    let apart = rows
+        .iter()
+        .any(|row| row.values(&done.placements, &done.joints.flexed).is_none());
+    if !apart {
+        return Ok(());
+    }
+    solve_new(state, entry, &rows, &[], done).map(|_| ())
+}
+
 /// After recompute: each joint's frames and values where the occurrences
 /// are at the marker, and the values of the joints brought into flexible
 /// occurrences (mitcad#1793) per occurrence: the outermost one of the
@@ -2312,7 +2368,19 @@ pub(crate) fn solve_in<S>(
     let assembly = &state.assembly;
     let joints = &done.joints;
     let unit = |path: &[OccurrenceUid]| unit_of(assembly, joints, component, path);
-    let fixed = |u: &Option<Unit>| u.as_ref().is_none_or(|u| unit_fixed(assembly, u, hold));
+    // Units that rigid joints hold to something fixed stay as if grounded
+    // (mitcad#3001).
+    let held = held_units(
+        assembly,
+        joints,
+        component,
+        (hold, new_links),
+        &done.placements,
+    );
+    let fixed = |u: &Option<Unit>| {
+        u.as_ref()
+            .is_none_or(|u| unit_fixed(assembly, u, hold) || held.contains(u))
+    };
     let mut moving: Vec<Unit> = Vec::new();
     let mut solving: Vec<&ActiveJoint> = Vec::new();
     for joint in new {
@@ -2452,7 +2520,7 @@ pub(crate) fn solve_in<S>(
         assembly,
         joints,
         component,
-        hold,
+        (hold, &held),
         &cluster,
         &anchored,
         &done.placements,
@@ -2473,7 +2541,7 @@ pub(crate) fn solve_in<S>(
         .filter(|(_, t)| **t)
         .map(|(l, _)| *l)
         .collect();
-    let mut mechanism = Mechanism::new(
+    let mut mechanism = Mechanism::holding(
         assembly,
         joints,
         component,
@@ -2481,8 +2549,7 @@ pub(crate) fn solve_in<S>(
         &cluster_links,
         &done.placements,
         &joints.flexed,
-        false,
-        hold,
+        (hold, held),
     )?;
     // A new link's joints must both move in the solve.
     for l in new_links {
@@ -2557,6 +2624,70 @@ fn unit_fixed(assembly: &Assembly, unit: &Unit, hold: &[OccurrenceUid]) -> bool 
             .members
             .iter()
             .any(|o| assembly.occurrence(*o).is_some_and(|o| o.grounded)))
+}
+
+/// The top-level units of `component` that a solve keeps where they are
+/// as if grounded (mitcad#3001): those that rigid joints in effect (no
+/// motion at all, coupled by no motion link, neither one in effect nor one
+/// of the solve's `new_links`) join to something fixed (the component's
+/// own geometry, a grounded unit, one of `hold`, or a unit held so
+/// before), at the placements where those joints hold. Such a unit cannot
+/// move in any solve that keeps its joints holding, so it stops the solve
+/// as a grounded unit does: a later joint on it moves only its other side,
+/// and joints beyond it do not come into the solve. Only joints that hold
+/// count, so one that does not is solved as before. A joint whose motions
+/// are all driven holds nothing so: its driven values can change, and a
+/// later joint that contradicts them fails naming it (the messages of
+/// [`held_side`] take such joints too).
+fn held_units(
+    assembly: &Assembly,
+    joints: &JointsState,
+    component: ComponentUid,
+    (hold, new_links): (&[OccurrenceUid], &[crate::motion_links::ActiveLink]),
+    placements: &BTreeMap<OccurrenceUid, Transform>,
+) -> Vec<Unit> {
+    let still: Vec<&ActiveJoint> = joints
+        .active
+        .iter()
+        .filter(|j| j.component == component && j.row.is_none() && j.under.is_empty())
+        .filter(|j| j.kind == JointKind::Rigid && j.motions.is_empty())
+        .filter(|j| {
+            !joints
+                .links
+                .iter()
+                .chain(new_links)
+                .any(|l| l.a.0 == j.uid || l.b.0 == j.uid)
+        })
+        .filter(|j| rests_where_it_is(j, placements, &joints.flexed))
+        .collect();
+    let mut held: Vec<Unit> = Vec::new();
+    loop {
+        let mut grown = false;
+        for j in &still {
+            let (ua, ub) = (
+                unit_of(assembly, joints, component, &j.a),
+                unit_of(assembly, joints, component, &j.b),
+            );
+            let fixed = |u: &Option<Unit>, held: &[Unit]| {
+                u.as_ref()
+                    .is_none_or(|u| unit_fixed(assembly, u, hold) || held.contains(u))
+            };
+            let (fa, fb) = (fixed(&ua, &held), fixed(&ub, &held));
+            let newly = match (fa, fb) {
+                (true, false) => ub,
+                (false, true) => ua,
+                _ => None,
+            };
+            if let Some(u) = newly.filter(|u| u.under.is_empty()) {
+                held.push(u);
+                grown = true;
+            }
+        }
+        if !grown {
+            break;
+        }
+    }
+    held
 }
 
 /// Whether a joint or constraint row holds where the occurrences are as
@@ -2639,12 +2770,13 @@ struct Hanging {
 /// solver would move each unit as little as it can, letting the earlier
 /// joint's free motions take the difference). Only top-level units that
 /// are not flexible occurrences hang, on joints of the solve's own
-/// component; the largest groups are taken.
+/// component; the largest groups are taken. The `held` units
+/// ([`held_units`]) are fixed with the grounded ones.
 fn hanging_units(
     assembly: &Assembly,
     joints: &JointsState,
     component: ComponentUid,
-    hold: &[OccurrenceUid],
+    (hold, held): (&[OccurrenceUid], &[Unit]),
     cluster: &[&ActiveJoint],
     anchored: &[bool],
     placements: &BTreeMap<OccurrenceUid, Transform>,
@@ -2653,7 +2785,7 @@ fn hanging_units(
     let mut units: Vec<Unit> = Vec::new();
     let mut node = |path: &[OccurrenceUid]| -> usize {
         match unit_of(assembly, joints, component, path) {
-            Some(u) if !unit_fixed(assembly, &u, hold) => {
+            Some(u) if !unit_fixed(assembly, &u, hold) && !held.contains(&u) => {
                 match units.iter().position(|x| *x == u) {
                     Some(k) => k + 1,
                     None => {
@@ -3061,6 +3193,16 @@ fn check_still(
         return Err(format!("{label}: {why} and the constraint does not hold"));
     }
     let Some(values) = joint.values(placements, flexed) else {
+        // A rigid group's members held where it was made (mitcad#2946).
+        let group = state
+            .features
+            .iter()
+            .any(|f| f.uid == joint.uid && matches!(f.def, FeatureDef::RigidGroup(_)));
+        if group {
+            return Err(format!(
+                "{why} and the rigid group cannot hold them where it was made"
+            ));
+        }
         return Err(format!("{why} and the joint does not hold"));
     };
     for spec in &joint.motions {
@@ -3343,6 +3485,9 @@ pub(crate) struct Mechanism {
     pub joints: Vec<MechanismJoint>,
     /// The bodies each solver's joint or constraint row joins.
     pub sides: Vec<(JointId, Option<BodyId>, Option<BodyId>)>,
+    /// Units fixed as if grounded besides the grounded ones (a joint
+    /// solve's [`held_units`], mitcad#3001).
+    held: Vec<Unit>,
 }
 
 /// A joint or constraint row of a [`Mechanism`]: its feature, its row, the
@@ -3368,11 +3513,60 @@ impl Mechanism {
         all_units: bool,
         hold: &[OccurrenceUid],
     ) -> Result<Self, String> {
+        Self::build(
+            assembly,
+            state,
+            component,
+            (joints, links),
+            placements,
+            flexed,
+            all_units,
+            (hold, Vec::new()),
+        )
+    }
+
+    /// A joint solve's mechanism ([`solve_in`]): `new` without all units,
+    /// the `held` units ([`held_units`]) fixed as if grounded too.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn holding(
+        assembly: &Assembly,
+        state: &JointsState,
+        component: ComponentUid,
+        joints: &[&ActiveJoint],
+        links: &[&crate::motion_links::ActiveLink],
+        placements: &BTreeMap<OccurrenceUid, Transform>,
+        flexed: &Flexed,
+        (hold, held): (&[OccurrenceUid], Vec<Unit>),
+    ) -> Result<Self, String> {
+        Self::build(
+            assembly,
+            state,
+            component,
+            (joints, links),
+            placements,
+            flexed,
+            false,
+            (hold, held),
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn build(
+        assembly: &Assembly,
+        state: &JointsState,
+        component: ComponentUid,
+        (joints, links): (&[&ActiveJoint], &[&crate::motion_links::ActiveLink]),
+        placements: &BTreeMap<OccurrenceUid, Transform>,
+        flexed: &Flexed,
+        all_units: bool,
+        (hold, held): (&[OccurrenceUid], Vec<Unit>),
+    ) -> Result<Self, String> {
         let mut mechanism = Mechanism {
             system: RigidSystem::new(),
             units: Vec::new(),
             joints: Vec::new(),
             sides: Vec::new(),
+            held,
         };
         let groups = &state.groups;
         if all_units {
@@ -3488,7 +3682,7 @@ impl Mechanism {
         if let Some(i) = self.units.iter().position(|(u, _)| *u == unit) {
             return BodyId(i as u32);
         }
-        let fixed = unit_fixed(assembly, &unit, hold);
+        let fixed = unit_fixed(assembly, &unit, hold) || self.held.contains(&unit);
         self.units.push((unit, fixed));
         self.system.add_body(fixed)
     }
@@ -3999,6 +4193,11 @@ pub struct Dragged {
     /// The values of the flexible occurrences' joints: per occurrence, per
     /// joint of its component (and of flexible occurrences nested in it).
     pub flex_values: FlexValues,
+    /// Where a drag checked against the contact sets pulled the grabbed
+    /// point to (mitcad#3048): the target, or the point short of it where
+    /// a contact stopped the drag; the next preview of the same drag, and
+    /// its release, sweep on from there. None where nothing was dragged.
+    pub reached: Option<Vec3>,
 }
 
 /// Pulls `grab` (a point in the parent component's coordinates, moving
@@ -4111,6 +4310,7 @@ pub(crate) fn drag(
         contact: None,
         flexed,
         flex_values: mechanism.flex_values(&active),
+        reached: None,
     })
 }
 
@@ -4236,6 +4436,7 @@ pub(crate) fn poses(
             contact: None,
             flexed: flexed.iter().map(|(k, t)| (k.clone(), *t)).collect(),
             flex_values: frame_flex_values,
+            reached: None,
         });
     }
     Ok(out)

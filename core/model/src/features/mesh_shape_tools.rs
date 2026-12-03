@@ -34,7 +34,7 @@ use super::geom_ref::{GeomRef, Want};
 use super::mapping::map_params;
 use super::mesh_convert::{DEFAULT_ANGLE, faceted_solid};
 use super::mesh_tools::{
-    MeshLasso, check_angle, check_range, mesh_body, mesh_of, one_body, plural,
+    MeshLasso, MeshTool, check_angle, check_range, mesh_body, mesh_of, one_body,
 };
 use super::{
     BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
@@ -110,35 +110,154 @@ fn refusal(message: String, places: Vec<NoticePlace>) -> String {
     FeatureError::new(message).with_places(places).text()
 }
 
+/// Which of Combine's meshes a message is about. Each message has a whole
+/// text for each, no words of the mesh put in as a value (mitcad#3148); a
+/// mesh is numbered among several tools (from 1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CombineMesh {
+    Target,
+    /// The one tool mesh.
+    Tool,
+    /// Tool mesh `k` of several.
+    NumberedTool(usize),
+}
+
+impl CombineMesh {
+    /// Mesh `k` of `count` (the target first).
+    fn of(k: usize, count: usize) -> Self {
+        if k == 0 {
+            Self::Target
+        } else if count == 2 {
+            Self::Tool
+        } else {
+            Self::NumberedTool(k)
+        }
+    }
+
+    /// The mesh did not become a faceted solid: the reason `e`.
+    fn not_a_solid(self, e: &str) -> String {
+        match self {
+            Self::Target => format!("the target mesh as a solid: {e}"),
+            Self::Tool => format!("the tool mesh as a solid: {e}"),
+            Self::NumberedTool(k) => format!("tool mesh {k} as a solid: {e}"),
+        }
+    }
+
+    /// The mesh's faces left `left_out` of `faces` out of its solid.
+    fn faces_left_out(self, left_out: usize, faces: usize) -> String {
+        match self {
+            Self::Target => format!(
+                "the target mesh's faces do not build a closed solid for the boolean \
+                 ({left_out} of {faces} left out)"
+            ),
+            Self::Tool => format!(
+                "the tool mesh's faces do not build a closed solid for the boolean ({left_out} \
+                 of {faces} left out)"
+            ),
+            Self::NumberedTool(k) => format!(
+                "the faces of tool mesh {k} do not build a closed solid for the boolean \
+                 ({left_out} of {faces} left out)"
+            ),
+        }
+    }
+
+    /// The boolean with this tool failed: the reason `e`.
+    fn boolean_failed(self, e: &str) -> String {
+        match self {
+            Self::Target | Self::Tool => format!("the boolean with the tool mesh: {e}"),
+            Self::NumberedTool(k) => format!("the boolean with tool mesh {k}: {e}"),
+        }
+    }
+
+    /// Nothing is left after the boolean with this tool.
+    fn nothing_left(self, op: BooleanOp) -> String {
+        match (op, self) {
+            (BooleanOp::Intersect, Self::Target | Self::Tool) => {
+                "nothing is left: the target mesh and the tool mesh share no volume".to_owned()
+            }
+            (BooleanOp::Intersect, Self::NumberedTool(k)) => {
+                format!("nothing is left: the target mesh and tool mesh {k} share no volume")
+            }
+            (_, Self::Target | Self::Tool) => {
+                "nothing is left: the tool mesh takes the whole target away".to_owned()
+            }
+            (_, Self::NumberedTool(k)) => {
+                format!("nothing is left: tool mesh {k} takes the whole target away")
+            }
+        }
+    }
+}
+
 /// Refused unless the mesh is closed: the holes and the edges of more than
-/// two triangles painted.
-fn require_closed(mesh: &TriangleMesh, tool: &str, which: &str) -> Result<(), String> {
+/// two triangles painted. Its counts after a colon, one whole message for
+/// each of Combine's meshes (mitcad#3148).
+fn require_closed(mesh: &TriangleMesh, which: CombineMesh) -> Result<(), String> {
     let found = openings(mesh);
     if found.closed() {
         return Ok(());
     }
+    let holes = found.holes;
+    let open = found.open_edges;
+    let crowded = found.non_manifold_edges;
     Err(refusal(
-        format!(
-            "{tool} needs closed meshes, and {which} is open: {}. Repair Mesh fills holes and \
-             makes a mesh manifold",
-            found.describe()
-        ),
+        match which {
+            CombineMesh::Target => format!(
+                "Combine needs closed meshes, and the target mesh is open (holes: {holes}, open \
+                 edges: {open}, edges of more than two triangles: {crowded}). Repair Mesh fills \
+                 holes and makes a mesh manifold"
+            ),
+            CombineMesh::Tool => format!(
+                "Combine needs closed meshes, and the tool mesh is open (holes: {holes}, open \
+                 edges: {open}, edges of more than two triangles: {crowded}). Repair Mesh fills \
+                 holes and makes a mesh manifold"
+            ),
+            CombineMesh::NumberedTool(k) => format!(
+                "Combine needs closed meshes, and tool mesh {k} is open (holes: {holes}, open \
+                 edges: {open}, edges of more than two triangles: {crowded}). Repair Mesh fills \
+                 holes and makes a mesh manifold"
+            ),
+        },
         notice_places(&found.places),
     ))
 }
 
 /// Refused where the mesh crosses itself: the crossings painted.
-fn require_uncrossed(mesh: &TriangleMesh, tool: &str, which: &str) -> Result<(), String> {
+fn require_uncrossed(mesh: &TriangleMesh, which: CombineMesh) -> Result<(), String> {
     let found = crossings(mesh);
     if found.pairs == 0 {
         return Ok(());
     }
+    // One whole message for one pair and for several, the count a plural
+    // template's (mitcad#3077), and for each of Combine's meshes
+    // (mitcad#3148).
+    let plural_count = found.pairs;
     Err(refusal(
-        format!(
-            "{tool} needs meshes that do not cross themselves, and {which} does: {} of its \
-             triangles cut through each other",
-            plural(found.pairs, "pair", "pairs")
-        ),
+        match (which, plural_count == 1) {
+            (CombineMesh::Target, true) => "Combine needs meshes that do not cross themselves, \
+                                            and the target mesh does: 1 pair of its triangles \
+                                            cuts through each other"
+                .to_owned(),
+            (CombineMesh::Target, false) => format!(
+                "Combine needs meshes that do not cross themselves, and the target mesh does: \
+                 {plural_count} pairs of its triangles cut through each other"
+            ),
+            (CombineMesh::Tool, true) => "Combine needs meshes that do not cross themselves, \
+                                          and the tool mesh does: 1 pair of its triangles cuts \
+                                          through each other"
+                .to_owned(),
+            (CombineMesh::Tool, false) => format!(
+                "Combine needs meshes that do not cross themselves, and the tool mesh does: \
+                 {plural_count} pairs of its triangles cut through each other"
+            ),
+            (CombineMesh::NumberedTool(k), true) => format!(
+                "Combine needs meshes that do not cross themselves, and tool mesh {k} does: 1 \
+                 pair of its triangles cuts through each other"
+            ),
+            (CombineMesh::NumberedTool(k), false) => format!(
+                "Combine needs meshes that do not cross themselves, and tool mesh {k} does: \
+                 {plural_count} pairs of its triangles cut through each other"
+            ),
+        },
         point_places(&found.places),
     ))
 }
@@ -183,9 +302,12 @@ fn map_region<P, Q, E>(
 }
 
 impl MeshRegion {
-    fn check(&self, what: &str) -> Result<(), String> {
+    /// Checks the picks; `empty` is the whole refusal of a region that
+    /// picks by nothing (no words of the region put in as a value,
+    /// mitcad#3148).
+    fn check(&self, empty: &str) -> Result<(), String> {
         if self.lassos.is_empty() && self.brush.is_empty() && self.triangles.is_empty() {
-            return Err(format!("{what} needs a lasso, a brush stroke or triangles"));
+            return Err(empty.to_owned());
         }
         if !self.brush.is_empty() && self.radius.is_none() {
             return Err("a brush needs its radius".to_owned());
@@ -299,7 +421,7 @@ impl FeatureInfo for MeshSmoothDef {
 
     fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
         if let Some(region) = &self.region {
-            region.check("a region")?;
+            region.check("a region needs a lasso, a brush stroke or triangles")?;
         }
         ctx.body(self.body)
     }
@@ -331,7 +453,7 @@ impl<K: Kernel> Evaluate<K> for MeshSmoothDef {
         if let Some(angle) = sharp_angle {
             check_angle("the sharp edge angle", angle, 180.0)?;
         }
-        let mesh = mesh_of(ctx, self.body, "Smooth")?;
+        let mesh = mesh_of(ctx, self.body, MeshTool::Smooth)?;
         let region = match &self.region {
             Some(region) => Some(region.picked(ctx, &mesh)?),
             None => None,
@@ -346,41 +468,54 @@ impl<K: Kernel> Evaluate<K> for MeshSmoothDef {
                 keep_volume: self.keep_volume,
             },
         )?;
-        let mut text = format!(
-            "Smoothed {} in {}; moved up to {} mm",
-            plural(done.free + done.along_edges, "vertex", "vertices"),
-            plural(passes as usize, "pass", "passes"),
-            round(done.moved)
-        );
-        if done.along_edges > 0 {
-            text.push_str(&format!(
-                "; {} along sharp edges",
-                plural(done.along_edges, "vertex", "vertices")
+        // A line for each count, each a whole message for one and for
+        // several, the count a plural template's; the passes after a colon
+        // (mitcad#3077).
+        let mut lines = Vec::new();
+        let plural_count = done.free + done.along_edges;
+        let moved = round(done.moved);
+        lines.push(if plural_count == 1 {
+            format!("Smoothed 1 vertex (passes: {passes}); moved up to {moved} mm")
+        } else {
+            format!("Smoothed {plural_count} vertices (passes: {passes}); moved up to {moved} mm")
+        });
+        let plural_count = done.along_edges;
+        if plural_count == 1 {
+            lines.push("1 vertex was smoothed along sharp edges".to_owned());
+        } else if plural_count > 1 {
+            lines.push(format!(
+                "{plural_count} vertices were smoothed along sharp edges"
             ));
         }
         match done.volume {
             Some((before, after)) if (after - before).abs() <= 1e-6 * before.abs().max(1e-9) => {
-                text.push_str(&format!("; the volume kept at {} mm³", round(after)));
+                lines.push(format!("The volume was kept at {} mm³", round(after)));
             }
-            Some((before, after)) => text.push_str(&format!(
-                "; the volume went from {} to {} mm³",
+            Some((before, after)) => lines.push(format!(
+                "The volume went from {} to {} mm³",
                 round(before),
                 round(after)
             )),
             None if self.keep_volume => {
+                // The counts after a colon (mitcad#3148).
                 let found = openings(&mesh);
+                let holes = found.holes;
+                let open = found.open_edges;
+                let crowded = found.non_manifold_edges;
                 ctx.warn_at(
                     format!(
-                        "the mesh is open ({}), so it encloses no volume to keep; it was smoothed \
-                         without keeping one",
-                        found.describe()
+                        "the mesh is open (holes: {holes}, open edges: {open}, edges of more than \
+                         two triangles: {crowded}), so it encloses no volume to keep; it was \
+                         smoothed without keeping one"
                     ),
                     notice_places(&found.places),
                 );
             }
             None => {}
         }
-        ctx.inform(text);
+        for line in lines {
+            ctx.inform(line);
+        }
         let shape = mesh_body(ctx, &done.mesh, 0)?;
         let uid = ctx.new_body();
         Ok(one_body(uid, shape))
@@ -468,54 +603,45 @@ impl FeatureInfo for MeshCombineDef {
 
 impl<K: Kernel> Evaluate<K> for MeshCombineDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
-        let mut meshes = vec![mesh_of(ctx, self.target, "Combine")?];
+        let mut meshes = vec![mesh_of(ctx, self.target, MeshTool::Combine)?];
         for tool in &self.tools {
-            meshes.push(mesh_of(ctx, *tool, "Combine")?);
+            meshes.push(mesh_of(ctx, *tool, MeshTool::Combine)?);
         }
-        let which = |k: usize| {
-            if k == 0 {
-                "the target mesh".to_owned()
-            } else if meshes.len() == 2 {
-                "the tool mesh".to_owned()
-            } else {
-                format!("tool mesh {k}")
-            }
-        };
-        let (op, verb) = match self.operation {
+        let count = meshes.len();
+        let which = |k: usize| CombineMesh::of(k, count);
+        let op = match self.operation {
             MeshCombineOp::Merge => {
                 let all = merged(&meshes);
+                // The target and at least one tool: several meshes, the
+                // count a plural template's, the triangles after a colon
+                // (mitcad#3077).
+                let plural_count = meshes.len();
+                let triangles = all.triangles.len();
                 ctx.inform(format!(
-                    "Merged {} into one body of {}",
-                    plural(meshes.len(), "mesh", "meshes"),
-                    plural(all.triangles.len(), "triangle", "triangles")
+                    "Merged {plural_count} meshes into one body (triangles: {triangles})"
                 ));
                 let shape = mesh_body(ctx, &all, 0)?;
                 let uid = ctx.new_body();
                 return Ok(one_body(uid, shape));
             }
-            MeshCombineOp::Join => (BooleanOp::Join, "Joined"),
-            MeshCombineOp::Cut => (BooleanOp::Cut, "Cut"),
-            MeshCombineOp::Intersect => (BooleanOp::Intersect, "Intersected"),
+            MeshCombineOp::Join => BooleanOp::Join,
+            MeshCombineOp::Cut => BooleanOp::Cut,
+            MeshCombineOp::Intersect => BooleanOp::Intersect,
         };
         for (k, mesh) in meshes.iter().enumerate() {
-            require_closed(mesh, "Combine", &which(k))?;
-            require_uncrossed(mesh, "Combine", &which(k))?;
+            require_closed(mesh, which(k))?;
+            require_uncrossed(mesh, which(k))?;
         }
         let mut solids = Vec::with_capacity(meshes.len());
         for (k, mesh) in meshes.iter().enumerate() {
             let faceted = faceted_solid(mesh, FACETED_TOLERANCE, DEFAULT_ANGLE)
-                .map_err(|e| format!("{} as a solid: {e}", which(k)))?;
+                .map_err(|e| which(k).not_a_solid(&e.to_string()))?;
             let (built, report) = ctx
                 .kernel
                 .boundary_body(&faceted.boundary)
-                .map_err(|e| format!("{} as a solid: {e}", which(k)))?;
+                .map_err(|e| which(k).not_a_solid(&e.to_string()))?;
             if report.left_out > 0 || !report.solid {
-                return Err(format!(
-                    "{}'s faces do not build a closed solid for the boolean ({} of {} left out)",
-                    which(k),
-                    report.left_out,
-                    faceted.boundary.faces.len()
-                ));
+                return Err(which(k).faces_left_out(report.left_out, faceted.boundary.faces.len()));
             }
             solids.push(built);
         }
@@ -526,19 +652,10 @@ impl<K: Kernel> Evaluate<K> for MeshCombineDef {
             let out = ctx
                 .kernel
                 .boolean(op, &targets, &tool)
-                .map_err(|e| format!("the boolean with {}: {e}", which(k + 1)))?;
+                .map_err(|e| which(k + 1).boolean_failed(&e.to_string()))?;
             current = out.pieces.into_iter().map(|piece| piece.shape).collect();
             if current.is_empty() {
-                return Err(match op {
-                    BooleanOp::Intersect => format!(
-                        "nothing is left: the target mesh and {} share no volume",
-                        which(k + 1)
-                    ),
-                    _ => format!(
-                        "nothing is left: {} takes the whole target away",
-                        which(k + 1)
-                    ),
-                });
+                return Err(which(k + 1).nothing_left(op));
             }
         }
         let mut pieces = Vec::with_capacity(current.len());
@@ -555,17 +672,35 @@ impl<K: Kernel> Evaluate<K> for MeshCombineDef {
         }
         let found = openings(&result);
         if found.closed() {
-            ctx.inform(format!(
-                "{verb} {}: a closed mesh of {} enclosing {} mm³",
-                plural(meshes.len(), "mesh", "meshes"),
-                plural(result.triangles.len(), "triangle", "triangles"),
-                round(volume(&result))
-            ));
+            // One whole message for each operation (no verb put in as a
+            // value), several meshes the count a plural template's, the
+            // triangles after a colon (mitcad#3077).
+            let plural_count = meshes.len();
+            let triangles = result.triangles.len();
+            let enclosed = round(volume(&result));
+            ctx.inform(match self.operation {
+                MeshCombineOp::Cut => format!(
+                    "Cut {plural_count} meshes: a closed mesh enclosing {enclosed} mm³ \
+                     (triangles: {triangles})"
+                ),
+                MeshCombineOp::Intersect => format!(
+                    "Intersected {plural_count} meshes: a closed mesh enclosing {enclosed} mm³ \
+                     (triangles: {triangles})"
+                ),
+                MeshCombineOp::Join | MeshCombineOp::Merge => format!(
+                    "Joined {plural_count} meshes: a closed mesh enclosing {enclosed} mm³ \
+                     (triangles: {triangles})"
+                ),
+            });
         } else {
+            // The counts after a colon (mitcad#3148).
+            let holes = found.holes;
+            let open = found.open_edges;
+            let crowded = found.non_manifold_edges;
             ctx.warn_at(
                 format!(
-                    "the combined mesh is open: {}; Repair Mesh can close it",
-                    found.describe()
+                    "the combined mesh is open (holes: {holes}, open edges: {open}, edges of more \
+                     than two triangles: {crowded}); Repair Mesh can close it"
                 ),
                 notice_places(&found.places),
             );
@@ -653,7 +788,7 @@ impl FeatureInfo for MeshOffsetDef {
             if self.mode != MeshOffsetMode::Shell {
                 return Err("openings are for a shell; an offset has none".to_owned());
             }
-            openings.check("the openings")?;
+            openings.check("the openings need a lasso, a brush stroke or triangles")?;
         }
         ctx.body(self.body)
     }
@@ -685,18 +820,17 @@ impl<K: Kernel> Evaluate<K> for MeshOffsetDef {
         let distance = ctx.param(self.distance)?;
         check_range(self.distance_name(), distance, 0.0, 1e5, " mm")?;
         let tool = match self.mode {
-            MeshOffsetMode::Offset => "Offset",
-            MeshOffsetMode::Shell => "Shell",
+            MeshOffsetMode::Offset => MeshTool::Offset,
+            MeshOffsetMode::Shell => MeshTool::Shell,
         };
         let mesh = mesh_of(ctx, self.body, tool)?;
-        let side = match self.side {
-            MeshOffsetSide::Outward => "outward",
-            MeshOffsetSide::Inward => "inward",
-            MeshOffsetSide::Both => "both ways",
-        };
+        // The lines after the first, each a whole message (mitcad#3148):
+        // the trimming, the offset surface's distance from the mesh, the
+        // shell's rims (mitcad#3077).
+        let mut lines: Vec<String> = Vec::new();
         // Where the moved triangles turned over and a closed mesh's offset
         // was built from its distance instead (mitcad#2564).
-        const TRIMMED: &str = ", trimmed where the moved surface turned over";
+        const TRIMMED: &str = "The moved surface was trimmed where it turned over";
         let (made, folded, folded_places, overreach, text) = match (self.mode, self.side) {
             (MeshOffsetMode::Offset, MeshOffsetSide::Outward | MeshOffsetSide::Inward) => {
                 let signed = if self.side == MeshOffsetSide::Inward {
@@ -705,15 +839,21 @@ impl<K: Kernel> Evaluate<K> for MeshOffsetDef {
                     distance
                 };
                 let moved = offset(&mesh, signed);
-                let mut text = format!("Offset {} mm {side}", round(distance));
+                // One whole message for each side (mitcad#3148).
+                let by = round(distance);
+                let text = if self.side == MeshOffsetSide::Inward {
+                    format!("Offset {by} mm inward")
+                } else {
+                    format!("Offset {by} mm outward")
+                };
                 if moved.trimmed {
-                    text.push_str(TRIMMED);
+                    lines.push(TRIMMED.to_owned());
                 }
                 if moved.folded == 0
                     && let Some((least, most)) = distance_range(&mesh, &moved.mesh)
                 {
-                    text.push_str(&format!(
-                        "; the surface lies {} to {} mm from the mesh",
+                    lines.push(format!(
+                        "The surface lies {} to {} mm from the mesh",
                         round(least),
                         round(most)
                     ));
@@ -728,13 +868,13 @@ impl<K: Kernel> Evaluate<K> for MeshOffsetDef {
             }
             (MeshOffsetMode::Offset, MeshOffsetSide::Both) => {
                 let made = wall(&mesh, -distance, distance, None)?;
-                let mut text = format!(
+                let text = format!(
                     "Offset {} mm both ways: a closed wall {} mm thick",
                     round(distance),
                     round(2.0 * distance)
                 );
                 if made.trimmed {
-                    text.push_str(TRIMMED);
+                    lines.push(TRIMMED.to_owned());
                 }
                 (
                     made.mesh,
@@ -755,16 +895,30 @@ impl<K: Kernel> Evaluate<K> for MeshOffsetDef {
                     None => None,
                 };
                 let made = wall(&mesh, inner, outer, openings.as_deref())?;
-                let mut text = format!(
-                    "Shelled {} mm {side}: a closed wall of {}",
-                    round(distance),
-                    plural(made.mesh.triangles.len(), "triangle", "triangles")
-                );
-                if made.rims > 0 {
-                    text.push_str(&format!(", open at {}", plural(made.rims, "rim", "rims")));
-                }
+                // One whole message for each side, the triangles after a
+                // colon; the rims a line of their own, the count a plural
+                // template's (mitcad#3077).
+                let triangles = made.mesh.triangles.len();
+                let thickness = round(distance);
+                let text = match self.side {
+                    MeshOffsetSide::Outward => format!(
+                        "Shelled {thickness} mm outward: a closed wall (triangles: {triangles})"
+                    ),
+                    MeshOffsetSide::Inward => format!(
+                        "Shelled {thickness} mm inward: a closed wall (triangles: {triangles})"
+                    ),
+                    MeshOffsetSide::Both => format!(
+                        "Shelled {thickness} mm both ways: a closed wall (triangles: {triangles})"
+                    ),
+                };
                 if made.trimmed {
-                    text.push_str(TRIMMED);
+                    lines.push(TRIMMED.to_owned());
+                }
+                let plural_count = made.rims;
+                if plural_count == 1 {
+                    lines.push("The wall is open at 1 rim".to_owned());
+                } else if plural_count > 1 {
+                    lines.push(format!("The wall is open at {plural_count} rims"));
                 }
                 (
                     made.mesh,
@@ -775,57 +929,77 @@ impl<K: Kernel> Evaluate<K> for MeshOffsetDef {
                 )
             }
         };
-        let smaller = match self.mode {
-            MeshOffsetMode::Offset => "distance",
-            MeshOffsetMode::Shell => "thickness",
-        };
+        // One whole message for each mode (no word put in as a value) and
+        // for one and for several, the count a plural template's; the
+        // places after a colon (mitcad#3077).
+        let by = round(distance);
         if folded > 0 {
-            let message = match overreach {
-                Overreach::TurnedOver => format!(
-                    "{tool} by {} mm turns {} over where the mesh curves tighter than that; a \
-                     smaller {smaller} works",
-                    round(distance),
-                    plural(folded, "triangle", "triangles"),
+            let plural_count = folded;
+            let message = match (overreach, self.mode) {
+                (Overreach::TurnedOver, MeshOffsetMode::Offset) if folded == 1 => format!(
+                    "Offset by {by} mm turns 1 triangle over where the mesh curves tighter than \
+                     that; a smaller distance works"
                 ),
-                Overreach::TooThin => match self.mode {
-                    MeshOffsetMode::Offset => format!(
-                        "Offset by {} mm is more than the mesh can take: where its sides come \
-                         closer than that allows ({}), the offset surface would split apart, \
-                         close a hole or vanish; a smaller distance works",
-                        round(distance),
-                        plural(folded, "place", "places"),
-                    ),
-                    MeshOffsetMode::Shell => format!(
-                        "Shell by {} mm is more than the mesh can take: where its sides come \
-                         closer than that allows ({}), the shell would split apart, close a hole \
-                         or vanish; a smaller thickness works",
-                        round(distance),
-                        plural(folded, "place", "places"),
-                    ),
-                },
+                (Overreach::TurnedOver, MeshOffsetMode::Offset) => format!(
+                    "Offset by {by} mm turns {plural_count} triangles over where the mesh curves \
+                     tighter than that; a smaller distance works"
+                ),
+                (Overreach::TurnedOver, MeshOffsetMode::Shell) if folded == 1 => format!(
+                    "Shell by {by} mm turns 1 triangle over where the mesh curves tighter than \
+                     that; a smaller thickness works"
+                ),
+                (Overreach::TurnedOver, MeshOffsetMode::Shell) => format!(
+                    "Shell by {by} mm turns {plural_count} triangles over where the mesh curves \
+                     tighter than that; a smaller thickness works"
+                ),
+                (Overreach::TooThin, MeshOffsetMode::Offset) => format!(
+                    "Offset by {by} mm is more than the mesh can take: where its sides come \
+                     closer than that allows (places: {folded}), the offset surface would split \
+                     apart, close a hole or vanish; a smaller distance works"
+                ),
+                (Overreach::TooThin, MeshOffsetMode::Shell) => format!(
+                    "Shell by {by} mm is more than the mesh can take: where its sides come \
+                     closer than that allows (places: {folded}), the shell would split apart, \
+                     close a hole or vanish; a smaller thickness works"
+                ),
             };
             return Err(refusal(message, point_places(&folded_places)));
         }
         let crossed = crossings(&made);
         if crossed.pairs > 0 {
+            let plural_count = crossed.pairs;
             return Err(refusal(
-                format!(
-                    "the {} would cross itself: {} of its triangles cut through each other (where \
-                     the mesh's sides come closer than the {}); a smaller one works",
-                    match self.mode {
-                        MeshOffsetMode::Offset => "offset surface",
-                        MeshOffsetMode::Shell => "shell",
-                    },
-                    plural(crossed.pairs, "pair", "pairs"),
-                    match self.mode {
-                        MeshOffsetMode::Offset => "distance",
-                        MeshOffsetMode::Shell => "thickness",
+                match (self.mode, plural_count == 1) {
+                    (MeshOffsetMode::Offset, true) => {
+                        "the offset surface would cross itself: 1 pair of its triangles cuts \
+                         through each other (where the mesh's sides come closer than the \
+                         distance); a smaller one works"
+                            .to_owned()
                     }
-                ),
+                    (MeshOffsetMode::Offset, false) => format!(
+                        "the offset surface would cross itself: {plural_count} pairs of its \
+                         triangles cut through each other (where the mesh's sides come closer \
+                         than the distance); a smaller one works"
+                    ),
+                    (MeshOffsetMode::Shell, true) => {
+                        "the shell would cross itself: 1 pair of its triangles cuts through each \
+                         other (where the mesh's sides come closer than the thickness); a \
+                         smaller one works"
+                            .to_owned()
+                    }
+                    (MeshOffsetMode::Shell, false) => format!(
+                        "the shell would cross itself: {plural_count} pairs of its triangles cut \
+                         through each other (where the mesh's sides come closer than the \
+                         thickness); a smaller one works"
+                    ),
+                },
                 point_places(&crossed.places),
             ));
         }
         ctx.inform(text);
+        for line in lines {
+            ctx.inform(line);
+        }
         let shape = mesh_body(ctx, &made, 0)?;
         let uid = ctx.new_body();
         Ok(one_body(uid, shape))
@@ -915,10 +1089,10 @@ impl FeatureInfo for MeshAlignDef {
 
 impl<K: Kernel> Evaluate<K> for MeshAlignDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
-        let moving = mesh_of(ctx, self.body, "Align")?;
+        let moving = mesh_of(ctx, self.body, MeshTool::Align)?;
         let target_shape = ctx.body(self.target)?;
         let target = if ctx.is_mesh(&target_shape) {
-            mesh_of(ctx, self.target, "Align")?
+            mesh_of(ctx, self.target, MeshTool::Align)?
         } else {
             joined(
                 &ctx.kernel
@@ -940,10 +1114,19 @@ impl<K: Kernel> Evaluate<K> for MeshAlignDef {
             triangles: moving.triangles.clone(),
         };
         if self.best_fit && !aligned.converged {
-            ctx.warn(format!(
-                "the best fit stopped after {} before it settled; the mesh may lie a little off",
-                plural(aligned.iterations, "iteration", "iterations")
-            ));
+            // One whole message for one and for several, the count a
+            // plural template's (mitcad#3077).
+            let plural_count = aligned.iterations;
+            ctx.warn(if plural_count == 1 {
+                "the best fit stopped after 1 iteration before it settled; the mesh may lie a \
+                 little off"
+                    .to_owned()
+            } else {
+                format!(
+                    "the best fit stopped after {plural_count} iterations before it settled; the \
+                     mesh may lie a little off"
+                )
+            });
         }
         let middle = |mesh: &TriangleMesh| {
             let n = mesh.vertices.len().max(1) as f64;
@@ -1032,24 +1215,31 @@ impl FeatureInfo for MeshPlaneCutDef {
 impl<K: Kernel> Evaluate<K> for MeshPlaneCutDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
         let frame = ctx.plane(&self.plane)?;
-        let mesh = mesh_of(ctx, self.body, "Plane Cut")?;
+        let mesh = mesh_of(ctx, self.body, MeshTool::PlaneCut)?;
         let cut = plane_cut(&mesh, frame.origin, frame.normal(), self.cap)?;
         if self.cap && cut.open > 0 {
+            // The counts after a colon (mitcad#3148).
             let found = openings(&mesh);
+            let holes = found.holes;
+            let open = found.open_edges;
+            let crowded = found.non_manifold_edges;
             return Err(refusal(
                 format!(
-                    "the cut runs across an opening of the mesh ({}), so it cannot be capped; \
-                     Repair Mesh fills holes, or cut without a cap",
-                    found.describe()
+                    "the cut runs across an opening of the mesh (holes: {holes}, open edges: \
+                     {open}, edges of more than two triangles: {crowded}), so it cannot be \
+                     capped; Repair Mesh fills holes, or cut without a cap"
                 ),
                 notice_places(&found.places),
             ));
         }
         let mut output = FeatureOutput::default();
-        let mut kept = Vec::new();
-        for (k, (piece, wanted, name)) in [
-            (&cut.above, self.keep != MeshCutKeep::Below, "above"),
-            (&cut.below, self.keep != MeshCutKeep::Above, "below"),
+        // The pieces kept, whether each is the one above, with its volume;
+        // one whole message for each side and each choice of pieces, no
+        // side's word put in as a value (mitcad#3148).
+        let mut kept: Vec<(bool, f64)> = Vec::new();
+        for (k, (piece, wanted, above)) in [
+            (&cut.above, self.keep != MeshCutKeep::Below, true),
+            (&cut.below, self.keep != MeshCutKeep::Above, false),
         ]
         .into_iter()
         .enumerate()
@@ -1058,28 +1248,35 @@ impl<K: Kernel> Evaluate<K> for MeshPlaneCutDef {
                 continue;
             }
             if piece.triangles.is_empty() {
-                return Err(format!(
-                    "no triangle of the mesh lies {name} the plane; it only touches the plane there"
-                ));
+                return Err(if above {
+                    "no triangle of the mesh lies above the plane; it only touches the plane there"
+                } else {
+                    "no triangle of the mesh lies below the plane; it only touches the plane there"
+                }
+                .to_owned());
             }
             let shape = mesh_body(ctx, piece, k as u32)?;
             let uid = ctx.new_body();
             output.changes.push(BodyChange::Set(uid, shape));
-            kept.push(if self.cap {
-                format!("{} mm³ {name}", round(volume(piece)))
-            } else {
-                name.to_owned()
-            });
+            kept.push((above, round(volume(piece))));
         }
-        let pieces = match kept.as_slice() {
-            [one] => format!("the piece {one}"),
-            [above, below] => format!("the pieces {above} and {below}"),
-            _ => String::new(),
-        };
-        ctx.inform(if self.cap {
-            format!("Cut the mesh, the cut capped: kept {pieces}")
-        } else {
-            format!("Cut the mesh, the cut left open: kept {pieces}")
+        ctx.inform(match (self.cap, kept.as_slice()) {
+            (true, [(true, v)]) => {
+                format!("Cut the mesh, the cut capped: kept the piece above ({v} mm³)")
+            }
+            (true, [(false, v)]) => {
+                format!("Cut the mesh, the cut capped: kept the piece below ({v} mm³)")
+            }
+            (true, [(_, a), (_, b)]) => format!(
+                "Cut the mesh, the cut capped: kept the pieces above ({a} mm³) and below ({b} \
+                 mm³)"
+            ),
+            (false, [(true, _)]) => "Cut the mesh, the cut left open: kept the piece above".into(),
+            (false, [(false, _)]) => "Cut the mesh, the cut left open: kept the piece below".into(),
+            (false, [_, _]) => {
+                "Cut the mesh, the cut left open: kept the pieces above and below".into()
+            }
+            _ => "Cut the mesh".into(),
         });
         Ok(output)
     }

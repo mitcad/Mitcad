@@ -27,6 +27,9 @@ struct ProjectState {
     Local,     // versions on this computer
     Cloud,     // versions also in a remote repository
     NoHistory, // a project folder without versions (inside another repository)
+    // A MitCad Cloud project's working copy (mitcad#1957): its versions
+    // are kept by the service, not by git (cloud/CloudController.hpp).
+    MitCadCloud,
   };
 
   Kind kind = Kind::None;
@@ -38,6 +41,12 @@ struct ProjectState {
   // (several, none of them origin): their names. Project Settings asks
   // which to follow; until then nothing is synced.
   QStringList unfollowedRemotes;
+  // MitCad Cloud: the service's address, the space's and the project's
+  // names, and the user's role on the project ("editor", ...; "" unknown).
+  QString cloudService;
+  QString cloudSpace;
+  QString cloudProject;
+  QString cloudRole;
 
   bool isProject() const { return kind != Kind::None; }
   bool hasHistory() const { return kind == Kind::Local || kind == Kind::Cloud; }

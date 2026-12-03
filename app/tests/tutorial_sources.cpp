@@ -191,6 +191,18 @@ void pageRuleTests() {
                              "inspect.print_analysis"}) {
     CHECK(!guideCommandOutward(QString::fromLatin1(inside)));
   }
+
+  // A lesson of a course from MitCad Cloud is told apart by where it is
+  // (mitcad#2401's `_cloud/<course>/tutorials/<lesson>`), never by a record
+  // its package could bring along.
+  QTemporaryDir store;
+  CHECK(store.isValid());
+  CHECK(QDir(store.path()).mkpath(QStringLiteral("_cloud/course/tutorials/lesson")));
+  CHECK(QDir(store.path()).mkpath(QStringLiteral("sketch-extrude")));
+  CHECK(tutorialInCloudStore(store.path(), QDir(store.path()).filePath(QStringLiteral("_cloud/course/tutorials/lesson"))));
+  CHECK(!tutorialInCloudStore(store.path(), QDir(store.path()).filePath(QStringLiteral("sketch-extrude"))));
+  CHECK(!tutorialInCloudStore(store.path(), QDir(store.path()).filePath(QStringLiteral("_cloud"))));
+  CHECK(!tutorialInCloudStore(store.path(), QDir(store.path()).filePath(QStringLiteral("missing"))));
 }
 
 } // namespace

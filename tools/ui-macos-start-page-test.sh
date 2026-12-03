@@ -16,11 +16,13 @@
 #      writes its preview), no Start page at launch;
 #   2. start-page with MITCAD_START_PAGE=1: the Start tab at launch with the
 #      three designs and their previews, the star and Pinned, the search,
-#      Show start page at launch turned off, the projects (a folder, its
-#      sub-folder, back up by the breadcrumb, the search finds Team's design
-#      with its project and folder, a project's card opens its design, which
-#      joins Recent), a card opens its design, New Design in inches;
-#   3. start-page-off: MitCad starts on an empty design, as before.
+#      no Show start page at launch (a kept "off" written), the projects (a
+#      folder, its sub-folder, back up by the breadcrumb, the search finds
+#      Team's design with its project and folder, a project's card opens its
+#      design, which joins Recent), a card opens its design, New Design in
+#      inches;
+#   3. start-page-off: the kept "off" is not read (mitcad#2344), the Start
+#      tab at launch all the same.
 # Usage: tools/ui-macos-start-page-test.sh <app> <mitcad-cli> <output directory> [qt|native]
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -93,14 +95,12 @@ text = text.replace(click, "native-choice native.workspaces Start")
 start.write_text(text)
 text = (scripts / "start-page-off.mitcad-ui").read_text()
 start_coordinate = "expect-ever '^Ribbon tab START at ' 10"
-solid_coordinate = "expect-ever '^Ribbon tab SOLID at ' 10"
+solid_coordinate = ("mark\nleave-start-page\nwait-log '^Ribbon tab shown: SOLID$' 10\n"
+                    "wait-log '^Start page hidden$' 10\nexpect-ever '^Ribbon tab SOLID at ' 10")
 assert text.count(start_coordinate) == text.count(solid_coordinate) == 1
-# The default Solid workspace does not emit a workspace-change log at
-# startup. After proving startup stayed off the page, exercise both real
-# selector entries: Start remains available and Solid returns to the view.
-text = text.replace(start_coordinate, "expect-native-visible native.workspaces true\n"
-                    "mark\nnative-choice native.workspaces Start\n"
-                    "expect-log '^Ribbon tab shown: START$'\nexpect-log '^Start page shown$'")
+# A kept "off" is not read (mitcad#2344): the page shows at launch, the
+# selector is there, and its Solid entry returns to the view.
+text = text.replace(start_coordinate, "expect-native-visible native.workspaces true")
 text = text.replace(solid_coordinate, "mark\nnative-choice native.workspaces Solid\n"
                     "expect-log '^Ribbon tab shown: SOLID$'\nexpect-log '^Start page hidden$'\n"
                     "expect-setting start/showAtLaunch false")
@@ -131,7 +131,7 @@ fi
 
 MITCAD_START_PAGE=1 MITCAD_TEST_INPUT=$off_script \
   ui_run_app start-page-off --ui="$frontend" --no-recovery --no-mcp
-ui_expect_log '^Start page at launch: off \(Show start page at launch\)$' 'off: no Start page at launch'
+ui_expect_log '^Start page at launch: shown$' 'a kept off is not read: the Start tab at launch'
 ui_expect_log '^TestDriver: done' 'start-page-off: the steps'
 # Anchored: the driver echoes each script line, start-page-off's own
 # "expect-never 'TestDriver: FAIL'" among them, which a fixed-string

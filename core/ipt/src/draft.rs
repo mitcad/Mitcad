@@ -156,9 +156,7 @@ pub fn face_draft(cx: &Context, record: usize, names: &Resolver) -> Result<Trans
             .ok_or("a face of the draft was not found in the history state")?;
         crate::appearance::face_fingerprint(&named, i)
     };
-    let low = heights.iter().copied().fold(f64::INFINITY, f64::min);
-    let high = heights.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    if high - low > TOLERANCE {
+    let Some(height) = one_height(&heights) else {
         if std::env::var_os("MITCAD_IMPORT_TRACE").is_some() {
             eprintln!(
                 "import: draft {record}: pull {pull:?}, {} faces, fixed edge \
@@ -184,14 +182,13 @@ pub fn face_draft(cx: &Context, record: usize, names: &Resolver) -> Result<Trans
             "_ipt_fixed_edges": edges,
         });
         return Ok(t);
-    }
+    };
     if let Some(e) = beside_error {
         return Err(e);
     }
-    let height = (low + high) / 2.0;
     // The first face beside the fixed edges that is planar, square to the
-    // pull direction and in their plane: with its outward normal.
-    let mut neutral: Option<(Value, [f64; 3])> = None;
+    // pull direction and in their plane, with MitCad's flip for it.
+    let mut neutral: Option<(Value, bool)> = None;
     for &face in &beside_faces {
         let fp = fingerprint(face)?;
         let planar = fp
@@ -201,18 +198,13 @@ pub fn face_draft(cx: &Context, record: usize, names: &Resolver) -> Result<Trans
         let Some((point, normal)) = fp.point_on_face.zip(fp.normal_at_point) else {
             continue;
         };
-        if planar
-            && norm(cross(normal, pull)) <= 1e-6
-            && (dot(point, pull) - height).abs() <= TOLERANCE
-        {
-            neutral = Some((face_value(fp), normal));
+        if let Some(flip) = neutral_flip(planar, point, normal, pull, height) {
+            neutral = Some((face_value(fp), flip));
             break;
         }
     }
     let (plane, flip) = match neutral {
-        // MitCad pulls from the face into its material: flipped where the
-        // face's outward normal is the pull direction.
-        Some((face, normal)) => (face, dot(normal, pull) > 0.0),
+        Some(face_and_flip) => face_and_flip,
         // No such face (the faces beside the edges drafted before, at
         // another angle): the plane the fixed edges lie in, along whose
         // normal MitCad pulls.
@@ -230,6 +222,37 @@ pub fn face_draft(cx: &Context, record: usize, names: &Resolver) -> Result<Trans
         "_ipt_flip": flip,
     });
     Ok(t)
+}
+
+/// The height along the pull direction (cm) of fixed edges whose ends,
+/// `heights`, lie in one plane square to it within the import's tolerance:
+/// the middle of their range; `None` where they lie at several heights or
+/// across the pull direction, so that each face turns about its own fixed
+/// edge (mitcad#2834) *(seen: the eight side faces of an extrusion about
+/// edges at two heights 11.43 mm apart, mitcad#2890)*.
+fn one_height(heights: &[f64]) -> Option<f64> {
+    let low = heights.iter().copied().fold(f64::INFINITY, f64::min);
+    let high = heights.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    (high - low <= TOLERANCE).then_some((low + high) / 2.0)
+}
+
+/// MitCad's flip for a face beside the fixed edges as the draft's neutral
+/// face, `None` where it cannot be one: it must be planar, square to the
+/// pull direction `pull` and at the fixed edges' `height` along it (cm),
+/// `point` a point on it and `normal` its outward normal there. MitCad
+/// pulls from the face into its material, so the draft is flipped where
+/// the face's outward normal is the pull direction *(seen: a draft about an
+/// extrusion's start face, whose outward normal is the pull direction,
+/// flipped, mitcad#2890)*.
+fn neutral_flip(
+    planar: bool,
+    point: [f64; 3],
+    normal: [f64; 3],
+    pull: [f64; 3],
+    height: f64,
+) -> Option<bool> {
+    (planar && norm(cross(normal, pull)) <= 1e-6 && (dot(point, pull) - height).abs() <= TOLERANCE)
+        .then(|| dot(normal, pull) > 0.0)
 }
 
 /// The plane square to the pull direction `pull` at `height` along it (cm)
@@ -321,6 +344,59 @@ mod tests {
             serde_json::from_value::<Reference>(plane).unwrap(),
             Reference::ConstructionPlane(_)
         ));
+    }
+
+    /// Fixed edges at two heights along the pull direction take the route
+    /// of each face about its own edge (mitcad#2890: an extrusion's eight
+    /// side faces, their edges' ends at -115.57 and -104.14 mm along +y, the
+    /// pull's plane through the first edge, not flipped); ends within the
+    /// import's tolerance of one plane (0.01 mm) lie in it, at the middle.
+    #[test]
+    fn fixed_edges_at_two_heights_turn_each_face_about_its_own() {
+        let (a, b) = (-11.557, -10.414);
+        let heights = [a, a, a, a, b, b, a, a, b, b, a, a, b, b, b, b];
+        assert_eq!(one_height(&heights), None);
+        let (plane, flip) = edge_plane([0.0, 1.0, 0.0], heights[0]);
+        assert!(plane.get("origin").is_none(), "{plane}");
+        assert_eq!(plane["geometry"]["origin"], json!([0.0, a, 0.0]));
+        assert_eq!(plane["geometry"]["normal"], json!([0.0, 1.0, 0.0]));
+        assert!(!flip);
+        // In one plane: 0.008 mm apart.
+        let h = one_height(&[a, a + 0.0008]).expect("one plane");
+        assert!((h - (a + 0.0004)).abs() < 1e-12, "{h}");
+        // 0.02 mm apart: two heights.
+        assert_eq!(one_height(&[a, a + 0.002]), None);
+    }
+
+    /// A draft about an extrusion's start face (mitcad#2890): the face, planar,
+    /// square to the pull direction and at the fixed edges' height, is the
+    /// neutral face, flipped where its outward normal is the pull
+    /// direction (MitCad pulls from the face into its material); a face
+    /// that is not planar, leans, or lies at another height is not.
+    #[test]
+    fn the_start_face_beside_the_fixed_edges_is_the_neutral_face() {
+        let pull = [0.0, 1.0, 0.0];
+        let height = -11.557;
+        let point = [3.0, height, -2.0];
+        assert_eq!(
+            neutral_flip(true, point, [0.0, 1.0, 0.0], pull, height),
+            Some(true)
+        );
+        assert_eq!(
+            neutral_flip(true, point, [0.0, -1.0, 0.0], pull, height),
+            Some(false)
+        );
+        assert_eq!(
+            neutral_flip(false, point, [0.0, 1.0, 0.0], pull, height),
+            None
+        );
+        let leaning = [0.0, 3f64.to_radians().cos(), 3f64.to_radians().sin()];
+        assert_eq!(neutral_flip(true, point, leaning, pull, height), None);
+        let above = [3.0, -10.414, -2.0];
+        assert_eq!(
+            neutral_flip(true, above, [0.0, 1.0, 0.0], pull, height),
+            None
+        );
     }
 
     /// Each drafted face turns about the straight fixed edge on it

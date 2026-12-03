@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: MIT
+# --cloud-service (mitcad-cloud#36): the application started with
+# --cloud-service <the stand-in's address> while MITCAD_CLOUD_SERVICE names
+# another; About shows the address in use, as it is not the default; the
+# sign-in shows it too and signs in there (as Ada Example). Run by
+# tools/ui-feedback-cloud-test.sh, step 5 (Linux: About is in the Help
+# menu there).
+wait-idle
+mark
+menu 'Help/About MitCad'
+focus-dialog '^About MitCad$'
+wait-log '^About: MitCad Cloud: http://127[.]0[.]0[.]1:[0-9]+$'
+screenshot-dialog ${MITCAD_FEEDBACK_SHOTS}/w46-about-service.png
+key Escape
+focus-main
+mark
+command cloud.sign_in
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: MitCad Cloud: http://127[.]0[.]0[.]1:[0-9]+$'
+wait-log '^Cloud sign-in: shown$'
+screenshot-dialog ${MITCAD_FEEDBACK_SHOTS}/w46-sign-in-service.png
+key Return
+wait-log '^Cloud sign-in: signed in as Ada Example$' 60
+focus-main
+wait-log '^Cloud: signed in as Ada Example$'

@@ -106,11 +106,12 @@ struct FilletSet {
   double radius2 = 0.0; // Variable: at the end; Asymmetric: the second distance
   double chord = 0.0;   // ChordLength: the width across the fillet
   // Variable: the vertex (name) at the start of the chain; empty for the
-  // start of OCCT's spine.
+  // start of OCCT's spine. Round a closed chain any vertex of it.
   std::string start_vertex;
   // Variable: radii between the ends, (position along the chain from the
   // start, 0 to 1; radius), positions increasing. The radius follows a
-  // smooth interpolation of all the radii, level at the ends.
+  // smooth interpolation of all the radii, level at the ends; round a
+  // closed chain (start and end radius equal) a periodic one (mitcad#2972).
   std::vector<std::pair<double, double>> mid;
   // Asymmetric: the face the first distance is measured on; empty for the
   // first face of each edge's name. `flip` takes the edge's other face.

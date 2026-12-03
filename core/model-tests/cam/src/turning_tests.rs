@@ -1227,8 +1227,8 @@ fn a_lathe_goes_to_its_tool_change_position_by_g30() {
 
 /// A LinuxCNC lathe whose T word is remapped (mitcad#2804): with either
 /// order as the lathe's controller, saved and opened again, Post Process
-/// writes LinuxCNC's program with each tool change as the two-digit T word
-/// and no G43 (the document's tools take their station's offset number:
+/// writes LinuxCNC's program with each tool change as the two-digit T word alone
+/// with no M6 and no G43 (the document's tools take their station's offset number:
 /// `T0303`), the tools listed by the same word, threads as G33; with the
 /// tool change position by G30, `G30` alone before each change.
 #[test]
@@ -1247,7 +1247,7 @@ fn a_lathe_on_linuxcnc_with_a_remapped_t_word() {
         for n in 1..=4 {
             text = text
                 .replace(&format!("(T{n} "), &format!("(T{n:02}{n:02} "))
-                .replace(&format!("T{n} M6 G43\n"), &format!("T{n:02}{n:02} M6\n"));
+                .replace(&format!("T{n} M6 G43\n"), &format!("T{n:02}{n:02}\n"));
         }
         text
     };
@@ -1280,8 +1280,8 @@ fn a_lathe_on_linuxcnc_with_a_remapped_t_word() {
         let text = post["text"].as_str().unwrap();
         assert_eq!(text, remapped(&plain), "{id}");
         assert!(text.contains("(T0303 THREAD)\n"), "{text}");
-        assert!(text.contains("T0101 M6\nG96 D3000 S200 M3\n"), "{text}");
-        assert!(text.contains("T0303 M6\nG97 S796 M3\n"), "{text}");
+        assert!(text.contains("T0101\nG96 D3000 S200 M3\n"), "{text}");
+        assert!(text.contains("T0303\nG97 S796 M3\n"), "{text}");
         assert!(!text.contains("G43"), "{text}");
         assert!(text.contains("G33 Z") && text.contains(" K1.5\n"), "{text}");
         assert!(text.ends_with("M2\n%\n"), "{text}");
@@ -1294,8 +1294,8 @@ fn a_lathe_on_linuxcnc_with_a_remapped_t_word() {
         );
         let post = query(&doc, json!({"query": "cam_post", "setup": 1}));
         let text = post["text"].as_str().unwrap();
-        assert!(text.contains("\nG30\nT0101 M6\n"), "{text}");
-        assert!(text.contains("\nG30\nT0303 M6\n"), "{text}");
+        assert!(text.contains("\nG30\nT0101\n"), "{text}");
+        assert!(text.contains("\nG30\nT0303\n"), "{text}");
         assert!(text.ends_with("G30\nM5\nG97\nM2\n%\n"), "{text}");
         assert!(!text.contains("U0."), "{text}");
     }
@@ -1303,8 +1303,9 @@ fn a_lathe_on_linuxcnc_with_a_remapped_t_word() {
 
 /// A lathe tool's own offset number in the design's machine tools
 /// (mitcad#2828): the thread tool on station 3 given offset 13 by
-/// `cam_tool_put`, saved and opened again, posts `T0313 M6` with the
-/// station-first remap and `T1303 M6` with the offset-first one; the stock
+/// `cam_tool_put`, saved and opened again, posts `T0313` with the
+/// station-first remap and `T1303` with the offset-first one (the T word
+/// alone, no M6); the stock
 /// dialects write the offset as their own words do (Fanuc `T0313`,
 /// LinuxCNC `T3 M6 G43 H13`), and a tool without an offset as before. An
 /// offset outside 1 to 99, or on a tool that is not a lathe tool, is
@@ -1393,13 +1394,10 @@ fn a_lathe_tool_posts_its_own_offset_number() {
         let post = query(&reopened, json!({"query": "cam_post", "setup": 1}));
         assert_eq!(post["dialect"], json!(id));
         let text = post["text"].as_str().unwrap();
-        assert!(
-            text.contains(&format!("{word} M6\nG97 S796 M3\n")),
-            "{text}"
-        );
+        assert!(text.contains(&format!("\n{word}\nG97 S796 M3\n")), "{text}");
         assert!(text.contains(&format!("({word} THREAD)\n")), "{text}");
-        assert!(text.contains("T0101 M6\n"), "{text}");
+        assert!(text.contains("\nT0101\n"), "{text}");
         assert!(!text.contains("T0303"), "{text}");
-        assert!(!text.contains("G43"), "{text}");
+        assert!(!text.contains("G43") && !text.contains("M6"), "{text}");
     }
 }

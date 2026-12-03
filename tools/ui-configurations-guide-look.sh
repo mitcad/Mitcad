@@ -150,7 +150,13 @@ bar_shot() {
     [ -n "$width" ] || ui_fail "no browser width logged"
   fi
   [ "$left" -lt 0 ] && left=0
-  read -r -a row <<< "$(ui_logged_at "Configuration bar row")"
+  # The Preset chooser shows once the design has rows (mitcad#2691); before
+  # that the first option's chooser is the panel's first line.
+  if grep -q "^Configuration bar row at " "$UI_LOG"; then
+    read -r -a row <<< "$(ui_logged_at "Configuration bar row")"
+  else
+    read -r -a row <<< "$(ui_logged_at "Configuration bar Color")"
+  fi
   if grep -q "^Configuration bar Length slider at " "$UI_LOG"; then
     read -r -a last <<< "$(ui_logged_at "Configuration bar Length slider")"
   else

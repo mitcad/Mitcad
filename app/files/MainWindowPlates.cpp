@@ -512,7 +512,12 @@ CommandDef MainWindow::platesCommand() {
             if (platesOf(panel->plates).isEmpty()) {
               return InputNote();
             }
-            const int count = static_cast<int>(panel->plates.value(QStringLiteral("unplaced")).toArray().size());
+            // Alike pieces of a Split for the print bed come as one entry
+            // with their count (mitcad#2691).
+            int count = 0;
+            for (const QJsonValue& entry : panel->plates.value(QStringLiteral("unplaced")).toArray()) {
+              count += entry.toObject().value(QStringLiteral("count")).toInt(1);
+            }
             QString note = tr("Taken off its plate, an item goes back to the first. Hiding a body keeps it off the "
                               "plates unless it is an item.");
             if (count > 0) {

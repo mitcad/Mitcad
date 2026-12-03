@@ -44,8 +44,11 @@ mitcad#1956) and cannot reach OCCT's own hover and selection styles.
   vertices). It clips the segment by the near plane and draws a quad
   `occLineWidth` pixels wide around it in window coordinates, extended by
   half the width at each end so that the segments of a polyline join
-  without gaps, counter-clockwise. The quad's z and w are the segment's,
-  so its depth is the line's. Each corner passes on the vertex outputs of
+  without gaps, counter-clockwise. The quad's w is the segment's, and its
+  depth is the line's at every pixel, whatever its width: the window depth
+  of its ends goes on along the segment by the half width (window depth is
+  affine in window coordinates along a segment, in a perspective
+  projection too; mitcad#3035). Each corner passes on the vertex outputs of
   its end of the segment; the fragment stage is the line program's own:
   the colour, the stipple pattern (from `gl_FragCoord` along the line's
   major axis, so a dashed or dash-dot line stays so), the clipping planes.
@@ -75,6 +78,24 @@ are now their logical widths times the device pixel ratio, as the
 highlights already were (`OcctViewer::lineRatio`), so that a sketch curve
 is 2 logical pixels on every display.
 
+## The quad's depth along the segment (mitcad#3035)
+
+GitHub mitcad/Mitcad#1043: on macOS, the edges of fully constrained
+sketch curves looked dashed along parts of them, in sketch mode and in the
+3D view alike, while unconstrained ones looked solid. The quads first kept
+the depth of the segment's ends at their corners, which lie half the width
+beyond those ends: a quad's depth along the segment then depended on its
+width. A fully constrained curve on a dark background (or a dark face) is
+drawn over its halo, a line 3 logical pixels wider at the same depth, and
+passes the less-or-equal depth test only where it is not behind it; with
+the stretched depths the narrower curve lay behind its halo along half of
+each segment (in a view square to the sketch the sign of a rounding
+difference chose which half). There the halo showed, with the faint dashed
+copy of the curve through the bodies over it: a dashed curve. The same held
+against a profile's outline (2 pixels, under a curve of 2 logical pixels
+times the device pixel ratio). The quad's ends now take the line's own
+depth there, so lines of any width over one segment are at one depth.
+
 ## Reports and tests
 
 - `app.ui-macos-selection-look` (`tools/ui-macos-selection-look-test.sh`,
@@ -96,3 +117,14 @@ is 2 logical pixels on every display.
   without the patch; width 1 unchanged; a dashed line of width 4 dashed; a
   line on a shaded face at the face's depth drawn over it and one under
   the face hidden; in a compatibility profile the same as before.
+- `app.ui-macos-sketch-solid-edges` (`tools/ui-macos-sketch-solid-edges-test.sh`,
+  the shared `tools/ui-scripts/sketch-solid-edges.mitcad-ui` and its
+  `expect-view-line-solid` steps, mitcad#3035): two fully constrained
+  rectangles, one centred on the other's upper edge, on a dark background;
+  every edge read from the view's pixels in the curves' colour all along
+  (not the halo's) in the 3D view, while the sketch is edited and after
+  Finish Sketch. A lone pixel where the curve and its halo, drawn at one
+  depth, round apart passes (a run of at most one logical pixel, at most
+  2 % of the edge; seen once in sketch mode on Linux's software renderer);
+  the defect lost the curve along half of each segment. The same steps run in `tools/ui-sketch-solid-edges-test.sh`
+  on Linux, whose compatibility profile the patch does not change.

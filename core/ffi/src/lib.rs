@@ -128,6 +128,9 @@ mod web_downloads;
 use web_downloads::{copy_web_gltf_resources, zip_extract, zip_list, zip_web_extract};
 // Kernel calls given up by a Cancel or the time limit (mitcad#1917).
 use kernel::abandon::bridge::{kernel_time_limit, set_kernel_time_limit, set_test_kernel_hang};
+// MitCad Cloud projects (mitcad#1957).
+mod cloud;
+use cloud::{cloud_command, cloud_set_app_version, cloud_test_server};
 // Edit in Place: a linked component edited inside its holder (mitcad#2321).
 mod edit_in_place;
 use edit_in_place::{begin_edit_in_place, finish_edit_in_place};
@@ -970,6 +973,31 @@ mod ffi {
         fn set_test_kernel_hang(seconds: f64);
     }
 
+    // MitCad Cloud projects (mitcad#1957, cloud.rs): sign-in, browsing,
+    // working copies, uploads, edit locks, rights and live events
+    // (commands.md "MitCad Cloud").
+
+    extern "Rust" {
+        /// Runs a MitCad Cloud command; one that uses the network reports
+        /// its progress to `control` and stops when it is cancelled.
+        /// JSON with "error" (null on success) and "session" (a rotated
+        /// refresh token for the keychain, or null).
+        fn cloud_command(json: &str, control: &SyncControl) -> String;
+        /// The app's release version for every request to the service
+        /// (`X-MitCad-App`, the User-Agent; mitcad#2354): once, at
+        /// start-up, before the first request; false when already fixed.
+        fn cloud_set_app_version(version: &str) -> bool;
+        /// For the UI tests only: serves the in-process stand-in for the
+        /// service (core/cloud's `fake`, its seeded accounts and projects;
+        /// `scenario` "journeys" or "troubles" adds the other account's and
+        /// the service's reactions of the shared UI scripts, "feedback" a
+        /// known public issue and the team's reply to each new report, ""
+        /// none) on 127.0.0.1 at `port` (0: a free
+        /// one), writes its address to `address_file` and serves until the
+        /// process ends.
+        fn cloud_test_server(port: u16, address_file: &str, scenario: &str) -> Result<()>;
+    }
+
     // Edit in Place (mitcad#2321, edit_in_place.rs;
     // app/files/MainWindowEditInPlace.cpp): a linked component's design
     // edited inside the assembly that holds it. The JSON of each is
@@ -1008,6 +1036,20 @@ mod ffi {
             open_sketch: &str,
             design: &str,
         ) -> Result<String>;
+    }
+
+    // Circuit boards' 3D model folders (mitcad#3110; app/files/
+    // BoardModelFolders.cpp): Preferences' folders for the variables of
+    // boards' model paths, which Insert Board, Update Link, opening a
+    // design and the links' check read (commands.md "Circuit boards: 3D
+    // model folders for variables").
+
+    extern "Rust" {
+        /// Sets MitCad's folders for the variables of boards' 3D model
+        /// paths for the whole process: a JSON object of a variable's name
+        /// and its folder each (`{"KICAD9_3DMODEL_DIR": "/opt/kicad/3d"}`;
+        /// "" or `{}`: none). At start and when the preference changes.
+        fn set_board_model_folders(json: &str) -> Result<()>;
     }
 }
 
@@ -1060,6 +1102,20 @@ fn new_design_document_from_preset(unit: &str, preset: &str) -> Result<Box<Docum
 }
 
 /// The temperature unit the user prefers (mitcad#1213).
+/// Preferences' folders for the variables of boards' 3D model paths
+/// (mitcad#3110): a JSON object of names and folders.
+fn set_board_model_folders(json: &str) -> Result<(), String> {
+    let folders: std::collections::BTreeMap<String, String> = if json.trim().is_empty() {
+        std::collections::BTreeMap::new()
+    } else {
+        serde_json::from_str(json).map_err(|e| {
+            format!("the 3D model folders are not an object of names and folders: {e}")
+        })?
+    };
+    mitcad_model::set_board_model_folders(folders);
+    Ok(())
+}
+
 fn set_temperature_unit(unit: &str) -> Result<(), String> {
     let unit = mitcad_model::material_units::TemperatureUnit::from_id(unit)
         .ok_or_else(|| format!("{unit} is no temperature unit: C or F"))?;

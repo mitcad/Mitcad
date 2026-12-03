@@ -1229,20 +1229,28 @@ CommandDef holeCommand(const CommandContext& context) {
                   {{QStringLiteral("angle"), QStringLiteral("Angle")}, {QStringLiteral("flat"), QStringLiteral("Flat")}},
                   QStringLiteral("angle"))
           .withVisible([](const CommandState& s) { return !pressFit(s); }),
-      choiceInput(kScrewSize, QObject::tr("Screw Size"), {}, holeSizeTable(context).defaultSize)
-          .withTooltip(QObject::tr("The ISO metric screw the hole is for; it sizes the hole and its recesses"))
+      // Metric or inch screws (mitcad#3034): the sizes and fits offered.
+      choiceInput(kScrewFamily, QObject::tr("Screw Standard"), {}, kMetric)
+          .withTooltip(QObject::tr("Metric or inch screws; an inch flat head's countersink is 82 degrees"))
           .withChoices([&context](const CommandState&) {
             QVector<QPair<QString, QString>> options;
-            for (const HoleSize& size : holeSizeTable(context).sizes) {
-              options.append({size.size, size.size});
+            for (const HoleSizeFamily& family : holeSizeTable(context).families) {
+              options.append({family.family, family.title});
             }
             return options;
           })
+          .withOnChange(startScrewFamily)
+          .withVisible(choiceIs(QStringLiteral("tap"), kClearance)),
+      choiceInput(kScrewSize, QObject::tr("Screw Size"), {}, holeSizeTable(context).defaultSize)
+          .withTooltip(QObject::tr("The screw the hole is for; it sizes the hole and its recesses"))
+          .withChoices([&context](const CommandState& state) { return screwSizeChoices(state, context); })
           .withOnChange(fillSized)
           .withVisible(choiceIs(QStringLiteral("tap"), kClearance)),
       choiceInput(kFit, QObject::tr("Fit"), {}, holeSizeTable(context).defaultFit)
-          .withTooltip(QObject::tr("ISO 273's clearance: Fine, Normal (the medium series) or Coarse"))
-          .withChoices([&context](const CommandState&) { return holeSizeTable(context).fits; })
+          .withTooltip(QObject::tr("Metric: ISO 273's Fine, Normal or Coarse; inch: Close, Normal or Loose"))
+          .withChoices([&context](const CommandState& state) {
+            return holeSizeFamily(context, state.choice(kScrewFamily)).fits;
+          })
           .withOnChange(fillSized)
           .withVisible(choiceIs(QStringLiteral("tap"), kClearance)),
       // A tapered taper pipe thread's hole keeps its diameter, the tap
@@ -1462,9 +1470,10 @@ CommandDef holeCommand(const CommandContext& context) {
       }
       result.def.insert(QStringLiteral("thread"), thread);
     }
-    // A clearance hole names its screw size and fit (mitcad#903).
+    // A clearance hole names its screw size and fit (mitcad#903); a size
+    // loaded as written (`1/4-20`) stays so while unchanged (mitcad#3078).
     if (state.choice(QStringLiteral("tap")) == kClearance) {
-      result.def.insert(QStringLiteral("clearance"), QJsonObject{{QStringLiteral("size"), state.choice(kScrewSize)},
+      result.def.insert(QStringLiteral("clearance"), QJsonObject{{QStringLiteral("size"), savedScrewSize(state)},
                                                                  {QStringLiteral("fit"), state.choice(kFit)}});
     }
     // A print shape for holes printed lying, a flat roof's sag (mitcad#1515).
@@ -1609,7 +1618,9 @@ CommandDef holeCommand(const CommandContext& context) {
     const QJsonObject clearance = feature.value(QStringLiteral("clearance")).toObject();
     if (!clearance.isEmpty()) {
       state.setChoice(QStringLiteral("tap"), kClearance);
-      state.setChoice(kScrewSize, str(clearance, "size"));
+      // (Its standard follows from the size, mitcad#3034, also one written
+      // with its pitch, `1/4-20`, mitcad#3078.)
+      loadScrewSize(str(clearance, "size"), state, context);
       state.setChoice(kFit, clearance.value(QStringLiteral("fit")).toString(QStringLiteral("normal")));
     }
     // A press-fit hole's shape and fit (mitcad#1517).

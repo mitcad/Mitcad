@@ -1,4 +1,4 @@
-# Booleans and the face merge: 0110, 0220, 0360, 0590, 0680, 1040, 1285, 1695, 2170, 2284, 2384, 2623
+# Booleans and the face merge: 0110, 0220, 0360, 0590, 0680, 1040, 1285, 1695, 2170, 2284, 2384, 2623, 2934, 2979
 
 OCCT's face merge after booleans (`ShapeUpgrade_UnifySameDomain`) and the
 boolean's wire splitter, and the volume integration that measures a
@@ -59,6 +59,22 @@ boolean's result (2284). The face merge's speed-ups are 0006 in
   parameters out of range", and the boolean's result was kept unmerged),
   and it makes a B-spline periodic on a copy, not on the surface the input
   shares (mitcad#2623, follow-up of mitcad#2538).
+- **2934** keeps, at the end of a walking intersection line that lies at a
+  pole on a seam, the other surface's parameter where the line runs to
+  instead of the arbitrary one a projection onto that surface's pole
+  gives: two bowls revolved about perpendicular axes, their apexes and
+  poles at one point, were split wrongly and the fuse kept one bowl, the
+  cut the target, the common part nothing (mitcad#2934, GitHub
+  mitcad/Mitcad#914).
+- **2979** handles crossings near the vertex where a closed edge closes
+  (an outline of one closed spline): the search of an intersection's
+  points on a face's boundary arcs also looks for two roots hidden next to
+  an arc's end, an
+  edge/edge crossing is kept apart from an edge's end by that edge's own
+  parameter resolution, and a point next to a closed edge's vertex is
+  classified inside the face: a notch cut and a boss joined at a spline
+  plate's closing point left no body or the hollow's walls alone, a pad
+  and a tangent boss joined there stayed apart (mitcad#2979, mitcad#2980).
 
 ## 0110: a chain that cannot be concatenated
 
@@ -614,6 +630,228 @@ copy of their inputs (`InputCopy`, geometry/src/history.hpp) whose faces
 share the inputs' surfaces, so a cached body's B-spline surface could be
 made periodic by a later boolean's merge.
 
+## 2934: a line's end at a pole keeps the line's own angle
+
+The patch 2934 comes from mitcad#2934 (GitHub mitcad/Mitcad#914, after
+mitcad#2860): two solids revolved a full turn from one profile, a cubic
+Bezier from the axis at the origin (poles (0, 0), (50/3, 0), (100/3, 25),
+(50, 50) in radius and height, its tangent across the axis), a line across
+the top and the axis, one about +Z in the XZ plane, the other about +Y in
+the XY plane. Each holds 56250 pi = 176714.59 mm3, their common part
+15267.11 mm3. Their walls, surfaces of revolution (u the angle over
+[0, 2 pi], v over [0, 1], the pole at v = 0), cross on a loop in the plane
+y = z through the origin, where both walls have their pole, and through
+(0, 50, 50), where the rims touch each other tangentially: two lines from
+the origin to (0, 50, 50). Combine's Join, Cut and Intersect of them were
+refused in words since mitcad#2860; OCCT's own fuse gave the first solid
+(176714.53 mm3), its cut the same, its common part nothing.
+
+The first point where the boolean went wrong: the walked lines were right
+(the one with x > 0 starting at the origin with u = 0 on the first wall,
+its seam, and u = 2 pi on the second, its next point u 0.0017 and
+6.2814 at v 0.0012), and so were the section's two edges, but the curve
+of that line on the second wall began at u = 6.4868, 0.2036 past the
+second wall's seam, and dipped below v = 0. The general fuse then split
+the first wall into the piece inside the loop (2486.47 mm2) and the rest
+cut along its seam (8268.94 and 1927.49 mm2), but left the second wall's
+piece inside the loop joined to the strip beside its seam (one face of
+4413.96 mm2 with two wires), and every boolean classified the bowls as if
+they did not cross.
+
+### 2934-inttools-line-end-at-a-pole-keeps-the-lines-own-angle
+
+`IntTools_WLineTool::DecompositionOfWLine` splits a walked line where it
+runs along a periodic surface's seam and recomputes the ends of the parts.
+The line's first point lies on the first wall's seam, and its part's end
+was recomputed: on the first wall extrapolated from the line's next points
+to the parameter box (u 8.8e-7, v 0), on the second wall taken from a
+projection of that point onto the second wall. The point is the second
+wall's pole: every u gives it, and the projection returned u = 0.2036,
+moved into the line's period as 6.4868. The patch looks, after the
+projection, whether the point found is a pole of the other surface: on a
+boundary of one of its parameters (within its resolution of 1e-7 mm), the
+surface's derivative along the other parameter vanishing (below
+`Precision::Confusion()`) and along the first not. That parameter is then
+free, and it is taken where the line runs to, extrapolated linearly from
+the part's two points nearest the end against the other parameter (here
+2 pi - 9e-7), kept within the surface's bounds where the line's own point
+lies within them. A point on no boundary returns before any evaluation; a
+regular point, and one where both derivatives vanish, keep the
+projection's parameters as before. With the patch the curve on the second
+wall begins at u = 6.283184, v = 0, the two walls are split alike
+(2486.47, 8268.94 and 1927.49 mm2 each), and the fuse holds 338162.06 mm3,
+the common part 15267.11, the cut 161447.47 (either way round), each one
+valid solid.
+
+The other line's end at the pole (u 3.1434 on the first wall and 3.1397
+on the second, where the line runs to pi on both) is set by the walk, not
+by the decomposition; the 0.0019 it is off is harmless here and the patch
+leaves it.
+
+## 2979: crossings near the vertex where a closed edge closes
+
+The patch 2979 comes from mitcad#2979 and mitcad#2980 (stress items of
+mitcad#2974). A closed fitted spline in a MitCad sketch is a clamped cubic
+B-spline whose first and last pole are the closing point (chord length
+parameters over [0, 1], C2 there); a prism of it has one side face with a
+seam at that point, and each cap is bounded by one closed edge with one
+vertex. Near that vertex three things went wrong, each its own change:
+
+- A plate 1 mm thick of an outline about 2100 mm long (through (500, 0),
+  (379, 75.7), (0, 90), (-379, 75.7), (-500, 0), (-329, -65.7), (0, -110),
+  (329, -65.7)), a notch 0.48 across and 0.5 deep cut at the closing point,
+  its side 0.00002 clear of it. The side x cylinder section was empty, the
+  cut left no solid (the hollowed plate: the void's walls alone, of
+  negative volume). The implicit/parametric intersection starts from
+  points on the face's u range's boundary arcs (the outline at the top and
+  bottom) and from inner sample points, which keep away from the u range's
+  ends. On the boundary arcs `math_FunctionAllRoots` sampled the cylinder's
+  distance at 200 points: smallest at the first sample (0.00002 outside),
+  both crossings before the second (21 mm on). Its search for two roots
+  between samples looks only at an extremum at an inner sample. Notches up
+  to a few mm from the closing point lost their section the same way.
+- A boss 0.48 across standing on the plate, its side 0.000001 inside the
+  outline at the closing point. The outline's end tangents lean (about 0.1
+  against the y axis), so the boss's foot crosses the outline 0.00001 from
+  the closing vertex and again 0.048 on, standing out by about 1 micrometre
+  between. `BOPAlgo_PaveFiller::PerformEE` took the first crossing as the
+  closing vertex: whether a crossing lies on an edge's end was decided by a
+  parameter difference against `Precision::Confusion()`, which on this
+  outline's parameter is 0.0002 mm. The vertex's tolerance grew to 1e-5,
+  took in the boss's own seam vertex 0.000001 away, the edges between them
+  were too small to keep, and the plate's outer faces were lost.
+- A prism 25 mm tall of an outline about 140 mm long closing at (30, 0), a
+  3.8 mm square pad turned 45 degrees on its top, its corner 0.00001 inside
+  the outline at the closing point. The fuse kept two solids without a
+  warning: the corner and the pad's two edges there were not taken into the
+  top face, because the face classifier called the corner ON the boundary.
+  `BRepClass_Intersector` gives the edge's domain fixed end tolerances of
+  1e-5; the closed edge's end is its vertex, 1e-5 from the corner, and the
+  ray from the corner met it at the ray's own start.
+
+### 2979-bop-crossings-near-the-closing-vertex-of-a-closed-edge
+
+1. `IntStart_SearchOnBoundaries` (the search of an implicit/parametric
+   intersection's points on the parametric face's boundary arcs) also
+   looks, after `math_FunctionAllRoots`, at each end of the arc
+   (`EndPairRoots`): when the function goes from that end towards zero
+   and turns at the next sample, the extremum between them is the root of
+   the derivative there (`math_BracketedRoot`), and a change of sign there
+   gives the two roots on its sides, added to the arc's solutions. (The
+   same search inside `math_FunctionRoots` itself, for every caller,
+   broke ten of OCCT's 2D wire offsets, `offset/wire_*`: extra vertices,
+   34 instead of 31; it stays with the boundary search that needs it.)
+2. `BOPAlgo_PaveFiller::PerformEE` compares parameters with each edge's
+   parameter resolution of `Precision::Confusion()`, or of the fuzzy
+   value where that is larger (at least `Precision::PConfusion()`), not
+   with the length itself. A fuzzy run merges what lies within its fuzzy
+   value: with the confusion length there too, the 1e-5 fuzzy union that
+   joins mitcad#964's pad (flush with two tangent walls of its body, over a
+   pocket) kept two solids and lost the pad's overlap again.
+3. `BRepClass_Intersector::Perform` gives an edge that closes on its own
+   vertex end tolerances of that vertex's (and the edge's) tolerance in the
+   face's parameters (at least `Precision::PConfusion()`); other edges keep
+   1e-5 (applied to every edge, the change moved three roundings' volumes in
+   the OCCT lab's shared cases by 1e-8 and turned a chamfer case's invalid
+   result into a failure, so it stays with the closed edges it was found
+   on).
+
+With the patch the notch's cut is one valid solid of five faces, the
+hollowed plate's two shells, the boss joins either plate, the pad joins
+the small prism into one solid of eight faces, and a boss 150 across whose
+side is 0.000001 inside a 2400 mm outline at its closing point joins a
+prism 1000 tall (change 1; it stayed a solid of its own). OCCT's blend,
+chamfer, offset, draft and boolean test groups give the same results with
+and without the patch (4754 the same, 180 failing in both).
+## 3037: parameters measured as lengths at seams and closing vertices
+
+The patch 3037 comes from mitcad#3037 (after mitcad#2969, from the stress
+corpus's items): cuts and joins whose tool touches a seam of a periodic face
+or the closing vertex of a closed edge were refused ("the cylinder does not
+cut into any participant body", "the cut removes nothing though the bodies
+overlap", "the boolean operation produced an invalid shape"), each right
+with the seam turned away. Each fault was a step that took a parameter for
+a length.
+
+### 3037-boolean-near-seams-and-tangency
+
+The notch on a torus's seam. The upper half of a torus 1000 mm across with
+a tube 1 mm across, cut at z = 0, and a notch 0.12 mm across and 0.25 mm
+deep standing on the flat at the outer edge, its side tangent to the half
+plane of the torus's seam (y = 0). The section of the torus and the notch's
+side runs within 1e-7 mm of the seam for 0.01 mm up. The walk of the open
+line (`IntWalk_IWalking::TestArretPassage`) started at the point on the
+flat's edge 0.12 mm from the seam, took one step of 0.0016 mm up and
+stopped at the start point on the seam: the vectors from that point to the
+previous and the current point made an obtuse angle in the torus's
+parameter plane, where u (about the axis) is a thousand times longer than
+v (about the tube), though on the surface the point lay 0.12 mm to the
+side. The section came out as two curves at a tolerance of 0.034 mm and the
+cut kept the material. The patch takes a start point as passed only where
+the angle is obtuse on the surface too: each parameter divided by its
+resolution of the 3D tolerance, the length it spans there. The walk now
+runs over the notch's side (346 points) to the seam, the section is one
+curve at 1e-7, and the cut removes 8.32e-4 mm3, valid, as with the torus
+turned 1 degree. The closed lines' tests (from interior points) are not
+changed.
+
+The hole tangent at the seam's vertex. The upper half of a torus 60 mm
+across with a tube 16 mm across and a hole 1.9 mm across and 4 mm deep
+standing on the flat, its side tangent inside the outer edge at
+(38, 0, 0), where the seam starts. Along the seam the cylinder's function
+is -8 (1 - cos t), a double root at the seam's vertex. The boundary search
+(`IntStart_SearchOnBoundaries`, `BoundedArc`) refines each root by a
+minimum of the function's absolute value, which stops wherever that value
+is lost in the rounding: 1.73e-7 of the seam's parameter (1.4e-6 mm) from
+the vertex, beyond its tolerance of 1.25e-8 there. The touch came out
+twice, at the vertex and beside it; one half of the section ended at the
+vertex, the other started beside it, and the cut removed nothing. The patch
+moves a root to the nearer end of its arc where the root is no better than
+that end and the function nowhere between them rises above its value at the
+root (eight samples), and only where that value is a root's (within 0.1
+of `Precision::Confusion()`). The touch is now found once, both halves of
+the section meet at the vertex, and the cut removes 9.6019 mm3, as with the
+torus turned 10 degrees. The same step made the lab's case
+2415-seam-on-tangent-edge-and-slot-loft's seam variant (a disk whose seam
+lies on the tangent line of an arm, its thick solid with the arc join, 1
+mm) give 18704.4 mm3, the volume of its variant with the seam away from the
+tangent line, where it gave 18705.1.
+
+The boss crossing an outline before its closing vertex. A plate 1 mm thick
+extruded from a closed spline outline 2100 mm around (a cubic over [0, 1],
+closing at (500, 0)) and a boss 0.48 mm across on its top at
+(499.76001, 0), overhanging the tip by 1e-5 mm. The boss's circle crosses
+the outline 1e-4 mm before its closing vertex, at the outline's parameter
+1 - 9.4e-8, at an angle of 5.7 degrees. The edge/edge step
+(`BOPAlgo_PaveFiller::PerformEE`) decides whether a crossing lies on a pave
+by `Precision::Confusion()` taken as a parameter, 1.07e-4 mm of this
+outline: the crossing was put on the closing vertex, which grew to a
+tolerance of 1.01e-4 to cover it, the outline's split edge kept that vertex
+at the parameter 1 - 9.4e-8, and in the plate's side face (periodic in u)
+the wire stayed open by 9.4e-8 in u at the seam: BRepCheck_NotClosed and
+an unorientable solid. The patch measures a crossing on a pave of one edge
+only by that edge's own resolution of `Precision::Confusion()` and the
+fuzzy value, never more than before and never less than
+`Precision::PConfusion()` (patch 2979, before this one in the chain, makes
+the same test in each edge's parameter with that floor; without the floor
+here, in bundle-dev-296, the tangent boss of 150 crossing a tall prism's
+outline 8e-6 mm from its closing vertex, 1e-6 from the boss's seam vertex,
+got a vertex of its own, the three were merged into one moved 4e-6 off the
+closing point and the side face's wire did not close:
+geometry.port.2979, cli.closing_point_pad_boss_join); a crossing on the paves of both edges
+stays the touch of their vertices as before (a boss of 150 tangent inside a
+2400 mm outline at its closing point, within 1e-5 mm of both vertices,
+would otherwise get a vertex of its own beside them and the same open
+wire). The crossing is now a vertex of its own and the join one valid solid
+of the plate's and the boss's volume (161284.299 mm3), as with both turned
+10 degrees; so is the boss overhanging by 1e-6 mm.
+
+The same edge/edge step changes the lab's cases of mitcad#2979 and
+mitcad#2980 at the spline's closing point (2979-closing-point,
+2979-rebuilt-outlines, 2980-closing-point-options): the notch cut at the
+closing point and the boss joined there now give one solid where they gave
+none, and the hollow plate's notch is valid.
+
 ## Reports and tests
 
 - 0220: mitcad#284 and the coaxial cylinders' join in
@@ -720,3 +958,34 @@ made periodic by a later boolean's merge.
   boolean trace, and the rib ends stay merged with the rounding. In the
   OCCT lab, the case 2623-closed-surface-merged-across-its-closure (the
   same two bodies made in DRAW).
+- 2934: mitcad#2934 and
+  `geometry/tests/port/p2934-line-end-at-a-pole-keeps-the-lines-own-angle.cpp`
+  (ctest `geometry.port.2934`): the two bowls with OCCT alone, the walls'
+  intersection curves within both walls' parameter ranges, the fuse, the
+  common part and the cut both ways one valid solid each of the integrated
+  volume. MitCad's Join, Cut both ways and Intersect in
+  `geometry/tests/test_perpendicular_revolve_combine.cpp` (ctest
+  `geometry.perpendicular_revolve_combine`), and the reporter's design in
+  `tools/cli/tests/perpendicular_revolve_combine_reported.json` (ctest
+  `cli.perpendicular_revolve_combine_reported`, from
+  `MITCAD_MITCAD_REPORTED`). In the OCCT lab, the case
+  2934-perpendicular-bowls (the bowls made in DRAW).
+- 2979: mitcad#2979, mitcad#2980 and
+  `geometry/tests/port/p2979-crossings-near-the-closing-vertex-of-a-closed-edge.cpp`
+  (ctest `geometry.port.2979`): the outlines rebuilt with OCCT alone from the
+  sketch solver's poles, the notch's section and cut, the boss and the pad
+  joined, the tangent boss joined. MitCad's own route in
+  `tools/cli/tests/closing_point_notch_boss.json` and
+  `tools/cli/tests/closing_point_pad_boss_join.json` (ctests
+  `cli.closing_point_notch_boss`, `cli.closing_point_pad_boss_join`). In
+  the OCCT lab, the cases 2979-closing-point, 2979-rebuilt-outlines,
+  2980-closing-point-options and 2980-pad-located.
+- 3037: mitcad#3037 and `geometry/tests/test_seam_booleans.cpp` (ctest
+  `geometry.seam_booleans`): MitCad's Cut of the notch on the torus's seam
+  and of the hole tangent at the seam's vertex, each removing what it
+  removes with the torus turned away from the seam, and the Join of the
+  boss crossing the spline outline before its closing vertex (overhanging
+  by 1e-5 and 1e-6 mm), one valid solid of both volumes, as with both
+  turned. In the OCCT lab, the cases 3037-notch-on-torus-seam,
+  3037-hole-tangent-at-torus-seam, 3037-boss-crossing-near-closing-vertex
+  and 3037-boss-crossing-near-closing-vertex-rebuilt.

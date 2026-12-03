@@ -10,7 +10,8 @@
 //! face's normal points to (the surface's own normal, or its opposite when
 //! `reversed`). The first loop of a face is its outer one. Faces that share
 //! an edge are joined there; a shell whose every edge two faces share is
-//! closed and becomes a solid. Millimetres and radians.
+//! closed and becomes a solid, with the shells listed as its cavities
+//! (`cavities`) inside it. Millimetres and radians.
 
 use serde::{Deserialize, Serialize};
 
@@ -128,6 +129,13 @@ pub struct BoundaryBody {
     pub faces: Vec<BoundaryFace>,
     /// The faces of each shell.
     pub shells: Vec<Vec<usize>>,
+    /// Shells that are cavities of another shell's solid (mitcad#3085):
+    /// `[cavity, outer]`, both indices into `shells`. A cavity's faces
+    /// face into it, away from the material; the outer shell's solid is
+    /// bounded by it and by each of its cavities. Every other shell is a
+    /// solid of its own (all of them when this is empty).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cavities: Vec<[usize; 2]>,
 }
 
 /// What [`crate::Kernel::boundary_body`] made of a boundary.
@@ -170,6 +178,18 @@ impl BoundaryBody {
         }
         if self.shells.iter().flatten().any(|f| *f >= self.faces.len()) {
             return Err("a shell refers to a missing face".to_owned());
+        }
+        let shells = self.shells.len();
+        for (k, [cavity, outer]) in self.cavities.iter().enumerate() {
+            if *cavity >= shells || *outer >= shells || cavity == outer {
+                return Err("a cavity refers to a missing shell or to its own".to_owned());
+            }
+            if self.cavities.iter().any(|[c, _]| c == outer) {
+                return Err("a cavity lies in a shell that is a cavity itself".to_owned());
+            }
+            if self.cavities[..k].iter().any(|[c, _]| c == cavity) {
+                return Err("a shell is a cavity twice".to_owned());
+            }
         }
         Ok(())
     }

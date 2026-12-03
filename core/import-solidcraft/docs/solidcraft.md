@@ -41,7 +41,7 @@ goes on. Command, options and report: [commands.md](../../model-api/src/commands
 | extrude (distance, two sides, symmetric per side or in total, through all, to and from an object, start offset, taper and its corner rule, format 49; a Join To Object that keeps the body it runs to apart, format 49 and every design before format 40); thin extrude along open chains and closed loops of sketch curves (centre, inside, outside, two sides; mitcad#463) | `extrude`; a thin one with `thin.curves` and no profiles: inside is side 2 (the area a closed chain encloses, the side an open one bends toward), outside side 1, two sides `both` (the outside thickness on side 1); a join keeping the body it runs to apart joins its targets (none: its component's bodies) but that one, and is a new body with a note when that leaves none (mitcad#1603); the taper's corner rule is MitCad's own, with a note |
 | revolve (angle, two angles, symmetric, full, to an object; the newer convention's turn towards the sketch normal; about a construction axis, format 31, or an edge or round face of the model, format 39) | `revolve`, its axis the construction axis or the edge or face where MitCad finds it |
 | fillet (constant, chord, curvature, variable, spline radius; only the picked edges, format 49), chamfer (equal, two distances, distance and angle, the first face the one facing up; only the picked edges) | `fillet`, `chamfer` (one per body; `tangent_chain` as the file's); a spline radius (mitcad#464) one `fillet` per edge, as the file rounds them one at a time, its `spline` size from the edge's end nearest the file's start point. A fillet whose corners are set back by distances of their own is not mapped |
-| box, cylinder, sphere, torus; cone (format 40) | `box`, `cylinder`, `sphere`, `torus` and `cone` (mitcad#2239: its `radius`, `top_radius` and `height` the file's, a negative height the other way with the base kept) on the plane across their axis through their point. A cylinder placed by distances from edges (format 41) is not mapped |
+| box, cylinder, sphere, torus; cone (format 40) | `box`, `cylinder`, `sphere`, `torus` and `cone` (mitcad#2239: its `radius`, `top_radius` and `height` the file's, a negative height the other way with the base kept) on the plane across their axis through their point; a join, cut or intersection changes the bodies the feature's `participants` name (mitcad#2875; none or `*`: every body). A cylinder placed by distances from edges (format 41) is not mapped |
 | combine, pattern (rectangular, circular about a fixed line, an origin of expressions (format 48), a construction axis (format 31) or an edge or round face (format 39), along sketch curves: one or a chain, mitcad#464; flipped from the path's end), mirror, move (turn then move), scale, align (points and normals; the turn after the move, format 50), split, split face, offset/delete/replace face, remove. The copied features of a pattern or mirror are feature ids (format 40) | `combine`, `rectangular_pattern`, `circular_pattern` (the axis the construction axis or the edge or face, else fixed where the origin's expressions put it now, with a note), `path_pattern`, `mirror`, `move` (a rotate and a translate), `scale`, `align` (its `angle`), `split_body`, `split_face`, `offset_face`, `delete_face`, `replace_face`, `remove_body`. An align by planes (format 29), by frames (format 50) or along some axes only (format 46) is not mapped |
 | hole (at a point on a face or at sketch points; simple, drilled, counterbore, countersink, the last two with a drill point, format 36; depth, through all, to an object; a cosmetic or modelled tapped thread with its depth and hand, formats 36 and 49), thread (length; the end it starts from; form, hand and starts; modelled with its end chamfers and runout, format 49) | `hole`, `thread`. A cosmetic tapped thread is a note (the hole keeps its diameter); a modelled one MitCad's tapped `thread` (ISO metric, Unified, G, Rc, NPT; its depth the thread's `length`, its ends `flat`, the bore the size's minor diameter, with notes). A thread's form is MitCad's standard (metric, trapezoidal, `bspp` Whitworth, `bspt` ISO taper, NPT), left-hand `right_handed: false`, its starts `starts`, its chamfered tips `chamfer` (`start`, `both`) at MitCad's default size, its runout left out with a note; a modelled thread's `ends` `run_out` (mitcad#1302): SolidCraft runs its groove a pitch past an end of the face through what lies there (a cone or countersink too) and stops it square at an end inside the face. Not mapped: a hole placed by distances from edges (format 35), a thread up to a face or plane, of the acme, buttress, square or Rp forms, or of both hands |
 | shell, draft, loft (ruled), sweep (orientation, twist, end scale, one or two rails; mitcad#464; the rails' points where they cross the plane square to the path, mitcad#469), pipe, coil, rib and web | `shell`, `draft`, `loft`, `sweep`, `pipe`, `coil`, `rib`, `web`. A loft along guide rails (format 28) and a coil whose section is a sketch's profile (format 36) are not mapped |
@@ -169,6 +169,35 @@ older design as it opens; a design of format 63 opens as it is.
 | | `occurrence-bom-type`, `bom-item-numbers`, `bom-suppressed-parts` (59), `link-inherited-metadata` (63) | read and ignored (bills of materials, linked properties) |
 | No geometry | `drawings` (59) | a plain JSON design's drawings named in the report as not mapped |
 | | `names-count-characters` (58), `named-view-roll-and-up` (59), `plugin-data-documents` (60), `canvas-anchor` (63) | read and ignored |
+
+## Designs past format 63 (mitcad#2875)
+
+A design of format 64 or later is read as
+format 63 with the newer-design warning above, which stays as it is: the
+fields the later formats add are not read, and a feature that depends on
+them may build differently. What such a design (an enclosure of boxes,
+cylinders, fillets, chamfers, holes, patterns and a sketch text, saved at
+format 74) needs, and every format has:
+
+- **Primitives' bodies.** A box, cylinder, sphere, torus or cone that
+  joins, cuts or intersects changes the bodies its `participants` name
+  (SolidCraft takes them for a primitive, which has no `targets`), so a
+  join of a lid's post that overlaps the base leaves the base apart.
+  Without `participants`, or with `*`, it reaches every body, as before.
+- **Text in "all profiles".** A sketch's text is its letters' outlines,
+  imported as fixed curves; the text itself (its words and font) is left
+  out and named in the sketch's record. A selection of every profile
+  (`{"type": "all"}`) takes each letter with its counters (the holes of
+  o, e, P) as holes and leaves the counters themselves out, as
+  SolidCraft's `without_text_counters` does: a region bounded by a text's
+  outlines alone that lies inside an odd number of larger such regions is
+  a counter. Without that, an engraving would cut the letters filled in.
+- **`fillet-auto-turn` (68).** A fillet's `turn: "auto"` (rounds swept
+  round a sharp side edge where that builds, mitred elsewhere) is a note:
+  the rounds meet as MitCad's fillet makes them.
+- **`split-pieces-by-their-cut-faces` (70).** Its step marks the features
+  of older designs `least_face_piece_order`, the order of pieces this
+  import already names; nothing changes.
 
 ## 3D curves and frame members (mitcad#2157)
 

@@ -181,11 +181,6 @@ fn plan_clouds(serp: &Serp) -> Vec<PlannedCloud> {
         .collect()
 }
 
-/// Counts in words (`1 object`, `2 objects`).
-fn counted(n: usize, one: &str, many: &str) -> String {
-    format!("{n} {}", if n == 1 { one } else { many })
-}
-
 /// The file's objects made into bodies and blocks (see the module).
 fn plan<K: Kernel>(kernel: &K, serp: &Serp, source: &str) -> Plan<K::Shape> {
     let mm = serp.units.mm;
@@ -309,24 +304,27 @@ fn plan<K: Kernel>(kernel: &K, serp: &Serp, source: &str) -> Plan<K::Shape> {
     for what in unreadable {
         warnings.push(format!("{what} cannot be read: left out"));
     }
-    if invalid_bodies > 0 {
+    // One whole message for one and for several, the count a plural
+    // template's (mitcad#3005): no English word put in as a value.
+    if invalid_bodies == 1 {
+        warnings.push("1 body is not valid as the file has it: it came in as it is".to_owned());
+    } else if invalid_bodies > 1 {
+        let plural_count = invalid_bodies;
         warnings.push(format!(
-            "{} not valid as the file has {}: {} came in as {}",
-            counted(invalid_bodies, "body is", "bodies are"),
-            if invalid_bodies == 1 { "it" } else { "them" },
-            if invalid_bodies == 1 { "it" } else { "they" },
-            if invalid_bodies == 1 {
-                "it is"
-            } else {
-                "they are"
-            },
+            "{plural_count} bodies are not valid as the file has them: they came in as they are"
         ));
     }
-    if unmatched > 0 {
+    if unmatched == 1 {
+        warnings.push(
+            "1 placed block does not match the shapes of its block (scaled, mirrored or changed \
+             after placing): each came in as a body where the file has it"
+                .to_owned(),
+        );
+    } else if unmatched > 1 {
+        let plural_count = unmatched;
         warnings.push(format!(
-            "{} the shapes of {} block (scaled, mirrored or changed after placing): each came in as a body where the file has it",
-            counted(unmatched, "placed block does not match", "placed blocks do not match"),
-            if unmatched == 1 { "its" } else { "their" },
+            "{plural_count} placed blocks do not match the shapes of their block (scaled, mirrored \
+             or changed after placing): each came in as a body where the file has it"
         ));
     }
     let used: BTreeSet<usize> = serp.objects.iter().filter_map(|o| o.block).collect();
@@ -338,13 +336,15 @@ fn plan<K: Kernel>(kernel: &K, serp: &Serp, source: &str) -> Plan<K::Shape> {
             ));
         }
     }
-    let mut left_out = serp.skipped.parts();
-    if no_faces > 0 {
-        left_out.insert(0, counted(no_faces, "curve or point", "curves and points"));
+    // What is left out, a whole message for each kind and for one and for
+    // several (mitcad#3077): no count in words joined into one value.
+    let plural_count = no_faces;
+    if no_faces == 1 {
+        warnings.push("not imported: 1 curve or point".to_owned());
+    } else if no_faces > 1 {
+        warnings.push(format!("not imported: {plural_count} curves and points"));
     }
-    if !left_out.is_empty() {
-        warnings.push(format!("not imported: {}", left_out.join(", ")));
-    }
+    warnings.extend(serp.skipped.warnings());
     Plan {
         top,
         blocks,
@@ -550,11 +550,5 @@ mod tests {
         assert_eq!(length_unit("cm"), Some(LengthUnit::Centimeter));
         assert_eq!(length_unit("ft"), Some(LengthUnit::Foot));
         assert_eq!(length_unit("yd"), None);
-    }
-
-    #[test]
-    fn counts_are_said_in_words() {
-        assert_eq!(counted(1, "curve", "curves"), "1 curve");
-        assert_eq!(counted(3, "curve", "curves"), "3 curves");
     }
 }

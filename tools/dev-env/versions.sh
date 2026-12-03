@@ -131,3 +131,15 @@ CEF_LINUXARM64_SHA1=95172fa9c463f1a0390dbe2d1d29387c5d6bb9a0
 MOLD_VERSION=3.0.0
 MOLD_LINUX_X86_64_SHA256=6c90d4a474c7c0409dfb575be03a5345878ac14fdba18de8b40fa58c60121189
 MOLD_LINUX_AARCH64_SHA256=52c759d3689babaea4c42af2f31062a74ab83e17ffb5a8090232534c67b70577
+
+# Intel Macs (x86_64, mitcad#2994; a separate build, its prototype on GitHub's
+# Intel macOS runners, .github/workflows/macos-intel.yml): the x86_64 assets
+# of the same releases as the Apple Silicon pins above, with the digests the
+# same sources publish (GitHub's release asset digests; cef-builds'
+# <archive>.sha1). setup-macos.sh, build-cycles-macos.sh and fetch-cef.sh pick
+# them by `uname -m`. Cycles and Open Image Denoise have their CPU devices
+# only there (no Metal, no BNNS).
+SCCACHE_MACOS_X86_64_SHA256=1dade83cc49eeb42337565eccd534b05982820a8e44b851bd7937467a18c7aef
+PYTHON_MAC_X86_64_SHA256=a8fd7a91852f19b6d959793ef41fad048631ccb2a334a9ecdf573255298f7978
+ISPC_MACOS_X86_64_SHA256=ab800e62acb8fe95c07c501e986a51ed14a839090c0e8105bd8e75df2b095eab
+CEF_MACOSX64_SHA1=f7894e013b16ee11eb62bef7de86b8cc92a1b337

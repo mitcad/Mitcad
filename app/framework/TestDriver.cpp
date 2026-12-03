@@ -209,6 +209,7 @@ const TestDriver::StepSpec kSpecs[] = {
     {"screenshot-screen", 1, 1, TestDriver::kIdle},
     {"screenshot-dialog", 1, 1, TestDriver::kIdle},
     {"screenshot-widget", 2, 2, TestDriver::kIdle},
+    {"screenshot-popup", 1, 1, TestDriver::kPlain},
     {"quit", 0, 1, TestDriver::kPlain},
     {"kill", 0, 0, TestDriver::kPlain},
     {"stay", 0, 0, TestDriver::kPlain},
@@ -2978,12 +2979,38 @@ void TestDriver::run(const Step& step) {
       return;
 #endif
     }
-  } else if (name == QLatin1String("screenshot-dialog")) {
-    QWidget* window = targetWindow();
+  } else if (name == QLatin1String("screenshot-dialog") || name == QLatin1String("screenshot-popup")) {
+    // screenshot-popup <png>: the open popup (a drop-down's list, a menu)
+    // as Qt draws it (mitcad#2851: a language's pictures of Preferences'
+    // open language list); in the same branch as screenshot-dialog, as the
+    // chain's links are counted (C1061 above).
+    const bool popup = name == QLatin1String("screenshot-popup");
+    QWidget* window = popup ? QApplication::activePopupWidget() : targetWindow();
+    if (popup && window == nullptr) {
+      fail(line, QStringLiteral("no open popup to take a screenshot of"));
+      return;
+    }
     QDir().mkpath(QFileInfo(a.at(0)).absolutePath());
-    if (mac::test::active() ? !mac::test::screenshot(a.at(0)) : (window == nullptr || !window->grab().save(a.at(0)))) {
+    if (mac::test::active() && !popup ? !mac::test::screenshot(a.at(0))
+                                      : (window == nullptr || !window->grab().save(a.at(0)))) {
       fail(line, QStringLiteral("could not save the screenshot %1").arg(a.at(0)));
       return;
+    }
+    // What was grabbed, and whether the window system has shown it
+    // (exposed): a window it never exposed is never painted on the screen,
+    // so a picture of the screen shows it empty (mitcad#2851).
+    if (window != nullptr) {
+      const QWindow* handle = window->window()->windowHandle();
+      const QRect rect = window->frameGeometry();
+      qDebug().noquote() << QStringLiteral("TestDriver: %1 of %2 '%3', %4 x %5 at %6,%7, exposed %8")
+                                .arg(name, QString::fromLatin1(window->metaObject()->className()),
+                                     window->windowTitle())
+                                .arg(rect.width())
+                                .arg(rect.height())
+                                .arg(rect.x())
+                                .arg(rect.y())
+                                .arg(handle != nullptr && handle->isExposed() ? QStringLiteral("yes")
+                                                                              : QStringLiteral("no"));
     }
   } else if (name == QLatin1String("quit")) {
     double code = 0;

@@ -11,6 +11,8 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <functional>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -330,13 +332,10 @@ void addCircularPattern(CommandRegistry& registry, SketchController& c) {
       }
     }
   };
-  // The sketch's origin point as the command starts (mitcad#2693): the
-  // sketch shown during a preview has the fixed point the preview made at
-  // the origin for a sketch without one, which the next preview, taken
-  // back first, no longer has, so the builds never look it up again.
-  def.init = [&c](CommandState& s, const CommandContext&) {
-    s.setObject(QStringLiteral("origin"), QJsonObject{{QStringLiteral("point"), c.model().originPoint()}});
-  };
+  // No Center: the sketch's origin point (mitcad#2693), else the origin
+  // itself, for which the model makes a fixed point. The build reads the
+  // sketch as it was before the last preview (mitcad#3146), so a point the
+  // last preview made there is not taken for the sketch's own.
   def.build = [&c](const CommandState& s, const CommandContext&) -> Built {
     QJsonObject cmd = base(c, "sketch.circular_pattern");
     if (const std::optional<Built> refused = addCircularOptions(s, cmd)) {
@@ -344,7 +343,7 @@ void addCircularPattern(CommandRegistry& registry, SketchController& c) {
     }
     QJsonArray entities = names(s.items(QStringLiteral("entities")));
     const Selection& center = s.items(QStringLiteral("center"));
-    const QString origin = s.object(QStringLiteral("origin")).value(QStringLiteral("point")).toString();
+    const QString origin = c.model().originPoint();
     cmd.insert(QStringLiteral("entities"), entities);
     cmd.insert(QStringLiteral("center"), !center.isEmpty()   ? QJsonValue(center.first().name)
                                          : !origin.isEmpty() ? QJsonValue(origin)
@@ -1281,9 +1280,9 @@ QJsonValue snapPickInput(const SelectionItem& item) {
 // preview that runs as the panel opens leaves the objects where they are
 // until a distance is typed. Rotate's Angle keeps its 90 deg (a separate
 // type the user chooses). Point to Point (mitcad#1563) moves by the Target
-// Point less the Origin Point, both picked with the sketch's snaps; the
-// model reads where they are before the move, so a point of the moved
-// objects is where the preview has not moved it yet. Translate shows a
+// Point less the Origin Point, both picked with the sketch's snaps, where
+// they are before the move: the build and the model both read the sketch
+// without the last preview (mitcad#3146). Translate shows a
 // handle at the objects' middle that drags X and Y Distance, and Rotate
 // turns about that middle when no Pivot Point is picked.
 void addMove(CommandRegistry& registry, SketchController& c) {
@@ -1606,25 +1605,19 @@ void addEditPattern(CommandRegistry& registry, SketchController& c) {
   const auto rectangular = [](const CommandState& s) {
     return s.choice(QStringLiteral("kind")) == QStringLiteral("rectangular");
   };
-  // The pattern's second direction as the panel opened (mitcad#1969):
-  // kept in the state, as the sketch shown during a preview already has the
-  // previewed one (none after At Right Angles).
-  const auto storedDirection2 = [](const CommandState& s) -> std::optional<sketch::V2> {
-    const QJsonArray v = s.object(QStringLiteral("stored")).value(QStringLiteral("direction2")).toArray();
-    if (v.size() != 2) {
-      return std::nullopt;
-    }
-    return sketch::V2{v.at(0).toDouble(), v.at(1).toDouble()};
-  };
   InputDef direction2 = lineOrAxisInput(QStringLiteral("direction2"), QObject::tr("Direction 2"), 0, c)
                             .withTooltip(QObject::tr("A line or a sketch axis; none picked: the pattern's own"))
                             .withVisible([rectangular](const CommandState& s) {
                               return rectangular(s) && !s.checked(QStringLiteral("square2"));
                             });
   // Loaded from the pattern (mitcad#1969): an empty row says the stored
-  // second direction stays.
-  direction2.emptyShows = [storedDirection2](const CommandState& s) {
-    return std::make_pair(storedDirection2(s) ? QObject::tr("As Stored") : QString(), QColor());
+  // second direction stays. Whether the pattern had one is noted as the
+  // panel opens: the sketch drawn has the last preview in it (none after
+  // At Right Angles), while a build reads the sketch before it
+  // (mitcad#3146).
+  direction2.emptyShows = [](const CommandState& s) {
+    const bool stored = s.object(QStringLiteral("stored")).value(QStringLiteral("direction2")).toBool();
+    return std::make_pair(stored ? QObject::tr("As Stored") : QString(), QColor());
   };
   def.inputs = {
       selectionInput(QStringLiteral("entity"), QObject::tr("Pattern"), SelectKind::SketchCurve | SelectKind::SketchPoint,
@@ -1681,24 +1674,21 @@ void addEditPattern(CommandRegistry& registry, SketchController& c) {
       s.setText(QStringLiteral("quantity2"), QString::number(p->count2));
       s.setChecked(QStringLiteral("square2"), !p->direction2.has_value());
       s.setItems(QStringLiteral("direction2"), {});
-      QJsonObject stored{{QStringLiteral("direction"), QJsonArray{p->direction.x, p->direction.y}}};
-      if (p->direction2) {
-        stored.insert(QStringLiteral("direction2"), QJsonArray{p->direction2->x, p->direction2->y});
-      }
-      s.setObject(QStringLiteral("stored"), stored);
+      s.setObject(QStringLiteral("stored"), QJsonObject{{QStringLiteral("direction2"), p->direction2.has_value()}});
       s.setText(QStringLiteral("distance1"), p->values.value(0));
       s.setText(QStringLiteral("distance2"), p->values.value(1));
       s.setChecked(QStringLiteral("flip1"), false);
       s.setChecked(QStringLiteral("flip2"), false);
     }
   };
-  def.build = [&c, storedDirection2](const CommandState& s, const CommandContext&) -> Built {
+  // Built against the sketch as it was before the last preview
+  // (mitcad#3146): the pattern's second direction there is the stored one.
+  def.build = [&c](const CommandState& s, const CommandContext&) -> Built {
     const Selection& picked = s.items(QStringLiteral("entity"));
     const sketch::PatternData* p = picked.isEmpty() ? nullptr : c.model().patternOf(picked.first().name);
     if (p == nullptr) {
       return Built::failure(QObject::tr("Pick a curve of a pattern."), QStringLiteral("entity"));
     }
-    const std::optional<sketch::V2> stored2 = storedDirection2(s);
     const int n1 = static_cast<int>(std::lround(s.value(QStringLiteral("quantity"))));
     QJsonObject cmd = base(c, "sketch.edit_pattern");
     cmd.insert(QStringLiteral("pattern"), p->id);
@@ -1714,7 +1704,7 @@ void addEditPattern(CommandRegistry& registry, SketchController& c) {
       cmd.insert(QStringLiteral("count"), QJsonArray{n1, n2});
       cmd.insert(QStringLiteral("spacing"), signedSpacings(s));
       if (s.checked(QStringLiteral("square2"))) {
-        if (stored2) {
+        if (p->direction2) {
           cmd.insert(QStringLiteral("direction2"), QJsonValue::Null);
         }
       } else if (const std::optional<sketch::V2> v = patternDirection2(s, c)) {
@@ -1724,13 +1714,10 @@ void addEditPattern(CommandRegistry& registry, SketchController& c) {
                                 QStringLiteral("direction2"));
         }
         cmd.insert(QStringLiteral("direction2"), QJsonArray{v->x, v->y});
-      } else if (stored2) {
-        // As Stored: sent again, as a preview of At Right Angles may have
-        // taken it away from the sketch shown.
-        cmd.insert(QStringLiteral("direction2"), QJsonArray{stored2->x, stored2->y});
-      } else {
+      } else if (!p->direction2) {
         return Built::failure(QObject::tr("Pick a line or a sketch axis for Direction 2."), QStringLiteral("direction2"));
       }
+      // Otherwise As Stored: left out, the pattern keeps it.
     }
     return Built::of(cmd);
   };
@@ -1966,18 +1953,54 @@ InputDef positionInput(const QString& id, const QString& label) {
       .withTooltip(QObject::tr("Where the text's anchor is in the sketch; a QR code's lower left corner"));
 }
 
+// The panel's Position from the text, and which text it was filled from
+// (fillOnPick, mitcad#3084).
 void setPosition(CommandState& s, const sketch::TextData& text, const CommandContext& context) {
   if (const auto at = sketch::freeTextPosition(text)) {
     const double unit = context.unitMillimetres();
     s.setText(QStringLiteral("x"), QString::number(at->x / unit, 'g', 12));
     s.setText(QStringLiteral("y"), QString::number(at->y / unit, 'g', 12));
   }
+  s.setObject(QStringLiteral("opened"), QJsonObject{{QStringLiteral("id"), text.id}});
 }
 
+// Whether the panel was filled from text `id` (setPosition).
+bool filledFrom(const CommandState& s, const QString& id) {
+  return s.object(QStringLiteral("opened")).value(QStringLiteral("id")).toString() == id;
+}
+
+// A changed Position as `at`. The build reads the sketch as it was before
+// the last preview (mitcad#3146), so the text's `at` is its own, not the
+// one a preview moved it to.
 void insertChangedPosition(QJsonObject& cmd, const CommandState& s, const sketch::TextData& text) {
   if (const auto at = sketch::changedTextPosition(text, s.value(QStringLiteral("x")), s.value(QStringLiteral("y")))) {
     cmd.insert(QStringLiteral("at"), QJsonArray{at->x, at->y});
   }
+}
+
+// A text picked in the panel after it opened (mitcad#3084): the panel
+// filled from it as from one selected before (`fill`, the command's
+// init), its values evaluated again; the text it was filled from already
+// keeps what was typed.
+std::function<void(const SelectionItem&, CommandState&, const CommandContext&)>
+fillOnPick(SketchController& c, const QString& input,
+           std::function<const sketch::TextData*(const sketch::SketchModel&, const QString&)> lookup,
+           std::function<void(CommandState&, const sketch::TextData&, const CommandContext&)> fill,
+           QStringList values) {
+  return [&c, input, lookup, fill, values](const SelectionItem&, CommandState& s, const CommandContext& context) {
+    const Selection& picked = s.items(input);
+    if (picked.isEmpty() || filledFrom(s, picked.first().name)) {
+      return;
+    }
+    const sketch::TextData* t = lookup(c.model(), picked.first().name);
+    if (t == nullptr) {
+      return;
+    }
+    fill(s, *t, context);
+    for (const QString& value : values) {
+      s.setValue(value, std::numeric_limits<double>::quiet_NaN()); // evaluated again
+    }
+  };
 }
 
 // Edit QR Code (mitcad#473): a code's content, module size and error
@@ -1991,10 +2014,19 @@ void addEditCode(CommandRegistry& registry, SketchController& c) {
     const sketch::TextData* t = m.text(id);
     return t != nullptr && t->code ? t : nullptr;
   };
+  const auto fill = [](CommandState& s, const sketch::TextData& t, const CommandContext& context) {
+    s.setText(QStringLiteral("content"), t.text);
+    s.setText(QStringLiteral("module"), QString::number(t.height / context.unitMillimetres(), 'g', 12));
+    s.setChoice(QStringLiteral("ecc"), t.ecc);
+    setPosition(s, t, context);
+  };
   def.inputs = {
       textInputFor(selectionInput(QStringLiteral("code"), QObject::tr("QR Code"), SelectKind::SketchCurve, 1, 1)
                        .withAccepts(editable(c, lookup)),
-                   c),
+                   c)
+          .withOnPick(fillOnPick(c, QStringLiteral("code"), lookup, fill,
+                                 {QStringLiteral("module"), QStringLiteral("x"), QStringLiteral("y")}),
+                      false),
       textInput(QStringLiteral("content"), QObject::tr("Content")),
       valueInput(QStringLiteral("module"), QObject::tr("Module Size"), ValueKind::Length, QStringLiteral("1 mm")),
       choiceInput(QStringLiteral("ecc"), QObject::tr("Error Correction"), kCodeLevels, QStringLiteral("M")),
@@ -2002,16 +2034,13 @@ void addEditCode(CommandRegistry& registry, SketchController& c) {
       positionInput(QStringLiteral("x"), QObject::tr("Position X")),
       positionInput(QStringLiteral("y"), QObject::tr("Position Y")),
   };
-  def.init = [&c, lookup](CommandState& s, const CommandContext& context) {
+  def.init = [&c, lookup, fill](CommandState& s, const CommandContext& context) {
     const Selection& picked = s.items(QStringLiteral("code"));
     const sketch::TextData* t = picked.isEmpty() ? nullptr : lookup(c.model(), picked.first().name);
     if (t == nullptr) {
       return;
     }
-    s.setText(QStringLiteral("content"), t->text);
-    s.setText(QStringLiteral("module"), QString::number(t->height / context.unitMillimetres(), 'g', 12));
-    s.setChoice(QStringLiteral("ecc"), t->ecc);
-    setPosition(s, *t, context);
+    fill(s, *t, context);
   };
   def.build = [&c, lookup](const CommandState& s, const CommandContext&) -> Built {
     const Selection& picked = s.items(QStringLiteral("code"));
@@ -2345,10 +2374,44 @@ void addEditText(CommandRegistry& registry, SketchController& c) {
     const sketch::TextData* t = picked.isEmpty() ? nullptr : c.model().text(picked.first().name);
     return t != nullptr && sketch::wrapInFrameShown(*t, onPath(s));
   };
+  // The panel from the text: as it opens, or when a text is picked in it
+  // (mitcad#3084).
+  const auto fill = [&c](CommandState& s, const sketch::TextData& t, const CommandContext& context) {
+    s.setText(QStringLiteral("content"), t.text);
+    s.setText(QStringLiteral("value"), t.value);
+    s.setText(QStringLiteral("height"), QString::number(t.height / context.unitMillimetres(), 'g', 12));
+    s.setText(QStringLiteral("angle"), QStringLiteral("%1 deg").arg(t.angle * 180.0 / 3.14159265358979323846, 0, 'g', 12));
+    setPosition(s, t, context);
+    if (!t.fontFile.isEmpty()) {
+      // The file where it is now: where it was read, or one of the same
+      // name in the font folders.
+      s.setChoice(QStringLiteral("font"),
+                  sketch::fontFileChoice(sketch::findFontFile(t.fontFile, sketch::savedFontFolders())));
+    } else {
+      s.setChoice(QStringLiteral("font"), t.font.isEmpty() ? QStringLiteral("Droid Sans") : t.font);
+    }
+    s.setChecked(QStringLiteral("bold"), t.bold);
+    s.setChecked(QStringLiteral("italic"), t.italic);
+    s.setChoice(QStringLiteral("align"), t.align);
+    s.setChecked(QStringLiteral("wrap"), t.wrap);
+    s.setChoice(QStringLiteral("valign"), t.valign);
+    s.setText(QStringLiteral("spacing"), QString::number(t.spacing));
+    s.setChecked(QStringLiteral("flip_x"), t.flipX);
+    s.setChecked(QStringLiteral("flip_y"), t.flipY);
+    if (!t.path.isEmpty()) {
+      s.setItems(QStringLiteral("path"), {{SelectKind::SketchCurve, c.uid(), t.path, QStringLiteral("curve")}});
+      s.setChecked(QStringLiteral("above"), t.above);
+      s.setChecked(QStringLiteral("fit"), t.fit);
+    }
+  };
   def.inputs = {
       textInputFor(selectionInput(QStringLiteral("text"), QObject::tr("Text"), SelectKind::SketchCurve, 1, 1)
                        .withAccepts(editable(c, lookup)),
-                   c),
+                   c)
+          .withOnPick(fillOnPick(c, QStringLiteral("text"), lookup, fill,
+                                 {QStringLiteral("height"), QStringLiteral("angle"), QStringLiteral("x"),
+                                  QStringLiteral("y"), QStringLiteral("spacing")}),
+                      false),
       // A box of several lines: Enter starts a new line (mitcad#2029).
       textInput(QStringLiteral("content"), QObject::tr("Text"))
           .withMultiLine()
@@ -2394,7 +2457,7 @@ void addEditText(CommandRegistry& registry, SketchController& c) {
       checkInput(QStringLiteral("above"), QObject::tr("Above Path"), true).withVisible(onPath),
       checkInput(QStringLiteral("fit"), QObject::tr("Fit on Path")).withVisible(onPath),
   };
-  def.init = [&c](CommandState& s, const CommandContext& context) {
+  def.init = [&c, fill](CommandState& s, const CommandContext& context) {
     // The font folders' files as they are now (mitcad#473).
     sketch::forgetFolderFonts();
     const Selection& picked = s.items(QStringLiteral("text"));
@@ -2402,36 +2465,7 @@ void addEditText(CommandRegistry& registry, SketchController& c) {
     if (t == nullptr) {
       return;
     }
-    s.setText(QStringLiteral("content"), t->text);
-    s.setText(QStringLiteral("value"), t->value);
-    s.setText(QStringLiteral("height"), QString::number(t->height / context.unitMillimetres(), 'g', 12));
-    s.setText(QStringLiteral("angle"), QStringLiteral("%1 deg").arg(t->angle * 180.0 / 3.14159265358979323846, 0, 'g', 12));
-    setPosition(s, *t, context);
-    if (!t->fontFile.isEmpty()) {
-      // The file where it is now: where it was read, or one of the same
-      // name in the font folders.
-      s.setChoice(QStringLiteral("font"),
-                  sketch::fontFileChoice(sketch::findFontFile(t->fontFile, sketch::savedFontFolders())));
-    } else {
-      s.setChoice(QStringLiteral("font"), t->font.isEmpty() ? QStringLiteral("Droid Sans") : t->font);
-    }
-    s.setChecked(QStringLiteral("bold"), t->bold);
-    s.setChecked(QStringLiteral("italic"), t->italic);
-    s.setChoice(QStringLiteral("align"), t->align);
-    s.setChecked(QStringLiteral("wrap"), t->wrap);
-    // The wrap it had when the command started: a preview changes the
-    // sketch's text, and `wrap` is sent only when it differs from this
-    // (mitcad#2029).
-    s.setText(QStringLiteral("wrap_was"), t->wrap ? QStringLiteral("on") : QStringLiteral("off"));
-    s.setChoice(QStringLiteral("valign"), t->valign);
-    s.setText(QStringLiteral("spacing"), QString::number(t->spacing));
-    s.setChecked(QStringLiteral("flip_x"), t->flipX);
-    s.setChecked(QStringLiteral("flip_y"), t->flipY);
-    if (!t->path.isEmpty()) {
-      s.setItems(QStringLiteral("path"), {{SelectKind::SketchCurve, c.uid(), t->path, QStringLiteral("curve")}});
-      s.setChecked(QStringLiteral("above"), t->above);
-      s.setChecked(QStringLiteral("fit"), t->fit);
-    }
+    fill(s, *t, context);
   };
   def.build = [&c](const CommandState& s, const CommandContext&) -> Built {
     const Selection& picked = s.items(QStringLiteral("text"));
@@ -2473,15 +2507,10 @@ void addEditText(CommandRegistry& registry, SketchController& c) {
     cmd.insert(QStringLiteral("italic"), s.checked(QStringLiteral("italic")));
     cmd.insert(QStringLiteral("align"), s.choice(QStringLiteral("align")));
     // Wrap in Frame only when it was changed: an imported text keeps its
-    // own (mitcad#2029).
+    // own (mitcad#2029). The text is as it was before the last preview
+    // (mitcad#3146).
     if (edited != nullptr) {
-      // Against the text as it was before the previews (which change the
-      // sketch's text), else as it is now.
-      sketch::TextData before = *edited;
-      if (const QString was = s.text(QStringLiteral("wrap_was")); !was.isEmpty()) {
-        before.wrap = was == QLatin1String("on");
-      }
-      if (const auto wrap = sketch::changedTextWrap(before, !s.items(QStringLiteral("path")).isEmpty(),
+      if (const auto wrap = sketch::changedTextWrap(*edited, !s.items(QStringLiteral("path")).isEmpty(),
                                                     s.checked(QStringLiteral("wrap")))) {
         cmd.insert(QStringLiteral("wrap"), *wrap);
       }

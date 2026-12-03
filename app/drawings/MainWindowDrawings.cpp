@@ -49,6 +49,8 @@
 #include "DrawingsPanel.hpp"
 #include "SheetSizeRows.hpp"
 #include "../view/VersionWatermark.hpp"
+#include "../view/SpaceMouseController.hpp"
+#include "../view/SpaceMouseSheet.hpp"
 #ifdef MITCAD_MACOS_NATIVE_UI
 #include "../platform/NativeMacWindow.hpp"
 #endif
@@ -314,6 +316,11 @@ void MainWindow::updateDrawingChrome() {
   if (m_versionWatermark != nullptr) {
     m_versionWatermark->setArea(open ? m_drawingWorkspace->sheetView() : nullptr);
   }
+  // A 3D mouse's cap held as the drawing opens or closes moves the view
+  // now shown from here on, and the other one stops (mitcad#3132).
+  if (m_spaceMouse != nullptr) {
+    m_spaceMouse->targetChanged();
+  }
   if (m_ribbon == nullptr) {
     return;
   }
@@ -384,6 +391,42 @@ QString MainWindow::drawingTitle() const {
 }
 
 bool MainWindow::drawingOpen() const { return m_drawingWorkspace != nullptr && m_drawingWorkspace->isOpen(); }
+
+void MainWindow::moveBySpaceMouse(const SpaceMouseRates& rates) {
+  // Only the view shown moves (mitcad#3132): the sheet while a drawing is
+  // open, the 3D view otherwise; the other one gets zero rates, which stop
+  // a motion it had when the drawing opened or closed.
+  const bool sheet = drawingOpen();
+  m_viewer->setSpaceMouseRates(sheet ? SpaceMouseRates() : rates);
+  if (m_drawingWorkspace != nullptr) {
+    m_drawingWorkspace->setSpaceMouseRates(sheet ? rates : SpaceMouseRates(), m_viewer->navigation().spaceMouse.mode);
+  }
+}
+
+void MainWindow::spaceMouseDeflection(bool deflected) {
+  if (drawingOpen()) {
+    m_drawingWorkspace->spaceMouseInput(deflected);
+  } else {
+    m_viewer->spaceMouseInput(deflected);
+  }
+}
+
+bool MainWindow::spaceMouseCommandInDrawing(const QString& id) {
+  if (!drawingOpen()) {
+    return false;
+  }
+  switch (spaceMouseSheetCommand(id)) {
+  case SpaceMouseSheetCommand::FitSheet:
+    m_drawingWorkspace->fitSheet();
+    return true;
+  case SpaceMouseSheetCommand::Nothing:
+    qDebug().noquote() << QStringLiteral("3D mouse: %1 does nothing in a drawing").arg(id);
+    return true;
+  case SpaceMouseSheetCommand::Run:
+    break;
+  }
+  return false;
+}
 
 void MainWindow::registerDrawingCommands() {
   // The drawing tools, Close Drawing and the exports as the window's

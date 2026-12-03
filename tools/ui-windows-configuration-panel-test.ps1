@@ -11,7 +11,7 @@
 #   - with them: the Configuration card above the browser's, the bar's
 #     choosers in it; Root/Bodies opened, the rows scroll and the
 #     browser's card reaches the timeline's (less the gap);
-#   - the boundary between the two cards dragged 40 px up: 40 px from the
+#   - the boundary between the two cards dragged 20 px up: 20 px from the
 #     Configuration card to the browser's, remembered, the same after a
 #     restart; a double-click on it gives the automatic split again;
 #   - the Configuration card collapsed by its chevron: its height to the
@@ -176,12 +176,12 @@ $config0 = (Card-Rect 'configurationDock')[3]
 $browser0 = (Card-Rect 'browserDock')[3]
 Write-Host "ok   at the start: Configuration $config0 px, browser $browser0 px high"
 
-Write-Host '--- The boundary dragged 40 px up, remembered'
+Write-Host '--- The boundary dragged 20 px up, remembered'
 $split = Ui-LoggedAt 'Floating split configurationDock/browserDock'
 Ui-Mark
-Ui-Step 'drag the boundary up'           { Ui-Drag $split[0] $split[1] $split[0] ($split[1] - 40) }
+Ui-Step 'drag the boundary up'           { Ui-Drag $split[0] $split[1] $split[0] ($split[1] - 20) }
 Ui-ExpectNew 'Floating split remembered: configurationDock ' 'the split is remembered'
-Wait-For "40 px from the Configuration card to the browser's" { Heights-Are ($config0 - 40) ($browser0 + 40) }
+Wait-For "20 px from the Configuration card to the browser's" { Heights-Are ($config0 - 20) ($browser0 + 20) }
 $remembered = Ui-LastMatch 'Floating split remembered: (.*)$'
 $config1 = (Card-Rect 'configurationDock')[3]
 $browser1 = (Card-Rect 'browserDock')[3]
@@ -257,7 +257,7 @@ function Start-BinsBelowProjects([string]$Name) {
   # The Projects card takes its rows' height when its folder is read, after
   # the window shows: the cards below it move down then, and a click at the
   # arrow's place logged before that missed it (the tree stayed folded).
-  Ui-ExpectLog 'Projects panel: 0 projects' 'the empty projects folder is read' 20
+  Ui-ExpectLog 'Projects panel: 0 projects' 'no project open: the panel read (mitcad#2469)' 20
   Ui-WaitIdle
   Ui-Sync
   Wait-For "the Bodies folder's arrow is logged in the browser's card" {

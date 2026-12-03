@@ -1,0 +1,13 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of the component options card UI test (mitcad#2778, tools/ui-component-options-card-test.sh): Baseplate:1, two cells of 42 x 42 x 5 side by side along X (each a block of its own, F1.b0 at the origin and F2.b0, 17640 mm3 together), its grid of 2 x 1 cells of 42 mm on their top. The bin of the test's library is placed on it through the real UI."},
+  {"cmd": "create_component", "name": "Baseplate"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": 42, "width": 42, "height": 5,
+    "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [42, 0], "length": 42, "width": 42, "height": 5,
+    "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "joint_origin", "geometry": {"origin": [0, 0, 5], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "mount": {"name": "grid", "kind": "grid", "pitch": [42, 42], "cells": [2, 1]}}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"expect": {"bodies": 2}}
+]

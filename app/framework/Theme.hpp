@@ -213,6 +213,12 @@ enum class ColorRole {
   // The uncut stock's outline (mitcad#2569): readable on light and dark
   // view backgrounds, in the stock's own grey.
   CamStockEdge,
+  // A preview's made bodies told apart (mitcad#2691, CommandDef::previewTone):
+  // a piece beside another in a second tone to the preview's blue, and a
+  // part that joins pieces (Split for Print Bed's pins) in a contrasting
+  // one; none of the status hues.
+  PreviewPiece,
+  PreviewPart,
   // Thickness Analysis (mitcad#2639): the colour scale from the thinnest
   // wall to the thickest (light teal, blue, indigo) and the walls over the
   // maximum (orange; those under the minimum are PrintThin's). With the
@@ -320,5 +326,8 @@ void setErrorStyleSheet(QWidget* widget, const QString& format, ColorRole fill);
 void setWarningStyleSheet(QWidget* widget, const QString& format, ColorRole fill);
 // The same with any role's color (mitcad#1041), e.g. the bound state's text.
 void setRoleStyleSheet(QWidget* widget, ColorRole role, const QString& format = QStringLiteral("color: %1;"));
+// The same with a second role's colour where the format says %2
+// (mitcad#2691: a bound field's BoundText on its BoundFill).
+void setRoleStyleSheet(QWidget* widget, ColorRole role, const QString& format, ColorRole second);
 
 } // namespace mitcad

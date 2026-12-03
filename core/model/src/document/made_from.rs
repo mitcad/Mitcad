@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: MIT
+//! New bodies made from a body (mitcad#3103): the copies of a Rectangular,
+//! Circular or Path Pattern of bodies and of a Mirror of bodies, the
+//! copies of Move/Copy with Copy, and the pieces a split, a cut or a
+//! combine makes of a body besides the one that keeps its id. Each
+//! feature's result records the body each of its new bodies was made from
+//! ([`crate::features::FeatureOutput::made_from`]).
+//!
+//! A body's material and appearance are stored by its id
+//! ([`super::BodyAttributes`]); a new body has none of its own. Until it
+//! gets one, it takes the body it was made from, live: a later change of
+//! that body's material or appearance changes the copies too, and a copy of
+//! a copy follows the chain back. The two are taken one by one: a copy
+//! given a material of its own keeps following its source's appearance
+//! until it gets one (a material set with the material's appearance gives
+//! it one), and the other way round. Nothing is copied into the copies'
+//! attributes, so they stay what the user set: clearing a copy's own
+//! material makes it take its source's again.
+
+use super::Document;
+use crate::ids::BodyUid;
+use crate::kernel::Kernel;
+use crate::material::Material;
+
+impl<K: Kernel> Document<K> {
+    /// The body a body was made from by the feature that made it (a
+    /// pattern's copy: the body it copies; a piece of a split: the body
+    /// split), as the last recompute found it; None for a body made
+    /// otherwise.
+    pub fn made_from(&self, uid: BodyUid) -> Option<BodyUid> {
+        self.feature_result(uid.feature)?
+            .output
+            .as_ref()?
+            .made_from
+            .get(&uid)
+            .copied()
+            .filter(|from| *from != uid)
+    }
+
+    /// The body and the bodies it was made from, nearest first (each at
+    /// most once).
+    fn made_chain(&self, uid: BodyUid) -> Vec<BodyUid> {
+        let mut chain = vec![uid];
+        let mut at = uid;
+        while let Some(from) = self.made_from(at) {
+            if chain.contains(&from) {
+                break;
+            }
+            chain.push(from);
+            at = from;
+        }
+        chain
+    }
+
+    /// The body whose material a body is made of when no component's
+    /// default decides it: itself when it names an existing material, else
+    /// the nearest body it was made from that names one.
+    pub fn material_holder(&self, uid: BodyUid) -> Option<BodyUid> {
+        self.made_chain(uid)
+            .into_iter()
+            .find(|b| self.named_material(*b).is_some())
+    }
+
+    /// The material a body names itself, when it exists.
+    fn named_material(&self, uid: BodyUid) -> Option<&Material> {
+        self.state
+            .body_attributes
+            .get(&uid)
+            .and_then(|a| a.material.as_deref())
+            .and_then(|id| self.material(id))
+    }
+
+    /// The material a body takes from the bodies it was made from, its own
+    /// left out: what it is made of once its own material is cleared, when
+    /// one of them names one.
+    pub(super) fn made_from_material(&self, uid: BodyUid) -> Option<&Material> {
+        self.made_chain(uid)
+            .into_iter()
+            .skip(1)
+            .find_map(|b| self.named_material(b))
+    }
+
+    /// The material a body is made of by itself or by a body it was made
+    /// from ([`Self::material_holder`]).
+    pub(super) fn body_own_or_made_material(&self, uid: BodyUid) -> Option<&Material> {
+        self.material_holder(uid)
+            .and_then(|holder| self.named_material(holder))
+    }
+
+    /// A body's attributes with the material and the appearance it takes
+    /// from the bodies it was made from written as its own: for a copy
+    /// that leaves the feature that made it behind (pasted as bodies,
+    /// frozen into a base feature), which no longer knows its source.
+    pub(crate) fn body_attributes_made_own(&self, uid: BodyUid) -> super::BodyAttributes {
+        let mut attributes = self.body_attributes(uid);
+        if attributes.material.is_none() {
+            attributes.material = self
+                .material_holder(uid)
+                .and_then(|holder| self.body_attributes(holder).material);
+        }
+        if attributes.appearance.is_none() {
+            attributes.appearance = self.body_appearance(uid).map(str::to_owned);
+        }
+        attributes
+    }
+
+    /// A body's appearance id: its own, else that of the nearest body it
+    /// was made from that has one; None for the look of its material.
+    pub fn body_appearance(&self, uid: BodyUid) -> Option<&str> {
+        self.made_chain(uid).into_iter().find_map(|b| {
+            self.state
+                .body_attributes
+                .get(&b)
+                .and_then(|a| a.appearance.as_deref())
+        })
+    }
+}

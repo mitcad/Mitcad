@@ -267,7 +267,7 @@ CommandDef kerfBendCommand(const CommandContext& context) {
   def.inputs << valueInput(QStringLiteral("slit_length"), QObject::tr("Slit Length"), ValueKind::Length,
                            QStringLiteral("20 mm"))
                     .withStepMinimum(0.0, true)
-                    .withHeading(QObject::tr("Slit Lattice"))
+                    .withHeading(QObject::tr("Slit lattice"))
              << valueInput(QStringLiteral("slit_gap"), QObject::tr("Slit Gap"), ValueKind::Length, QStringLiteral("3 mm"))
                     .withStepMinimum(0.0, true)
              << valueInput(QStringLiteral("slit_pitch"), QObject::tr("Row Pitch"), ValueKind::Length,
@@ -345,7 +345,7 @@ CommandDef flatPackCommand(const CommandContext& context) {
       valueInput(QStringLiteral("sheet_width"), QObject::tr("Cut Sheet Width"), ValueKind::Length,
                  QStringLiteral("1000 mm"))
           .withStepMinimum(0.0, true)
-          .withHeading(QObject::tr("Cut Sheet"))
+          .withHeading(QObject::tr("Cut sheet"))
           .withVisible(adding),
       valueInput(QStringLiteral("sheet_height"), QObject::tr("Cut Sheet Height"), ValueKind::Length,
                  QStringLiteral("600 mm"))

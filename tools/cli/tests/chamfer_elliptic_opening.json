@@ -1,0 +1,46 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. A start-face chamfer of a plate with a rounded elliptical opening (GitHub mitcad/Mitcad#978, mitcad#2993), the reported design rebuilt from its sketch. Plate and opening F1 on XY: a rectangle from (-30, -50) to (30, 0); an opening of an elliptical arc c12 (centre p13 (0, -22.5), major point p14 (-20, -22.5), minor radius 17.5) round the bottom from p19 (-17.186, -13.550) to p23 (17.186, -13.550), arcs c18 and c22 of radius 6 up to the line c15 at y = -11.550, which they touch; the arcs meet the ellipse at 7.59 degrees. Extrude1 F2 extrudes the plate 10; Chamfer1 F3 bevels its start face by 0.3, Equal Distance, Tangent Chain on: the outline and the opening's rim. It failed ('chamfer failed; the distance may be too large for the edges'): the kernel's walk of the ellipse's bevel went on past its guide's end at the corners with the arcs' bevels, where the guide turned back (port patch 2993). One body of eighteen faces (ten of the plate, eight bevels), the plate less the bevels (geometry.port.2993 works the volume out)."},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy", "entities": [
+    {"id": "p13", "type": "point", "at": [-9.166036659780683e-11, -22.500000000053944], "fixed": true},
+    {"id": "p14", "type": "point", "at": [-20.00000000009166, -22.500000000053944], "fixed": true},
+    {"id": "p19", "type": "point", "at": [-17.186175735494913, -13.54950000005395], "fixed": true},
+    {"id": "p20", "type": "point", "at": [-12.714039780495334, -11.54950000005395], "fixed": true},
+    {"id": "p21", "type": "point", "at": [-12.714039780495334, -17.54950000005395], "fixed": true},
+    {"id": "p23", "type": "point", "at": [17.186175735311586, -13.54950000005395], "fixed": true},
+    {"id": "p24", "type": "point", "at": [12.714039780312008, -11.54950000005395], "fixed": true},
+    {"id": "p25", "type": "point", "at": [12.714039780312008, -17.54950000005395], "fixed": true},
+    {"id": "c12", "type": "elliptical_arc", "center": "p13", "major": "p14", "minor_radius": 17.5, "start": "p19", "end": "p23", "fixed": true},
+    {"id": "c15", "type": "line", "start": "p20", "end": "p24", "fixed": true},
+    {"id": "c18", "type": "arc", "center": "p21", "start": "p20", "end": "p19", "fixed": true},
+    {"id": "c22", "type": "arc", "center": "p25", "start": "p23", "end": "p24", "fixed": true},
+    {"id": "p300", "type": "point", "at": [-30.0, -50.0], "fixed": true},
+    {"id": "p301", "type": "point", "at": [30.0, -50.0], "fixed": true},
+    {"id": "p302", "type": "point", "at": [30.0, 0.0], "fixed": true},
+    {"id": "p303", "type": "point", "at": [-30.0, 0.0], "fixed": true},
+    {"id": "c304", "type": "line", "start": "p300", "end": "p301", "fixed": true},
+    {"id": "c305", "type": "line", "start": "p301", "end": "p302", "fixed": true},
+    {"id": "c306", "type": "line", "start": "p302", "end": "p303", "fixed": true},
+    {"id": "c307", "type": "line", "start": "p303", "end": "p300", "fixed": true}]}},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [
+    {"sketch": "F1", "region": "r{c304[c307,c305],c305[c304,c306],c306[c305,c307],c307[c306,c304]}"}],
+    "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"expect": {"bodies": 1, "body": "F2.b0", "volume": 20452.424548818479, "faces": 10}},
+  {"cmd": "add_feature", "def": {"type": "chamfer", "body": "F2.b0", "sets": [
+    {"faces": ["F2:start(r{c304[c307,c305],c305[c304,c306],c306[c305,c307],c307[c306,c304]})"],
+     "size": {"type": "equal_distance", "distance": 0.3}}]}},
+  {"expect": {"feature": "F3", "status": "ok"}},
+  {"expect": {"body": "F2.b0", "volume": 20437.422939592023, "faces": 18}},
+
+  {"comment": "The report's control: the same chamfer edited to 1 on the same pick builds (it did before too); and back to 0.3."},
+  {"cmd": "edit_feature", "uid": "F3", "def": {"type": "chamfer", "body": "F2.b0", "sets": [
+    {"faces": ["F2:start(r{c304[c307,c305],c305[c304,c306],c306[c305,c307],c307[c306,c304]})"],
+     "size": {"type": "equal_distance", "distance": 1}}]}},
+  {"expect": {"feature": "F3", "status": "ok"}},
+  {"expect": {"body": "F2.b0", "volume": 20285.940289532584, "faces": 18}},
+  {"cmd": "edit_feature", "uid": "F3", "def": {"type": "chamfer", "body": "F2.b0", "sets": [
+    {"faces": ["F2:start(r{c304[c307,c305],c305[c304,c306],c306[c305,c307],c307[c306,c304]})"],
+     "size": {"type": "equal_distance", "distance": 0.3}}]}},
+  {"expect": {"feature": "F3", "status": "ok"}},
+  {"expect": {"body": "F2.b0", "volume": 20437.422939592023, "faces": 18}}
+]

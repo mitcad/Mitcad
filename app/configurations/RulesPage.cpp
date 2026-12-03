@@ -70,7 +70,8 @@ QWidget* labelled(QLabel* label, QWidget* buddy) {
 
 // The page's own words (mitcad#966, #967; app/COMMANDS.md and the user
 // guide quote them).
-const char* const kLead = "Rules take away values and combinations that are not allowed. Most designs need none.";
+const char* const kLead =
+    "Rules take away values and combinations that are not allowed, or warn about them. Most designs need none.";
 // The table closed: the Rows tab's Only these rows (mitcad#968).
 const char* const kClosed =
     "Only these rows is on: only the combinations listed in the Rows tab are allowed, so rules are not needed.";
@@ -106,6 +107,10 @@ RulesPage::RulesPage(RulesSource source, QWidget* parent) : QWidget(parent), m_s
   panel::setCompactIndentation(m_list, panel::Indent::Flat);
   m_list->setColumnCount(2);
   m_list->setHeaderLabels({QStringLiteral("Rule"), QString()});
+  // No header row: the list's own label (Rules) names it, and the second
+  // column holds a rule's problem badge or its "warns" mark, which no one
+  // header word fits (mitcad#2691: an empty header beside "Rule").
+  m_list->setHeaderHidden(true);
   m_list->setRootIsDecorated(false);
   m_list->setUniformRowHeights(true);
   m_list->header()->setStretchLastSection(false);
@@ -530,8 +535,32 @@ void RulesPage::fillList() {
       item->setIcon(1, noticeIcon(level));
       item->setToolTip(0, noticeLevelText(level, problem));
       item->setToolTip(1, noticeLevelText(level, problem));
-    } else if (!comment.isEmpty()) {
-      item->setToolTip(0, comment);
+    } else {
+      // A rule that only warns (mitcad#2691) says so where the list
+      // shows it, beside the rules that take values away: its messages.
+      QStringList warns;
+      for (const std::vector<Block>* actions : {&rule.then, &rule.otherwise}) {
+        for (const Block& action : *actions) {
+          if (action.kind == BlockKind::Warn && !action.message.isEmpty()) {
+            warns << action.message;
+          }
+        }
+      }
+      QStringList tip;
+      if (!warns.isEmpty()) {
+        tip << QStringLiteral("Warns: %1").arg(warns.join(QStringLiteral("; ")));
+        // Marked in the list, apart from the rules that take values away:
+        // a word in the secondary text, no status hue (it is no problem).
+        item->setText(1, QStringLiteral("warns"));
+        item->setForeground(1, themeColor(ColorRole::TextSecondary, m_list->palette()));
+        item->setToolTip(1, tip.front());
+      }
+      if (!comment.isEmpty()) {
+        tip << comment;
+      }
+      if (!tip.isEmpty()) {
+        item->setToolTip(0, tip.join(QLatin1Char('\n')));
+      }
     }
     rows << QStringLiteral("Rules row %1: %2, %3")
                 .arg(rule.name, rule.enabled ? QStringLiteral("enabled") : QStringLiteral("disabled"),

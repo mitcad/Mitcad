@@ -424,6 +424,7 @@ fn a_projected_arc_bounding_a_profile_converts_back_as_profile_geometry() {
         outline: false,
         automatic: false,
         boundaries: Vec::new(),
+        part: None,
     });
     let params = Parameters::default();
     let before = planar.regions_of(&solve_planar(&planar, &params), &[]);

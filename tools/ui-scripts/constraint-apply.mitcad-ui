@@ -8,15 +8,17 @@
 #   1. Type Align, Block's top face onto Base's top face, Orientation Same
 #      Way, Offset 5 mm: the preview puts Block's top 5 mm over Base's,
 #      at (60, 40, 5).
-#   2. Apply adds Constraint1 (one undo step, on the timeline) and keeps
-#      the panel open, cleared for the next one with Type still Align.
-#   3. Type Insert, the pin's top rim into the hole's top rim (facing):
-#      the preview stands the pin turned over on the hole; OK adds
-#      Constraint2 and closes the panel: two constraint features, two
-#      undo steps.
+#   2. The panel has OK and Cancel, no Apply (mitcad#3027); Shift + click
+#      on OK adds Constraint1 (one undo step, on the timeline) and opens
+#      Constraint again for the next one, its picks empty, Type still
+#      Align and the other settings as they were.
+#   3. Type Insert, Orientation Facing and Offset 0 mm, the pin's top rim
+#      into the hole's top rim: the preview stands the pin turned over on
+#      the hole; OK adds Constraint2 and closes the panel: two constraint
+#      features, two undo steps.
 #   4. Constraint1 edited from the timeline opens the Constraint panel
-#      (one row, no limits), without Apply; Offset 8 mm raises Block;
-#      OK edits it.
+#      (one row, no limits), OK's tooltip without Shift-click; Offset 8 mm
+#      raises Block; OK edits it.
 #   5. Undo takes the edit back, then Constraint2, then Constraint1, one
 #      at a time.
 # Run by tools/ui-constraint-apply-test.sh (Linux),
@@ -37,7 +39,10 @@ wait-log '^Pick places:' 20
 # Keep the requested geometry clear of the command card at this window size.
 command view.fit
 wait-idle
-expect-log '^Panel Constraint Apply at '
+expect-log '^Panel Constraint OK at '
+expect-log '^Panel Constraint Cancel at '
+expect-no-log '^Panel Constraint Apply at '
+expect-widget-property commandOk toolTip "Create the feature (Enter; Shift-click: create it and start another)"
 qt-choice input_type 'Align'
 wait-log '^Constraint: Type = Align'
 click-pick 'face F3[.]b0/F3:top'
@@ -60,24 +65,34 @@ wait-log '^Preview bodies: .*F3[.]b0 in O2 at 60,40,5' 30
 wait-idle
 expect-shown-body F3.b0 O2 1000 60 40 5 70 50 15
 
-# 2. Apply: Constraint1 added, the panel open for the next one.
+# 2. Shift + click on OK: Constraint1 added, Constraint opened again for
+#    the next one with its settings.
 mark
-button '^Apply$'
-wait-log '^Panel Constraint Apply clicked'
+click-logged '^Panel Constraint OK at ' shift
+wait-log '^Panel Constraint OK Shift-clicked$' 20
 wait-log '^Added constraint Constraint1: align placed, moved O2' 30
-wait-log '^Applied Constraint [(]1[)]$' 30
+wait-log '^Constraint again [(]Shift[+]click on OK[)]$' 30
+wait-log '^Command Constraint started' 30
 wait-log '^Timeline Constraint1 at ' 30
+wait-log '^Panel Constraint OK at ' 30
 wait-idle
 expect-undo-depth ${start} 1
-expect-no-log '^Command Constraint cancelled|^Done Constraint'
+expect-no-log '^Command Constraint cancelled'
 expect-choice-text type '^Align$'
-expect-input-text offset '^0 mm$'
+expect-choice-text orientation '^Same Way$'
+expect-input-text offset '^5 mm$'
+expect-widget-property commandOk enabled false
 expect-shown-body F3.b0 O2 1000 60 40 5 70 50 15
 
 # 3. An insert, OK: Constraint2 added, the panel closed.
 mark
 qt-choice input_type 'Insert'
 wait-log '^Constraint: Type = Insert'
+qt-choice input_orientation 'Facing'
+wait-log '^Constraint: Orientation = Facing'
+type-in '^Panel Constraint input offset at ' '0 mm'
+wait-idle
+expect-input-text offset '^0 mm$'
 click-pick 'edge F4[.]b0/E[{](?:F4:top[|]F4:side0|F4:side0[|]F4:top)[}] at '
 wait-log '^Constraint Geometry 1: 1 edge'
 wait-log '^View ghosts: O3 [(]1 body[)]'
@@ -107,13 +122,14 @@ expect-near ${pin_min_y} 7 0 0.01
 expect-near ${pin_min_z} 10 0 0.01
 expect-near ${pin_max_z} 30 0 0.01
 
-# 4. Constraint1 edited: the Constraint panel, without Apply.
+# 4. Constraint1 edited: the Constraint panel, its OK a plain one.
 mark
 dblclick-logged '^Timeline Constraint1 at '
 wait-log '^Editing F5 with Constraint$' 30
 wait-log '^Preview Constraint: ok' 60
 wait-idle 30
 expect-no-log '^Panel Constraint Apply at '
+expect-widget-property commandOk toolTip "Create the feature (Enter)"
 expect-choice-text orientation '^Same Way$'
 mark
 type-in '^Panel Constraint input offset at ' '8 mm'

@@ -50,8 +50,13 @@ fn the_sample_reads_in_both_forms() {
         assert_eq!(serp.objects[0].block, None);
         // What is left out, in words.
         assert_eq!(
-            serp.skipped.parts(),
-            ["1 point cloud", "1 text", "1 layout", "1 history record"]
+            serp.skipped.warnings(),
+            [
+                "not imported: 1 point cloud",
+                "not imported: 1 text",
+                "not imported: 1 layout",
+                "not imported: 1 history record"
+            ]
         );
         assert!(serp.notes.is_empty(), "{:?}", serp.notes);
     }
@@ -256,10 +261,10 @@ fn point_clouds_read_their_points_from_the_container() {
     assert_eq!(far.name, None);
     assert_eq!(far.origin, [5.0e6, 0.0, -1.0]);
     assert_eq!(far.colors, None);
-    assert_eq!(serp.skipped.parts(), ["1 point cloud"]);
+    assert_eq!(serp.skipped.warnings(), ["not imported: 1 point cloud"]);
     // A bare scene keeps no points: every cloud is left out.
     scene.version = 1;
     let serp = read(&testfile::write(&scene)).unwrap();
     assert!(serp.clouds.is_empty());
-    assert_eq!(serp.skipped.parts(), ["3 point clouds"]);
+    assert_eq!(serp.skipped.warnings(), ["not imported: 3 point clouds"]);
 }

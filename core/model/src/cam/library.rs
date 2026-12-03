@@ -178,6 +178,27 @@ pub fn exported_machine_text(machine: &CamMachine, version: u32) -> String {
     text
 }
 
+/// The library of MitCad's example machines (mitcad#2901): built into
+/// MitCad and read-only, listed by `cam_library` with the user's and the
+/// project's machines and copied into a design as theirs are; the copy is
+/// the design's to edit, and saving it puts it into the user's or the
+/// project's library.
+pub const EXAMPLES: &str = "examples";
+
+/// The example machines' files (`resources/cam/machines`), by id.
+const EXAMPLE_FILES: &[(&str, &str)] = &[(
+    "haas-mini-mill-pre-ngc",
+    include_str!("../../../../resources/cam/machines/haas-mini-mill-pre-ngc.json"),
+)];
+
+/// The example machines, each with its file's version.
+pub fn example_machines() -> Vec<(u32, CamMachine)> {
+    EXAMPLE_FILES
+        .iter()
+        .filter_map(|(id, text)| parse_machine(id, text).ok())
+        .collect()
+}
+
 /// A machine file read back from anywhere (Import › Machine from File…):
 /// the machine checked as `cam_machine_put` checks it, under the id the
 /// file names, else `fallback_id`, and its version.

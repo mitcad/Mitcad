@@ -113,6 +113,8 @@ namespace mitcad {
 
 class DocumentHost;
 class OcctViewer;
+struct SpaceMouseRates;
+enum class SpaceMouseMode;
 
 namespace drawings {
 
@@ -245,6 +247,14 @@ public:
   // shown again (mitcad#2620): edit_drawing_view or edit_drawing_annotation
   // with `hidden`, one undo step; false with the model's reason shown.
   bool setItemHidden(const QString& drawing, int view, int annotation, bool hidden);
+  // A 3D mouse on the open drawing (mitcad#3132): the sheet shown pans
+  // and zooms by its rates in its Navigation mode's direction (zero rates
+  // stop it), the wheel waits while the cap is deflected, and a button's
+  // Fit fits the sheet (DrawingSheetView::setSpaceMouseRates,
+  // spaceMouseInput, fit). Logs "Drawing sheet fitted by the 3D mouse".
+  void setSpaceMouseRates(const SpaceMouseRates& rates, SpaceMouseMode mode);
+  void spaceMouseInput(bool deflected);
+  void fitSheet();
 
 signals:
   // The selection on the sheet changed (mitcad#2620: the Drawings card's

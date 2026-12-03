@@ -140,14 +140,12 @@ void roleValueTests() {
   CHECK(is(iconRoleColour(IconRole::Pencil, true, true), 0x5aa2ff, 1.0));
   CHECK(is(iconRoleColour(IconRole::Pencil, false, false), 0x1a6ee0, 0.25));
   CHECK(is(iconRoleColour(IconRole::Pencil, false, true), 0x1a6ee0, 1.0));
-  // The sketches' violet (mitcad#2785), its sheet a faint tint (mitcad#2869).
+  // The sketches' violet (mitcad#2785): the sketch pencil's, its fill at
+  // the pencil's faint opacity (mitcad#2869).
   CHECK(is(iconRoleColour(IconRole::SketchAccent, true, true), 0xdc80ff, 1.0));
-  CHECK(is(iconRoleColour(IconRole::SketchAccent, true, false), 0xdc80ff, 0.08));
+  CHECK(is(iconRoleColour(IconRole::SketchAccent, true, false), 0xdc80ff, 0.35));
   CHECK(is(iconRoleColour(IconRole::SketchAccent, false, true), 0x922fc0, 1.0));
-  CHECK(is(iconRoleColour(IconRole::SketchAccent, false, false), 0x922fc0, 0.06));
-  // Its points' own source fills in the full accent (mitcad#2908).
-  CHECK(is(iconRoleColour(IconRole::SketchAccent, true, false, QColor(0xb0, 0x50, 0xe0)), 0xdc80ff, 1.0));
-  CHECK(is(iconRoleColour(IconRole::SketchAccent, false, false, QColor(0xb0, 0x50, 0xe0)), 0x922fc0, 1.0));
+  CHECK(is(iconRoleColour(IconRole::SketchAccent, false, false), 0x922fc0, 0.25));
   // The source colours of the table.
   CHECK(iconRole(QColor(0x2b, 0x3a, 0x4a)) == IconRole::Outline);
   CHECK(iconRole(QColor(0x3f, 0x4d, 0x66)) == IconRole::Outline);
@@ -162,7 +160,6 @@ void roleValueTests() {
   CHECK(iconRole(QColor(0x1f, 0x5f, 0xc0)) == IconRole::Sketch);
   CHECK(iconRole(QColor(0xf2, 0xc1, 0x4e)) == IconRole::Pencil);
   CHECK(iconRole(QColor(0xa0, 0x40, 0xd0)) == IconRole::SketchAccent);
-  CHECK(iconRole(QColor(0xb0, 0x50, 0xe0)) == IconRole::SketchAccent);
   CHECK(!iconRole(QColor(0x12, 0x34, 0x56)).has_value());
   // Opacities as attributes, not rgba().
   const QByteArray svg = "<svg stroke=\"#2b3a4a\"><path fill=\"#c9ddf6\"/><stop stop-color=\"#7aa6dc\"/>"

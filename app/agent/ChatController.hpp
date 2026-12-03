@@ -167,8 +167,21 @@ public:
   bool needsPrivacyNotice() const;
   void acceptPrivacyNotice();
 
-  // attachComments: the open comments go with it (mitcad#1119).
-  void send(const QString& text, bool attachSelection, bool attachView, bool attachComments = false);
+  // attachComments: the open comments go with it (mitcad#1119). `context`:
+  // more for the agent to read with the message, not shown in the chat
+  // (Suggest with AI's form and task, mitcad#2609). `pictures`: PNG images
+  // that go with it besides the view (Refine with AI's screenshot of the
+  // feedback form, mitcad#2626).
+  void send(const QString& text, bool attachSelection, bool attachView, bool attachComments = false,
+            const QString& context = QString(), const QList<QByteArray>& pictures = {});
+  // The chat takes a message now (mitcad#2609: Suggest with AI shows only
+  // then): the listener runs, the agent is on, found, signed in and its
+  // account not failed or being checked, and the privacy notice was read;
+  // the panel's state "ready" (or a turn running).
+  bool ready() const;
+  // The agent was looked for (its program, version, sign-in), as the panel
+  // does when it first opens.
+  bool lookedFor() const { return m_lookedFor; }
   void stop();
   void newConversation();
   // The open design's history, or every design's (Preferences).
